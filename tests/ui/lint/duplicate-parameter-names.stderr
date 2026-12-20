@@ -38,9 +38,13 @@ error: free function without a body
   --> $DIR/duplicate-parameter-names.rs:55:1
    |
 LL | fn free_fn_without_body(x: u8, x: u8);
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^-
-   |                                      |
-   |                                      help: provide a definition for the function: `{ <body> }`
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: provide a definition for the function
+   |
+LL - fn free_fn_without_body(x: u8, x: u8);
+LL + fn free_fn_without_body(x: u8, x: u8) { <body> }
+   |
 
 error[E0415]: identifier `x` is bound more than once in this parameter list
   --> $DIR/duplicate-parameter-names.rs:12:31

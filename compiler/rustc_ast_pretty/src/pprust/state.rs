@@ -10,13 +10,13 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use rustc_ast::attr::AttrIdGenerator;
+use rustc_ast::comments::{Comment, CommentStyle};
 use rustc_ast::tokenstream::{Spacing, TokenStream, TokenTree};
-use rustc_ast::util::classify;
-use rustc_ast::util::comments::{Comment, CommentStyle};
 use rustc_ast::{
     self as ast, AttrArgs, AttrKind, BindingMode, BlockCheckMode, ByRef, DelimArgs, GenericArg,
     GenericBound, InlineAsmOperand, InlineAsmOptions, InlineAsmRegOrRegClass,
-    InlineAsmTemplatePiece, PatKind, RangeEnd, RangeSyntax, SelfKind, Term, attr, token as tk,
+    InlineAsmTemplatePiece, PatKind, RangeEnd, RangeSyntax, SelfKind, Term, attr, classify,
+    token as tk,
 };
 use rustc_span::edition::Edition;
 use rustc_span::source_map::SourceMap;

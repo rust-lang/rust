@@ -14,7 +14,12 @@ error: unused variable: `x`
   --> $DIR/unused-closure-argument.rs:12:23
    |
 LL |         .map(|Point { x, y }| y)
-   |                       ^ help: try ignoring the field: `x: _`
+   |                       ^
+   |
+help: try ignoring the field
+   |
+LL |         .map(|Point { x: _, y }| y)
+   |                        +++
 
 error: aborting due to 2 previous errors
 

@@ -1,6 +1,6 @@
 use std::mem;
 
-use rustc_ast::util::parser::AssocOp;
+use rustc_ast::parser::AssocOp;
 use rustc_ast::{BinOpKind, Block, Expr, ExprKind, Path, QSelf, StmtKind, UnOp, token};
 use rustc_ast_pretty::pprust;
 use rustc_errors::{Applicability, Diag, PResult};

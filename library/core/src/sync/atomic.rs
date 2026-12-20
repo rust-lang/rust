@@ -49,9 +49,13 @@
 //! *happens-before* the other, according to the happens-before order of the memory model.
 //!
 //! The other possible cause of undefined behavior in the memory model are mixed-size accesses: Rust
-//! inherits the C++ limitation that non-synchronized conflicting atomic accesses may not partially
-//! overlap. In other words, every pair of non-synchronized atomic accesses must be either disjoint,
-//! access the exact same memory (including using the same access size), or both be reads.
+//! inherits the C++ limitation that non-synchronized atomic accesses may not partially overlap,
+//! with an exception that allows mixed-size accesses as long as all accesses are reads. In other
+//! words, every pair of non-synchronized atomic accesses must be either disjoint, access the exact
+//! same memory (including using the same access size), or both be reads. Any synchronization that
+//! would be incurred by this access itself is *not* considered to determine whether the two
+//! accesses are synchronized: a reads-from edge between differently-sized accesses can never add
+//! new synchronization, it can only be justified by synchronization that has already occurred.
 //!
 //! Each atomic access takes an [`Ordering`] which defines how the operation interacts with the
 //! happens-before order. These orderings behave the same as the corresponding [C++20 atomic

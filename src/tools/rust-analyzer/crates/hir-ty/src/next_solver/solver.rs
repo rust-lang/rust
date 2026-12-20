@@ -19,9 +19,11 @@ use crate::{
     db::GeneralConstId,
     next_solver::{
         AliasTy, AnyImplId, CanonicalVarKind, Clause, ClauseKind, CoercePredicate, ErrorGuaranteed,
-        GenericArgs, ImplOrTraitAssocTermId, OpaqueTyIdWrapper, ParamEnv, Predicate, PredicateKind,
-        RegionConstraint, SubtypePredicate, TermId, TraitAssocTermId, Ty, TyKind, TypingMode,
-        UnevaluatedConst, fold::fold_tys, util::sizedness_fast_path,
+        FreeConstAliasId, GeneralConstIdWrapper, GenericArgs, ImplOrTraitAssocTermId,
+        InherentAssocConstId, OpaqueTyIdWrapper, ParamEnv, Predicate, PredicateKind,
+        RegionConstraint, SubtypePredicate, TermId, TraitAssocConstId, TraitAssocTermId, Ty,
+        TyKind, TypingMode, UnevaluatedConst, UnevaluatedConstKind, fold::fold_tys,
+        util::sizedness_fast_path,
     },
 };
 
@@ -259,13 +261,22 @@ impl<'db> SolverDelegate for SolverContext<'db> {
         param_env: ParamEnv<'db>,
         uv: UnevaluatedConst<'db>,
     ) -> Option<Const<'db>> {
-        let ec = match uv.def.0 {
-            GeneralConstId::ConstId(c) => {
+        let ec = match uv.kind {
+            UnevaluatedConstKind::Projection { def_id: TraitAssocConstId(c) }
+            | UnevaluatedConstKind::Inherent { def_id: InherentAssocConstId(c) }
+            | UnevaluatedConstKind::Free { def_id: FreeConstAliasId(c) }
+            | UnevaluatedConstKind::Anon {
+                def_id: GeneralConstIdWrapper(GeneralConstId::ConstId(c)),
+            } => {
                 let subst = uv.args;
                 self.cx().db.const_eval(c, subst, None)
             }
-            GeneralConstId::StaticId(c) => self.cx().db.const_eval_static(c),
-            GeneralConstId::AnonConstId(c) => {
+            UnevaluatedConstKind::Anon {
+                def_id: GeneralConstIdWrapper(GeneralConstId::StaticId(c)),
+            } => self.cx().db.const_eval_static(c),
+            UnevaluatedConstKind::Anon {
+                def_id: GeneralConstIdWrapper(GeneralConstId::AnonConstId(c)),
+            } => {
                 let subst = uv.args;
                 self.cx().db.anon_const_eval(c, subst, None)
             }

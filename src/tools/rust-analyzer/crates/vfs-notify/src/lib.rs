@@ -354,7 +354,9 @@ impl NotifyActor {
 
     fn watch(&mut self, path: &Path) {
         if let Some((watcher, _)) = &mut self.watcher {
-            log_notify_error(watcher.watch(path, RecursiveMode::Recursive));
+            log_notify_error(watcher.watch(path, RecursiveMode::Recursive).map_err(|err| {
+                if err.paths.is_empty() { err.add_path(path.to_path_buf()) } else { err }
+            }));
         }
     }
 

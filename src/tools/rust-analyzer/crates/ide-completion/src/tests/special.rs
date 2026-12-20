@@ -337,8 +337,8 @@ impl<T> Sub for Wrap<T> {
 }
 "#,
         expect![[r#"
-            ct C2  = () (as Sub)        const C2: ()
-            ct CONST  = 0 (as Super) const CONST: u8
+            ct C2 (as Sub)  = ()        const C2: ()
+            ct CONST (as Super)  = 0 const CONST: u8
             fn func() (as Super)                fn()
             fn subfunc() (as Sub)               fn()
             me method(…) (as Super)        fn(&self)
@@ -1054,7 +1054,7 @@ fn main() {
 }
 "#,
         expect![[r#"
-            ct by_macro  = 1 (as MyTrait) pub const by_macro: u8
+            ct by_macro (as MyTrait)  = 1 pub const by_macro: u8
         "#]],
     )
 }

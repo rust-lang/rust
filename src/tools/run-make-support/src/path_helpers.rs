@@ -149,3 +149,14 @@ pub fn read_dir_entries_recursive<P: AsRef<Path>, F: FnMut(&Path)>(dir: P, mut c
 
     read_dir_entries_recursive_inner(dir, &mut callback);
 }
+
+/// Returns the `library/vendor` directory, which holds the vendored dependency closure of
+/// the library workspace, if the sources are vendored.
+///
+/// The sources are vendored in the official source tarballs and in any tree produced by
+/// `x vendor`. This is the closure that `-Zbuild-std` resolves; the root `vendor`
+/// directory holds the closure of the root workspace instead.
+pub fn library_vendor_dir() -> Option<PathBuf> {
+    let dir = source_root().join("library").join("vendor");
+    dir.is_dir().then_some(dir)
+}

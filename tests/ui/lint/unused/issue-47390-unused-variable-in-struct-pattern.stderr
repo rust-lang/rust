@@ -51,7 +51,12 @@ warning: unused variable: `corridors_of_light`
   --> $DIR/issue-47390-unused-variable-in-struct-pattern.rs:43:26
    |
 LL |     if let SoulHistory { corridors_of_light,
-   |                          ^^^^^^^^^^^^^^^^^^ help: try ignoring the field: `corridors_of_light: _`
+   |                          ^^^^^^^^^^^^^^^^^^
+   |
+help: try ignoring the field
+   |
+LL |     if let SoulHistory { corridors_of_light: _,
+   |                                            +++
 
 warning: variable `hours_are_suns` is assigned to, but never used
   --> $DIR/issue-47390-unused-variable-in-struct-pattern.rs:44:26
@@ -65,37 +70,67 @@ warning: unused variable: `fire`
   --> $DIR/issue-47390-unused-variable-in-struct-pattern.rs:50:32
    |
 LL |     let LovelyAmbition { lips, fire } = the_spirit;
-   |                                ^^^^ help: try ignoring the field: `fire: _`
+   |                                ^^^^
+   |
+help: try ignoring the field
+   |
+LL |     let LovelyAmbition { lips, fire: _ } = the_spirit;
+   |                                    +++
 
 warning: unused variable: `case`
   --> $DIR/issue-47390-unused-variable-in-struct-pattern.rs:59:23
    |
 LL |         Large::Suit { case } => {}
-   |                       ^^^^ help: try ignoring the field: `case: _`
+   |                       ^^^^
+   |
+help: try ignoring the field
+   |
+LL |         Large::Suit { case: _ } => {}
+   |                           +++
 
 warning: unused variable: `case`
   --> $DIR/issue-47390-unused-variable-in-struct-pattern.rs:64:24
    |
 LL |         &Large::Suit { case } => {}
-   |                        ^^^^ help: try ignoring the field: `case: _`
+   |                        ^^^^
+   |
+help: try ignoring the field
+   |
+LL |         &Large::Suit { case: _ } => {}
+   |                            +++
 
 warning: unused variable: `case`
   --> $DIR/issue-47390-unused-variable-in-struct-pattern.rs:69:24
    |
 LL |         (Large::Suit { case },) => {}
-   |                        ^^^^ help: try ignoring the field: `case: _`
+   |                        ^^^^
+   |
+help: try ignoring the field
+   |
+LL |         (Large::Suit { case: _ },) => {}
+   |                            +++
 
 warning: unused variable: `case`
   --> $DIR/issue-47390-unused-variable-in-struct-pattern.rs:74:24
    |
 LL |         [Large::Suit { case }] => {}
-   |                        ^^^^ help: try ignoring the field: `case: _`
+   |                        ^^^^
+   |
+help: try ignoring the field
+   |
+LL |         [Large::Suit { case: _ }] => {}
+   |                            +++
 
 warning: unused variable: `case`
   --> $DIR/issue-47390-unused-variable-in-struct-pattern.rs:79:29
    |
 LL |         Tuple(Large::Suit { case }, ()) => {}
-   |                             ^^^^ help: try ignoring the field: `case: _`
+   |                             ^^^^
+   |
+help: try ignoring the field
+   |
+LL |         Tuple(Large::Suit { case: _ }, ()) => {}
+   |                                 +++
 
 warning: value assigned to `hours_are_suns` is never read
   --> $DIR/issue-47390-unused-variable-in-struct-pattern.rs:46:9

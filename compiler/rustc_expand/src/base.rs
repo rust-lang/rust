@@ -1140,7 +1140,6 @@ pub trait LintStoreExpand {
         sess: &Session,
         features: &Features,
         registered_lint_tools: &RegisteredTools,
-        node_id: NodeId,
         attrs: &[Attribute],
         items: &[Box<Item>],
         name: Symbol,

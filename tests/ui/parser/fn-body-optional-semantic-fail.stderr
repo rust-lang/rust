@@ -2,33 +2,49 @@ error: free function without a body
   --> $DIR/fn-body-optional-semantic-fail.rs:7:5
    |
 LL |     fn f1();
-   |     ^^^^^^^-
-   |            |
-   |            help: provide a definition for the function: `{ <body> }`
+   |     ^^^^^^^^
+   |
+help: provide a definition for the function
+   |
+LL -     fn f1();
+LL +     fn f1() { <body> }
+   |
 
 error: free function without a body
   --> $DIR/fn-body-optional-semantic-fail.rs:8:5
    |
 LL |     fn f1_rpit() -> impl Trait;
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^-
-   |                               |
-   |                               help: provide a definition for the function: `{ <body> }`
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: provide a definition for the function
+   |
+LL -     fn f1_rpit() -> impl Trait;
+LL +     fn f1_rpit() -> impl Trait { <body> }
+   |
 
 error: associated function in `impl` without body
   --> $DIR/fn-body-optional-semantic-fail.rs:18:9
    |
 LL |         fn f1();
-   |         ^^^^^^^-
-   |                |
-   |                help: provide a definition for the function: `{ <body> }`
+   |         ^^^^^^^^
+   |
+help: provide a definition for the function
+   |
+LL -         fn f1();
+LL +         fn f1() { <body> }
+   |
 
 error: associated function in `impl` without body
   --> $DIR/fn-body-optional-semantic-fail.rs:23:9
    |
 LL |         fn f3();
-   |         ^^^^^^^-
-   |                |
-   |                help: provide a definition for the function: `{ <body> }`
+   |         ^^^^^^^^
+   |
+help: provide a definition for the function
+   |
+LL -         fn f3();
+LL +         fn f3() { <body> }
+   |
 
 error: incorrect function inside `extern` block
   --> $DIR/fn-body-optional-semantic-fail.rs:29:12

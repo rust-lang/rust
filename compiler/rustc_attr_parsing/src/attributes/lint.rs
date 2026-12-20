@@ -10,9 +10,9 @@ use thin_vec::ThinVec;
 use crate::attributes::{AcceptMapping, AttributeParser, AttributeStability};
 use crate::context::{AcceptContext, ExpectStringLiteral, FinalizeContext};
 use crate::diagnostics::{
-    DeprecatedLintName, MalformedLintAttributeInput, MalformedLintAttributeInputHelp, RemovedLint,
-    RenamedLint, RenamedLintSuggestion, UnknownLint, UnknownLintSuggestion,
-    UnknownToolInScopedLint,
+    DeprecatedLintName, IgnoredUnlessCrateSpecified, MalformedLintAttributeInput,
+    MalformedLintAttributeInputHelp, RemovedLint, RenamedLint, RenamedLintSuggestion, UnknownLint,
+    UnknownLintSuggestion, UnknownToolInScopedLint,
 };
 use crate::parser::{ArgParser, MetaItemOrLitParser};
 use crate::target_checking::AllowedTargets;
@@ -80,18 +80,31 @@ impl LintParser {
                                 let lint_name =
                                     LintName { tool: tool.map(|tool| tool.name), name: lint_name };
 
-                                let lint_name_normalized = if let Some((_lint_ids, new_lint_name)) =
+                                let Some((lint_ids, lint_name_normalized)) =
                                     LintParser::check_lint_name(
                                         lint_name,
                                         tool.map(|tool| tool.span),
                                         p.span(),
                                         cx,
-                                    ) {
-                                    new_lint_name
-                                } else {
+                                    )
+                                else {
                                     // Discard lint attributes with unknown lints in them
                                     continue;
                                 };
+
+                                for lint in lint_ids {
+                                    if lint.lint.crate_level_only && cx.target != Target::Crate {
+                                        cx.emit_lint(
+                                            UNUSED_ATTRIBUTES,
+                                            IgnoredUnlessCrateSpecified {
+                                                level: kind.sym(),
+                                                lint_name: lint_name_normalized,
+                                            },
+                                            item.span(),
+                                        );
+                                        break;
+                                    }
+                                }
 
                                 self.lints.push(LintCheck {
                                     lint_name_normalized,
@@ -140,9 +153,7 @@ impl LintParser {
                 }
             }
 
-            // FIXME(164898) Lint attributes are unique because they're parsed twice with `ShouldEmit::ErrorsAndLints`
-            // To avoid emitting the lint twice, we check `cx.parse_filter`, which will be `Some` during AST linting
-            if parsers.is_empty() && cx.parse_filter.is_none() && !has_invalid_reason_key {
+            if parsers.is_empty() && !has_invalid_reason_key {
                 cx.emit_lint(
                     UNUSED_ATTRIBUTES,
                     diagnostics::Unused {
@@ -168,13 +179,6 @@ impl LintParser {
         let lint_result =
             cx.sess.lint_store.as_ref().unwrap().check_lint_name(lint_name, cx.lint_tools.unwrap());
 
-        // FIXME(164898) Lint attributes are parsed twice, once on the AST and once on the HIR
-        // Both times emit diagnostics, for historic reasons
-        // We only want to emit these lints once, on the HIR.
-        // On the AST the parse filter will be `Some` (since we're only parsing lint attributes then)
-        // #164898 will fix this, after that PR this check can be removed
-        let should_lint = cx.parse_filter.is_none();
-
         let (ids, name) = match lint_result {
             CheckLintNameResult::Ok(ids) => (ids, lint_name),
 
@@ -182,17 +186,11 @@ impl LintParser {
                 let name = match new_lint_name {
                     None => lint_name,
                     Some(replacement) => {
-                        if should_lint {
-                            cx.emit_lint(
-                                RENAMED_AND_REMOVED_LINTS,
-                                DeprecatedLintName {
-                                    lint_name,
-                                    suggestion: lint_span,
-                                    replacement,
-                                },
-                                lint_span,
-                            );
-                        }
+                        cx.emit_lint(
+                            RENAMED_AND_REMOVED_LINTS,
+                            DeprecatedLintName { lint_name, suggestion: lint_span, replacement },
+                            lint_span,
+                        );
                         replacement
                     }
                 };
@@ -208,27 +206,23 @@ impl LintParser {
             }
 
             CheckLintNameResult::NoTool(tool_name) => {
-                if should_lint {
-                    cx.emit_err(UnknownToolInScopedLint {
-                        span: Some(tool_span.unwrap()),
-                        tool_name,
-                        lint_name,
-                        is_nightly_build: cx.sess.is_nightly_build(),
-                    });
-                }
+                cx.emit_err(UnknownToolInScopedLint {
+                    span: Some(tool_span.unwrap()),
+                    tool_name,
+                    lint_name,
+                    is_nightly_build: cx.sess.is_nightly_build(),
+                });
                 return None;
             }
 
             CheckLintNameResult::Renamed(replacement) => {
-                if should_lint {
-                    let suggestion =
-                        RenamedLintSuggestion::WithSpan { suggestion: lint_span, replacement };
-                    cx.emit_lint(
-                        RENAMED_AND_REMOVED_LINTS,
-                        RenamedLint { name: lint_name, replacement, suggestion },
-                        lint_span,
-                    );
-                }
+                let suggestion =
+                    RenamedLintSuggestion::WithSpan { suggestion: lint_span, replacement };
+                cx.emit_lint(
+                    RENAMED_AND_REMOVED_LINTS,
+                    RenamedLint { name: lint_name, replacement, suggestion },
+                    lint_span,
+                );
 
                 // If this lint was renamed, apply the new lint instead of ignoring the
                 // attribute. Ignore any errors or warnings that happen because the new
@@ -251,31 +245,22 @@ impl LintParser {
             }
 
             CheckLintNameResult::Removed(reason) => {
-                if should_lint {
-                    cx.emit_lint(
-                        RENAMED_AND_REMOVED_LINTS,
-                        RemovedLint { name: lint_name, reason },
-                        lint_span,
-                    );
-                }
+                cx.emit_lint(
+                    RENAMED_AND_REMOVED_LINTS,
+                    RemovedLint { name: lint_name, reason },
+                    lint_span,
+                );
                 return None;
             }
 
             CheckLintNameResult::NoLint(suggestion) => {
-                if should_lint {
-                    let suggestion = suggestion.map(|(replacement, from_rustc)| {
-                        UnknownLintSuggestion::WithSpan {
-                            suggestion: lint_span,
-                            replacement,
-                            from_rustc,
-                        }
+                let suggestion =
+                    suggestion.map(|(replacement, from_rustc)| UnknownLintSuggestion::WithSpan {
+                        suggestion: lint_span,
+                        replacement,
+                        from_rustc,
                     });
-                    cx.emit_lint(
-                        UNKNOWN_LINTS,
-                        UnknownLint { name: lint_name, suggestion },
-                        lint_span,
-                    );
-                }
+                cx.emit_lint(UNKNOWN_LINTS, UnknownLint { name: lint_name, suggestion }, lint_span);
                 return None;
             }
         };

@@ -42,3 +42,5 @@ pub type Test4 = WrapperUnion<Tuple>;
 //~^ ERROR homogeneous_aggregate: Ok(Homogeneous(Reg { kind: Float, size: Size(4 bytes) }))
 
 fn main() {}
+
+//@ reference: layout.repr.transparent.layout-abi

@@ -48,7 +48,7 @@ pub struct TypeckResults<'tcx> {
     /// Stores the types for various nodes in the AST. Note that this table
     /// is not guaranteed to be populated outside inference. See
     /// typeck::check::fn_ctxt for details.
-    node_types: ItemLocalMap<Ty<'tcx>>,
+    node_types: IndexVec<ItemLocalId, Option<Ty<'tcx>>>,
 
     /// Stores the type parameters which were instantiated to obtain the type
     /// of this node. This only applies to nodes that refer to entities
@@ -286,7 +286,7 @@ impl<'tcx> TypeckResults<'tcx> {
 
     pub fn type_dependent_def(&self, id: HirId) -> Option<(DefKind, DefId)> {
         validate_hir_id_for_typeck_results(self.hir_owner, id);
-        self.type_dependent_defs.get(&id.local_id).cloned().and_then(|r| r.ok())
+        self.type_dependent_defs.get(&id.local_id).copied().and_then(|r| r.ok())
     }
 
     pub fn type_dependent_def_id(&self, id: HirId) -> Option<DefId> {
@@ -307,7 +307,7 @@ impl<'tcx> TypeckResults<'tcx> {
 
     pub fn splatted_def(&self, id: HirId) -> Option<SplattedDef<'tcx>> {
         validate_hir_id_for_typeck_results(self.hir_owner, id);
-        self.splatted_defs.get(&id.local_id).cloned().and_then(|r| r.ok())
+        self.splatted_defs.get(&id.local_id).copied().and_then(|r| r.ok())
     }
 
     pub fn splatted_defs_mut(
@@ -325,11 +325,11 @@ impl<'tcx> TypeckResults<'tcx> {
     }
 
     pub fn field_index(&self, id: HirId) -> FieldIdx {
-        self.field_indices().get(id).cloned().expect("no index for a field")
+        self.field_indices().get(id).copied().expect("no index for a field")
     }
 
     pub fn opt_field_index(&self, id: HirId) -> Option<FieldIdx> {
-        self.field_indices().get(id).cloned()
+        self.field_indices().get(id).copied()
     }
 
     pub fn user_provided_types(&self) -> LocalTableInContext<'_, CanonicalUserType<'tcx>> {
@@ -342,12 +342,16 @@ impl<'tcx> TypeckResults<'tcx> {
         LocalTableInContextMut { hir_owner: self.hir_owner, data: &mut self.user_provided_types }
     }
 
-    pub fn node_types(&self) -> LocalTableInContext<'_, Ty<'tcx>> {
-        LocalTableInContext { hir_owner: self.hir_owner, data: &self.node_types }
+    pub fn node_types(&self) -> DenseLocalTableInContext<'_, Ty<'tcx>> {
+        DenseLocalTableInContext { hir_owner: self.hir_owner, data: &self.node_types }
     }
 
-    pub fn node_types_mut(&mut self) -> LocalTableInContextMut<'_, Ty<'tcx>> {
-        LocalTableInContextMut { hir_owner: self.hir_owner, data: &mut self.node_types }
+    pub fn node_types_mut(&mut self) -> DenseLocalTableInContextMut<'_, Ty<'tcx>> {
+        DenseLocalTableInContextMut { hir_owner: self.hir_owner, data: &mut self.node_types }
+    }
+
+    pub fn reserve_node_types_like(&mut self, other: &TypeckResults<'_>) {
+        self.node_types.raw.reserve(other.node_types.len());
     }
 
     pub fn node_type(&self, id: HirId) -> Ty<'tcx> {
@@ -358,7 +362,7 @@ impl<'tcx> TypeckResults<'tcx> {
 
     pub fn node_type_opt(&self, id: HirId) -> Option<Ty<'tcx>> {
         validate_hir_id_for_typeck_results(self.hir_owner, id);
-        self.node_types.get(&id.local_id).cloned()
+        self.node_types.get(id.local_id).copied().flatten()
     }
 
     pub fn node_args_mut(&mut self) -> LocalTableInContextMut<'_, GenericArgs<'tcx>> {
@@ -367,12 +371,12 @@ impl<'tcx> TypeckResults<'tcx> {
 
     pub fn node_args(&self, id: HirId) -> GenericArgs<'tcx> {
         validate_hir_id_for_typeck_results(self.hir_owner, id);
-        self.node_args.get(&id.local_id).cloned().unwrap_or_else(|| GenericArgs::empty())
+        self.node_args.get(&id.local_id).copied().unwrap_or_else(|| GenericArgs::empty())
     }
 
     pub fn node_args_opt(&self, id: HirId) -> Option<GenericArgs<'tcx>> {
         validate_hir_id_for_typeck_results(self.hir_owner, id);
-        self.node_args.get(&id.local_id).cloned()
+        self.node_args.get(&id.local_id).copied()
     }
 
     /// Returns the type of a pattern as a monotype. Like [`expr_ty`], this function
@@ -770,6 +774,71 @@ impl<'a, V> LocalTableInContextMut<'a, V> {
             validate_hir_id_for_typeck_results(self.hir_owner, id);
             (id.local_id, value)
         }))
+    }
+}
+
+pub struct DenseLocalTableInContext<'a, V> {
+    hir_owner: OwnerId,
+    data: &'a IndexVec<ItemLocalId, Option<V>>,
+}
+
+impl<'a, V> DenseLocalTableInContext<'a, V> {
+    pub fn contains_key(&self, id: HirId) -> bool {
+        validate_hir_id_for_typeck_results(self.hir_owner, id);
+        self.data.contains(id.local_id)
+    }
+
+    pub fn get(&self, id: HirId) -> Option<&'a V> {
+        validate_hir_id_for_typeck_results(self.hir_owner, id);
+        self.data.get(id.local_id).and_then(Option::as_ref)
+    }
+
+    pub fn items(
+        &self,
+    ) -> UnordItems<(hir::ItemLocalId, &'a V), impl Iterator<Item = (hir::ItemLocalId, &'a V)>>
+    {
+        UnordItems::new(self.data.iter_enumerated().filter_map(|(id, v)| Some((id, v.as_ref()?))))
+    }
+
+    pub fn items_in_stable_order(&self) -> Vec<(ItemLocalId, &'a V)> {
+        self.data.iter_enumerated().filter_map(|(id, v)| Some((id, v.as_ref()?))).collect()
+    }
+}
+
+impl<'a, V> ::std::ops::Index<HirId> for DenseLocalTableInContext<'a, V> {
+    type Output = V;
+
+    fn index(&self, key: HirId) -> &V {
+        self.get(key).unwrap_or_else(|| {
+            bug!("LocalTableInContext({:?}): key {:?} not found", self.hir_owner, key)
+        })
+    }
+}
+
+pub struct DenseLocalTableInContextMut<'a, V> {
+    hir_owner: OwnerId,
+    data: &'a mut IndexVec<ItemLocalId, Option<V>>,
+}
+
+impl<'a, V> DenseLocalTableInContextMut<'a, V> {
+    pub fn get_mut(&mut self, id: HirId) -> Option<&mut V> {
+        validate_hir_id_for_typeck_results(self.hir_owner, id);
+        self.data.get_mut(id.local_id).and_then(Option::as_mut)
+    }
+
+    pub fn get(&mut self, id: HirId) -> Option<&V> {
+        validate_hir_id_for_typeck_results(self.hir_owner, id);
+        self.data.get(id.local_id).and_then(Option::as_ref)
+    }
+
+    pub fn insert(&mut self, id: HirId, val: V) -> Option<V> {
+        validate_hir_id_for_typeck_results(self.hir_owner, id);
+        self.data.insert(id.local_id, val)
+    }
+
+    pub fn remove(&mut self, id: HirId) -> Option<V> {
+        validate_hir_id_for_typeck_results(self.hir_owner, id);
+        self.data.remove(id.local_id)
     }
 }
 

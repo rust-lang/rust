@@ -661,6 +661,8 @@ impl<'tcx> fmt::Display for UndefinedBehaviorInfo<'tcx> {
 pub enum InvalidProgramInfo<'tcx> {
     /// Resolution can fail if we are in a too generic context.
     TooGeneric,
+    /// The static item referred to itself directly.
+    RecursiveStatic,
     /// Normalization failed during concrete evaluation.
     NormalizationFailure(NormalizationError<'tcx>),
     /// Abort in case errors are already reported.
@@ -692,6 +694,9 @@ impl<'tcx> fmt::Display for InvalidProgramInfo<'tcx> {
             }
             Layout(e) => write!(f, "{e}"),
             ErroneousVtable(_) => write!(f, "encountered an erroneous vtable"),
+            RecursiveStatic => {
+                write!(f, "encountered static that tried to access itself during initialization")
+            }
         }
     }
 }

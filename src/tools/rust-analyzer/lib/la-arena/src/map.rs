@@ -73,7 +73,7 @@ impl<T, V> ArenaMap<Idx<T>, V> {
     }
 
     /// Returns an iterator over the values in the map.
-    pub fn values(&self) -> impl DoubleEndedIterator<Item = &V> {
+    pub fn values(&self) -> impl DoubleEndedIterator<Item = &V> + Clone {
         self.v.iter().filter_map(|o| o.as_ref())
     }
 
@@ -83,7 +83,7 @@ impl<T, V> ArenaMap<Idx<T>, V> {
     }
 
     /// Returns an iterator over the arena indexes and values in the map.
-    pub fn iter(&self) -> impl DoubleEndedIterator<Item = (Idx<T>, &V)> {
+    pub fn iter(&self) -> impl DoubleEndedIterator<Item = (Idx<T>, &V)> + Clone {
         self.v.iter().enumerate().filter_map(|(idx, o)| Some((Self::from_idx(idx), o.as_ref()?)))
     }
 

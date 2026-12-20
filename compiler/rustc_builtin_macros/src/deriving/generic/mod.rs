@@ -304,8 +304,8 @@ impl<'a> TraitDef<'a> {
             }
             _ => unreachable!(),
         };
-        let mut where_clause = ast::WhereClause::default();
-        where_clause.span = generics.where_clause.span;
+        let mut where_clause =
+            ast::WhereClause { span: generics.where_clause.span, ..Default::default() };
         let ctxt = self.span.ctxt();
 
         let mut ty_param_names = Vec::with_capacity(generics.params.len());

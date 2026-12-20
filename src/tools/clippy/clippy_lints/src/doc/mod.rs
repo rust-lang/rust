@@ -1193,7 +1193,7 @@ fn check_doc<'a, Events: Iterator<Item = (pulldown_cmark::Event<'a>, Range<usize
                             refdefspan,
                             "link reference defined in quote",
                             |diag| {
-                                diag.span_suggestion_short(
+                                diag.span_suggestion_label(
                                     refdefspan.shrink_to_hi(),
                                     "for an intra-doc link, add `[]` between the label and the colon",
                                     "[]",
@@ -1237,7 +1237,7 @@ fn check_doc<'a, Events: Iterator<Item = (pulldown_cmark::Event<'a>, Range<usize
                                 refdefspan,
                                 "link reference defined in list item",
                                 |diag| {
-                                    diag.span_suggestion_short(
+                                    diag.span_suggestion_label(
                                         refdefspan.shrink_to_hi(),
                                         "for an intra-doc link, add `[]` between the label and the colon",
                                         "[]",

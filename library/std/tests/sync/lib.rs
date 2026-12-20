@@ -38,6 +38,62 @@ mod rwlock;
 #[path = "../common/mod.rs"]
 mod common;
 
+use std::mem::DropGuard;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
+/// Checks backward compatibility for callers that require a lock guard to implement `Drop`.
+///
+/// Suppose we move `Drop` fields of `MutexGuard` into an inner type, and `MutexGuard` becomes a
+/// wrapper or tuple struct. This will cause `MutexGuard` to no longer implement `Drop`.
+///
+/// In other words, this would stop compiling:
+///
+/// ```compile_fail,E0277
+/// use std::sync::{Mutex, MutexGuard as InnerGuard};
+///
+/// struct MutexGuard<'a>(InnerGuard<'a, ()>);
+///
+/// fn requires_drop<G: Drop>(_: G) {}
+///
+/// let mutex = Mutex::new(());
+/// requires_drop(mutex.lock().unwrap());
+/// requires_drop(MutexGuard(mutex.lock().unwrap()));
+/// ```
+///
+/// The [`drop_bounds`] lint explains why a struct does not inherit `Drop` from its fields.
+///
+/// [`drop_bounds`]: https://doc.rust-lang.org/rustc/lints/listing/warn-by-default.html#drop-bounds
+#[expect(drop_bounds, reason = "callers can require the public guard to implement `Drop`")]
+fn assert_drop<G: Drop>() {}
+
+// A panic before a mapping callback runs can still unlock and poison the lock. Checking the
+// panic message distinguishes that failure from a panic inside the callback.
+#[track_caller]
+fn assert_panics_with(expected: &str, f: impl FnOnce()) {
+    let payload = catch_unwind(AssertUnwindSafe(f)).unwrap_err();
+
+    assert_eq!(payload.downcast_ref::<&str>(), Some(&expected));
+}
+
+/// Runs `f` while the thread is unwinding and returns its result after catching the panic.
+///
+/// Lock poisoning depends on the panic state when a thread acquires a guard. This helper lets a
+/// test acquire a guard during unwinding and continue to use it after the panic is caught.
+///
+/// Important: Check the result outside of `f`. A failed assertion during unwinding would cause a
+/// second panic and abort the test process.
+#[track_caller]
+fn run_while_unwinding<T>(f: impl FnOnce() -> T) -> T {
+    let mut result = None;
+
+    assert_panics_with("unwind", || {
+        let _guard = DropGuard::new((), |()| result = Some(f()));
+        panic!("unwind");
+    });
+
+    result.unwrap()
+}
+
 #[track_caller]
 fn result_unwrap<T, E: std::fmt::Debug>(x: Result<T, E>) -> T {
     x.unwrap()

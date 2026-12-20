@@ -26,6 +26,9 @@ fn main() {
             if key == "DYLD_ROOT_PATH" {
                 continue;
             }
+            if key == "LD_ORIGIN_PATH" {
+                continue;
+            }
             panic!("found env value {:?} {:?}", key, value);
         }
         return;

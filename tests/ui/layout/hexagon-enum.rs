@@ -35,3 +35,6 @@ const TANGERINE: usize = 0x8100_0000; // hack to get negative numbers without ne
 #[rustc_dump_layout(debug)]
 #[repr(C)]
 enum T { Tangerine = TANGERINE as isize } //~ ERROR: layout_of
+
+//@ reference: layout.repr.c.enum.discriminant
+//@ reference: layout.repr.c.enum.size-align

@@ -34,8 +34,8 @@ use crate::{
         LifetimeElisionKind, PathDiagnosticCallbackData, const_param_ty,
     },
     next_solver::{
-        AliasTermKind, Binder, Clause, Const, DbInterner, EarlyBinder, ErrorGuaranteed, GenericArg,
-        GenericArgs, Predicate, ProjectionPredicate, Region, TraitRef, Ty,
+        AliasTermKind, Binder, Clause, Const, DbInterner, EarlyBinder, GenericArg, GenericArgs,
+        Predicate, ProjectionPredicate, Region, TraitRef, Ty,
     },
 };
 
@@ -811,14 +811,7 @@ impl<'a, 'b, 'db> PathLoweringContext<'a, 'b, 'db> {
             }
 
             fn parent_arg(&mut self, _param_idx: u32, param_id: GenericParamId) -> GenericArg<'db> {
-                let interner = self.ctx.interner();
-                match param_id {
-                    GenericParamId::TypeParamId(_) => {
-                        Ty::new_error(interner, ErrorGuaranteed).into()
-                    }
-                    GenericParamId::ConstParamId(_) => Region::error(interner).into(),
-                    GenericParamId::LifetimeParamId(_) => Const::error(interner).into(),
-                }
+                GenericArg::error_from_id(self.ctx.interner(), param_id)
             }
 
             fn report_elided_lifetimes_in_path(

@@ -193,6 +193,40 @@ pub fn vec_array(n: usize) -> Vec<[u32; 1_000_000]> {
     vec![[0; 1_000_000]; 3]
 }
 
+// The vec![] optimization to __rust_alloc_zeroed is implemented via specialization. The tests below
+// that collect an iterator instead rely on LLVM to recognize a `memset` with 0 on a fresh
+// allocation. The LLVM behavior is not guaranteed, but we should not regress by accident.
+
+// CHECK-LABEL: @vec_collect_repeat_take
+#[no_mangle]
+pub fn vec_collect_repeat_take(n: usize) -> Vec<u32> {
+    // CHECK-NOT: call {{.*}}reserve
+    // CHECK-NOT: call {{.*}}__rust_alloc(
+
+    // CHECK: call {{.*}}__rust_alloc_zeroed(
+
+    // CHECK-NOT: call {{.*}}reserve
+    // CHECK-NOT: call {{.*}}__rust_alloc(
+
+    // CHECK: ret void
+    std::iter::repeat(0u32).take(n).collect()
+}
+
+// CHECK-LABEL: @vec_collect_repeat_n
+#[no_mangle]
+pub fn vec_collect_repeat_n(n: usize) -> Vec<u32> {
+    // CHECK-NOT: call {{.*}}reserve
+    // CHECK-NOT: call {{.*}}__rust_alloc(
+
+    // CHECK: call {{.*}}__rust_alloc_zeroed(
+
+    // CHECK-NOT: call {{.*}}reserve
+    // CHECK-NOT: call {{.*}}__rust_alloc(
+
+    // CHECK: ret void
+    std::iter::repeat(0u32).take(n).collect()
+}
+
 // Ensure that __rust_alloc_zeroed gets the right attributes for LLVM to optimize it away.
 // CHECK: declare noalias noundef ptr @{{.*}}__rust_alloc_zeroed(i64 noundef, i64 allocalign noundef range(i64 1, -9223372036854775807)) unnamed_addr [[RUST_ALLOC_ZEROED_ATTRS:#[0-9]+]]
 

@@ -567,11 +567,25 @@ fn parse_arg(
             ) => FormatArg::SelfUpper,
 
             // Generic parameters.
-            (Mode::DiagnosticOnMove | Mode::DiagnosticOnTypeError, generic_param) => {
-                if let AstTarget::Struct(_, generics, _)
-                | AstTarget::Enum(_, generics, _)
-                | AstTarget::Union(_, generics, _) = ast_target
-                {
+            (
+                Mode::DiagnosticOnMove | Mode::DiagnosticOnTypeError | Mode::DiagnosticOnConst,
+                generic_param,
+            ) => {
+                let generics = match (mode, ast_target) {
+                    (
+                        Mode::DiagnosticOnMove | Mode::DiagnosticOnTypeError,
+                        AstTarget::Struct(_, generics, _)
+                        | AstTarget::Enum(_, generics, _)
+                        | AstTarget::Union(_, generics, _),
+                    ) => Some(generics),
+                    (Mode::DiagnosticOnConst, AstTarget::Impl(impl_))
+                        if impl_.of_trait.is_some() =>
+                    {
+                        Some(&impl_.generics)
+                    }
+                    _ => None,
+                };
+                if let Some(generics) = generics {
                     let has_generic = generics.params.iter().any(|param| {
                         !matches!(param.kind, GenericParamKind::Lifetime)
                             && param.ident.name == generic_param
@@ -585,6 +599,9 @@ fn parse_arg(
                             }
                             Mode::DiagnosticOnTypeError => {
                                 FormatWarning::UnknownOnTypeErrorParam { name: generic_param }
+                            }
+                            Mode::DiagnosticOnConst => {
+                                FormatWarning::UnknownOnConstParam { name: generic_param }
                             }
                             _ => unreachable!(),
                         };
@@ -601,12 +618,9 @@ fn parse_arg(
             // but at this time we are not aware of what generic parameters the trait actually has.
             // If we find `ItemContext` or something we have to assume that's a generic parameter.
             // We lint against that in `check_attr.rs` though.
-            (
-                Mode::RustcOnUnimplemented
-                | Mode::DiagnosticOnUnimplemented
-                | Mode::DiagnosticOnConst,
-                generic_param,
-            ) => FormatArg::GenericParam { generic_param, span },
+            (Mode::RustcOnUnimplemented | Mode::DiagnosticOnUnimplemented, generic_param) => {
+                FormatArg::GenericParam { generic_param, span }
+            }
 
             // Generics are explicitly not allowed, we print those back as is.
             (Mode::DiagnosticOnUnknown | Mode::DiagnosticOnUnmatchedArgs, as_is) => {

@@ -19,3 +19,5 @@ fn main() {
     let x: i8 = ------128; //~ WARN use of a double negation
     //~^ ERROR this arithmetic operation will overflow
 }
+
+//@ reference: expr.operator.int-overflow.unary-neg

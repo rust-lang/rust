@@ -1118,7 +1118,8 @@ pub fn trait_(
     ast_from_text(&text)
 }
 
-// FIXME: remove when no one depends on `generate_impl_text_inner`
+// FIXME: This is currently only used because `type_bound` can't create "maybe" bounds like
+// `?Sized`. Remove this once it can do so.
 pub fn type_bound_text(bound: &str) -> ast::TypeBound {
     ast_from_text(&format!("fn f<T: {bound}>() {{ }}"))
 }
@@ -1127,6 +1128,7 @@ pub fn type_bound(bound: ast::Type) -> ast::TypeBound {
     ast_from_text(&format!("fn f<T: {bound}>() {{ }}"))
 }
 
+/// Returns `None` if `bounds` is empty
 pub fn type_bound_list(
     bounds: impl IntoIterator<Item = ast::TypeBound>,
 ) -> Option<ast::TypeBoundList> {

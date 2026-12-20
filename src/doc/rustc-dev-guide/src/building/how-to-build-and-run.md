@@ -58,8 +58,8 @@ and requires disk space to store the full history of every file and directory.
 Instead, it is possible to tell git to perform a _partial clone_, which will only fully retrieve
 the current file contents, but will automatically retrieve further file contents when you, e.g.,
 jump back in the history.
-All git commands will continue to work as usual, at the price of requiring an internet connection
-to visit not-yet-loaded points in history.
+All git commands will continue to work as usual,
+at the price of requiring an internet connection to visit not-yet-loaded points in history.
 
 ```bash
 git clone --filter='blob:none' https://github.com/rust-lang/rust.git
@@ -74,12 +74,12 @@ cd rust
 
 An older alternative to partial clones is to use shallow clone the repository instead.
 To do so, you can use the `--depth N` option with the `git clone` command.
-This instructs `git` to perform a "shallow clone", cloning the repository but truncating it to
-the last `N` commits.
+This instructs `git` to perform a "shallow clone",
+cloning the repository but truncating it to the last `N` commits.
 
 Passing `--depth 1` tells `git` to clone the repository but truncate the history to the latest
-commit that is on the `main` branch, which is usually fine for browsing the source code or
-building the compiler.
+commit that is on the `main` branch,
+which is usually fine for browsing the source code or building the compiler.
 
 ```bash
 git clone --depth 1 https://github.com/rust-lang/rust.git
@@ -99,8 +99,8 @@ cd rust
 Bootstrap is the build tool for the `rust` repository.
 It can build docs, run tests, and build the compiler and standard library.
 
-This chapter focuses on the basics to be productive, but
-if you want to learn more about bootstrap, [read this chapter][bootstrap].
+This chapter focuses on the basics to be productive, but if you want to learn more about bootstrap,
+[read this chapter][bootstrap].
 
 [bootstrap]: ./bootstrapping/intro.md
 [windows-security-exclusions]: https://support.microsoft.com/windows/add-an-exclusion-to-windows-security-811816c0-4dfd-af4a-47e4-c301afe13b26
@@ -170,14 +170,14 @@ Alternatively, you can write `bootstrap.toml` by hand.
 See `bootstrap.example.toml` for all the available settings and what they do.
 See `src/bootstrap/defaults` for common settings to change.
 
-If you have already built `rustc` and you change settings related to LLVM, then you may have to
-execute `./x clean --all` for subsequent configuration changes to take effect.
+If you have already built `rustc` and you change settings related to LLVM,
+then you may have to execute `./x clean --all` for subsequent configuration changes to take effect.
 Note that `./x clean` will not cause a rebuild of LLVM.
 
 ## Common `x` commands
 
-Here are the basic invocations of the `x` commands most commonly used when
-working on `rustc`, `std`, `rustdoc`, and other tools.
+Here are the basic invocations of the `x` commands most commonly used when working on `rustc`,
+`std`, `rustdoc`, and other tools.
 
 | Command     | When to use it                                                                                               |
 | ----------- | ------------------------------------------------------------------------------------------------------------ |
@@ -207,8 +207,8 @@ Note that building will require a relatively large amount of storage space.
 You may want to have upwards of 10 or 15 gigabytes available to build the compiler.
 
 Once you've created a `bootstrap.toml`, you are now ready to run `x`.
-There are a lot of options here, but let's start with what is
-probably the best "go to" command for building a local compiler:
+There are a lot of options here,
+but let's start with what is probably the best "go to" command for building a local compiler:
 
 ```console
 ./x build library
@@ -237,23 +237,24 @@ The **full** `rustc` build (what you get with `./x build
 --stage 2 rustc`) has quite a few more steps:
 
 - Build `rustc` with the stage1 compiler.
-  - The resulting compiler here is called the "stage2" compiler, which uses stage1 std from the previous command.
+  - The resulting compiler here is called the "stage2" compiler,
+    which uses stage1 std from the previous command.
 - Build `librustdoc` and a bunch of other things with the stage2 compiler.
 
 You almost never need to do this.
 
 ### Build specific components
 
-If you are working on the standard library, you probably don't need to build
-every other default component.
+If you are working on the standard library,
+you probably don't need to build every other default component.
 Instead, you can build a specific component by providing its name, like this:
 
 ```bash
 ./x build --stage 1 library
 ```
 
-If you choose the `library` profile when running `x setup`, you can omit `--stage 1` (it's the
-default).
+If you choose the `library` profile when running `x setup`,
+you can omit `--stage 1` (it's the default).
 
 If you want to build a tool, you can use:
 
@@ -267,14 +268,14 @@ You can also check the [the section on tool tests][tool-tests-link].
 
 ## Creating a rustup toolchain
 
-Once you have successfully built `rustc`, you will have created a bunch
-of files in your `build` directory.
+Once you have successfully built `rustc`,
+you will have created a bunch of files in your `build` directory.
 In order to actually run the resulting `rustc`, we recommend creating rustup toolchains.
-The first command listed below creates the stage1 toolchain, which was built in the
-steps above, with the name `stage1`.
+The first command listed below creates the stage1 toolchain, which was built in the steps above,
+with the name `stage1`.
 The second command creates the stage2 toolchain using the stage1 compiler.
-This will be needed in the future
-if running the entire test suite, but will not be built in this page.
+This will be needed in the future if running the entire test suite,
+but will not be built in this page.
 Building stage2 is done with the same `./x build` command as for stage1,
 specifying that the stage is 2 instead.
 
@@ -284,8 +285,8 @@ rustup toolchain link stage2 build/host/stage2
 ```
 
 Now you can run the `rustc` you built with via the toolchain.
-If you run with `-vV`, you should see a version number ending in `-dev`, indicating a build from
-your local environment:
+If you run with `-vV`, you should see a version number ending in `-dev`,
+indicating a build from your local environment:
 
 ```bash
 $ rustc +stage1 -vV
@@ -303,12 +304,11 @@ so the rustup toolchain will be updated whenever `x build` or `x test` are run f
 that toolchain/stage.
 
 **Note:** the toolchain we've built does not include `cargo`.
- In this case, `rustup` will
-fall back to using `cargo` from the installed `nightly`, `beta`, or `stable` toolchain
-(in that order).
- If you need to use unstable `cargo` flags, be sure to run
-`rustup install nightly` if you haven't already.
- See the
+In this case, `rustup` will fall back to using `cargo` from the installed `nightly`,
+`beta`, or `stable` toolchain (in that order).
+If you need to use unstable `cargo` flags,
+be sure to run `rustup install nightly` if you haven't already.
+See the
 [rustup documentation on custom toolchains](https://rust-lang.github.io/rustup/concepts/toolchains.html#custom-toolchains).
 
 **Note:** rust-analyzer and IntelliJ Rust plugin use a component called
@@ -349,8 +349,8 @@ Any target-specific configuration (e.g. the path to a local copy of musl)
 will need to be provided by your `bootstrap.toml`.
 Please see `bootstrap.example.toml` for information on target-specific configuration keys.
 
-For examples of the complete configuration necessary to build a target, please visit
-[the rustc book](https://doc.rust-lang.org/rustc/platform-support.html),
+For examples of the complete configuration necessary to build a target,
+please visit [the rustc book](https://doc.rust-lang.org/rustc/platform-support.html),
 select any target under the "Platform Support" heading on the left,
 and see the section related to building a compiler for that target.
 For targets without a corresponding page in the rustc book,
@@ -392,8 +392,8 @@ If you do need to clean everything up then you only need to run one command!
 ./x clean
 ```
 
-`rm -rf build` works too, but then you have to rebuild LLVM, which can take
-a long time even on fast computers.
+`rm -rf build` works too, but then you have to rebuild LLVM,
+which can take a long time even on fast computers.
 
 ## Remarks on disk space
 

@@ -1886,6 +1886,13 @@ fn validate_commandline_args_with_session_available(sess: &Session) {
             });
         }
     }
+
+    let offload_flags = &sess.opts.unstable_opts.offload;
+    if offload_flags.contains(&config::Offload::LibOffload)
+        && !offload_flags.contains(&config::Offload::Host)
+    {
+        sess.dcx().emit_err(diagnostics::CannotUseLibOffloadWithoutHost);
+    }
 }
 
 /// A wrapper around an [`DiagCtxt`] that is used for early error emissions.

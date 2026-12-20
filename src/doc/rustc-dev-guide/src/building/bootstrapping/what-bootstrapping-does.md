@@ -427,5 +427,6 @@ These aren't actually used by artifacts the new compiler generates.
 This step also copies the `rustc` and `rustdoc` binaries we generated into `build/$HOST/stage/bin`.
 
 The `stage1/bin/rustc` is a fully functional compiler built with stage0 (precompiled) compiler and std.
-To use a compiler built entirely from source with the in-tree compiler and std, you need to build the
-stage2 compiler, which is compiled using the stage1 (in-tree) compiler and std.
+To use a compiler built entirely from source with the in-tree compiler and std,
+you need to build the stage2 compiler,
+which is compiled using the stage1 (in-tree) compiler and std.

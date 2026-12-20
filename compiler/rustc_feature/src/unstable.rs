@@ -695,7 +695,7 @@ declare_features! (
     /// Allows `for<T>` binders in where-clauses
     (incomplete, non_lifetime_binders, "1.69.0", Some(108185)),
     /// Target features on nvptx.
-    (unstable, nvptx_target_feature, "1.91.0", Some(150254)),
+    (unstable, nvptx_target_feature, "1.91.0", Some(141468)),
     /// Allows using enums in offset_of!
     (unstable, offset_of_enum, "1.75.0", Some(120141)),
     /// Allows using fields with slice type in offset_of!

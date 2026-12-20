@@ -1,9 +1,10 @@
 //@ add-minicore
 //@ compile-flags: -Cno-prepopulate-passes -Copt-level=0
 //
-//@ revisions: linux linux-be win
+//@ revisions: linux linux-be win arm64_32
 //@[linux] compile-flags: --target aarch64-unknown-linux-gnu
 //@[linux-be] compile-flags: --target aarch64_be-unknown-linux-gnu
+//@[arm64_32] compile-flags: --target arm64_32-apple-watchos
 //@[win] compile-flags: --target aarch64-pc-windows-msvc
 //
 //@ needs-llvm-components: aarch64
@@ -94,4 +95,19 @@ pub struct Hfa4V2F64 {
 #[target_feature(enable = "neon")]
 pub extern "C" fn test_hfa_4_f64x2(a: Hfa4V2F64) {
     hint::black_box(a);
+}
+
+// CHECK: define [2 x float] @vanilla_hfa([2 x float] %0)
+#[unsafe(no_mangle)]
+extern "C" fn vanilla_hfa(x: Hfa2) -> Hfa2 {
+    x
+}
+
+// aarch64: define [2 x float] @c_variadic_hfa([2 x float] %0, ...)
+// aarch64-be: define [2 x float] @c_variadic_hfa([2 x float] %0, ...)
+// win: define [2 x float] @c_variadic_hfa(i64 %0, ...)
+// arm64_32: define i64 @c_variadic_hfa([2 x float] %0, ...)
+#[unsafe(no_mangle)]
+unsafe extern "C" fn c_variadic_hfa(x: Hfa2, _: ...) -> Hfa2 {
+    x
 }

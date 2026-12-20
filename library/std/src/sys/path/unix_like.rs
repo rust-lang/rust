@@ -14,7 +14,13 @@ cfg_select! {
             f(path.as_os_str().as_str())
         }
     }
-    any(target_family = "unix", target_os = "vexos", target_os = "hermit", target_os = "wasi") => {
+    any(
+        target_family = "unix",
+        target_os = "vexos",
+        target_os = "hermit",
+        target_os = "wasi",
+        target_os = "web"
+    ) => {
         pub use crate::sys::helpers::run_path_with_cstr as with_native_path;
     }
     _ => {
@@ -84,7 +90,13 @@ pub(crate) fn absolute(path: &Path) -> io::Result<PathBuf> {
 }
 
 pub(crate) fn is_absolute(path: &Path) -> bool {
-    if cfg!(any(unix, target_os = "hermit", target_os = "wasi", target_os = "motor")) {
+    if cfg!(any(
+        unix,
+        target_os = "hermit",
+        target_os = "wasi",
+        target_os = "web",
+        target_os = "motor"
+    )) {
         path.has_root()
     } else {
         path.has_root() && path.prefix().is_some()

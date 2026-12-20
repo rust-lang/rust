@@ -1,5 +1,7 @@
 pub use consts::*;
+pub use predicates::*;
 mod consts;
+pub mod predicates;
 
 use std::fmt;
 
@@ -311,6 +313,7 @@ impl<I: Interner> TypeFoldable<I> for Region<I> {
     feature = "nightly",
     derive(Encodable_NoContext, Decodable_NoContext, StableHash_NoContext)
 )]
+#[derive(GenericTypeVisitable)]
 /// The parameter representation of late-bound function parameters, "some region
 /// at least as big as the scope `fr.scope`".
 ///

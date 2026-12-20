@@ -95,6 +95,7 @@ impl SyntaxFactory {
         ast
     }
 
+    /// Returns `None` if `bounds` is empty
     pub fn type_bound_list(
         &self,
         bounds: impl IntoIterator<Item = ast::TypeBound>,

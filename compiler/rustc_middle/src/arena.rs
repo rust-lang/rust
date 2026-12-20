@@ -146,7 +146,7 @@ rustc_arena::declare_arena! {
 #[inline]
 fn decode_arena_allocatable<'tcx, D, C, T>(decoder: &mut D) -> &'tcx T
 where
-    D: TyDecoder<'tcx>,
+    D: TyDecoder<Interner = TyCtxt<'tcx>>,
     T: ArenaAllocatable<'tcx, C> + Decodable<D>,
 {
     let value: T = Decodable::decode(decoder);
@@ -156,7 +156,7 @@ where
 #[inline]
 fn decode_arena_allocatable_slice<'tcx, D, C, T>(decoder: &mut D) -> &'tcx [T]
 where
-    D: TyDecoder<'tcx>,
+    D: TyDecoder<Interner = TyCtxt<'tcx>>,
     T: ArenaAllocatable<'tcx, C> + Decodable<D>,
 {
     // The decoder for slices must match the decoder for `Vec<T>`,
@@ -174,14 +174,14 @@ macro_rules! impl_ref_decodable_into_arena {
         $(
             impl<'tcx> RefDecodable<'tcx> for $ty {
                 #[inline]
-                fn decode(decoder: &mut impl TyDecoder<'tcx>) -> &'tcx Self {
+                fn decode(decoder: &mut impl TyDecoder<Interner = TyCtxt<'tcx>>) -> &'tcx Self {
                     decode_arena_allocatable(decoder)
                 }
             }
 
             impl<'tcx> RefDecodable<'tcx> for [$ty] {
                 #[inline]
-                fn decode(decoder: &mut impl TyDecoder<'tcx>) -> &'tcx Self {
+                fn decode(decoder: &mut impl TyDecoder<Interner = TyCtxt<'tcx>>) -> &'tcx Self {
                     decode_arena_allocatable_slice(decoder)
                 }
             }
@@ -195,7 +195,8 @@ macro_rules! impl_ref_decodable_into_arena {
 // Types in this list must be `ArenaAllocatable`, either because they are `Copy`
 // or because they are listed in the `declare_arena!` invocation.
 //
-// Types in this list must also implement `Decodable<D>` for all `D: TyDecoder<'tcx>`.
+// Types in this list must also implement `Decodable<D>` for every
+// `D: TyDecoder<Interner = TyCtxt<'tcx>>`.
 impl_ref_decodable_into_arena! {
     // tidy-alphabetical-start
     (rustc_middle::middle::exported_symbols::ExportedSymbol<'tcx>, rustc_middle::middle::exported_symbols::SymbolExportInfo),

@@ -118,7 +118,7 @@ fn check_always_applicable(
 ) -> Result<(), ErrorGuaranteed> {
     let span = tcx.def_span(impl1_def_id);
 
-    let (impl1_args, impl2_args) = get_impl_args(tcx, impl1_def_id, impl2_node)?;
+    let (impl1_trait_ref, impl1_args, impl2_args) = get_impl_args(tcx, impl1_def_id, impl2_node)?;
     let impl2_def_id = impl2_node.def_id();
     debug!(?impl2_def_id, ?impl2_args);
 
@@ -131,7 +131,15 @@ fn check_always_applicable(
     check_has_items(tcx, impl1_def_id, impl2_node, span)
         .and(check_static_lifetimes(tcx, &parent_args, span))
         .and(check_duplicate_params(tcx, impl1_args, parent_args, span))
-        .and(check_predicates(tcx, impl1_def_id, impl1_args, impl2_node, impl2_args, span))
+        .and(check_predicates(
+            tcx,
+            impl1_def_id,
+            impl1_trait_ref,
+            impl1_args,
+            impl2_node,
+            impl2_args,
+            span,
+        ))
 }
 
 fn check_has_items(
@@ -149,8 +157,9 @@ fn check_has_items(
     Ok(())
 }
 
-/// Given a specializing impl `impl1`, and the base impl `impl2`, returns two
-/// generic parameters `(S1, S2)` that equate their trait references.
+/// Given a specializing impl `impl1`, and the base impl `impl2`, returns the
+/// normalized trait reference of `impl1` and two generic parameters `(S1, S2)`
+/// that equate their trait references.
 /// The returned types are expressed in terms of the generics of `impl1`.
 ///
 /// Example
@@ -165,11 +174,20 @@ fn get_impl_args(
     tcx: TyCtxt<'_>,
     impl1_def_id: LocalDefId,
     impl2_node: Node,
-) -> Result<(GenericArgs<'_>, GenericArgs<'_>), ErrorGuaranteed> {
+) -> Result<(ty::TraitRef<'_>, GenericArgs<'_>, GenericArgs<'_>), ErrorGuaranteed> {
     let infcx = &tcx.infer_ctxt().build(TypingMode::non_body_analysis());
     let ocx = ObligationCtxt::new_with_diagnostics(infcx);
     let param_env = tcx.param_env(impl1_def_id);
     let impl1_span = tcx.def_span(impl1_def_id);
+    let cause = ObligationCause::misc(impl1_span, impl1_def_id);
+
+    let impl1_trait_ref = ocx
+        .deeply_normalize(
+            &cause,
+            param_env,
+            tcx.impl_trait_ref(impl1_def_id).instantiate_identity(),
+        )
+        .map_err(|errors| infcx.err_ctxt().report_fulfillment_errors(errors))?;
 
     let impl1_args = GenericArgs::identity_for_item(tcx, impl1_def_id);
     let impl2_args = translate_args_with_cause(
@@ -178,7 +196,7 @@ fn get_impl_args(
         impl1_def_id.to_def_id(),
         impl1_args,
         impl2_node,
-        &ObligationCause::misc(impl1_span, impl1_def_id),
+        &cause,
     );
 
     let errors = ocx.evaluate_obligations_error_on_ambiguity();
@@ -189,12 +207,14 @@ fn get_impl_args(
 
     let assumed_wf_types = ocx.assumed_wf_types_and_report_errors(param_env, impl1_def_id)?;
     ocx.resolve_regions_and_report_errors(impl1_def_id, param_env, assumed_wf_types)?;
-    let Ok(impl2_args) = infcx.deeply_resolve_via_region_graph(impl2_args) else {
+    let Ok((impl1_trait_ref, impl2_args)) =
+        infcx.deeply_resolve_via_region_graph((impl1_trait_ref, impl2_args))
+    else {
         let span = tcx.def_span(impl1_def_id);
         let guar = tcx.dcx().emit_err(GenericArgsOnOverriddenImpl { span });
         return Err(guar);
     };
-    Ok((impl1_args, impl2_args))
+    Ok((impl1_trait_ref, impl1_args, impl2_args))
 }
 
 /// Returns a list of all of the unconstrained generic parameters of the given impl.
@@ -317,6 +337,7 @@ fn check_static_lifetimes<'tcx>(
 fn check_predicates<'tcx>(
     tcx: TyCtxt<'tcx>,
     impl1_def_id: LocalDefId,
+    impl1_trait_ref: ty::TraitRef<'tcx>,
     impl1_args: GenericArgs<'tcx>,
     impl2_node: Node,
     impl2_args: GenericArgs<'tcx>,
@@ -374,7 +395,8 @@ fn check_predicates<'tcx>(
         .map(|(c, _span)| c);
 
     // Include the well-formed predicates of the type parameters of the impl.
-    for arg in tcx.impl_trait_ref(impl1_def_id).instantiate_identity().skip_norm_wip().args {
+    // Only the normalized trait ref is known to be well-formed when the impl applies.
+    for arg in impl1_trait_ref.args {
         let Some(term) = arg.as_term() else {
             continue;
         };

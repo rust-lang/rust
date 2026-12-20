@@ -421,6 +421,9 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                 | ProjectionElem::OpaqueCast(..)
                 | ProjectionElem::UnwrapUnsafeBinder(_)
                 | ProjectionElem::Wrap(_) => (),
+
+                // FIXME(scrabsha):
+                ProjectionElem::View(_) => unimplemented!(),
             }
         }
         ok.ok().map(|_| buf)
@@ -469,6 +472,9 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                 }
                 ProjectionElem::Field(_, field_type) => PlaceTy::from_ty(*field_type),
                 ProjectionElem::PhantomDeref => unreachable!("not a field"),
+
+                // FIXME(scrabsha):
+                ProjectionElem::View(_) => unimplemented!(),
             },
         };
         self.describe_field_from_ty(

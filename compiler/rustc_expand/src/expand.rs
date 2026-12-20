@@ -1413,7 +1413,6 @@ impl InvocationCollectorNode for Box<ast::Item> {
                         ecx.sess,
                         ecx.ecfg.features,
                         ecx.resolver.registered_lint_tools(),
-                        ecx.current_expansion.lint_node_id,
                         &node.attrs,
                         &items,
                         ident.name,

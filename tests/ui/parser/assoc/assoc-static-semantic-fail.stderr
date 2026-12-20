@@ -122,17 +122,23 @@ error: associated constant in `impl` without body
   --> $DIR/assoc-static-semantic-fail.rs:11:5
    |
 LL |     static IB: u8;
-   |     ^^^^^^^^^^^^^-
-   |                  |
-   |                  help: provide a definition for the constant: `= <expr>;`
+   |     ^^^^^^^^^^^^^^
+   |
+help: provide a definition for the constant
+   |
+LL |     static IB: u8 = <expr>;
+   |                   ++++++++
 
 error: associated constant in `impl` without body
   --> $DIR/assoc-static-semantic-fail.rs:17:5
    |
 LL |     pub(crate) default static ID: u8;
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^-
-   |                                     |
-   |                                     help: provide a definition for the constant: `= <expr>;`
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: provide a definition for the constant
+   |
+LL |     pub(crate) default static ID: u8 = <expr>;
+   |                                      ++++++++
 
 error[E0449]: visibility qualifiers are not permitted here
   --> $DIR/assoc-static-semantic-fail.rs:31:5
@@ -146,17 +152,23 @@ error: associated constant in `impl` without body
   --> $DIR/assoc-static-semantic-fail.rs:40:5
    |
 LL |     static TB: u8;
-   |     ^^^^^^^^^^^^^-
-   |                  |
-   |                  help: provide a definition for the constant: `= <expr>;`
+   |     ^^^^^^^^^^^^^^
+   |
+help: provide a definition for the constant
+   |
+LL |     static TB: u8 = <expr>;
+   |                   ++++++++
 
 error: associated constant in `impl` without body
   --> $DIR/assoc-static-semantic-fail.rs:46:5
    |
 LL |     pub default static TD: u8;
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^-
-   |                              |
-   |                              help: provide a definition for the constant: `= <expr>;`
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: provide a definition for the constant
+   |
+LL |     pub default static TD: u8 = <expr>;
+   |                               ++++++++
 
 error[E0449]: visibility qualifiers are not permitted here
   --> $DIR/assoc-static-semantic-fail.rs:46:5

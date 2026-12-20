@@ -21,7 +21,8 @@ You can also install the hook as a step of running `./x setup`!
 
 ## Config extensions
 
-When working on different tasks, you might need to switch between different bootstrap configurations.
+When working on different tasks,
+you might need to switch between different bootstrap configurations.
 Sometimes you may want to keep an old configuration for future use.
 But saving raw config values in
 random files and manually copying and pasting them can quickly become messy,
@@ -62,8 +63,10 @@ Also, parent extensions always override the inner ones.
 
 ### Checking the "library" tree
 
-Checking the "library" tree requires a stage1 compiler, which can be a heavy process on some computers.
-For this reason, bootstrap has a flag called `--skip-std-check-if-no-download-rustc` that skips checking the
+Checking the "library" tree requires a stage1 compiler,
+which can be a heavy process on some computers.
+For this reason,
+bootstrap has a flag called `--skip-std-check-if-no-download-rustc` that skips checking the
 "library" tree if `rust.download-rustc` isn't available.
 If you want to avoid putting a heavy load on your computer with `rust-analyzer`,
 you can add the `--skip-std-check-if-no-download-rustc` flag to your `./x check` command in
@@ -349,7 +352,7 @@ Something like this:
 
 You can further enable the `--incremental` flag to save additional time in subsequent rebuilds:
 
-```bash
+```console
 ./x test tests/ui --incremental --test-args issue-1234
 ```
 
@@ -404,13 +407,13 @@ They will still be cloned multiple times.
 Given you are inside the root directory for your Rust repository,
 you can create a "linked working tree" in a new "rust2" directory by running the following command:
 
-```bash
+```console
 git worktree add ../rust2
 ```
 
 Creating a new worktree for a new branch based on `main` looks like:
 
-```bash
+```console
 git worktree add -b my-feature ../rust2 main
 ```
 
@@ -420,13 +423,14 @@ You can then use that rust2 folder as a separate workspace for modifying and bui
 
 Several nix configurations are defined in `src/tools/nix-dev-shell`.
 
-If you're using direnv, you can create a symbolic link to `src/tools/nix-dev-shell/envrc-flake` or `src/tools/nix-dev-shell/envrc-shell`
+If you're using direnv,
+you can create a symbolic link to `src/tools/nix-dev-shell/envrc-flake` or `src/tools/nix-dev-shell/envrc-shell`
 
-```bash
+```console
 ln -s ./src/tools/nix-dev-shell/envrc-flake ./.envrc # Use flake
 ```
 or
-```bash
+```console
 ln -s ./src/tools/nix-dev-shell/envrc-shell ./.envrc # Use nix-shell
 ```
 

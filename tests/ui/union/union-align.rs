@@ -61,3 +61,6 @@ mod hybrid {
         assert_eq!(size_of::<S2>(), 64);
     }
 }
+
+//@ reference: layout.repr.align-packed
+//@ reference: layout.repr.inter-field

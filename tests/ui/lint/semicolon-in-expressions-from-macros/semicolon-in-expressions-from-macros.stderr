@@ -39,7 +39,7 @@ warning: the `allow` attribute cannot be used on macro calls
 LL |     let _ = #[allow(semicolon_in_expressions_from_macros)] foo!(allow_does_not_work);
    |               ^^^^^
    |
-   = help: the `allow` attribute can be applied to associated consts, associated types, break expressions, const parameters, constants, crates, data types, enum variants, expressions, extern crates, for loops, foreign modules, foreign statics, function params, functions, global asms, impl blocks, lifetime parameters, loops, macro defs, match arms, modules, pattern fields, statements, statics, struct fields, trait aliases, traits, type aliases, type parameters, use statements, and while loops
+   = help: the `allow` attribute can be applied to associated consts, associated types, const parameters, constants, crates, data types, enum variants, expressions, extern crates, foreign modules, foreign statics, function params, functions, global asms, impl blocks, lifetime parameters, macro defs, match arms, modules, pattern fields, statements, statics, struct fields, trait aliases, traits, type aliases, type parameters, and use statements
    = note: attributes on a macro invocation apply to the invocation itself and are not forwarded to its expansion
    = note: requested on the command line with `-W unused-attributes`
 

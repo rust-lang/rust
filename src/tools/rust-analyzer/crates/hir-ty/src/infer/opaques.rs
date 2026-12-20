@@ -8,7 +8,7 @@ use crate::{
     infer::InferenceContext,
     next_solver::{
         EarlyBinder, OpaqueTypeKey, SolverDefId, TypingMode,
-        infer::{opaque_types::OpaqueHiddenType, traits::ObligationCause},
+        infer::{opaque_types::ProvisionalHiddenType, traits::ObligationCause},
     },
 };
 
@@ -35,9 +35,9 @@ impl<'db> InferenceContext<'db> {
 #[derive(Copy, Clone, Debug)]
 enum UsageKind<'db> {
     None,
-    NonDefiningUse(OpaqueTypeKey<'db>, OpaqueHiddenType<'db>),
-    UnconstrainedHiddenType(OpaqueHiddenType<'db>),
-    HasDefiningUse(OpaqueHiddenType<'db>),
+    NonDefiningUse(OpaqueTypeKey<'db>, ProvisionalHiddenType<'db>),
+    UnconstrainedHiddenType(ProvisionalHiddenType<'db>),
+    HasDefiningUse(ProvisionalHiddenType<'db>),
 }
 
 impl<'db> UsageKind<'db> {
@@ -66,7 +66,7 @@ impl<'db> UsageKind<'db> {
 impl<'db> InferenceContext<'db> {
     fn compute_definition_site_hidden_types(
         &mut self,
-        mut opaque_types: Vec<(OpaqueTypeKey<'db>, OpaqueHiddenType<'db>)>,
+        mut opaque_types: Vec<(OpaqueTypeKey<'db>, ProvisionalHiddenType<'db>)>,
     ) {
         for entry in opaque_types.iter_mut() {
             *entry = self.resolve_vars_if_possible(*entry);
@@ -127,7 +127,7 @@ impl<'db> InferenceContext<'db> {
     fn consider_opaque_type_use(
         &self,
         opaque_type_key: OpaqueTypeKey<'db>,
-        hidden_type: OpaqueHiddenType<'db>,
+        hidden_type: ProvisionalHiddenType<'db>,
     ) -> UsageKind<'db> {
         // We ignore uses of the opaque if they have any inference variables
         // as this can frequently happen with recursive calls.
@@ -142,7 +142,7 @@ impl<'db> InferenceContext<'db> {
         let at = self.table.infer_ctxt.at(&cause, self.table.param_env);
         let hidden_type = match at.deeply_normalize(hidden_type) {
             Ok(hidden_type) => hidden_type,
-            Err(_errors) => OpaqueHiddenType { ty: self.types.types.error },
+            Err(_errors) => ProvisionalHiddenType { ty: self.types.types.error },
         };
         let hidden_type =
             fold_regions(self.interner(), hidden_type, |_, _| self.types.regions.erased);

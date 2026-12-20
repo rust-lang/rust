@@ -220,6 +220,11 @@ impl<'a, 'tcx, F: Fn(Ty<'tcx>) -> bool> MoveDataBuilder<'a, 'tcx, F> {
                             // FIXME(scrabsha)
                             ty::View(..) => unimplemented!(),
                         },
+
+                        MoveSubPath::Fields(_) => {
+                            // FIXME(scrabsha): what the hell is going on
+                            return;
+                        }
                         MoveSubPath::ConstantIndex(_) => match place_ty.kind() {
                             ty::Slice(_) => {
                                 return;
@@ -227,6 +232,7 @@ impl<'a, 'tcx, F: Fn(Ty<'tcx>) -> bool> MoveDataBuilder<'a, 'tcx, F> {
                             ty::Array(_, _) => (),
                             _ => bug!("Unexpected type {:#?}", place_ty.is_array()),
                         },
+
                         MoveSubPath::Downcast(_)
                         | MoveSubPath::UnwrapUnsafeBinder
                         | MoveSubPath::Wrap => (),
@@ -308,7 +314,7 @@ impl<'a, 'tcx, F: Fn(Ty<'tcx>) -> bool> MoveDataBuilder<'a, 'tcx, F> {
     fn add_move_path(
         &mut self,
         base: MovePathIndex,
-        elem: MoveSubPath,
+        elem: MoveSubPath<'tcx>,
         mk_place: impl FnOnce(TyCtxt<'tcx>) -> Place<'tcx>,
     ) -> MovePathIndex {
         let MoveDataBuilder {

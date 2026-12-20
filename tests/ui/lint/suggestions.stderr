@@ -51,11 +51,14 @@ error: const items should never be `#[no_mangle]`
   --> $DIR/suggestions.rs:6:14
    |
 LL | #[no_mangle] const DISCOVERY: usize = 1;
-   |              ------^^^^^^^^^^^^^^^^^^^^^
-   |              |
-   |              help: try a static value: `pub static`
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
    = note: `#[deny(no_mangle_const_items)]` on by default
+help: try a static value
+   |
+LL - #[no_mangle] const DISCOVERY: usize = 1;
+LL + #[no_mangle] pub static DISCOVERY: usize = 1;
+   |
 
 error: functions generic over types or consts must be mangled
   --> $DIR/suggestions.rs:12:1
@@ -78,9 +81,13 @@ error: const items should never be `#[no_mangle]`
   --> $DIR/suggestions.rs:22:18
    |
 LL |     #[no_mangle] pub const DAUNTLESS: bool = true;
-   |                  ----------^^^^^^^^^^^^^^^^^^^^^^^
-   |                  |
-   |                  help: try a static value: `pub static`
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: try a static value
+   |
+LL -     #[no_mangle] pub const DAUNTLESS: bool = true;
+LL +     #[no_mangle] pub static DAUNTLESS: bool = true;
+   |
 
 error: functions generic over types or consts must be mangled
   --> $DIR/suggestions.rs:26:18
@@ -94,9 +101,13 @@ error: const items should never be `#[no_mangle]`
   --> $DIR/suggestions.rs:31:18
    |
 LL |     #[no_mangle] pub(crate) const VETAR: bool = true;
-   |                  -----------------^^^^^^^^^^^^^^^^^^^
-   |                  |
-   |                  help: try a static value: `pub static`
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: try a static value
+   |
+LL -     #[no_mangle] pub(crate) const VETAR: bool = true;
+LL +     #[no_mangle] pub static VETAR: bool = true;
+   |
 
 error: functions generic over types or consts must be mangled
   --> $DIR/suggestions.rs:35:18

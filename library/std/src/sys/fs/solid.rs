@@ -72,6 +72,7 @@ pub struct OpenOptions {
     create_new: bool,
     // system-specific
     custom_flags: i32,
+    pub(super) nofollow: bool,
 }
 
 #[derive(Copy, Clone, Debug, Default)]
@@ -243,6 +244,7 @@ impl OpenOptions {
             create_new: false,
             // system-specific
             custom_flags: 0,
+            nofollow: false,
         }
     }
 
@@ -267,6 +269,9 @@ impl OpenOptions {
 
     pub fn custom_flags(&mut self, flags: i32) {
         self.custom_flags = flags;
+    }
+    pub fn nofollow(&mut self, nofollow: bool) {
+        self.nofollow = nofollow;
     }
     pub fn mode(&mut self, _mode: u32) {}
 

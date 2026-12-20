@@ -109,3 +109,6 @@ pub fn main() {
 fn round_up(x: usize, a: usize) -> usize {
     ((x + (a - 1)) / a) * a
 }
+
+//@ reference: layout.repr.primitive.enum
+//@ reference: layout.repr.primitive.intro

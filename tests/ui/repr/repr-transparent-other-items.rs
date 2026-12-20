@@ -7,3 +7,5 @@ fn cant_repr_this() {}
 static CANT_REPR_THIS: u32 = 0;
 
 fn main() {}
+
+//@ reference: layout.repr.transparent.constraint-field

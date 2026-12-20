@@ -38,9 +38,9 @@ use thin_vec::{ThinVec, thin_vec};
 
 use crate::attr::data_structures::CfgEntry;
 pub use crate::format::*;
+use crate::parser::{ExprPrecedence, Fixity};
 use crate::token::{self, CommentKind, Delimiter};
 use crate::tokenstream::{DelimSpan, LazyTokenStream, TokenStream, TokenTree};
-use crate::util::parser::{ExprPrecedence, Fixity};
 use crate::visit::{AssocCtxt, BoundKind, LifetimeCtxt};
 
 /// A "Label" is an identifier of some point in sources,
@@ -1650,6 +1650,9 @@ impl Expr {
             | ExprKind::Rescope(..)
             | ExprKind::Err(_)
             | ExprKind::Dummy => prefix_attrs_precedence(&self.attrs),
+
+            // FIXME(scrabsha):
+            ExprKind::ViewProjection(..) => unimplemented!(),
         }
     }
 
@@ -1944,6 +1947,9 @@ pub enum ExprKind {
 
     /// A `format_args!()` expression.
     FormatArgs(Box<FormatArgs>),
+
+    /// A `view_projection!()` expression.
+    ViewProjection(Box<Expr>, ThinVec<Ident>),
 
     UnsafeBinderCast(UnsafeBinderCastKind, Box<Expr>, Option<Box<Ty>>),
 

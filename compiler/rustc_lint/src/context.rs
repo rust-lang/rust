@@ -7,7 +7,7 @@ use std::slice;
 
 use rustc_abi as abi;
 use rustc_ast::BindingMode;
-use rustc_ast::util::parser::ExprPrecedence;
+use rustc_ast::parser::ExprPrecedence;
 use rustc_data_structures::fx::FxIndexMap;
 use rustc_data_structures::sync;
 use rustc_data_structures::unord::UnordMap;

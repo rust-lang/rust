@@ -90,3 +90,9 @@ fn c_enum_min_size() -> usize {
     }
     size_of::<E>()
 }
+
+//@ reference: layout.repr.c.adt.fields
+//@ reference: layout.repr.c.adt.intro
+//@ reference: layout.repr.c.adt.tag
+//@ reference: layout.repr.primitive-c
+//@ reference: layout.repr.primitive.adt

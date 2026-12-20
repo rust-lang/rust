@@ -26,10 +26,6 @@ error: layout_of(Univariant) = Layout {
                tag_field: 0,
                variants: [
                    VariantLayout {
-                       size: Size(4 bytes),
-                       backend_repr: Scalar(
-                           u32 is 0..=0,
-                       ),
                        field_offsets: [
                            Size(4 bytes),
                        ],
@@ -81,12 +77,6 @@ error: layout_of(TwoVariants) = Layout {
                tag_field: 0,
                variants: [
                    VariantLayout {
-                       size: Size(8 bytes),
-                       backend_repr: ScalarPair {
-                           a: u32 is 0..=1,
-                           b: union u8,
-                           b_offset: Size(4 bytes),
-                       },
                        field_offsets: [
                            Size(4 bytes),
                        ],
@@ -97,12 +87,6 @@ error: layout_of(TwoVariants) = Layout {
                        uninhabited: true,
                    },
                    VariantLayout {
-                       size: Size(8 bytes),
-                       backend_repr: ScalarPair {
-                           a: u32 is 0..=1,
-                           b: union u8,
-                           b_offset: Size(4 bytes),
-                       },
                        field_offsets: [
                            Size(4 bytes),
                        ],
@@ -152,10 +136,6 @@ error: layout_of(DeadBranchHasOtherField) = Layout {
                tag_field: 0,
                variants: [
                    VariantLayout {
-                       size: Size(16 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [
                            Size(8 bytes),
                            Size(8 bytes),
@@ -168,10 +148,6 @@ error: layout_of(DeadBranchHasOtherField) = Layout {
                        uninhabited: true,
                    },
                    VariantLayout {
-                       size: Size(16 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [
                            Size(8 bytes),
                        ],

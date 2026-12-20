@@ -1,8 +1,9 @@
 #![feature(rustc_private)]
+//@ revisions: e256 e257
 //@ edition: 2024
 //@ run-pass
 
-// Test that `#[derive(StableHash)]` supports enums with more than 256 variants.
+// Test that `#[derive(StableHash)]` supports enums with >= 256 variants.
 
 use std::collections::HashMap;
 
@@ -23,17 +24,26 @@ macro_rules! enum_with_all_variants {
     (
         $( #[$meta:meta] )*
         enum $Enum:ident {
-            $( $Variant:ident ),* $(,)?
+            $(
+                $( #[$vmeta:meta] )*
+                $Variant:ident
+            ),* $(,)?
         }
     ) => {
         $( #[$meta] )*
         enum $Enum {
-            $( $Variant, )*
+            $(
+                $( #[$vmeta] )*
+                $Variant,
+            )*
         }
 
         impl $Enum {
             const ALL_VARIANTS: &[Self] = &[
-                $( Self::$Variant, )*
+                $(
+                    $( #[$vmeta] )*
+                    Self::$Variant,
+                )*
             ];
         }
     }
@@ -41,7 +51,7 @@ macro_rules! enum_with_all_variants {
 
 enum_with_all_variants! {
     #[derive(Clone, Copy, Debug, StableHash)]
-    enum Enum257 {
+    enum EnumLarge {
         V000, V001, V002, V003, V004, V005, V006, V007, V008, V009,
         V010, V011, V012, V013, V014, V015, V016, V017, V018, V019,
         V020, V021, V022, V023, V024, V025, V026, V027, V028, V029,
@@ -69,16 +79,19 @@ enum_with_all_variants! {
         V220, V221, V222, V223, V224, V225, V226, V227, V228, V229,
         V230, V231, V232, V233, V234, V235, V236, V237, V238, V239,
         V240, V241, V242, V243, V244, V245, V246, V247, V248, V249,
-        V250, V251, V252, V253, V254, V255, V256,
+        V250, V251, V252, V253, V254, V255, #[cfg(e257)] V256,
     }
 }
 
 fn main() {
-    assert_eq!(Enum257::ALL_VARIANTS.len(), 257);
+    cfg_select! {
+        e256 => assert_eq!(EnumLarge::ALL_VARIANTS.len(), 256),
+        e257 => assert_eq!(EnumLarge::ALL_VARIANTS.len(), 257),
+    }
 
-    let mut hashes = HashMap::<Hash128, Enum257>::with_capacity(257);
+    let mut hashes = HashMap::<Hash128, EnumLarge>::with_capacity(257);
 
-    for &variant in Enum257::ALL_VARIANTS {
+    for &variant in EnumLarge::ALL_VARIANTS {
         let hcx = &mut DummyStableHashCtxt;
         let mut hasher = StableHasher::new();
         variant.stable_hash(hcx, &mut hasher);
@@ -89,5 +102,5 @@ fn main() {
         }
     }
 
-    assert_eq!(hashes.len(), 257);
+    assert_eq!(hashes.len(), EnumLarge::ALL_VARIANTS.len());
 }

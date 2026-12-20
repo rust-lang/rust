@@ -130,7 +130,7 @@ pub(super) fn failed_to_match_macro(
                 if comma_span.is_dummy() {
                     err.note("you might be missing a comma");
                 } else {
-                    err.span_suggestion_short(
+                    err.span_suggestion_label(
                         comma_span,
                         "missing comma here",
                         ", ",

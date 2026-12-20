@@ -6,6 +6,11 @@ LL | #[derive_const(Default)]
 LL | pub struct S(A);
    |              ^
    |
+note: impl defined here, but it is not `const` which can only be done if nightly feature `#[feature(const_trait_impl)]` is enabled
+  --> $DIR/derive-const-non-const-type.rs:5:1
+   |
+LL | impl Default for A {
+   | ^^^^^^^^^^^^^^^^^^
    = note: calls in constant functions are limited to constant functions, tuple structs and tuple variants
 
 error: aborting due to 1 previous error

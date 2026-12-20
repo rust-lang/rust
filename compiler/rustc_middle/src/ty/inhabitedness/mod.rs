@@ -334,7 +334,7 @@ impl<'tcx> OpsemInhabitedCtx<'tcx> {
                 let base = tcx.instantiate_bound_regions_with_erased(*base);
                 self.is_inhabited_ty(base)
             }
-            ty::Adt(def, args) => self.is_inhabited_adt_ty(def, args),
+            ty::Adt(def, args) | ty::View(def, args, _) => self.is_inhabited_adt_ty(def, args),
 
             ty::Error(_error_guaranteed) => {
                 // We have a token proving there was an error, so we can return a dummy value.
@@ -349,9 +349,6 @@ impl<'tcx> OpsemInhabitedCtx<'tcx> {
             | ty::CoroutineWitness(..) => {
                 bug!("non-normalized type in `is_opsem_uninhabited`: `{ty}`")
             }
-
-            // FIXME(scrabsha)
-            ty::View(..) => unimplemented!(),
         }
     }
 

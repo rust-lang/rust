@@ -1,0 +1,32 @@
+error: Undefined Behavior: Race condition detected between (1) 1-byte atomic store on thread `unnamed-ID` and (2) 2-byte atomic load on thread `unnamed-ID` at ALLOC
+  --> tests/fail/data_race/mixed_size_acquire_does_not_sync.rs:LL:CC
+   |
+LL |                 return Some(AtomicU16::from_ptr(p as *mut u16).load(Acquire));
+   |                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ (2) just happened here
+   |
+help: and (1) occurred earlier here
+  --> tests/fail/data_race/mixed_size_acquire_does_not_sync.rs:LL:CC
+   |
+LL |             AtomicU8::from_ptr(p).store(1, Release);
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: overlapping unsynchronized atomic accesses must use the same access size
+   = help: see https://doc.rust-lang.org/nightly/std/sync/atomic/index.html#memory-model-for-atomic-accesses for more information about the Rust memory model
+   = help: this indicates a bug in the program: it performed an invalid operation, and caused Undefined Behavior
+   = help: see https://doc.rust-lang.org/nightly/reference/behavior-considered-undefined.html for further information
+   = note: this is on thread `unnamed-ID`
+note: the current function got called indirectly due to this code
+  --> tests/fail/data_race/mixed_size_acquire_does_not_sync.rs:LL:CC
+   |
+LL |           let _t1 = s.spawn(|| unsafe {
+   |  ___________________^
+LL | |             let p = &raw const xs as *mut u8;
+LL | |             if AtomicU8::from_ptr(p).load(Relaxed) == 1 {
+...  |
+LL | |             None
+LL | |         });
+   | |__________^
+
+note: some details are omitted, run with `MIRIFLAGS=-Zmiri-backtrace=full` for a verbose backtrace
+
+error: aborting due to 1 previous error
+

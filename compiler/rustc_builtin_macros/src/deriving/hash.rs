@@ -1,7 +1,7 @@
 use rustc_ast::Mutability;
 use rustc_expand::base::ExtCtxt;
 use rustc_span::{Ident, Span, kw, sym};
-use thin_vec::{ThinVec, thin_vec};
+use thin_vec::thin_vec;
 
 use crate::deriving::generic::*;
 use crate::deriving::{call_discriminant_value, path_std};
@@ -24,7 +24,7 @@ pub(crate) fn expand_derive_hash(
 
     let generics = ast::Generics {
         params: thin_vec![param],
-        where_clause: ast::WhereClause { has_where_token: false, predicates: ThinVec::new(), span },
+        where_clause: ast::WhereClause { span, ..Default::default() },
         span,
     };
 

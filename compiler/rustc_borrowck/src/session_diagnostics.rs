@@ -52,7 +52,7 @@ pub(crate) struct GenericDoesNotLiveLongEnough {
 pub(crate) struct VarNeedNotMut {
     #[suggestion(
         "remove this `mut`",
-        style = "short",
+        style = "label",
         applicability = "machine-applicable",
         code = ""
     )]

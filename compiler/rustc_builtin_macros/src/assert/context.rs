@@ -324,6 +324,9 @@ impl<'cx, 'a> Context<'cx, 'a> {
             | ExprKind::Gca(_)
             | ExprKind::Rescope(..)
             | ExprKind::UnsafeBinderCast(..) => {}
+
+            // FIXME(scrabsha):
+            ExprKind::ViewProjection(..) => unimplemented!(),
         }
     }
 

@@ -9,12 +9,13 @@ using [rust#59333] and [rust#161442] as an example.
 ## Find an `E-needs-test` issue to work on
 
 See ["What should I work on?"](../getting-started.md#What-should-I-work-on) for a list of possible tasks you could try out.
-Here, we've chosen an `E-needs-test` issue: 
-[rust#59333](https://github.com/rust-lang/rust/issues/59333).
+Here,
+we've chosen an `E-needs-test` issue:  [rust#59333](https://github.com/rust-lang/rust/issues/59333).
 This is an especially good fit because it has an example
 [directly in the issue](https://github.com/rust-lang/rust/issues/59333#issuecomment-555973113),
 without needing additional work from you to minimize the bug.
-Of course, it's always very helpful for you to take `E-needs-test` that *doesn't* have a minimal example and create one.
+Of course,
+it's always very helpful for you to take `E-needs-test` that *doesn't* have a minimal example and create one.
 
 ## Reproduce the issue
 
@@ -27,7 +28,8 @@ You can also use `rustc +nightly` locally if you need complicated setup that isn
 
 ## Convert the issue to a test
 
-Check out and set up the `rust-lang/rust` repo, as documented in [Quickstart](../building/quickstart.md):
+Check out and set up the `rust-lang/rust` repo,
+as documented in [Quickstart](../building/quickstart.md):
 
 ```console
 $ git clone https://github.com/rust-lang/rust
@@ -36,7 +38,8 @@ $ ./x setup compiler
 $ ./x build library
 ```
 
-Here, we use `compiler` as the default profile, since the bug we're fixing is related to the compiler.
+Here, we use `compiler` as the default profile,
+since the bug we're fixing is related to the compiler.
 If you're adding a unit test to the standard library, you'd use `./x setup library`.
 
 This will also suggest setting up a [`.git/hooks/pre-push` check][pre-push].
@@ -49,7 +52,8 @@ Rust unfortunately takes quite a while to build,
 so starting a build early lets it run in the background while you're working on other things.
 
 See [UI tests](../tests/ui.md) for a guide on adding new tests.
-In rare cases, you may need a [run-make](../tests/compiletest.md#run-make-tests) or even more specialized kind of test.
+In rare cases,
+you may need a [run-make](../tests/compiletest.md#run-make-tests) or even more specialized kind of test.
 See [Compiletest](../tests/compiletest.md) for more information.
 
 In our case, our test is fairly simple:
@@ -93,11 +97,13 @@ fn main() {
 }
 ```
 
-Most of the details here don't matter too much, but note the `//@ check-pass` and `#![deny(dead_code)]` at the top.
+Most of the details here don't matter too much,
+but note the `//@ check-pass` and `#![deny(dead_code)]` at the top.
 Together, those ensure that the compiler doesn't emit a `dead_code` lint when compiling this file.
 
 Also note the "Regression test for ..." comment.
-This is *very* helpful for your reviewer, since it helps them understand what the test is doing and whether there's a simpler way to test the behavior.
+This is *very* helpful for your reviewer,
+since it helps them understand what the test is doing and whether there's a simpler way to test the behavior.
 Please do your best to write a complete description for the test.
 
 Run your test.

@@ -1,5 +1,5 @@
 error: expected one of `:`, `@`, or `|`, found `<`
-  --> $DIR/issue-64252-self-type.rs:4:15
+  --> $DIR/issue-64252-self-type.rs:8:15
    |
 LL | pub fn foo(Box<Self>) { }
    |               ^ expected one of `:`, `@`, or `|`
@@ -10,7 +10,18 @@ LL | pub fn foo(_: Box<Self>) { }
    |            ++
 
 error: expected one of `:`, `@`, or `|`, found `<`
-  --> $DIR/issue-64252-self-type.rs:10:15
+  --> $DIR/issue-64252-self-type.rs:12:16
+   |
+LL | pub fn free(Box<self>) { }
+   |                ^ expected one of `:`, `@`, or `|`
+   |
+help: if this is a type, explicitly ignore the parameter name
+   |
+LL | pub fn free(_: Box<self>) { }
+   |             ++
+
+error: expected one of `:`, `@`, or `|`, found `<`
+  --> $DIR/issue-64252-self-type.rs:18:15
    |
 LL |     fn bar(Box<Self>) { }
    |               ^ expected one of `:`, `@`, or `|`
@@ -24,5 +35,71 @@ help: if this is a type, explicitly ignore the parameter name
 LL |     fn bar(_: Box<Self>) { }
    |            ++
 
-error: aborting due to 2 previous errors
+error: expected one of `:`, `@`, or `|`, found `<`
+  --> $DIR/issue-64252-self-type.rs:21:15
+   |
+LL |     fn baz(Box<self>) { }
+   |               ^ expected one of `:`, `@`, or `|`
+   |
+help: if this is a `self` type, give it a parameter name (notice the capitalization)
+   |
+LL -     fn baz(Box<self>) { }
+LL +     fn baz(self: Box<Self>) { }
+   |
+help: if this is a type, explicitly ignore the parameter name (notice the capitalization)
+   |
+LL -     fn baz(Box<self>) { }
+LL +     fn baz(_: Box<Self>) { }
+   |
+
+error: expected one of `:`, `@`, or `|`, found `<`
+  --> $DIR/issue-64252-self-type.rs:24:15
+   |
+LL |     fn qux(Pin<&mut self>) { }
+   |               ^ expected one of `:`, `@`, or `|`
+   |
+help: if this is a `self` type, give it a parameter name (notice the capitalization)
+   |
+LL -     fn qux(Pin<&mut self>) { }
+LL +     fn qux(self: Pin<&mut Self>) { }
+   |
+help: if this is a type, explicitly ignore the parameter name (notice the capitalization)
+   |
+LL -     fn qux(Pin<&mut self>) { }
+LL +     fn qux(_: Pin<&mut Self>) { }
+   |
+
+error: expected one of `:`, `@`, or `|`, found `<`
+  --> $DIR/issue-64252-self-type.rs:27:20
+   |
+LL |     fn corge(Option<(u8, self)>) { }
+   |                    ^ expected one of `:`, `@`, or `|`
+   |
+help: if this is a `self` type, give it a parameter name (notice the capitalization)
+   |
+LL -     fn corge(Option<(u8, self)>) { }
+LL +     fn corge(self: Option<(u8, Self)>) { }
+   |
+help: if this is a type, explicitly ignore the parameter name (notice the capitalization)
+   |
+LL -     fn corge(Option<(u8, self)>) { }
+LL +     fn corge(_: Option<(u8, Self)>) { }
+   |
+
+error: expected one of `:`, `@`, or `|`, found `<`
+  --> $DIR/issue-64252-self-type.rs:31:16
+   |
+LL |     fn quux(Box<self::Bar>) { }
+   |                ^ expected one of `:`, `@`, or `|`
+   |
+help: if this is a `self` type, give it a parameter name
+   |
+LL |     fn quux(self: Box<self::Bar>) { }
+   |             +++++
+help: if this is a type, explicitly ignore the parameter name
+   |
+LL |     fn quux(_: Box<self::Bar>) { }
+   |             ++
+
+error: aborting due to 7 previous errors
 

@@ -2,10 +2,9 @@ use std::iter;
 
 use rustc_ast::token::Delimiter;
 use rustc_ast::tokenstream::TokenStream;
-use rustc_ast::util::literal;
 use rustc_ast::{
     self as ast, AnonConst, AttrItem, AttrVec, BlockCheckMode, Expr, LocalKind, MatchKind, PatKind,
-    Path, UnOp, attr, token, tokenstream,
+    Path, UnOp, attr, literal, token, tokenstream,
 };
 use rustc_span::{DUMMY_SP, Ident, Span, Spanned, Symbol, kw, sym};
 use thin_vec::{ThinVec, thin_vec};

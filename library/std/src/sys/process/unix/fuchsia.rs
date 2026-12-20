@@ -245,6 +245,13 @@ impl ExitStatus {
         self.0.try_into().ok()
     }
 
+    pub fn exit_code(self) -> Option<ExitCode> {
+        match u8::try_from(self.0) {
+            Ok(code) => Some(ExitCode::from(code)),
+            Err(_) => Some(ExitCode::FAILURE),
+        }
+    }
+
     pub fn signal(&self) -> Option<i32> {
         None
     }

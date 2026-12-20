@@ -2036,6 +2036,9 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
                 | ProjectionElem::UnwrapUnsafeBinder(_)
                 | ProjectionElem::PhantomDeref
                 | ProjectionElem::Wrap(_) => (),
+
+                // FIXME(scrabsha):
+                ProjectionElem::View(_) => unimplemented!(),
             }
 
             place_ty = place_ty.projection_ty(tcx, elem);
@@ -2326,6 +2329,9 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
                         _ => {}
                     }
                 }
+
+                // FIXME(scrabsha):
+                ProjectionElem::View(_) => unimplemented!(),
             }
         }
 
@@ -2734,6 +2740,9 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
                     }
                     // This projection is never mutable
                     ProjectionElem::Wrap(_) => Err(place),
+
+                    // FIXME(scrabsha):
+                    ProjectionElem::View(_) => unimplemented!(),
                 }
             }
         }

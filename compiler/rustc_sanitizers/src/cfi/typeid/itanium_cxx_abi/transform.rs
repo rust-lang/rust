@@ -468,8 +468,19 @@ fn transform_impl_method<'tcx>(
         tcx.impl_trait_ref(impl_id),
     );
     let self_ty = trait_object_ty(tcx, ty::Binder::dummy(trait_ref));
-    instance.def = ty::InstanceKind::Virtual(method_id, 0);
     let abstract_args = tcx.mk_args_trait(self_ty, trait_ref.args.into_iter().skip(1));
+    if tcx.instantiate_and_check_impossible_clauses((trait_ref.def_id, abstract_args)) {
+        // Skip rewriting the instance if the trait object's clauses cannot be satisfied. Otherwise,
+        // if we attempt to normalize `<dyn Trait<Assoc = V>>::Assoc`, the new solver will ICE after
+        // failing to check the clauses.
+        //
+        // In cases of ambiguity we continue to transform the instance. Because
+        // `#![recursion_limit]` affects ambiguity and varies by crate, we can otherwise end up in a
+        // situation where the callee crate skips transform due to a low recursion limit, but a
+        // caller crate does not. This would lead to a crash at runtime.
+        return None;
+    }
+    instance.def = ty::InstanceKind::Virtual(method_id, 0);
     instance.args = instance.args.rebase_onto(tcx, impl_id, abstract_args);
     Some(instance)
 }
@@ -572,7 +583,9 @@ pub(crate) fn transform_instance<'tcx>(
         // VTableShims (i.e., shims for trait methods that receive an unsizeable `self: Self`):
         // have their type ids adjusted to the type id expected in the call sites for the entry in
         // the vtable (see transform_vtable_shim).
-        ty::InstanceKind::Shim(ty::ShimKind::VTable(..)) => transform_vtable_shim(tcx, instance),
+        ty::InstanceKind::Shim(ty::ShimKind::VTable(..)) => {
+            transform_vtable_shim(tcx, instance).unwrap_or(instance)
+        }
 
         // ReifyShims (i.e., fn pointers created for methods that can not be directly reified,
         // such as virtual methods and methods with #[track_caller]):
@@ -735,8 +748,11 @@ fn transform_provided_method<'tcx>(
         Unnormalized::new_wip(TraitRef::from_assoc(tcx, trait_id, instance.args)),
     );
     let self_ty = trait_object_ty(tcx, ty::Binder::dummy(trait_ref));
-    instance.def = ty::InstanceKind::Virtual(method_id, 0);
     let abstract_args = tcx.mk_args_trait(self_ty, trait_ref.args.into_iter().skip(1));
+    if tcx.instantiate_and_check_impossible_clauses((trait_ref.def_id, abstract_args)) {
+        return None;
+    }
+    instance.def = ty::InstanceKind::Virtual(method_id, 0);
     instance.args = instance.args.rebase_onto(tcx, trait_id, abstract_args);
     Some(instance)
 }
@@ -765,9 +781,9 @@ fn transform_provided_method<'tcx>(
 fn transform_virtual_call<'tcx>(tcx: TyCtxt<'tcx>, mut instance: Instance<'tcx>) -> Instance<'tcx> {
     // Virtual method calls are either drop glue calls (handled above) or calls to trait methods,
     // so they always have a defining trait.
-    let trait_id = tcx.trait_of_assoc(instance.def_id()).unwrap_or_else(|| {
+    let Some(trait_id) = tcx.trait_of_assoc(instance.def_id()) else {
         bug!("transform_virtual_call: couldn't get defining trait of `{:?}`", instance.def_id())
-    });
+    };
     let trait_ref = ty::TraitRef::from_assoc(tcx, trait_id, instance.args);
     let self_ty = trait_object_ty(tcx, ty::Binder::dummy(trait_ref));
     instance.args = tcx.mk_args_trait(self_ty, instance.args.into_iter().skip(1));
@@ -777,7 +793,8 @@ fn transform_virtual_call<'tcx>(tcx: TyCtxt<'tcx>, mut instance: Instance<'tcx>)
 /// Adjusts the type ids of VTableShims to the type id expected in the call sites for the entry in
 /// the vtable by transforming self into a trait object of the trait that defines the method, to
 /// match the type erasure performed during code generation at call sites (see
-/// transform_virtual_call).
+/// transform_virtual_call). Returns None if the trait object type of the vtable is never
+/// callable.
 ///
 /// E.g.:
 ///
@@ -787,7 +804,10 @@ fn transform_virtual_call<'tcx>(tcx: TyCtxt<'tcx>, mut instance: Instance<'tcx>)
 /// // <dyn FnOnce() as FnOnce()>::call_once receives an unsizeable `self: Self`, so the
 /// // VTableShim for it in the vtable is transformed into <dyn FnOnce() as FnOnce()>::call_once.
 /// ```
-fn transform_vtable_shim<'tcx>(tcx: TyCtxt<'tcx>, mut instance: Instance<'tcx>) -> Instance<'tcx> {
+fn transform_vtable_shim<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    mut instance: Instance<'tcx>,
+) -> Option<Instance<'tcx>> {
     // VTableShims are only created for trait methods (see Instance::resolve_for_vtable),
     // so they always have a defining trait.
     let trait_id = tcx.trait_of_assoc(instance.def_id()).unwrap_or_else(|| {
@@ -795,6 +815,10 @@ fn transform_vtable_shim<'tcx>(tcx: TyCtxt<'tcx>, mut instance: Instance<'tcx>) 
     });
     let trait_ref = ty::TraitRef::new_from_args(tcx, trait_id, instance.args);
     let self_ty = trait_object_ty(tcx, ty::Binder::dummy(trait_ref));
-    instance.args = tcx.mk_args_trait(self_ty, trait_ref.args.into_iter().skip(1));
-    instance
+    let abstract_args = tcx.mk_args_trait(self_ty, trait_ref.args.into_iter().skip(1));
+    if tcx.instantiate_and_check_impossible_clauses((trait_ref.def_id, abstract_args)) {
+        return None;
+    }
+    instance.args = abstract_args;
+    Some(instance)
 }

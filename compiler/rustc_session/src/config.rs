@@ -260,6 +260,10 @@ pub enum Offload {
     /// calls that need to pass the `DeviceImage` since the offload manifest is a prerequisite of
     /// the device image. The offload manifest is written at the named path instead of `--out-dir`.
     HostMetadata(String),
+    /// Links against `LLVMOffload` (liboffload) instead of `omptarget` and `omp`.
+    /// Only applies to `Host` during linking.
+    /// Defaults to `omptarget` when disabled.
+    LibOffload,
 }
 
 /// The different settings that the `-Z codegen-emit-retag` flag can have.
@@ -793,10 +797,12 @@ pub enum AssumptionsOnBinders {
     /// Do not deduce outlives assumptions when entering binders.
     #[default]
     Disabled,
-    /// Deduce outlives assumptions from every binder.
-    All,
+    /// Use the solver region constraints but do not deduce any assumptions.
+    Constraints,
     /// Deduce outlives assumptions only from coroutine-witness binders.
     MinCoroutines,
+    /// Deduce outlives assumptions from every binder.
+    All,
 }
 
 impl AssumptionsOnBinders {

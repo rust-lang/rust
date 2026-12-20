@@ -54,3 +54,5 @@ type SirThisIsAType = i32;
 struct EmptyReprArgumentList(i32);
 
 fn main() {}
+
+//@ reference: layout.repr.primitive.constraint

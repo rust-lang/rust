@@ -1,6 +1,6 @@
 use std::num::{NonZero, ParseIntError};
 
-use rustc_ast::util::literal::LitError;
+use rustc_ast::literal::LitError;
 use rustc_errors::codes::*;
 use rustc_errors::{
     Diag, DiagCtxtHandle, DiagMessage, Diagnostic, ErrorGuaranteed, Level, MultiSpan, StashKey,
@@ -740,3 +740,7 @@ pub(crate) struct ResolveRelativePath {
     pub span: Span,
     pub path: String,
 }
+
+#[derive(Diagnostic)]
+#[diag("`-Zoffload=LibOffload` requires using `-Zoffload=Host`")]
+pub(crate) struct CannotUseLibOffloadWithoutHost;

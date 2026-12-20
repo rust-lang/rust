@@ -213,6 +213,7 @@ fn check_call_site_abi<'tcx>(
     caller: Instance<'tcx>,
     loc: impl Fn() -> (Span, HirId) + Copy,
 ) {
+    let typing_env = ty::TypingEnv::fully_monomorphized();
     let extern_abi = callee.fn_sig_abi(tcx);
     if extern_abi.is_rustic_abi() {
         // We directly handle the soundness of Rust ABIs -- so let's skip the majority of
@@ -225,7 +226,6 @@ fn check_call_site_abi<'tcx>(
     if extern_abi == ExternAbi::LlvmIntrinsic {
         // We disable all checks for the llvm-intrinsic ABI to allow linking to arbitrary
         // LLVM intrinsics. The caller is responsible for ensuring the ABI makes sense.
-        let typing_env = ty::TypingEnv::fully_monomorphized();
         match callee.kind() {
             ty::FnDef(def_id, args) => {
                 let instance = ty::Instance::expect_resolve(
@@ -256,7 +256,6 @@ fn check_call_site_abi<'tcx>(
             }
         };
     }
-    let typing_env = ty::TypingEnv::fully_monomorphized();
     let callee = caller.instantiate_mir_and_normalize_erasing_regions(
         tcx,
         typing_env,

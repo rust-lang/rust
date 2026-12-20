@@ -1549,7 +1549,7 @@ fn main() { for ele in &[2][..] {
         check_edit(
             "for",
             r#"
-//- minicore: iterator, index, slice
+//- minicore: iterator, index, slice, range
 fn main() { [2][..].$0 }"#,
             r#"
 fn main() { for ele in &[2][..] {

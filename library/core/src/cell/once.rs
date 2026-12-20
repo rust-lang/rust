@@ -205,8 +205,6 @@ impl<T> OnceCell<T> {
     /// # Examples
     ///
     /// ```
-    /// #![feature(once_cell_get_mut)]
-    ///
     /// use std::cell::OnceCell;
     ///
     /// let mut cell = OnceCell::new();
@@ -220,7 +218,7 @@ impl<T> OnceCell<T> {
     /// assert_eq!(*value, 94);
     /// ```
     #[inline]
-    #[unstable(feature = "once_cell_get_mut", issue = "121641")]
+    #[stable(feature = "once_cell_get_mut", since = "CURRENT_RUSTC_VERSION")]
     pub fn get_mut_or_init<F>(&mut self, f: F) -> &mut T
     where
         F: FnOnce() -> T,

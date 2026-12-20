@@ -1,8 +1,8 @@
 #![allow(dead_code)]
 
 use std::any::{Any, TypeId};
-use std::mem::offset_of;
 use std::mem::type_info::{Const, Generic, GenericType, TypeKind};
+use std::mem::{Alignment, offset_of};
 use std::ops::FnPtr;
 
 mod runtime;
@@ -45,18 +45,21 @@ fn test_tuples() {
     const {
         let ty_id = TypeId::of::<()>();
         assert!(ty_id.size() == Some(size_of::<()>()));
+        assert!(ty_id.alignment() == Alignment::of::<()>());
         assert!(ty_id.variants() == 1);
         assert!(ty_id.fields(0) == 0);
         assert!(ty_id.name() == "");
 
         let ty_id = TypeId::of::<(u8,)>();
         assert!(ty_id.size() == Some(size_of::<(u8,)>()));
+        assert!(ty_id.alignment() == Alignment::of::<(u8,)>());
         assert!(ty_id.variants() == 1);
         assert!(ty_id.fields(0) == 1);
         assert!(ty_id.field(0, 0).type_id() == TypeId::of::<u8>());
 
         let ty_id = TypeId::of::<(u8, u16)>();
         assert!(ty_id.size() == Some(size_of::<(u8, u16)>()));
+        assert!(ty_id.alignment() == Alignment::of::<(u8, u16)>());
         assert!(ty_id.variants() == 1);
         assert!(ty_id.fields(0) == 2);
         assert!(ty_id.field(0, 0).type_id() == TypeId::of::<u8>());
@@ -84,6 +87,7 @@ fn test_structs() {
         let ty_id = TypeId::of::<TestStruct>();
         assert!(!ty_id.non_exhaustive());
         assert!(ty_id.size() == Some(size_of::<TestStruct>()));
+        assert!(ty_id.alignment() == Alignment::of::<TestStruct>());
         assert!(ty_id.reflected_attrs() == &["#[reflective_tool::TestStruct]"]);
         assert!(ty_id.docs() == &["test-doc"]);
         assert!(ty_id.name() == "TestStruct");

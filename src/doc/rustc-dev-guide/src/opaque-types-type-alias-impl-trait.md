@@ -48,6 +48,8 @@ impl Bar for Struct { /* stuff */ }
 fn foo() -> Foo {
     Struct
 }
+
+# fn main() {}
 ```
 
 ## Defining use site(s)
@@ -88,7 +90,7 @@ For this you would also need to use `nightly` and the (different) `#![feature(im
 Note that you don't need a `#[define_opaque(Foo)]` on the method anymore as the opaque type is mentioned in the function signature (behind the associated type).
 Complete example:
 
-```
+```rust
 #![feature(impl_trait_in_assoc_type)]
 
 trait Bar {}

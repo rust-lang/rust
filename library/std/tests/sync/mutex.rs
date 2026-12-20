@@ -6,10 +6,28 @@ use std::sync::mpsc::channel;
 use std::sync::{Arc, MappedMutexGuard, Mutex, MutexGuard, TryLockError};
 use std::{hint, mem, thread};
 
+#[derive(Eq, PartialEq, Debug)]
+struct NonCopy(i32);
+
+#[derive(Eq, PartialEq, Debug)]
+struct NonCopyNeedsDrop(i32);
+
+impl Drop for NonCopyNeedsDrop {
+    fn drop(&mut self) {
+        hint::black_box(());
+    }
+}
+
+#[test]
+fn test_needs_drop() {
+    assert!(!mem::needs_drop::<NonCopy>());
+    assert!(mem::needs_drop::<NonCopyNeedsDrop>());
+}
+
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Nonpoison & Poison Tests
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-use super::nonpoison_and_poison_unwrap_test;
+use super::{assert_drop, assert_panics_with, nonpoison_and_poison_unwrap_test};
 
 nonpoison_and_poison_unwrap_test!(
     name: smoke,
@@ -19,6 +37,16 @@ nonpoison_and_poison_unwrap_test!(
         let m = Mutex::new(());
         drop(maybe_unwrap(m.lock()));
         drop(maybe_unwrap(m.lock()));
+    }
+);
+
+nonpoison_and_poison_unwrap_test!(
+    name: guards_implement_drop,
+    test_body: {
+        use locks::{MappedMutexGuard, MutexGuard};
+
+        assert_drop::<MutexGuard<'_, [u8]>>();
+        assert_drop::<MappedMutexGuard<'_, [u8]>>();
     }
 );
 
@@ -71,24 +99,6 @@ nonpoison_and_poison_unwrap_test!(
         *m.try_lock().unwrap() = ();
     }
 );
-
-#[derive(Eq, PartialEq, Debug)]
-struct NonCopy(i32);
-
-#[derive(Eq, PartialEq, Debug)]
-struct NonCopyNeedsDrop(i32);
-
-impl Drop for NonCopyNeedsDrop {
-    fn drop(&mut self) {
-        hint::black_box(());
-    }
-}
-
-#[test]
-fn test_needs_drop() {
-    assert!(!mem::needs_drop::<NonCopy>());
-    assert!(mem::needs_drop::<NonCopyNeedsDrop>());
-}
 
 nonpoison_and_poison_unwrap_test!(
     name: test_into_inner,
@@ -193,6 +203,29 @@ nonpoison_and_poison_unwrap_test!(
 );
 
 nonpoison_and_poison_unwrap_test!(
+    name: set_drops_old_value_after_unlock,
+    test_body: {
+        use locks::Mutex;
+
+        struct Old;
+        static LOCK: Mutex<Option<Old>> = Mutex::new(Some(Old));
+        static DROPS: AtomicUsize = AtomicUsize::new(0);
+
+        impl Drop for Old {
+            fn drop(&mut self) {
+                // If the `set` below still held the mutex while dropping the value it replaced,
+                // calling `lock` here could deadlock. `try_lock` lets the test fail immediately.
+                assert!(LOCK.try_lock().unwrap().is_none());
+                DROPS.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+
+        maybe_unwrap(LOCK.set(None));
+        assert_eq!(DROPS.load(Ordering::Relaxed), 1);
+    }
+);
+
+nonpoison_and_poison_unwrap_test!(
     name: test_replace,
     test_body: {
         use locks::Mutex;
@@ -263,6 +296,37 @@ nonpoison_and_poison_unwrap_test!(
         guard[0] = 42;
         drop(guard);
         assert_eq!(*maybe_unwrap(lock.lock()), [0, 42, 0, 0]);
+    }
+);
+
+nonpoison_and_poison_unwrap_test!(
+    name: filter_map_preserves_lock_ownership,
+    test_body: {
+        use locks::{MappedMutexGuard, Mutex, MutexGuard};
+
+        let lock = Mutex::new([0; 4]);
+
+        // `filter_map` returns the original guard if the closure returns `None`.
+        //
+        // Unlocking the mutex would let another thread change the array before the caller retries
+        // with that guard.
+
+        let guard = maybe_unwrap(lock.lock());
+        let guard = MutexGuard::filter_map(guard, |arr| arr.get_mut(4)).unwrap_err();
+        assert!(lock.try_lock().is_err());
+
+        let guard = MutexGuard::filter_map(guard, |arr| arr.get_mut(1..3)).unwrap();
+        assert!(lock.try_lock().is_err());
+
+        let guard = MappedMutexGuard::filter_map(guard, |slice| slice.get_mut(2)).unwrap_err();
+        assert!(lock.try_lock().is_err());
+
+        let mut element = MappedMutexGuard::filter_map(guard, |slice| slice.first_mut()).unwrap();
+        *element = 42;
+        assert!(lock.try_lock().is_err());
+        drop(element);
+
+        assert_eq!(*lock.try_lock().unwrap(), [0, 42, 0, 0]);
     }
 );
 
@@ -516,6 +580,93 @@ fn panic_while_mapping_unlocked_poison() {
     }
 
     drop(lock);
+}
+
+#[test]
+#[cfg_attr(not(panic = "unwind"), ignore = "test requires unwinding support")]
+fn mapping_panic_unlocks_and_poisons_mutex() {
+    use std::sync::poison::{MappedMutexGuard, Mutex, MutexGuard, TryLockError};
+
+    #[track_caller]
+    fn assert_relock_reports_poison(
+        method: &str,
+        map_guard_with_panic: impl FnOnce(MutexGuard<'_, ()>),
+    ) {
+        let mutex = Mutex::new(());
+        let guard = mutex.lock().unwrap();
+
+        assert_panics_with(method, || map_guard_with_panic(guard));
+
+        let relock_result = mutex.try_lock();
+        assert!(
+            matches!(relock_result, Err(TryLockError::Poisoned(_))),
+            "a panic in {method} should unlock and poison the mutex"
+        );
+
+        // The poison error owns the new guard, so a second `try_lock` must return `WouldBlock`
+        // until the error is dropped.
+        assert!(matches!(mutex.try_lock(), Err(TryLockError::WouldBlock)));
+    }
+
+    assert_relock_reports_poison("MutexGuard::map", |guard| {
+        let _mapped_guard = MutexGuard::map::<(), _>(guard, |_| panic!("MutexGuard::map"));
+    });
+
+    assert_relock_reports_poison("MutexGuard::filter_map", |guard| {
+        let _result = MutexGuard::filter_map::<(), _>(guard, |_| panic!("MutexGuard::filter_map"));
+    });
+
+    assert_relock_reports_poison("MappedMutexGuard::map", |guard| {
+        let mapped_guard = MutexGuard::map(guard, |value| value);
+        let _mapped_guard =
+            MappedMutexGuard::map::<(), _>(mapped_guard, |_| panic!("MappedMutexGuard::map"));
+    });
+
+    assert_relock_reports_poison("MappedMutexGuard::filter_map", |guard| {
+        let mapped_guard = MutexGuard::map(guard, |value| value);
+        let _result = MappedMutexGuard::filter_map::<(), _>(mapped_guard, |_| {
+            panic!("MappedMutexGuard::filter_map")
+        });
+    });
+}
+
+#[test]
+#[cfg_attr(not(panic = "unwind"), ignore = "test requires unwinding support")]
+fn mapping_panic_unlocks_nonpoisoning_mutex() {
+    use std::sync::nonpoison::{MappedMutexGuard, Mutex, MutexGuard};
+
+    #[track_caller]
+    fn assert_can_relock(method: &str, map_guard_with_panic: impl FnOnce(MutexGuard<'_, ()>)) {
+        let mutex = Mutex::new(());
+        let guard = mutex.lock();
+
+        assert_panics_with(method, || map_guard_with_panic(guard));
+
+        // If the callback panics before `map` or `filter_map` can create a new guard, the original
+        // guard must unlock the mutex during unwinding.
+        assert!(mutex.try_lock().is_ok(), "a panic in {method} should release the lock");
+    }
+
+    assert_can_relock("MutexGuard::map", |guard| {
+        let _mapped_guard = MutexGuard::map::<(), _>(guard, |_| panic!("MutexGuard::map"));
+    });
+
+    assert_can_relock("MutexGuard::filter_map", |guard| {
+        let _result = MutexGuard::filter_map::<(), _>(guard, |_| panic!("MutexGuard::filter_map"));
+    });
+
+    assert_can_relock("MappedMutexGuard::map", |guard| {
+        let mapped_guard = MutexGuard::map(guard, |value| value);
+        let _mapped_guard =
+            MappedMutexGuard::map::<(), _>(mapped_guard, |_| panic!("MappedMutexGuard::map"));
+    });
+
+    assert_can_relock("MappedMutexGuard::filter_map", |guard| {
+        let mapped_guard = MutexGuard::map(guard, |value| value);
+        let _result = MappedMutexGuard::filter_map::<(), _>(mapped_guard, |_| {
+            panic!("MappedMutexGuard::filter_map")
+        });
+    });
 }
 
 #[test]

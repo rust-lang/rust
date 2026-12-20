@@ -77,3 +77,7 @@ static B: U = U { u: 0 };
 static A: S = S(0);
 
 fn main() {}
+
+//@ reference: layout.repr.alignment.constraint-exclusive
+//@ reference: layout.repr.primitive-c
+//@ reference: layout.repr.primitive.constraint

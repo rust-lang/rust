@@ -2128,7 +2128,7 @@ fn nofollow() {
 
     // Opening the link fails, but opening the file directly still works.
     let err = opts.open(&linkname).unwrap_err();
-    assert_eq!(err.kind(), ErrorKind::FilesystemLoop);
+    assert_matches!(err.kind(), ErrorKind::FilesystemLoop | ErrorKind::TooManyLinks);
     check!(opts.open(&filename));
 
     // We still follow directory symlinks in the path.
@@ -2144,13 +2144,19 @@ fn nofollow() {
     // Also check `fs::Dir` methods.
     check!(fs::Dir::open(&dirlinkname)); // just to confirm that it works without nofollow
     let err = fs::Dir::open_with(&dirlinkname, &opts).unwrap_err();
-    assert_matches!(err.kind(), ErrorKind::FilesystemLoop | ErrorKind::NotADirectory); // different error on Linux
+    assert_matches!(
+        err.kind(),
+        ErrorKind::FilesystemLoop | ErrorKind::NotADirectory | ErrorKind::TooManyLinks
+    ); // different error on Linux
     let dir = check!(fs::Dir::open_with(tmpdir.path(), &opts));
     let err = dir.open_file_with("link", &opts).unwrap_err();
-    assert_eq!(err.kind(), ErrorKind::FilesystemLoop);
+    assert_matches!(err.kind(), ErrorKind::FilesystemLoop | ErrorKind::TooManyLinks);
     check!(dir.open_dir("dirlink")); // just to confirm that it works without nofollow
     let err = dir.open_dir_with("dirlink", &opts).unwrap_err();
-    assert_matches!(err.kind(), ErrorKind::FilesystemLoop | ErrorKind::NotADirectory); // different error on Linux
+    assert_matches!(
+        err.kind(),
+        ErrorKind::FilesystemLoop | ErrorKind::NotADirectory | ErrorKind::TooManyLinks
+    ); // different error on Linux
 }
 
 #[test]

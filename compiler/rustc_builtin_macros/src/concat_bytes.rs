@@ -1,5 +1,5 @@
+use rustc_ast::literal::LitError;
 use rustc_ast::tokenstream::TokenStream;
-use rustc_ast::util::literal::LitError;
 use rustc_ast::{ExprKind, LitIntType, LitKind, StrStyle, UintTy};
 use rustc_expand::base::{DummyResult, ExpandResult, ExtCtxt, MacEager, MacroExpanderResult};
 use rustc_session::diagnostics::report_lit_error;

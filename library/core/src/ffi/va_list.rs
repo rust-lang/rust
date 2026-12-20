@@ -7,6 +7,8 @@ use crate::ffi::c_void;
 use crate::fmt;
 use crate::intrinsics::{va_arg, va_copy, va_end};
 use crate::marker::PhantomCovariantLifetime;
+#[allow(unused_imports)]
+use crate::num::Complex;
 
 // There are currently three flavors of how a C `va_list` is implemented for
 // targets that Rust supports:
@@ -420,6 +422,15 @@ cfg_select! {
 #[unstable(feature = "c_variadic_va_arg_safe", issue = "162911", implied_by = "c_variadic")]
 unsafe impl VaArgSafe for f64 {}
 
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[unstable_feature_bound(complex_numbers)]
+#[unstable(feature = "complex_numbers", issue = "154023")]
+unsafe impl VaArgSafe for Complex<f32> {}
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[unstable_feature_bound(complex_numbers)]
+#[unstable(feature = "complex_numbers", issue = "154023")]
+unsafe impl VaArgSafe for Complex<f64> {}
+
 // Implement `VaArgSafe` for f128 on targets where either:
 //
 // - clang provides `__float128`
@@ -465,6 +476,11 @@ cfg_select! {
         #[unstable_feature_bound(f128)]
         #[unstable(feature = "f128", issue = "116909")]
         unsafe impl VaArgSafe for f128 {}
+
+        #[cfg(target_arch = "x86_64")]
+        #[unstable_feature_bound(complex_numbers)]
+        #[unstable(feature = "complex_numbers", issue = "154023")]
+        unsafe impl VaArgSafe for Complex<f128> {}
     }
     _ => { /* unsupported */ }
 }
@@ -477,11 +493,19 @@ cfg_select! {
         #[unstable_feature_bound(x87_f80)]
         #[unstable(feature = "x87_f80", issue = "163982")]
         unsafe impl VaArgSafe for crate::arch::x86::x87_f80 {}
+
+        #[unstable_feature_bound(complex_numbers)]
+        #[unstable(feature = "complex_numbers", issue = "154023")]
+        unsafe impl VaArgSafe for Complex<crate::arch::x86::x87_f80> {}
     }
     target_arch = "x86_64" => {
         #[unstable_feature_bound(x87_f80)]
         #[unstable(feature = "x87_f80", issue = "163982")]
         unsafe impl VaArgSafe for crate::arch::x86_64::x87_f80 {}
+
+        #[unstable_feature_bound(complex_numbers)]
+        #[unstable(feature = "complex_numbers", issue = "154023")]
+        unsafe impl VaArgSafe for Complex<crate::arch::x86_64::x87_f80> {}
     }
     _ => { /* x87_f80 is not defined */ }
 }

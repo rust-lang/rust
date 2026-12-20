@@ -894,6 +894,34 @@ fn test_range_mut() {
     map.check();
 }
 
+#[test]
+#[should_panic(expected = "range start is greater than range end in BTreeMap")]
+fn test_range_backwards_empty() {
+    let _ = BTreeMap::<i32, ()>::new().range((Included(5), Excluded(1)));
+}
+
+#[test]
+#[should_panic(expected = "range start and end are equal and excluded in BTreeMap")]
+fn test_range_equal_excluded_after_clear() {
+    let mut map = BTreeMap::from([(7, ())]);
+    map.clear();
+    let _ = map.range((Excluded(7), Excluded(7)));
+}
+
+#[test]
+#[should_panic(expected = "range start is greater than range end in BTreeMap")]
+fn test_range_mut_backwards_empty() {
+    let _ = BTreeMap::<i32, ()>::new().range_mut((Included(5), Excluded(1)));
+}
+
+#[test]
+#[should_panic(expected = "range start and end are equal and excluded in BTreeMap")]
+fn test_range_mut_equal_excluded_after_clear() {
+    let mut map = BTreeMap::from([(7, ())]);
+    map.clear();
+    let _ = map.range_mut((Excluded(7), Excluded(7)));
+}
+
 #[should_panic(expected = "range start is greater than range end in BTreeMap")]
 #[test]
 fn test_range_panic_1() {

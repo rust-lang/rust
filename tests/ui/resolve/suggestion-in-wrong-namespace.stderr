@@ -1,0 +1,20 @@
+error[E0425]: cannot find function `f` in module `m`
+  --> $DIR/suggestion-in-wrong-namespace.rs:11:8
+   |
+LL |     m::f();
+   |        ^ not found in `m`
+   |
+note: similarly named function `_f` defined here
+  --> $DIR/suggestion-in-wrong-namespace.rs:7:5
+   |
+LL |     pub fn _f() {}
+   |     ^^^^^^^^^^^
+help: the leading underscore in `_f` marks it as unused, consider renaming it to `f`
+   |
+LL -     pub fn _f() {}
+LL +     pub fn f() {}
+   |
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0425`.

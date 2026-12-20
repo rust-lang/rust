@@ -1,6 +1,5 @@
-use rustc_ast::util::classify;
-use rustc_ast::util::parser::{self, ExprPrecedence};
-use rustc_ast::{Expr, ExprKind, YieldKind};
+use rustc_ast::parser::{self, ExprPrecedence};
+use rustc_ast::{Expr, ExprKind, YieldKind, classify};
 
 // The default amount of fixing is minimal fixing, so all fixups are set to `false` by `Default`.
 // Fixups should be turned on in a targeted fashion where needed.

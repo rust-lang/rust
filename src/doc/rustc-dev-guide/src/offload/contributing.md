@@ -5,9 +5,12 @@ This project is experimental, so the documentation and code are likely incomplet
 Please ask on [Zulip](https://rust-lang.zulipchat.com/#narrow/channel/422870-t-compiler.2Fgpgpu-backend) (preferred) or the Rust Community Discord for help if you get stuck or if our documentation is unclear.
 
 We generally try to automate as much of the compilation process as possible for users.
-However, as a contributor it might sometimes be easier to directly rewrite and compile the LLVM-IR modules (.ll) to quickly iterate on changes, without needing to repeatedly recompile rustc.
-For people familiar with LLVM we therefore have the shell script below.
-Only when you are then happy with the IR changes you can work on updating rustc to generate the new, desired output.
+However, as a contributor,
+it might sometimes be easier to directly rewrite and compile the LLVM-IR modules (.ll) to quickly iterate on changes,
+without needing to repeatedly recompile rustc.
+For people familiar with LLVM, we therefore have the shell script below.
+Once you are then happy with the IR changes, you can work on updating rustc to generate the new,
+desired output.
 
 ```sh
 set -e
