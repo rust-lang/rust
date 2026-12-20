@@ -694,7 +694,7 @@ fn emit_x86_64_sysv64_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
         PlaceValue::new_sized(bx.inbounds_ptradd(reg_save_area_v, gp_offset_v), gp_align);
 
     // FPRs are saved in 16-byte slots.
-    let fp_align = Align::from_bytes(16).unwrap();
+    let fp_align = Align::SIXTEEN;
     let fp_place =
         PlaceValue::new_sized(bx.inbounds_ptradd(reg_save_area_v, fp_offset_v), fp_align);
 
