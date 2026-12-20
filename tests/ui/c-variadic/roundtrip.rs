@@ -1,5 +1,6 @@
 //@ run-pass
 #![feature(
+    complex_numbers,
     const_c_variadic,
     c_variadic_va_arg_safe,
     c_variadic_int128,
@@ -10,6 +11,8 @@
 #![allow(unused_features)] // c_variadic_int128 is only used on 64-bit targets.
 
 use std::ffi::*;
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+use std::num::Complex;
 
 // In rustc we implement `va_arg` for the callee reading from a VaList, but still rely on LLVM
 // for exactly how to pass c-variadic arguments and for constructing the VaList. Here we test
@@ -41,6 +44,26 @@ macro_rules! roundtrip {
 
         let a: $ty = $a;
         let b: $ty = $b;
+        assert_eq!(variadic::<$ty>(a, 0xAAAA_AAAAu32, b), (a, b))
+    };
+}
+
+#[allow(unused_macros)]
+macro_rules! roundtrip_complex {
+    ($ty:ty, $a:expr, $b:expr) => {
+        let a: $ty = $a;
+        let b: $ty = $b;
+
+        const {
+            let a: $ty = $a;
+            let b: $ty = $b;
+            let (x, y) = variadic::<$ty>(a, 0xAAAA_AAAAu32, b);
+            assert!(a.re == x.re);
+            assert!(a.im == x.im);
+            assert!(b.re == y.re);
+            assert!(b.im == y.im);
+        }
+
         assert_eq!(variadic::<$ty>(a, 0xAAAA_AAAAu32, b), (a, b))
     };
 }
@@ -79,6 +102,20 @@ fn main() {
 
         roundtrip!(f64, 3.14, 6.28);
         roundtrip!(c_double, 3.14, 6.28);
+
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        {
+            roundtrip_complex!(
+                Complex<f32>,
+                Complex::new(3.14, 6.28),
+                Complex::new(f32::INFINITY, 1.0)
+            );
+            roundtrip_complex!(
+                Complex<f64>,
+                Complex::new(3.14, 6.28),
+                Complex::new(f64::INFINITY, 1.0)
+            );
+        }
 
         static mut A: u32 = 1u32;
         static mut B: u32 = 2u32;
@@ -145,6 +182,13 @@ fn main() {
                 ),
             ) => {
                 roundtrip!(f128, -1.0, f128::MAX);
+
+                #[cfg(target_arch = "x86_64")]
+                roundtrip_complex!(
+                    Complex<f128>,
+                    Complex::new(3.14, 6.28),
+                    Complex::new(f128::INFINITY, 1.0)
+                );
             }
             _ => { /* unsupported */ }
         }
