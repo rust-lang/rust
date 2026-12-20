@@ -729,6 +729,44 @@ pub(super) fn codegen_x86_llvm_intrinsic_call<'tcx>(
                 InlineAsmOptions::NOSTACK | InlineAsmOptions::PURE | InlineAsmOptions::NOMEM,
             );
         }
+        // Packed double->int conversions (Project Ferrum, backlog B17 lote
+        // e). cvtpd2dq rounds per MXCSR, cvttpd2dq truncates; both convert
+        // the two packed doubles of a __m128d to two i32 (low 64 bits of the
+        // result, upper zeroed). Like cvtps2dq, lowered with inline asm so
+        // unrepresentable values become 0x80000000 (Cranelift has no native
+        // instruction for that).
+        "llvm.x86.sse2.cvtpd2dq" => {
+            // https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_cvtpd_epi32
+            intrinsic_args!(fx, args => (a); intrinsic);
+            let a = a.load_scalar(fx);
+            codegen_inline_asm_inner(
+                fx,
+                &[InlineAsmTemplatePiece::String("cvtpd2dq xmm0, xmm0".into())],
+                &[CInlineAsmOperand::InOut {
+                    reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(X86InlineAsmReg::xmm0)),
+                    _late: true,
+                    in_value: a,
+                    out_place: Some(ret),
+                }],
+                InlineAsmOptions::NOSTACK | InlineAsmOptions::PURE | InlineAsmOptions::NOMEM,
+            );
+        }
+        "llvm.x86.sse2.cvttpd2dq" => {
+            // https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_cvttpd_epi32
+            intrinsic_args!(fx, args => (a); intrinsic);
+            let a = a.load_scalar(fx);
+            codegen_inline_asm_inner(
+                fx,
+                &[InlineAsmTemplatePiece::String("cvttpd2dq xmm0, xmm0".into())],
+                &[CInlineAsmOperand::InOut {
+                    reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(X86InlineAsmReg::xmm0)),
+                    _late: true,
+                    in_value: a,
+                    out_place: Some(ret),
+                }],
+                InlineAsmOptions::NOSTACK | InlineAsmOptions::PURE | InlineAsmOptions::NOMEM,
+            );
+        }
         "llvm.x86.addcarry.32" | "llvm.x86.addcarry.64" => {
             intrinsic_args!(fx, args => (c_in, a, b); intrinsic);
             let c_in = c_in.load_scalar(fx);
