@@ -2907,6 +2907,111 @@ pub(super) fn codegen_x86_llvm_intrinsic_call<'tcx>(
             }
         }
 
+        // Nichos universais (Project Ferrum, lote nichos): ldmxcsr/
+        // stmxcsr/clflush/clflushopt recebem operando de memória
+        // (ponteiro). O GAS 2.40 aceita a forma `[reg]` em
+        // `.intel_syntax noprefix` (D-017: verificado com
+        // `printf ... | as --64`). ldmxcsr lê a memória para o MXCSR e
+        // stmxcsr escreve o MXCSR na memória: nem PURE nem NOMEM
+        // (efeitos secundários + acesso a memória). clflush/clflushopt
+        // despejam linhas de cache (efeitos secundários; hardware:
+        // clflush ✓ e clflushopt ✓ no cpuinfo). Opções: apenas
+        // NOSTACK (o corpo do asm não toca a pilha; o wrapper usa
+        // stack slots para os operandos).
+        "llvm.x86.sse.ldmxcsr"
+        | "llvm.x86.sse.stmxcsr"
+        | "llvm.x86.sse2.clflush"
+        | "llvm.x86.clflushopt" => {
+            let mnemonic = match intrinsic {
+                "llvm.x86.sse.ldmxcsr" => "ldmxcsr",
+                "llvm.x86.sse.stmxcsr" => "stmxcsr",
+                "llvm.x86.sse2.clflush" => "clflush",
+                _ => "clflushopt",
+            };
+            intrinsic_args!(fx, args => (p); intrinsic);
+            let p = p.load_scalar(fx);
+            // Template em pieces: `$0` só é substituído por um piece
+            // Placeholder (o GAS veria o `$` literal — capturado pelo
+            // mini-teste, D-018 camada 1).
+            let template = [
+                InlineAsmTemplatePiece::String(format!("{mnemonic} [").into()),
+                InlineAsmTemplatePiece::Placeholder {
+                    operand_idx: 0,
+                    modifier: None,
+                    span,
+                },
+                InlineAsmTemplatePiece::String("]".into()),
+            ];
+            codegen_inline_asm_inner(
+                fx,
+                &template,
+                &[CInlineAsmOperand::In {
+                    reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(X86InlineAsmReg::ax)),
+                    value: p,
+                }],
+                InlineAsmOptions::NOSTACK,
+            );
+        }
+
+        // MASKMOVDQU (Project Ferrum, lote nichos): store seletivo byte a
+        // byte (non-temporal): para cada byte, se o bit alto (0x80) do
+        // byte correspondente da máscara estiver setado, o byte de dados
+        // é gravado no endereço em RDI — operando IMPLÍCITO (o
+        // X86InstrSSE.td da LLVM usa `Uses = [RDI]` em 64 bits;
+        // confirmado por desmontagem: `maskmovdqu %xmm0,%xmm1` com a
+        // máscara em xmm0 e os dados em xmm1). Formato Intel:
+        // `maskmovdqu dados, mascara`. Operadores: dados em xmm1,
+        // máscara em xmm0, ponteiro em di (o template não referencia
+        // $2, mas o wrapper carrega todos os operandos In nos
+        // registradores declarados).
+        "llvm.x86.sse2.maskmov.dqu" => {
+            intrinsic_args!(fx, args => (a, mask, p); intrinsic);
+            let a = a.load_scalar(fx);
+            let mask = mask.load_scalar(fx);
+            let p = p.load_scalar(fx);
+            // Template em pieces (Placeholder para $0/$1 — ver comentário
+            // do arm acima).
+            let template = [
+                InlineAsmTemplatePiece::String("maskmovdqu ".into()),
+                InlineAsmTemplatePiece::Placeholder {
+                    operand_idx: 0,
+                    modifier: None,
+                    span,
+                },
+                InlineAsmTemplatePiece::String(", ".into()),
+                InlineAsmTemplatePiece::Placeholder {
+                    operand_idx: 1,
+                    modifier: None,
+                    span,
+                },
+            ];
+            codegen_inline_asm_inner(
+                fx,
+                &template,
+                &[
+                    CInlineAsmOperand::In {
+                        reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                            X86InlineAsmReg::xmm1,
+                        )),
+                        value: a,
+                    },
+                    CInlineAsmOperand::In {
+                        reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                            X86InlineAsmReg::xmm0,
+                        )),
+                        value: mask,
+                    },
+                    CInlineAsmOperand::In {
+                        reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                            X86InlineAsmReg::di,
+                        )),
+                        value: p,
+                    },
+                ],
+                InlineAsmOptions::NOSTACK,
+            );
+        }
+
         "llvm.x86.aesni.aeskeygenassist" => {
             // https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_aeskeygenassist_si128&ig_expand=261
             intrinsic_args!(fx, args => (a, _imm8); intrinsic);
