@@ -425,7 +425,7 @@ pub fn run_compiler<R: Send>(config: Config, f: impl FnOnce(&Compiler) -> R + Se
 
             let temps_dir = config.opts.unstable_opts.temps_dir.as_deref().map(PathBuf::from);
 
-            let early_sess =
+            let mut early_sess =
                 rustc_session::build_early_session(config.opts, target, config.ice_file);
 
             let mut codegen_backend = match config.make_codegen_backend {
@@ -441,6 +441,9 @@ pub fn run_compiler<R: Send>(config: Config, f: impl FnOnce(&Compiler) -> R + Se
                     make_codegen_backend(&early_sess)
                 }
             };
+            if codegen_backend.name() != "llvm" {
+                disable_incr_experiments(&mut early_sess.opts.unstable_opts);
+            }
             let (codegen_backend_init, target_config) = codegen_backend.init(&early_sess);
 
             let mut sess = rustc_session::build_session(
@@ -577,6 +580,21 @@ pub fn try_print_query_stack(limit_frames: Option<usize>, file: Option<std::fs::
     } else {
         eprintln!("end of query stack");
     }
+}
+
+/// The incremental experiments only support the LLVM backend.
+fn disable_incr_experiments(o: &mut config::UnstableOptions) {
+    o.incremental_push_dep_graph = false;
+    o.incremental_dep_graph_delta = false;
+    o.incremental_cache_delta = false;
+    o.relative_expn_hash = false;
+    o.late_line_column = false;
+    o.incremental_mono_items = false;
+    o.incremental_item_checks = false;
+    o.linked_metadata = false;
+    o.incremental_patch_lines = false;
+    o.incremental_aligned_rlib = false;
+    o.incremental_thin_rlib = false;
 }
 
 /// Makes the switches of the incremental experiments available where no `Session` is at hand.
