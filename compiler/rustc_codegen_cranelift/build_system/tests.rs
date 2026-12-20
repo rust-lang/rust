@@ -117,6 +117,7 @@ const BASE_SYSROOT_SUITE: &[TestCase] = &[
     TestCase::build_bin_and_run("aot.fences-rcp-rsqrt-x86", "example/fences-rcp-rsqrt-x86.rs", &[]),
     TestCase::build_bin_and_run("aot.cvt-scalar-x86", "example/cvt-scalar-x86.rs", &[]),
     TestCase::build_bin_and_run("aot.cvt-packed-x86", "example/cvt-packed-x86.rs", &[]),
+    TestCase::build_bin_and_run("aot.sse41-x86", "example/sse41-x86.rs", &[]),
     TestCase::build_bin_and_run("aot.gen_block_iterate", "example/gen_block_iterate.rs", &[]),
     TestCase::build_bin_and_run("aot.raw-dylib", "example/raw-dylib.rs", &[]),
     TestCase::custom("test.sysroot", &|runner| {
