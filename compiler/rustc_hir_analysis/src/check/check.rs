@@ -14,7 +14,7 @@ use rustc_hir::{Node, intravisit};
 use rustc_infer::infer::{RegionVariableOrigin, TyCtxtInferExt};
 use rustc_infer::traits::{Obligation, ObligationCauseCode, TraitErrors, WellFormedLoc};
 use rustc_lint_defs::builtin::{
-    ALIGNED_FIELDS_IN_PACKED, DEAD_CODE, UNINHABITED_STATIC, UNSUPPORTED_CALLING_CONVENTIONS,
+    ALIGNED_FIELDS_IN_PACKED, DEAD_CODE, UNSUPPORTED_CALLING_CONVENTIONS,
 };
 use rustc_macros::Diagnostic;
 use rustc_middle::hir::nested_filter;
@@ -194,7 +194,10 @@ fn check_static_inhabited(tcx: TyCtxt<'_>, def_id: LocalDefId) {
     #[derive(Diagnostic)]
     #[diag("static of uninhabited type")]
     #[note("uninhabited statics cannot be initialized, and any access would be an immediate error")]
-    struct StaticOfUninhabitedType;
+    struct StaticOfUninhabitedType {
+        #[primary_span]
+        span: Span,
+    }
 
     // Make sure statics are inhabited.
     // Other parts of the compiler assume that there are no uninhabited places. In principle it
@@ -226,12 +229,7 @@ fn check_static_inhabited(tcx: TyCtxt<'_>, def_id: LocalDefId) {
         }
     };
     if layout.is_uninhabited() {
-        tcx.emit_node_span_lint(
-            UNINHABITED_STATIC,
-            tcx.local_def_id_to_hir_id(def_id),
-            span,
-            StaticOfUninhabitedType,
-        );
+        tcx.dcx().emit_err(StaticOfUninhabitedType { span });
     }
 }
 

@@ -732,6 +732,11 @@ fn register_builtins(store: &mut LintStore) {
         "converted into a hard error, \
          see <https://github.com/rust-lang/rust/issues/68585> for more information",
     );
+    store.register_removed(
+        "uninhabited_static",
+        "converted into a hard error, \
+         see <https://github.com/rust-lang/rust/issues/74840> for more information",
+    );
 }
 
 fn register_internals(store: &mut LintStore) {
