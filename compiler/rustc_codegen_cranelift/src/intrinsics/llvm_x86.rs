@@ -1830,6 +1830,57 @@ pub(super) fn codegen_x86_llvm_intrinsic_call<'tcx>(
             ret.write_cvalue(fx, res);
         }
 
+        // Memory fences (Project Ferrum, backlog B17 lote e): single
+        // instructions with no operands and no result. Lowered with inline
+        // asm; the intrinsic returns unit, so `ret` is untouched.
+        "llvm.x86.sse.sfence" | "llvm.x86.sse2.lfence" | "llvm.x86.sse2.mfence" => {
+            let mnemonic = match intrinsic {
+                "llvm.x86.sse.sfence" => "sfence",
+                "llvm.x86.sse2.lfence" => "lfence",
+                _ => "mfence",
+            };
+            codegen_inline_asm_inner(
+                fx,
+                &[InlineAsmTemplatePiece::String(mnemonic.into())],
+                &[],
+                InlineAsmOptions::NOSTACK | InlineAsmOptions::NOMEM,
+            );
+        }
+
+        // RCPPS/RCPSS/RSQRTPS/RSQRTSS (Project Ferrum, backlog B17 lote e):
+        // approximate reciprocal / reciprocal square root. Each intrinsic
+        // takes a single __m128 and returns __m128; the packed forms round
+        // every lane, the scalar forms round lane 0 and keep the upper lanes
+        // (rcpss/rsqrtss xmm0, xmm0). Lowered with inline asm so the exact
+        // hardware approximation is used; verified bit-identical against the
+        // LLVM backend (same instruction).
+        "llvm.x86.sse.rcp.ps"
+        | "llvm.x86.sse.rcp.ss"
+        | "llvm.x86.sse.rsqrt.ps"
+        | "llvm.x86.sse.rsqrt.ss" => {
+            let scalar = intrinsic.ends_with(".ss");
+            let is_rcp = intrinsic.contains("rcp");
+            let mnemonic = match (is_rcp, scalar) {
+                (true, false) => "rcpps",
+                (true, true) => "rcpss",
+                (false, false) => "rsqrtps",
+                (false, true) => "rsqrtss",
+            };
+            let a = codegen_operand(fx, &args[0].node).load_scalar(fx);
+            codegen_inline_asm_inner(
+                fx,
+                &[InlineAsmTemplatePiece::String(
+                    format!("{mnemonic} xmm0, xmm0").into(),
+                )],
+                &[CInlineAsmOperand::InOut {
+                    reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(X86InlineAsmReg::xmm0)),
+                    _late: true,
+                    in_value: a,
+                    out_place: Some(ret),
+                }],
+                InlineAsmOptions::NOSTACK | InlineAsmOptions::NOMEM,
+            );
+        }
         "llvm.x86.vcvtps2ph.128" => {
             // https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_cvtps_ph
             intrinsic_args!(fx, args => (a, _imm8); intrinsic);
