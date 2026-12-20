@@ -1,8 +1,8 @@
 # Adding a new target
 
 These are a set of steps to add support for a new target.
-There are numerous end states and paths to get there, so not all sections may be
-relevant to your desired goal.
+There are numerous end states and paths to get there,
+so not all sections may be relevant to your desired goal.
 
 See also the associated documentation in the [target tier policy].
 
@@ -10,12 +10,11 @@ See also the associated documentation in the [target tier policy].
 
 ## Specifying a new LLVM
 
-For very new targets, you may need to use a different fork of LLVM
-than what is currently shipped with Rust.
+For very new targets,
+you may need to use a different fork of LLVM than what is currently shipped with Rust.
 In that case, navigate to the `src/llvm-project` git submodule (you might need to run `./x
-check` at least once so the submodule is updated), check out the
-appropriate commit for your fork, then commit that new submodule
-reference in the main Rust repository.
+check` at least once so the submodule is updated), check out the appropriate commit for your fork,
+then commit that new submodule reference in the main Rust repository.
 
 An example would be:
 
@@ -30,8 +29,8 @@ git commit -m 'Use my custom LLVM'
 
 ### Using pre-built LLVM
 
-If you have a local LLVM checkout that is already built, you may be
-able to configure Rust to treat your build as the system LLVM to avoid redundant builds.
+If you have a local LLVM checkout that is already built,
+you may be able to configure Rust to treat your build as the system LLVM to avoid redundant builds.
 
 You can tell Rust to use a pre-built version of LLVM using the `target` section of `bootstrap.toml`:
 
@@ -40,15 +39,15 @@ You can tell Rust to use a pre-built version of LLVM using the `target` section 
 llvm-config = "/path/to/llvm/llvm-7.0.1/bin/llvm-config"
 ```
 
-If you are attempting to use a system LLVM, we have observed the following paths
-before, though they may be different from your system:
+If you are attempting to use a system LLVM, we have observed the following paths before,
+though they may be different from your system:
 
 - `/usr/bin/llvm-config-8`
 - `/usr/lib/llvm-8/bin/llvm-config`
 
 Note that you need to have the LLVM `FileCheck` tool installed, which is used for codegen tests.
-This tool is normally built with LLVM, but if you use your
-own preinstalled LLVM, you will need to provide `FileCheck` in some other way.
+This tool is normally built with LLVM, but if you use your own preinstalled LLVM,
+you will need to provide `FileCheck` in some other way.
 On Debian-based systems, you can install the `llvm-N-tools` package (where `N`
 is the LLVM version number, e.g. `llvm-8-tools`). Alternately, you can specify
 the path to `FileCheck` with the `llvm-filecheck` config item in `bootstrap.toml`
@@ -67,8 +66,8 @@ Save that JSON to a file and modify it as appropriate for your target.
 
 ### Adding a target specification
 
-Once you have filled out a JSON specification and been able to compile
-somewhat successfully, you can copy the specification into the compiler itself.
+Once you have filled out a JSON specification and been able to compile somewhat successfully,
+you can copy the specification into the compiler itself.
 
 You will need to add a line to the big table inside of the
 `supported_targets` macro in the `rustc_target::spec` module.
@@ -95,8 +94,8 @@ const STAGE0_MISSING_TARGETS: &[&str] = &[
 You may need to make changes to crates that the compiler depends on,
 such as [`libc`][] or [`cc`][].
 If so, you can use Cargo's [`[patch]`][patch] ability.
-For example, if you want to use an unreleased version of `libc`, you can add it to the top-level
-`Cargo.toml` file:
+For example, if you want to use an unreleased version of `libc`,
+you can add it to the top-level `Cargo.toml` file:
 
 ```diff
 diff --git a/Cargo.toml b/Cargo.toml
@@ -114,13 +113,14 @@ index 1e83f05e0ca..4d0172071c1 100644
 
 After this, run `cargo update -p libc` to update the lockfiles.
 
-Beware that if you patch to a local `path` dependency, this will enable
-warnings for that dependency.
+Beware that if you patch to a local `path` dependency,
+this will enable warnings for that dependency.
 Some dependencies are not warning-free, and due
 to the `rust.deny-warnings` setting in `bootstrap.toml`, the build may suddenly start to fail.
 To work around warnings, you may want to:
 - Modify the dependency to remove the warnings
-- Or for local development purposes, suppress the warnings by setting `rust.deny-warnings = false` in bootstrap.toml.
+- Or for local development purposes,
+  suppress the warnings by setting `rust.deny-warnings = false` in bootstrap.toml.
 
 [`libc`]: https://crates.io/crates/libc
 [`cc`]: https://crates.io/crates/cc
@@ -136,8 +136,8 @@ DESTDIR=/path/to/install/in \
 compiler/rustc library/std
 ```
 
-If your target specification is already available in the bootstrap
-compiler, you can use it instead of the JSON file for both arguments.
+If your target specification is already available in the bootstrap compiler,
+you can use it instead of the JSON file for both arguments.
 
 ## Promoting a target from tier 2 (target) to tier 2 (host)
 
