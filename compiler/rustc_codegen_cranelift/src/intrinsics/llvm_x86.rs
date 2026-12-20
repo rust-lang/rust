@@ -1305,6 +1305,205 @@ pub(super) fn codegen_x86_llvm_intrinsic_call<'tcx>(
             );
         }
 
+        // B18: variantes de comparação de strings/texto SSE4.2. O LLVM
+        // baixa cada uma para a instrução correspondente (pcmpestri/
+        // pcmpistri/pcmpistrm) mais um `set<cc>` sobre os EFLAGS que ela
+        // produz, estendido por zero para i32 (ver X86ISelLowering.cpp,
+        // casos `x86_sse42_pcmpistr*`/`x86_sse42_pcmpestr*`):
+        //   z -> COND_E (ZF=1), c -> COND_B (CF=1), s -> COND_S (SF=1),
+        //   o -> COND_O (OF=1), a -> COND_A (CF=0 && ZF=0).
+        // A família sem sinal (pcmpistr*) não consome EAX/EDX (a instrução
+        // não lê operandos de comprimento); a família com sinal (pcmpestri)
+        // consome EAX=la e EDX=lb, como no arm base acima. O `set<cc>` e o
+        // `movzx` rodam no mesmo bloco de asm, logo os flags são lidos antes
+        // de qualquer outra coisa tocá-los.
+        "llvm.x86.sse42.pcmpistri128"
+        | "llvm.x86.sse42.pcmpistriz128"
+        | "llvm.x86.sse42.pcmpistris128"
+        | "llvm.x86.sse42.pcmpistrio128"
+        | "llvm.x86.sse42.pcmpistric128"
+        | "llvm.x86.sse42.pcmpistria128"
+        | "llvm.x86.sse42.pcmpistrm128"
+        | "llvm.x86.sse42.pcmpestriz128"
+        | "llvm.x86.sse42.pcmpestric128"
+        | "llvm.x86.sse42.pcmpestris128"
+        | "llvm.x86.sse42.pcmpestrio128"
+        | "llvm.x86.sse42.pcmpestria128" => {
+            // Sufixo -> condition code usada pelo setcc do LLVM.
+            let setcc = match intrinsic {
+                "llvm.x86.sse42.pcmpistriz128" | "llvm.x86.sse42.pcmpestriz128" => "sete",
+                "llvm.x86.sse42.pcmpistric128" | "llvm.x86.sse42.pcmpestric128" => "setb",
+                "llvm.x86.sse42.pcmpistris128" | "llvm.x86.sse42.pcmpestris128" => "sets",
+                "llvm.x86.sse42.pcmpistrio128" | "llvm.x86.sse42.pcmpestrio128" => "seto",
+                "llvm.x86.sse42.pcmpistria128" | "llvm.x86.sse42.pcmpestria128" => "seta",
+                _ => "",
+            };
+
+            let unsigned = intrinsic.starts_with("llvm.x86.sse42.pcmpistr");
+            let mask_result = intrinsic == "llvm.x86.sse42.pcmpistrm128";
+            let instr = if mask_result {
+                "pcmpistrm"
+            } else if unsigned {
+                "pcmpistri"
+            } else {
+                "pcmpestri"
+            };
+
+            if unsigned {
+                intrinsic_args!(fx, args => (a, b, _imm8); intrinsic);
+
+                let a = a.load_scalar(fx);
+                let b = b.load_scalar(fx);
+
+                let imm8 = if let Some(imm8) =
+                    crate::constant::mir_operand_get_const_val(fx, &args[2].node)
+                {
+                    imm8
+                } else {
+                    fx.tcx.dcx().span_fatal(
+                        span,
+                        "Index argument for `_mm_cmpistr*` is not a constant",
+                    );
+                };
+
+                let imm8 = imm8.to_u8();
+
+                if mask_result {
+                    // A forma de máscara retorna a máscara em XMM0.
+                    codegen_inline_asm_inner(
+                        fx,
+                        &[InlineAsmTemplatePiece::String(
+                            format!("{instr} xmm0, xmm1, {imm8}").into(),
+                        )],
+                        &[
+                            CInlineAsmOperand::InOut {
+                                reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                                    X86InlineAsmReg::xmm0,
+                                )),
+                                _late: true,
+                                in_value: a,
+                                out_place: Some(ret),
+                            },
+                            CInlineAsmOperand::In {
+                                reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                                    X86InlineAsmReg::xmm1,
+                                )),
+                                value: b,
+                            },
+                        ],
+                        InlineAsmOptions::NOSTACK | InlineAsmOptions::PURE | InlineAsmOptions::NOMEM,
+                    );
+                } else {
+                    // A forma de índice retorna ECX; as variantes de flags
+                    // retornam o setcc estendido por zero dos EFLAGS
+                    // produzidos pela instrução.
+                    let template = if setcc.is_empty() {
+                        format!("{instr} xmm0, xmm1, {imm8}")
+                    } else {
+                        format!("{instr} xmm0, xmm1, {imm8}; {setcc} cl; movzx ecx, cl")
+                    };
+
+                    codegen_inline_asm_inner(
+                        fx,
+                        &[InlineAsmTemplatePiece::String(template.into())],
+                        &[
+                            CInlineAsmOperand::In {
+                                reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                                    X86InlineAsmReg::xmm0,
+                                )),
+                                value: a,
+                            },
+                            CInlineAsmOperand::In {
+                                reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                                    X86InlineAsmReg::xmm1,
+                                )),
+                                value: b,
+                            },
+                            // Resultado implícito da instrução pcmpistri
+                            CInlineAsmOperand::Out {
+                                reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                                    X86InlineAsmReg::cx,
+                                )),
+                                late: true,
+                                place: Some(ret),
+                            },
+                        ],
+                        InlineAsmOptions::NOSTACK | InlineAsmOptions::PURE | InlineAsmOptions::NOMEM,
+                    );
+                }
+            } else {
+                // Família com sinal: comprimentos em EAX/EDX, como no arm
+                // base acima (pcmpestri consome EAX=la e EDX=lb).
+                intrinsic_args!(fx, args => (a, la, b, lb, _imm8); intrinsic);
+
+                let a = a.load_scalar(fx);
+                let la = la.load_scalar(fx);
+                let b = b.load_scalar(fx);
+                let lb = lb.load_scalar(fx);
+
+                let imm8 = if let Some(imm8) =
+                    crate::constant::mir_operand_get_const_val(fx, &args[4].node)
+                {
+                    imm8
+                } else {
+                    fx.tcx.dcx().span_fatal(
+                        span,
+                        "Index argument for `_mm_cmpestr*` is not a constant",
+                    );
+                };
+
+                let imm8 = imm8.to_u8();
+
+                let template = if setcc.is_empty() {
+                    format!("{instr} xmm0, xmm1, {imm8}")
+                } else {
+                    format!("{instr} xmm0, xmm1, {imm8}; {setcc} cl; movzx ecx, cl")
+                };
+
+                codegen_inline_asm_inner(
+                    fx,
+                    &[InlineAsmTemplatePiece::String(template.into())],
+                    &[
+                        CInlineAsmOperand::In {
+                            reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                                X86InlineAsmReg::xmm0,
+                            )),
+                            value: a,
+                        },
+                        CInlineAsmOperand::In {
+                            reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                                X86InlineAsmReg::xmm1,
+                            )),
+                            value: b,
+                        },
+                        // Argumento implícito da instrução pcmpestri
+                        CInlineAsmOperand::In {
+                            reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                                X86InlineAsmReg::ax,
+                            )),
+                            value: la,
+                        },
+                        // Argumento implícito da instrução pcmpestri
+                        CInlineAsmOperand::In {
+                            reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                                X86InlineAsmReg::dx,
+                            )),
+                            value: lb,
+                        },
+                        // Resultado implícito da instrução pcmpestri
+                        CInlineAsmOperand::Out {
+                            reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                                X86InlineAsmReg::cx,
+                            )),
+                            late: true,
+                            place: Some(ret),
+                        },
+                    ],
+                    InlineAsmOptions::NOSTACK | InlineAsmOptions::PURE | InlineAsmOptions::NOMEM,
+                );
+            }
+        }
+
         "llvm.x86.pclmulqdq" => {
             // https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_clmulepi64_si128&ig_expand=772
             intrinsic_args!(fx, args => (a, b, _imm8); intrinsic);
