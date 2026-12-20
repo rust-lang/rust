@@ -3070,6 +3070,40 @@ pub(super) fn codegen_x86_llvm_intrinsic_call<'tcx>(
             );
         }
 
+        // FXSAVE/FXRSTOR (Project Ferrum, lote fxsr): save/restore
+        // legado (x87 + SSE + MMX) em área de 512 bytes com align 16
+        // (desalinhamento -> #GP/#AC — contrato do chamador). Operando
+        // único (ponteiro); o GAS aceita `fxsave [rax]` (D-017);
+        // hardware: flag `fxsr` ✓. Wrappers stdarch estáveis (1.27):
+        // `_fxsave`/`_fxrstor`.
+        "llvm.x86.fxsave" | "llvm.x86.fxrstor" => {
+            let mnemonic = if intrinsic == "llvm.x86.fxsave" {
+                "fxsave"
+            } else {
+                "fxrstor"
+            };
+            intrinsic_args!(fx, args => (p); intrinsic);
+            let p = p.load_scalar(fx);
+            let template = [
+                InlineAsmTemplatePiece::String(format!("{mnemonic} [").into()),
+                InlineAsmTemplatePiece::Placeholder {
+                    operand_idx: 0,
+                    modifier: None,
+                    span,
+                },
+                InlineAsmTemplatePiece::String("]".into()),
+            ];
+            codegen_inline_asm_inner(
+                fx,
+                &template,
+                &[CInlineAsmOperand::In {
+                    reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(X86InlineAsmReg::ax)),
+                    value: p,
+                }],
+                InlineAsmOptions::NOSTACK,
+            );
+        }
+
         "llvm.x86.aesni.aeskeygenassist" => {
             // https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_aeskeygenassist_si128&ig_expand=261
             intrinsic_args!(fx, args => (a, _imm8); intrinsic);

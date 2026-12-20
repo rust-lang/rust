@@ -129,6 +129,7 @@ const BASE_SYSROOT_SUITE: &[TestCase] = &[
     TestCase::build_bin_and_run("aot.avx2-x86", "example/avx2-x86.rs", &[]),
     TestCase::build_bin_and_run("aot.nichos-x86", "example/nichos-x86.rs", &[]),
     TestCase::build_bin_and_run("aot.xsave-x86", "example/xsave-x86.rs", &[]),
+    TestCase::build_bin_and_run("aot.fxsr-x86", "example/fxsr-x86.rs", &[]),
     TestCase::build_bin_and_run("aot.gen_block_iterate", "example/gen_block_iterate.rs", &[]),
     TestCase::build_bin_and_run("aot.raw-dylib", "example/raw-dylib.rs", &[]),
     TestCase::custom("test.sysroot", &|runner| {
