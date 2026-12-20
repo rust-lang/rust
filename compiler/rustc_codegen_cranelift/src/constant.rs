@@ -535,19 +535,47 @@ pub(crate) fn mir_operand_get_const_val<'tcx>(
                                     let scalar_int =
                                         match fx.layout_of(*ty).size.cmp(&scalar_int.size()) {
                                             Ordering::Equal => scalar_int,
-                                            Ordering::Less => match ty.kind() {
-                                                ty::Uint(_) => ScalarInt::try_from_uint(
-                                                    scalar_int.to_uint(scalar_int.size()),
-                                                    fx.layout_of(*ty).size,
-                                                )
-                                                .unwrap(),
-                                                ty::Int(_) => ScalarInt::try_from_int(
-                                                    scalar_int.to_int(scalar_int.size()),
-                                                    fx.layout_of(*ty).size,
-                                                )
-                                                .unwrap(),
-                                                _ => unreachable!(),
-                                            },
+                                            Ordering::Less => {
+                                                // Rust's `as` truncates: wrap the source value
+                                                // into the target's range (two's complement for
+                                                // signed types) before fitting. Fitting the raw
+                                                // value panics for narrowing casts whose source
+                                                // value does not fit the target (e.g. `IMM8 as i8`
+                                                // with `IMM8 > 127`).
+                                                let target = fx.layout_of(*ty).size;
+                                                let width = (target.bytes() * 8) as u32;
+                                                let mask = if width >= 128 {
+                                                    u128::MAX
+                                                } else {
+                                                    (1u128 << width) - 1
+                                                };
+                                                match ty.kind() {
+                                                    ty::Uint(_) => {
+                                                        let v =
+                                                            scalar_int.to_uint(scalar_int.size());
+                                                        ScalarInt::try_from_uint(v & mask, target)
+                                                            .unwrap()
+                                                    }
+                                                    ty::Int(_) => {
+                                                        let v = scalar_int
+                                                            .to_int(scalar_int.size())
+                                                            as u128;
+                                                        let t = v & mask;
+                                                        // Sign-extend from the target's top bit.
+                                                        let res = if width < 128
+                                                            && t & (1u128 << (width - 1)) != 0
+                                                        {
+                                                            (t as i128)
+                                                                .wrapping_sub(1i128 << width)
+                                                        } else {
+                                                            t as i128
+                                                        };
+                                                        ScalarInt::try_from_int(res, target)
+                                                            .unwrap()
+                                                    }
+                                                    _ => unreachable!(),
+                                                }
+                                            }
                                             Ordering::Greater => return None,
                                         };
                                     computed_scalar_int = Some(scalar_int);
