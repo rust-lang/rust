@@ -8,7 +8,8 @@ The first is through println logging, and the second is through the `tracing` fe
 Bootstrap has extensive unstructured logging.
 Most of it is gated behind the `--verbose` flag (pass `-vv` for even more detail).
 
-If you want to see verbose output of executed Cargo commands and other kinds of detailed logs, pass `-v` or `-vv` when invoking bootstrap.
+If you want to see verbose output of executed Cargo commands and other kinds of detailed logs,
+pass `-v` or `-vv` when invoking bootstrap.
 Note that the logs are unstructured and may be overwhelming.
 
 ```
@@ -27,11 +28,15 @@ Bootstrap has a conditional `tracing` feature, which provides the following feat
   - You can open the generated `chrome-trace.json` file using Chrome, on the `chrome://tracing` tab, or e.g. using [Perfetto].
 - It generates [GraphViz] graphs that visualize the dependencies between executed steps.
   - You can open the generated `step-graph-*.dot` file using e.g. [xdot] to visualize the step graph, or use e.g. `dot -Tsvg` to convert the GraphViz file to an SVG file.
-- It generates a command execution summary, which shows which commands were executed, how many of their executions were cached, and what commands were the slowest to run.
+- It generates a command execution summary, which shows which commands were executed,
+how many of their executions were cached,
+and what commands were the slowest to run.
   - The generated `command-stats.txt` file is in a simple human-readable format.
 
-The structured logs will be written to standard error output (`stderr`), while the other outputs will be stored in files in the `<build-dir>/bootstrap-trace/<pid>` directory.
-For convenience, bootstrap will also create a symlink to the latest generated trace output directory at `<build-dir>/bootstrap-trace/latest`.
+The structured logs will be written to standard error output (`stderr`),
+while the other outputs will be stored in files in the `<build-dir>/bootstrap-trace/<pid>` directory.
+For convenience,
+bootstrap will also create a symlink to the latest generated trace output directory at `<build-dir>/bootstrap-trace/latest`.
 
 > Note that if you execute bootstrap with `--dry-run`, the tracing output directory might change. Bootstrap will always print a path where the tracing output files were stored at the end of its execution.
 
@@ -43,7 +48,8 @@ For convenience, bootstrap will also create a symlink to the latest generated tr
 
 ### Enabling `tracing` output
 
-To enable the conditional `tracing` feature, run bootstrap with the `BOOTSTRAP_TRACING` environment variable.
+To enable the conditional `tracing` feature,
+run bootstrap with the `BOOTSTRAP_TRACING` environment variable.
 
 [tracing_subscriber filter]: https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html
 
@@ -86,7 +92,8 @@ There are two orthogonal ways to control which kind of tracing logs you want:
 1. You can specify the log **level**, e.g. `debug` or `trace`.
    - If you select a level, all events/spans with an equal or higher priority level will be shown.
 2. You can also control the log **target**, e.g. `bootstrap` or `bootstrap::core::config` or a custom target like `CONFIG_HANDLING` or `STEP`.
-    - Custom targets are used to limit what kinds of spans you are interested in, as the `BOOTSTRAP_TRACING=trace` output can be quite verbose.
+    - Custom targets are used to limit what kinds of spans you are interested in,
+      as the `BOOTSTRAP_TRACING=trace` output can be quite verbose.
       Currently, you can use the following custom targets:
         - `CONFIG_HANDLING`: show spans related to config handling.
         - `STEP`: show all executed steps.
@@ -143,7 +150,7 @@ impl Step for Foo {
         trace!(?run, "entered Foo::run");
 
         todo!()
-    }    
+    }
 }
 ```
 
@@ -155,4 +162,6 @@ For `#[instrument]`, it's recommended to:
 
 ### rust-analyzer integration?
 
-Unfortunately, because bootstrap is a `rust-analyzer.linkedProjects`, you can't ask r-a to check/build bootstrap itself with `tracing` feature enabled to get relevant completions, due to lack of support as described in <https://github.com/rust-lang/rust-analyzer/issues/8521>.
+Unfortunately, because bootstrap is a `rust-analyzer.linkedProjects`,
+you can't ask r-a to check/build bootstrap itself with `tracing` feature enabled to get relevant completions,
+due to lack of support as described in <https://github.com/rust-lang/rust-analyzer/issues/8521>.

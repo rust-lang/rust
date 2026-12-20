@@ -94,6 +94,13 @@ pub fn type_id_element_ty(_id: crate::any::TypeId) -> Option<crate::any::TypeId>
 #[rustc_comptime]
 pub fn type_id_size_of(_id: crate::any::TypeId) -> Option<usize>;
 
+/// Gets the alignment of the type represented by this `TypeId`.
+///
+/// The more user-friendly version of this intrinsic is [`core::any::TypeId::alignment`].
+#[rustc_intrinsic]
+#[rustc_comptime]
+pub fn type_id_align_of(_id: crate::any::TypeId) -> usize;
+
 /// Gets the number of variants of the type represented by this `TypeId`.
 ///
 /// The more user-friendly version of this intrinsic is [`core::any::TypeId::variants`].

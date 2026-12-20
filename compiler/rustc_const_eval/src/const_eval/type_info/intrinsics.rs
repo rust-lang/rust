@@ -75,6 +75,16 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
                 })?
             }
 
+            sym::type_id_align_of => {
+                let ty = self.read_type_id(&args[0])?;
+                let layout = self.layout_of(ty)?;
+
+                self.write_scalar(
+                    ScalarInt::try_from_target_usize(layout.align.bytes(), self.tcx.tcx).unwrap(),
+                    dest,
+                )?;
+            }
+
             sym::type_id_element_ty => {
                 let ty = self.read_type_id(&args[0])?;
 

@@ -153,6 +153,7 @@ fn intrinsic_operation_unsafety(tcx: TyCtxt<'_>, intrinsic_id: LocalDefId) -> hi
         | sym::three_way_compare
         | sym::trunc
         | sym::type_id
+        | sym::type_id_align_of
         | sym::type_id_array_len
         | sym::type_id_docs
         | sym::type_id_dyn_trait
@@ -268,6 +269,7 @@ pub(crate) fn check_intrinsic_type(
             (1, 0, vec![Ty::new_imm_ptr(tcx, param(0))], tcx.types.usize)
         }
         sym::type_id_size_of => (0, 0, vec![type_id_ty()], Ty::new_option(tcx, tcx.types.usize)),
+        sym::type_id_align_of => (0, 0, vec![type_id_ty()], tcx.types.usize),
         kw::OffsetOf => (1, 0, vec![tcx.types.u32, tcx.types.u32], tcx.types.usize),
         sym::field_offset => (1, 0, vec![], tcx.types.usize),
         sym::rustc_peek => (1, 0, vec![param(0)], param(0)),
