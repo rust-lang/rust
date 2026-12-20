@@ -3012,6 +3012,64 @@ pub(super) fn codegen_x86_llvm_intrinsic_call<'tcx>(
             );
         }
 
+        // Família XSAVE (Project Ferrum, lote xsave): xsave/xrstor/
+        // xsaveopt/xsavec compartilham a forma (mem_addr: ptr, hi: u32,
+        // lo: u32) — a máscara vai em EDX:EAX (implícito) e o operando
+        // de memória é a área de save (align 64 bytes, contrato do
+        // chamador). O GAS aceita `xsave [rdi]` etc. em Intel noprefix
+        // (D-017). xsetbv/xsaves/xrstors ficam DIFERIDOS: ring0 (#GP →
+        // SIGSEGV em processo usuário, verificado com sondas em
+        // processos separados — BLOCKERS.md B-005).
+        "llvm.x86.xsave"
+        | "llvm.x86.xrstor"
+        | "llvm.x86.xsaveopt"
+        | "llvm.x86.xsavec" => {
+            let mnemonic = match intrinsic {
+                "llvm.x86.xsave" => "xsave",
+                "llvm.x86.xrstor" => "xrstor",
+                "llvm.x86.xsaveopt" => "xsaveopt",
+                _ => "xsavec",
+            };
+            intrinsic_args!(fx, args => (p, hi, lo); intrinsic);
+            let p = p.load_scalar(fx);
+            let hi = hi.load_scalar(fx);
+            let lo = lo.load_scalar(fx);
+            let template = [
+                InlineAsmTemplatePiece::String(format!("{mnemonic} [").into()),
+                InlineAsmTemplatePiece::Placeholder {
+                    operand_idx: 2,
+                    modifier: None,
+                    span,
+                },
+                InlineAsmTemplatePiece::String("]".into()),
+            ];
+            codegen_inline_asm_inner(
+                fx,
+                &template,
+                &[
+                    CInlineAsmOperand::In {
+                        reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                            X86InlineAsmReg::dx,
+                        )),
+                        value: hi,
+                    },
+                    CInlineAsmOperand::In {
+                        reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                            X86InlineAsmReg::ax,
+                        )),
+                        value: lo,
+                    },
+                    CInlineAsmOperand::In {
+                        reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                            X86InlineAsmReg::di,
+                        )),
+                        value: p,
+                    },
+                ],
+                InlineAsmOptions::NOSTACK,
+            );
+        }
+
         "llvm.x86.aesni.aeskeygenassist" => {
             // https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_aeskeygenassist_si128&ig_expand=261
             intrinsic_args!(fx, args => (a, _imm8); intrinsic);
