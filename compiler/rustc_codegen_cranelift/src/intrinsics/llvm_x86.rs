@@ -1511,6 +1511,49 @@ pub(super) fn codegen_x86_llvm_intrinsic_call<'tcx>(
             );
         }
 
+        "llvm.x86.bmi.bzhi.32"
+        | "llvm.x86.bmi.bextr.32"
+        | "llvm.x86.bmi.pdep.32"
+        | "llvm.x86.bmi.pext.32" => {
+            // BMI bit-manipulation on general-purpose registers (32-bit).
+            // All four share the shape OP dest, src, control: the value is
+            // both destination and source (InOut), the control/index/mask is
+            // the second GPR operand. Verified bit-exact against LLVM.
+            // https://www.intel.com/content/www/us/en/docs/intrinsics-guide/
+            intrinsic_args!(fx, args => (a, b); intrinsic);
+
+            let a = a.load_scalar(fx);
+            let b = b.load_scalar(fx);
+
+            let mnemonic = match intrinsic {
+                "llvm.x86.bmi.bzhi.32" => "bzhi",
+                "llvm.x86.bmi.bextr.32" => "bextr",
+                "llvm.x86.bmi.pdep.32" => "pdep",
+                "llvm.x86.bmi.pext.32" => "pext",
+                _ => unreachable!(),
+            };
+
+            codegen_inline_asm_inner(
+                fx,
+                &[InlineAsmTemplatePiece::String(
+                    format!("{mnemonic} eax, eax, ecx").into(),
+                )],
+                &[
+                    CInlineAsmOperand::InOut {
+                        reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(X86InlineAsmReg::ax)),
+                        _late: true,
+                        in_value: a,
+                        out_place: Some(ret),
+                    },
+                    CInlineAsmOperand::In {
+                        reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(X86InlineAsmReg::cx)),
+                        value: b,
+                    },
+                ],
+                InlineAsmOptions::NOSTACK | InlineAsmOptions::PURE | InlineAsmOptions::NOMEM,
+            );
+        }
+
         "llvm.x86.aesni.aeskeygenassist" => {
             // https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_aeskeygenassist_si128&ig_expand=261
             intrinsic_args!(fx, args => (a, _imm8); intrinsic);
