@@ -3,8 +3,7 @@
 //! an unstable associated const equality.
 
 fn my_iter() -> impl Iterator<Item = (&'static, u16)> {
-    //~^ ERROR expected expression, found `,`
-    //~| ERROR expected type, found `,`
+    //~^ ERROR expected type, found `,`
     std::iter::once(("hello", 3))
 }
 
