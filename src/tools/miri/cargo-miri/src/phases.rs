@@ -274,7 +274,7 @@ pub enum RustcPhase {
 }
 
 pub fn phase_rustc(args: Args, phase: RustcPhase) {
-    let args = args.expand_argfiles().unwrap_or_else(|err| show_error!("{err}"));
+    let args = args.expand_argfiles();
 
     /// Determines if we are being invoked (as rustc) to build a crate for
     /// the "target" architecture, in contrast to the "host" architecture.

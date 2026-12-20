@@ -119,7 +119,8 @@ fn main() {
             phase_rustc(args, RustcPhase::Build);
         }
         _ => {
-            let args = args.expand_argfiles().unwrap_or_else(|err| show_error!("{err}"));
+            // We have to expand argfiles before we can even figure out what this is.
+            let args = args.expand_argfiles();
             if looks_like_rustdoc(&args) {
                 // This is probably rustdoc. Do NOT consume the first argument! It is meant for rustdoc.
                 phase_rustdoc(args);
