@@ -158,6 +158,134 @@ loadDeviceImage(const char *DeviceImagePath) {
   return DeviceImage;
 }
 
+/// Calls the liboffload function `Name` and aborts with its error message if
+/// the `ol_result_t` it returns is not null.
+static void emitOlCall(IRBuilder<> &B, StringRef Name, ArrayRef<Value *> Args) {
+  Module &M = *B.GetInsertBlock()->getModule();
+  SmallVector<Type *> ArgTys;
+  for (Value *Arg : Args)
+    ArgTys.push_back(Arg->getType());
+  FunctionCallee Fn = M.getOrInsertFunction(
+      Name, FunctionType::get(B.getPtrTy(), ArgTys, /*isVarArg=*/false));
+  B.CreateCall(
+      M.getOrInsertFunction(".rust_offload.check", B.getVoidTy(), B.getPtrTy()),
+      {B.CreateCall(Fn, Args)});
+}
+
+/// Defines `.rust_offload.check`, called after every `ol*` call by the
+/// constructor and by the launch code rustc emits.
+static void defineLibOffloadCheck(Module &M) {
+  auto *Fn = cast<Function>(
+      M.getOrInsertFunction(".rust_offload.check",
+                            Type::getVoidTy(M.getContext()),
+                            PointerType::getUnqual(M.getContext()))
+          .getCallee());
+  Fn->setLinkage(GlobalValue::InternalLinkage);
+  Value *Result = Fn->getArg(0);
+
+  IRBuilder<> B(BasicBlock::Create(M.getContext(), "entry", Fn));
+  auto *Failed = BasicBlock::Create(M.getContext(), "failed", Fn);
+  auto *Ok = BasicBlock::Create(M.getContext(), "ok", Fn);
+  B.CreateCondBr(B.CreateIsNull(Result), Ok, Failed);
+
+  // `ol_result_t` points to `{ ol_errc_t Code; const char *Details; }`.
+  B.SetInsertPoint(Failed);
+  auto *ErrorTy = StructType::get(B.getInt32Ty(), B.getPtrTy());
+  Value *Details =
+      B.CreateLoad(B.getPtrTy(), B.CreateStructGEP(ErrorTy, Result, 1));
+  FunctionCallee DPrintf = M.getOrInsertFunction(
+      "dprintf",
+      FunctionType::get(B.getInt32Ty(), {B.getInt32Ty(), B.getPtrTy()},
+                        /*isVarArg=*/true));
+  B.CreateCall(DPrintf, {B.getInt32(/*stderr*/ 2),
+                         B.CreateGlobalString("rust offload: %s\n"), Details});
+  B.CreateCall(M.getOrInsertFunction("abort", B.getVoidTy()));
+  B.CreateUnreachable();
+
+  B.SetInsertPoint(Ok);
+  B.CreateRetVoid();
+}
+
+/// Stores into `DeviceSlot` the first device that accepts the image.
+static void emitSelectDevice(IRBuilder<> &B, GlobalVariable *DeviceSlot,
+                             Constant *Image, Constant *ImageSize) {
+  auto *FuncTy = FunctionType::get(B.getInt1Ty(), {B.getPtrTy(), B.getPtrTy()},
+                                   /*isVarArg=*/false);
+
+  auto *Fn =
+      Function::Create(FuncTy, GlobalValue::InternalLinkage,
+                       ".rust_offload.select_device", *DeviceSlot->getParent());
+  Fn->addRetAttr(Attribute::ZExt);
+  IRBuilder<> CallbackB(BasicBlock::Create(B.getContext(), "entry", Fn));
+  Value *Device = Fn->getArg(0);
+  Value *ValidSlot = CallbackB.CreateAlloca(CallbackB.getInt8Ty());
+  emitOlCall(CallbackB, "olIsValidBinary",
+             {Device, Image, ImageSize, ValidSlot});
+  Value *Valid = CallbackB.CreateLoad(CallbackB.getInt8Ty(), ValidSlot);
+  Value *IsValid = CallbackB.CreateIsNotNull(Valid);
+  auto *Found = BasicBlock::Create(CallbackB.getContext(), "found", Fn);
+  auto *Next = BasicBlock::Create(CallbackB.getContext(), "next", Fn);
+  CallbackB.CreateCondBr(IsValid, Found, Next);
+  CallbackB.SetInsertPoint(Found);
+  CallbackB.CreateStore(Device, DeviceSlot);
+  CallbackB.CreateRet(CallbackB.getFalse());
+  CallbackB.SetInsertPoint(Next);
+  CallbackB.CreateRet(CallbackB.getTrue());
+  emitOlCall(B, "olIterateDevices",
+             {Fn, ConstantPointerNull::get(B.getPtrTy())});
+}
+
+/// Resolves every kernel in `llvm_offload_entries` with `olGetSymbol` and
+/// stores its handle into the entry's `region_id`.
+static void emitResolveKernels(IRBuilder<> &B, Value *Program) {
+  Module &M = *B.GetInsertBlock()->getModule();
+  for (GlobalVariable &GV : M.globals())
+    if (GV.hasSection() && GV.getSection() == "llvm_offload_entries") {
+      auto *Entry = cast<ConstantStruct>(GV.getInitializer());
+      auto *RegionId = Entry->getOperand(4);
+      auto *Name = Entry->getOperand(5);
+      auto *Kind = B.getInt32(0);
+      emitOlCall(B, "olGetSymbol", {Program, Name, Kind, RegionId});
+    }
+}
+
+/// Adds `.rust_offload.ctor` to `@llvm.global_ctors`. Before `main`, it fills
+/// what the launch code reads: the device, the queue and each `region_id`.
+static void createLibOffloadCtor(Module &M, Constant *Image,
+                                 Constant *ImageSize) {
+  LLVMContext &C = M.getContext();
+  // rustc defines them and keeps them alive with `@llvm.compiler.used`.
+  GlobalVariable *DeviceSlot = M.getNamedGlobal(".rust_offload.device");
+  GlobalVariable *QueueSlot = M.getNamedGlobal(".rust_offload.queue");
+  assert(DeviceSlot && QueueSlot && "rustc defines the liboffload globals");
+
+  auto *VoidFnTy = FunctionType::get(Type::getVoidTy(C), /*isVarArg=*/false);
+  auto *Ctor = Function::Create(VoidFnTy, GlobalValue::InternalLinkage,
+                                ".rust_offload.ctor", M);
+  IRBuilder<> B(BasicBlock::Create(C, "entry", Ctor));
+
+  // A null `ol_init_args_t` initializes every platform with the defaults.
+  emitOlCall(B, "olInit", {ConstantPointerNull::get(B.getPtrTy())});
+  emitSelectDevice(B, DeviceSlot, Image, ImageSize);
+  Value *Device = B.CreateLoad(B.getPtrTy(), DeviceSlot);
+  Value *ProgramSlot = B.CreateAlloca(B.getPtrTy());
+  emitOlCall(B, "olCreateProgram", {Device, Image, ImageSize, ProgramSlot});
+  emitOlCall(B, "olCreateQueue", {Device, QueueSlot});
+  emitResolveKernels(B, B.CreateLoad(B.getPtrTy(), ProgramSlot));
+
+  // `olShutDown` also releases the program and the queue.
+  auto *Cleanup = Function::Create(VoidFnTy, GlobalValue::InternalLinkage,
+                                   ".rust_offload.cleanup", M);
+  IRBuilder<> CleanupB(BasicBlock::Create(C, "entry", Cleanup));
+  emitOlCall(CleanupB, "olShutDown", {});
+  CleanupB.CreateRetVoid();
+  B.CreateCall(M.getOrInsertFunction("atexit", B.getInt32Ty(), B.getPtrTy()),
+               {Cleanup});
+  B.CreateRetVoid();
+
+  appendToGlobalCtors(M, Ctor, /*Priority=*/101);
+}
+
 extern "C" bool LLVMRustOffloadWrapImages(LLVMModuleRef HostMRef,
                                           const char *DeviceImagePath) {
   Module &M = *unwrap(HostMRef);
@@ -223,5 +351,9 @@ extern "C" bool LLVMRustLibOffloadEmbedImage(LLVMModuleRef HostMRef,
   // is discarded since it has no references.
   appendToUsed(M, Func);
 
+  if (hasOffloadEntries(M)) {
+    defineLibOffloadCheck(M);
+    createLibOffloadCtor(M, Img, Size);
+  }
   return true;
 }

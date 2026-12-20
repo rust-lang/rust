@@ -15,12 +15,12 @@ use crate::llvm::{self, FunctionSignature, Type, Value};
 
 type OlFn<'ll> = (Value<'ll>, FunctionSignature<'ll>);
 
-// Kernel-independent globals for liboffload. The constructor that the offload wrapper adds after
-// LTO fills `queue` and `device` before `main`, and defines `check`.
+/// Globals shared by every liboffload launch. The constructor added after LTO fills `queue` and
+/// `device` before `main`, and defines `check`.
 pub(crate) struct LibOffloadGlobals<'ll> {
     launch: OlFn<'ll>,
     sync: OlFn<'ll>,
-    // Aborts with the error message when the `ol_result_t` it gets is not null.
+    /// Aborts with the error message of a non-null `ol_result_t`.
     check: OlFn<'ll>,
     offload_entry_ty: Type<'ll>,
     queue: Value<'ll>,
@@ -32,8 +32,8 @@ impl<'ll> LibOffloadGlobals<'ll> {
         let ptr = cx.type_ptr();
         let queue = add_handle_slot(cx, ".rust_offload.queue");
         let device = add_handle_slot(cx, ".rust_offload.device");
-        // Only the constructor stores into them, after optimization. Without this, LLVM would
-        // fold their loads to null.
+        // Only the constructor, added after optimization, stores into them. Without this, LLVM
+        // folds their loads to null.
         cx.add_compiler_used_global(queue);
         cx.add_compiler_used_global(device);
 
@@ -53,7 +53,7 @@ impl<'ll> LibOffloadGlobals<'ll> {
     }
 }
 
-// A pointer-sized global, null until the constructor stores a liboffload handle into it.
+/// A pointer-sized global, null until the constructor stores a liboffload handle into it.
 fn add_handle_slot<'ll>(cx: &CodegenCx<'ll, '_>, name: &str) -> Value<'ll> {
     let slot = add_global(cx, name, cx.const_null(cx.type_ptr()), WeakAnyLinkage);
     llvm::set_global_constant(slot, false);
@@ -73,8 +73,8 @@ fn declare_ol_fn<'ll>(
     (decl, ty)
 }
 
-// Emits one synchronous kernel launch. The constructor stores the kernel handle into the kernel's
-// `region_id`, which it finds through the offload entry.
+/// Emits a synchronous kernel launch. The kernel handle is in the kernel's `region_id`, where the
+/// constructor stores it.
 pub(crate) fn gen_call_handling<'ll>(
     builder: &mut Builder<'_, 'll, '_>,
     symbol: &str,
@@ -99,7 +99,7 @@ pub(crate) fn gen_call_handling<'ll>(
     call(builder, globals.check, &[synced]);
 }
 
-// The `region_id` of a kernel and its offload entry, emitted once per kernel.
+/// The `region_id` of a kernel and its offload entry, emitted once per kernel.
 fn gen_region_id<'ll>(
     cx: &CodegenCx<'ll, '_>,
     symbol: &str,
@@ -114,6 +114,8 @@ fn gen_region_id<'ll>(
     region_id
 }
 
+/// Fills an `ol_kernel_launch_size_args_t` on the stack: `Dimensions`, `NumGroups`, `GroupSize`
+/// and `DynSharedMemory`.
 fn gen_launch_size_args<'ll>(
     builder: &mut Builder<'_, 'll, '_>,
     dims: &OffloadKernelDims<'ll>,

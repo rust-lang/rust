@@ -2,8 +2,7 @@
 //@ no-prefer-dynamic
 //@ needs-offload
 
-// This test is verifying that the kernel region is a global ptr
-// this will be used to resolve the address of the ol* call
+// Checks the launch code: the handles it loads and the launch size args it fills.
 
 #![feature(gpu_offload)]
 #![feature(rustc_attrs)]
@@ -13,7 +12,7 @@ pub fn kernel() {}
 
 #[unsafe(no_mangle)]
 fn main() {
-    // Every launch size field gets a distinct value, so a swapped or missing field is caught.
+    // Distinct values, so a swapped or missing field fails the checks.
     core::offload::offload!(
         kernel = kernel,
         workgroup_dim = [2, 3, 4],
