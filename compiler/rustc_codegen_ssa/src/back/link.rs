@@ -3790,9 +3790,6 @@ fn add_static_crate(
     let src = &crate_info.used_crate_source[&cnum];
     let Some(cratepath) = src.rlib.as_ref() else {
         let crate_name = crate_info.crate_name[&cnum];
-        if src.rmeta.is_some() {
-            sess.dcx().emit_fatal(diagnostics::LinkRlibError::OnlyRmetaFound { crate_name });
-        }
         sess.dcx().emit_fatal(diagnostics::LinkRlibError::NotFound { crate_name });
     };
 
