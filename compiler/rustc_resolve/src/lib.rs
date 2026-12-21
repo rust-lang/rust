@@ -142,9 +142,27 @@ enum Scope<'ra> {
     BuiltinTypes,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct IdentCacheKey<'ra> {
+    name: Symbol,
+    ctxt: SyntaxContext,
+    scope_set: ScopeSet<'ra>,
+    module: Module<'ra>,
+    expansion: LocalExpnId,
+    macro_rules: usize,
+}
+
+#[derive(Clone, Copy)]
+struct IdentCacheEntry<'ra> {
+    res: Result<Decl<'ra>, Determinacy>,
+    early_checked: bool,
+    late_checked: bool,
+    recorded_used: Option<Used>,
+}
+
 /// Names from different contexts may want to visit different subsets of all specific scopes
 /// with different restrictions when looking up the resolution.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum ScopeSet<'ra> {
     /// All scopes with the given namespace.
     All(Namespace),
@@ -1494,6 +1512,9 @@ pub struct Resolver<'ra, 'tcx> {
     multi_segment_macro_resolutions:
         CmRefCell<Vec<(Vec<Segment>, Span, MacroKind, ParentScope<'ra>, Option<Res>, Namespace)>>,
     builtin_attrs: Vec<(Ident, ParentScope<'ra>)> = Vec::new(),
+    ident_resolution_cache: std::cell::RefCell<
+        Option<FxHashMap<IdentCacheKey<'ra>, IdentCacheEntry<'ra>>>,
+    > = std::cell::RefCell::new(None),
     /// `derive(Copy)` marks items they are applied to so they are treated specially later.
     /// Derive macros cannot modify the item themselves and have to store the markers in the global
     /// context, so they attach the markers to derive container IDs using this resolver table.
@@ -2112,6 +2133,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
     pub fn resolve_crate(&mut self, krate: &Crate) {
         self.tcx.sess.time("resolve_crate", || {
             self.tcx.sess.time("finalize_imports", || self.finalize_imports());
+            *self.ident_resolution_cache.borrow_mut() = Some(FxHashMap::default());
             let exported_ambiguities = self.tcx.sess.time("compute_effective_visibilities", || {
                 EffectiveVisibilitiesVisitor::compute_effective_visibilities(self, krate)
             });
@@ -2121,6 +2143,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 .time("finalize_macro_resolutions", || self.finalize_macro_resolutions(krate));
             let (use_items, use_injections) =
                 self.tcx.sess.time("late_resolve_crate", || self.late_resolve_crate(krate));
+            *self.ident_resolution_cache.borrow_mut() = None;
             self.tcx.sess.time("resolve_main", || self.resolve_main());
             self.tcx.sess.time("resolve_check_unused", || self.check_unused(use_items));
             self.tcx
