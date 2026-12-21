@@ -448,12 +448,12 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
         assoc_ident: Ident,
         span: Span,
         constraint: Option<&hir::AssocItemConstraint<'_>>,
-        outer_span: Span,
+        outer_ty_span_of_assoc: Span,
     ) -> ErrorGuaranteed {
         let tcx = self.tcx();
 
         let generics = tcx.hir_get_generics(self.item_def_id());
-        let param_name = if let Some(generics) = tcx.hir_get_generics(self.item_def_id()) {
+        let param_name = if let Some(generics) = &generics {
             "TUV"
                 .chars()
                 .map(|c| c.to_string())
@@ -492,16 +492,12 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
                 assoc_tag,
                 bound_id,
             );
-            let bound_span = assoc_item.map(|item| {
-                (tcx.def_span(item.def_id), tcx.def_span(tcx.parent(item.def_id)).shrink_to_lo())
-            });
-
-            if let Some((bound_span, parent_span)) = bound_span {
+            if let Some(item) = assoc_item {
                 err.span_label(
-                    bound_span,
+                    tcx.def_span(item.def_id),
                     format!("ambiguous `{assoc_ident}` from `{}`", bound.print_trait_sugared(),),
                 );
-                err.span_context(parent_span);
+                err.span_context(tcx.def_span(tcx.parent(item.def_id)).shrink_to_lo());
                 if let Some(constraint) = constraint {
                     // FIXME: come up with a better way to generate the snippet.
                     let tr = bound.print_only_trait_path().to_string();
@@ -520,14 +516,15 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
                                 }
                             },
                         );
-                    let sugg = if tr.ends_with(">") {
-                        format!("{}, {constraint}>", &tr[..tr.len() - 1])
+                    let sugg = if let Some(tr) = tr.strip_suffix('>') {
+                        format!("{tr}, {constraint}>")
                     } else {
                         format!("{tr}<{constraint}>")
                     };
                     where_bounds.push(format!("        {param_name}: {sugg}"));
                     if let ty::Param(_) = bound.self_ty().skip_binder().kind() {
-                        suggestions.push((outer_span.shrink_to_hi(), format!(" + {sugg}")));
+                        suggestions
+                            .push((outer_ty_span_of_assoc.shrink_to_hi(), format!(" + {sugg}")));
                     }
                 } else {
                     err.span_suggestion_verbose(
@@ -617,7 +614,7 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
                             } else {
                                 (generics.span, format!("<{param_name}>"))
                             },
-                            (outer_span, param_name.clone()),
+                            (outer_ty_span_of_assoc, param_name.clone()),
                             (
                                 generics.tail_span_for_predicate_suggestion(),
                                 format!(

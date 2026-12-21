@@ -433,7 +433,8 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
                 path_span,
                 Some(constraint),
                 constraints,
-                // Span for `dyn Trait<Assoc = ...>` including `dyn`.
+                // Span for `dyn Trait<Assoc = ...>` including `dyn`, `impl Trait<Assoc = ...>`
+                // including `impl` or `Trait<Assoc = ...>` in trait bounds.
                 tcx.hir_span(tcx.parent_hir_id(hir_ref_id)),
             )?
         };

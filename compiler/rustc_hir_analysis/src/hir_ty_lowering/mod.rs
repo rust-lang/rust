@@ -1169,7 +1169,6 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
                 break;
             }
 
-            // Specify type to assert that error was already reported in `Err` case.
             if let Err(reported) = self.lower_assoc_item_constraint(
                 trait_ref.hir_ref_id,
                 poly_trait_ref,
@@ -1183,7 +1182,6 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
             ) {
                 arg_count.correct = Err(GenericArgCountMismatch { reported, invalid_args: vec![] });
             }
-            // Okay to ignore `Err` because of `ErrorGuaranteed` (see above).
         }
 
         arg_count
@@ -1367,7 +1365,7 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
         span: Span,
         constraint: Option<&hir::AssocItemConstraint<'_>>,
         constraints: &[hir::AssocItemConstraint<'_>],
-        outer_span: Span,
+        outer_ty_span_of_assoc: Span,
     ) -> Result<ty::PolyTraitRef<'tcx>, ErrorGuaranteed>
     where
         I: Iterator<Item = ty::PolyTraitRef<'tcx>>,
@@ -1403,7 +1401,7 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
                 assoc_ident,
                 span,
                 constraint,
-                outer_span,
+                outer_ty_span_of_assoc,
             ));
         }
 

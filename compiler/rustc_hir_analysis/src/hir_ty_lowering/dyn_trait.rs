@@ -331,16 +331,15 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
             // There were associated items whose value was ambiguous, bail out with an error
             // without complaining about missing required bounds.
             return Ty::new_error(tcx, guar);
-        } else {
-            // If there are any associated items whose value wasn't provided, bail out with an error.
-            if let Err(guar) = self.check_for_required_assoc_items(
-                principal_trait.as_ref().map_or(smallvec![], |(_, spans)| spans.clone()),
-                missing_assoc_items,
-                potential_assoc_items,
-                hir_bounds,
-            ) {
-                return Ty::new_error(tcx, guar);
-            }
+        }
+        // If there are any associated items whose value wasn't provided, bail out with an error.
+        if let Err(guar) = self.check_for_required_assoc_items(
+            principal_trait.as_ref().map_or(smallvec![], |(_, spans)| spans.clone()),
+            missing_assoc_items,
+            potential_assoc_items,
+            hir_bounds,
+        ) {
+            return Ty::new_error(tcx, guar);
         }
 
         // De-duplicate auto traits so that, e.g., `dyn Trait + Send + Send` is the same as

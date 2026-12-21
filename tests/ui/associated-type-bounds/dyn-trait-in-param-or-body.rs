@@ -119,7 +119,6 @@ mod super_with_exhaustive_projs {
 
 mod paren_sugar {
     trait A { type Output; }
-    /*tmp*/trait FnOnce_ { type Output; }
     // BIG NOTE!!!! Unrelated to paren_sugar: It's possible that we have ambiguous assoc item
     // constraints despite all but one already being constrained.
     trait B: A + FnOnce() {}
