@@ -1,0 +1,22 @@
+error[E0080]: evaluation panicked:     
+  --> $DIR/size-panic-issue-148498.rs:3:21
+   |
+LL | struct TwoStrs([u8; panic! {"\t"}])
+   |                     ^^^^^^^^^^^^^ evaluation of `TwoStrs::0::{constant#0}` failed here
+
+error[E0277]: the size for values of type `str` cannot be known at compilation time
+  --> $DIR/size-panic-issue-148498.rs:6:5
+   |
+LL |     str: Sized;
+   |     ^^^^^^^^^^ doesn't have a size known at compile-time
+   |
+   = help: the trait `Sized` is not implemented for `str`
+help: add `#![feature(trivial_bounds)]` to the crate attributes to enable
+   |
+LL + #![feature(trivial_bounds)]
+   |
+
+error: aborting due to 2 previous errors
+
+Some errors have detailed explanations: E0080, E0277.
+For more information about an error, try `rustc --explain E0080`.

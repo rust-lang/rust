@@ -25,10 +25,11 @@ This uses the same overlap checking code, really done as two separate analyses.
 Overlap checks always consider pairs of implementations, comparing them to each other.
 
 Overlap checking for inherent impl blocks is done through `fn check_item` (in coherence/inherent_impls_overlap.rs),
-where you can very clearly see that (at least for small `n`), the check really performs `n^2`
-comparisons between impls.
+where you can very clearly see that (at least for small `n`),
+the check really performs `n^2` comparisons between impls.
 
-In the case of traits, this check is currently done as part of building the [specialization graph](traits/specialization.md),
+In the case of traits,
+this check is currently done as part of building the [specialization graph](traits/specialization.md),
 to handle specializing impls overlapping with their parent, but this may change in the future.
 
 In both cases, all pairs of impls are checked for overlap.
@@ -61,14 +62,15 @@ impl From<&str> for MyCustomErrorType {}
 impl<E> From<E> for MyCustomErrorType where E: Error {}
 ```
 
-In this example, we'd get:
-`MyCustomErrorType: From<&str>` and `MyCustomErrorType: From<?E>`, giving `?E = &str`.
+In this example, we'd get: `MyCustomErrorType: From<&str>` and `MyCustomErrorType: From<?E>`,
+giving `?E = &str`.
 
 And thus, these two implementations would overlap.
 However, libstd provides `&str: !Error`, and therefore guarantees that there
 will never be a positive implementation of `&str: Error`, and thus there is no overlap.
 
-Note that for this kind of negative impl check, we must have explicit negative implementations provided.
+Note that for this kind of negative impl check,
+we must have explicit negative implementations provided.
 This is not currently stable.
 
 [`impl_intersection_has_negative_obligation`]: https://doc.rust-lang.org/beta/nightly-rustc/rustc_trait_selection/traits/coherence/fn.impl_intersection_has_negative_obligation.html
@@ -87,7 +89,8 @@ impl<E> From<E> for Box<dyn Error> where E: Error {} // in std
 This would give: `Box<dyn Error>: From<MyLocalType>`, and `Box<dyn Error>: From<?E>`,
 giving `?E = MyLocalType`.
 
-In your crate there's no `MyLocalType: Error`, downstream crates cannot implement `Error` (a remote trait) for `MyLocalType` (a remote type).
+In your crate there's no `MyLocalType: Error`,
+downstream crates cannot implement `Error` (a remote trait) for `MyLocalType` (a remote type).
 Therefore, these two impls do not overlap.
 Importantly, this works even if there isn't a `impl !Error for MyLocalType`.
 

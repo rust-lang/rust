@@ -2248,6 +2248,7 @@ symbols! {
         type_ascription,
         type_changing_struct_update,
         type_id,
+        type_id_align_of,
         type_id_array_len,
         type_id_docs,
         type_id_dyn_trait,

@@ -3945,7 +3945,6 @@ dependencies = [
  "rustc_serialize",
  "rustc_thread_pool",
  "smallvec",
- "tempfile",
  "thin-vec",
  "tracing",
  "windows 0.61.3",
