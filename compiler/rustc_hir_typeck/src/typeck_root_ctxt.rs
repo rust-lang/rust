@@ -10,6 +10,7 @@ use rustc_span::{Span, span_bug};
 use rustc_trait_selection::traits::{self, FulfillmentEngine, FulfillmentError, TraitEngine};
 use tracing::instrument;
 
+use super::CollectPotentiallyRegionDependentGoals;
 use super::callee::DeferredCallResolution;
 
 /// Data shared between a "typeck root" and its nested bodies,
@@ -80,15 +81,35 @@ impl<'tcx> Deref for TypeckRootCtxt<'tcx> {
 }
 
 impl<'tcx> TypeckRootCtxt<'tcx> {
+    #[inline]
     pub(crate) fn new(tcx: TyCtxt<'tcx>, def_id: LocalDefId) -> Self {
+        Self::new_inner(tcx, def_id, CollectPotentiallyRegionDependentGoals::No)
+    }
+
+    #[inline]
+    pub(crate) fn new_collecting_potentially_region_dependent_goals(
+        tcx: TyCtxt<'tcx>,
+        def_id: LocalDefId,
+    ) -> Self {
+        Self::new_inner(tcx, def_id, CollectPotentiallyRegionDependentGoals::Yes)
+    }
+
+    fn new_inner(
+        tcx: TyCtxt<'tcx>,
+        def_id: LocalDefId,
+        collect_potentially_region_dependent_goals: CollectPotentiallyRegionDependentGoals,
+    ) -> Self {
         let mod_id = tcx.parent_module_from_def_id(def_id);
         let hir_owner = tcx.local_def_id_to_hir_id(def_id).owner;
 
-        let infcx = tcx
-            .infer_ctxt()
-            .ignoring_regions()
-            .in_hir_typeck()
-            .build(TypingMode::typeck_for_body(tcx, def_id));
+        let builder = tcx.infer_ctxt().ignoring_regions();
+        let mut builder = match collect_potentially_region_dependent_goals {
+            CollectPotentiallyRegionDependentGoals::Yes => {
+                builder.collect_potentially_region_dependent_goals()
+            }
+            CollectPotentiallyRegionDependentGoals::No => builder,
+        };
+        let infcx = builder.build(TypingMode::typeck_for_body(tcx, def_id));
         let typeck_results = RefCell::new(ty::TypeckResults::new(hir_owner));
         let fulfillment_cx = RefCell::new(FulfillmentEngine::new(&infcx));
 
