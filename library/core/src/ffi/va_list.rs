@@ -438,7 +438,9 @@ cfg_select! {
         target_arch = "mips64",
         target_arch = "mips64r6",
         target_arch = "riscv32",
-        target_arch = "riscv64"
+        target_arch = "riscv64",
+        target_arch = "loongarch32",
+        target_arch = "loongarch64"
     ) => {
         #[unstable_feature_bound(complex_numbers)]
         #[unstable(feature = "complex_numbers", issue = "154023")]
@@ -508,6 +510,8 @@ cfg_select! {
             target_arch = "mips64r6",
             target_arch = "riscv32",
             target_arch = "riscv64",
+            target_arch = "loongarch32",
+            target_arch = "loongarch64",
         ))]
         #[unstable_feature_bound(complex_numbers)]
         #[unstable(feature = "complex_numbers", issue = "154023")]

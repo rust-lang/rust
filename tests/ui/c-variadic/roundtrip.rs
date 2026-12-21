@@ -118,6 +118,8 @@ fn main() {
             target_arch = "mips64r6",
             target_arch = "riscv32",
             target_arch = "riscv64",
+            target_arch = "loongarch32",
+            target_arch = "loongarch64",
         ))]
         {
             use std::num::Complex;
@@ -212,6 +214,8 @@ fn main() {
                     target_arch = "mips64r6",
                     target_arch = "riscv32",
                     target_arch = "riscv64",
+                    target_arch = "loongarch32",
+                    target_arch = "loongarch64",
                 ))]
                 {
                     use std::num::Complex;
