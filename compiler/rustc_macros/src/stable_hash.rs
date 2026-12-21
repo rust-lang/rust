@@ -108,7 +108,8 @@ fn stable_hash_discriminant(s: &mut synstructure::Structure<'_>) -> proc_macro2:
                 // If this enum has no variants (and is therefore uninhabited),
                 // matching on `self` will cause the compiler to realise that all
                 // subsequent code is unreachable, triggering unhelpful warnings.
-                0 => return quote! {},
+                // If it has one variant, hashing the discriminant is unnecessary.
+                0 | 1 => return quote! {},
                 ..=256 => quote! { write_u8 },
                 ..=65536 => quote! { write_u16 },
                 _ => panic!(
