@@ -2599,7 +2599,9 @@ impl<'a> Parser<'a> {
         &mut self,
         mut snapshot: SnapshotParser<'a>,
     ) -> Option<Box<ast::Expr>> {
-        match (|| snapshot.parse_expr_res(Restrictions::CONST_EXPR))() {
+        match snapshot.with_recovery(super::Recovery::Forbidden, |snapshot| {
+            snapshot.parse_expr_res(Restrictions::CONST_EXPR)
+        }) {
             // Since we don't know the exact reason why we failed to parse the type or the
             // expression, employ a simple heuristic to weed out some pathological cases.
             Ok(expr) if let token::Comma | token::Gt = snapshot.token.kind => {
