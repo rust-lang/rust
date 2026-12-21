@@ -204,33 +204,15 @@ fn main() {
                     ),
                 ),
             ) => {
+                use std::num::Complex;
+
                 roundtrip!(f128, -1.0, f128::MAX);
 
-                #[cfg(any(
-                    target_arch = "x86_64",
-                    target_arch = "s390x",
-                    target_arch = "powerpc64",
-                    target_arch = "aarch64",
-                    target_arch = "sparc",
-                    target_arch = "sparc64",
-                    target_arch = "mips64",
-                    target_arch = "mips64r6",
-                    target_arch = "riscv32",
-                    target_arch = "riscv64",
-                    target_arch = "loongarch32",
-                    target_arch = "loongarch64",
-                    target_arch = "wasm32",
-                    target_arch = "wasm64",
-                ))]
-                {
-                    use std::num::Complex;
-
-                    roundtrip_complex!(
-                        Complex<f128>,
-                        Complex::new(3.14, 6.28),
-                        Complex::new(f128::INFINITY, 1.0)
-                    );
-                }
+                roundtrip_complex!(
+                    Complex<f128>,
+                    Complex::new(3.14, 6.28),
+                    Complex::new(f128::INFINITY, 1.0)
+                );
             }
             _ => { /* unsupported */ }
         }

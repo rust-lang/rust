@@ -502,22 +502,7 @@ cfg_select! {
         #[unstable(feature = "f128", issue = "116909")]
         unsafe impl VaArgSafe for f128 {}
 
-        #[cfg(any(
-            target_arch = "x86_64",
-            target_arch = "aarch64",
-            target_arch = "s390x",
-            all(target_arch = "powerpc64", target_feature = "vsx"),
-            target_arch = "sparc",
-            target_arch = "sparc64",
-            target_arch = "mips64",
-            target_arch = "mips64r6",
-            target_arch = "riscv32",
-            target_arch = "riscv64",
-            target_arch = "loongarch32",
-            target_arch = "loongarch64",
-            target_arch = "wasm32",
-            target_arch = "wasm64",
-        ))]
+        // Clang is not GCC-compatible, see https://github.com/llvm/llvm-project/pull/251634.
         #[unstable_feature_bound(complex_numbers)]
         #[unstable(feature = "complex_numbers", issue = "154023")]
         unsafe impl VaArgSafe for Complex<f128> {}
