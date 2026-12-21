@@ -9,7 +9,7 @@ use macros::{TypeFoldable, TypeVisitable};
 use crate::next_solver::{OpaqueTypeKey, Ty, infer::InferCtxt};
 
 #[derive(Copy, Clone, Debug, TypeVisitable, TypeFoldable)]
-pub struct OpaqueHiddenType<'db> {
+pub struct ProvisionalHiddenType<'db> {
     pub ty: Ty<'db>,
 }
 
@@ -21,7 +21,7 @@ impl<'db> InferCtxt<'db> {
     pub fn register_hidden_type_in_storage(
         &self,
         opaque_type_key: OpaqueTypeKey<'db>,
-        hidden_ty: OpaqueHiddenType<'db>,
+        hidden_ty: ProvisionalHiddenType<'db>,
     ) -> Option<Ty<'db>> {
         self.inner.borrow_mut().opaque_types().register(opaque_type_key, hidden_ty)
     }

@@ -37,6 +37,7 @@ use rustc_type_ir::{CanonicalVarKind, InferTy, TypeFoldable, UniverseIndex, inhe
 
 pub mod canonicalizer;
 pub mod instantiate;
+pub mod query_response;
 
 impl<'db> InferCtxt<'db> {
     /// Creates an instantiation S for the canonical value with fresh inference
@@ -100,7 +101,7 @@ impl<'db> InferCtxt<'db> {
     ) -> GenericArg<'db> {
         match cv_info {
             CanonicalVarKind::Ty { ui, sub_root } => {
-                let vid = self.next_ty_var_id_in_universe(universe_map(ui), span);
+                let vid = self.next_ty_vid_in_universe(universe_map(ui), span);
                 // If this inference variable is related to an earlier variable
                 // via subtyping, we need to add that info to the inference context.
                 if let Some(prev) = prev_var_values.get(sub_root.as_usize()) {
