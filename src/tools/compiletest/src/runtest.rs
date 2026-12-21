@@ -227,6 +227,7 @@ enum Emit {
     Mir,
     Asm,
     LinkArgsAsm,
+    NoLink,
 }
 
 /// Indicates whether we are using `rustc`, `rustdoc` or `compiletest-lint-driver`` to compile an input file.
@@ -1986,6 +1987,9 @@ impl<'test> TestCx<'test> {
                 }
                 Emit::LinkArgsAsm => {
                     compiler.args(&["-Clink-args=--emit=asm"]);
+                }
+                Emit::NoLink => {
+                    compiler.arg("-Zno-link");
                 }
             }
         }
