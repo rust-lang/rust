@@ -2,11 +2,14 @@ error: `become` does not support operators
   --> $DIR/become-operator.rs:11:12
    |
 LL |     become a + b;
-   |     -------^^^^^
-   |     |
-   |     help: try using `return` instead: `return`
+   |            ^^^^^
    |
    = note: using `become` on a builtin operator is not useful
+help: try using `return` instead
+   |
+LL -     become a + b;
+LL +     return a + b;
+   |
 
 error: `become` does not support operators
   --> $DIR/become-operator.rs:15:12
@@ -24,11 +27,14 @@ error: `become` does not support operators
   --> $DIR/become-operator.rs:19:12
    |
 LL |     become !x;
-   |     -------^^
-   |     |
-   |     help: try using `return` instead: `return`
+   |            ^^
    |
    = note: using `become` on a builtin operator is not useful
+help: try using `return` instead
+   |
+LL -     become !x;
+LL +     return !x;
+   |
 
 error: `become` does not support operators
   --> $DIR/become-operator.rs:23:12
@@ -46,21 +52,27 @@ error: `become` does not support operators
   --> $DIR/become-operator.rs:27:12
    |
 LL |     become x[i]
-   |     -------^^^^
-   |     |
-   |     help: try using `return` instead: `return`
+   |            ^^^^
    |
    = note: using `become` on a builtin operator is not useful
+help: try using `return` instead
+   |
+LL -     become x[i]
+LL +     return x[i]
+   |
 
 error: `become` does not support operators
   --> $DIR/become-operator.rs:34:12
    |
 LL |     become *a ^= 1;
-   |     -------^^^^^^^
-   |     |
-   |     help: try using `return` instead: `return`
+   |            ^^^^^^^
    |
    = note: using `become` on a builtin operator is not useful
+help: try using `return` instead
+   |
+LL -     become *a ^= 1;
+LL +     return *a ^= 1;
+   |
 
 error: `become` does not support operators
   --> $DIR/become-operator.rs:38:12
