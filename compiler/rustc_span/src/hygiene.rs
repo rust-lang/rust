@@ -239,7 +239,7 @@ impl LocalExpnId {
 
     #[inline]
     pub fn expn_data(self) -> ExpnData {
-        HygieneData::with(|data| data.local_expn_data(self).clone())
+        HygieneData::read_with(|data| data.local_expn_data(self).clone())
     }
 
     #[inline]
@@ -285,12 +285,12 @@ impl ExpnId {
 
     #[inline]
     pub fn expn_hash(self) -> ExpnHash {
-        HygieneData::with(|data| data.expn_hash(self))
+        HygieneData::read_with(|data| data.expn_hash(self))
     }
 
     #[inline]
     pub fn from_hash(hash: ExpnHash) -> Option<ExpnId> {
-        HygieneData::with(|data| data.expn_hash_to_expn_id.get(&hash).copied())
+        HygieneData::read_with(|data| data.expn_hash_to_expn_id.get(&hash).copied())
     }
 
     #[inline]
@@ -306,7 +306,7 @@ impl ExpnId {
 
     #[inline]
     pub fn expn_data(self) -> ExpnData {
-        HygieneData::with(|data| data.expn_data(self).clone())
+        HygieneData::read_with(|data| data.expn_data(self).clone())
     }
 
     #[inline]
@@ -318,7 +318,7 @@ impl ExpnId {
         if ancestor.krate != self.krate {
             return false;
         }
-        HygieneData::with(|data| data.is_descendant_of(self, ancestor))
+        HygieneData::read_with(|data| data.is_descendant_of(self, ancestor))
     }
 
     /// `expn_id.outer_expn_is_descendant_of(ctxt)` is equivalent to but faster than
@@ -330,7 +330,7 @@ impl ExpnId {
         if ctxt.is_root() {
             return true;
         }
-        HygieneData::with(|data| data.is_descendant_of(self, data.outer_expn(ctxt)))
+        HygieneData::read_with(|data| data.is_descendant_of(self, data.outer_expn(ctxt)))
     }
 
     /// Returns span for the macro which originally caused this expansion to happen.
@@ -550,6 +550,11 @@ impl HygieneData {
             first_non_det_syntax_context: None,
             first_non_det_local_expn_id: None,
         }
+    }
+
+    #[inline]
+    fn read_with<R>(f: impl FnOnce(&HygieneData) -> R) -> R {
+        with_session_globals(|session_globals| f(&session_globals.hygiene_data.read()))
     }
 
     #[inline]
@@ -786,7 +791,7 @@ impl HygieneData {
 }
 
 pub fn walk_chain(span: Span, to: SyntaxContext) -> Span {
-    HygieneData::with(|data| data.walk_chain(span, to))
+    HygieneData::read_with(|data| data.walk_chain(span, to))
 }
 
 /// In order to have good line stepping behavior in debugger, for the given span we return its
@@ -795,13 +800,13 @@ pub fn walk_chain(span: Span, to: SyntaxContext) -> Span {
 /// at the level above that.
 /// The returned span can then be used in emitted debuginfo.
 pub fn walk_chain_collapsed(span: Span, to: Span) -> Span {
-    HygieneData::with(|data| data.walk_chain_collapsed(span, to))
+    HygieneData::read_with(|data| data.walk_chain_collapsed(span, to))
 }
 
 pub fn update_dollar_crate_names(mut get_name: impl FnMut(SyntaxContext) -> Symbol) {
     // The new contexts that need updating are at the end of the list and have `$crate` as a name.
     let mut to_update = vec![];
-    HygieneData::with(|data| {
+    HygieneData::read_with(|data| {
         for (idx, scdata) in data.syntax_context_data.iter_enumerated().rev() {
             if scdata.dollar_crate_name == kw::DollarCrate {
                 to_update.push((idx, kw::DollarCrate));
@@ -823,7 +828,7 @@ pub fn update_dollar_crate_names(mut get_name: impl FnMut(SyntaxContext) -> Symb
 }
 
 pub fn debug_hygiene_data(verbose: bool) -> String {
-    HygieneData::with(|data| {
+    HygieneData::read_with(|data| {
         if verbose {
             format!("{data:#?}")
         } else {
@@ -896,12 +901,12 @@ impl SyntaxContext {
     /// Returns the mark that was removed.
     #[inline]
     pub fn remove_mark(&mut self) -> ExpnId {
-        HygieneData::with(|data| data.remove_mark(self).0)
+        HygieneData::read_with(|data| data.remove_mark(self).0)
     }
 
     #[inline]
     pub fn marks(self) -> Vec<(ExpnId, Transparency)> {
-        HygieneData::with(|data| data.marks(self))
+        HygieneData::read_with(|data| data.marks(self))
     }
 
     /// Adjust this context for resolution in a scope created by the given expansion.
@@ -933,13 +938,13 @@ impl SyntaxContext {
     /// or `None` if we privacy check as usual (i.e., not w.r.t. a macro definition scope).
     #[inline]
     pub fn adjust(&mut self, expn_id: ExpnId) -> Option<ExpnId> {
-        HygieneData::with(|data| data.adjust(self, expn_id))
+        HygieneData::read_with(|data| data.adjust(self, expn_id))
     }
 
     /// Like `SyntaxContext::adjust`, but also normalizes `self` to macros 2.0.
     #[inline]
     pub fn normalize_to_macros_2_0_and_adjust(&mut self, expn_id: ExpnId) -> Option<ExpnId> {
-        HygieneData::with(|data| {
+        HygieneData::read_with(|data| {
             *self = data.normalize_to_macros_2_0(*self);
             data.adjust(self, expn_id)
         })
@@ -972,7 +977,7 @@ impl SyntaxContext {
     /// This returns `None` if the context cannot be glob-adjusted.
     /// Otherwise, it returns the scope to use when privacy checking (see `adjust` for details).
     pub fn glob_adjust(&mut self, expn_id: ExpnId, glob_span: Span) -> Option<Option<ExpnId>> {
-        HygieneData::with(|data| {
+        HygieneData::read_with(|data| {
             let mut scope = None;
             let mut glob_ctxt = data.normalize_to_macros_2_0(glob_span.ctxt());
             while !data.is_descendant_of(expn_id, data.outer_expn(glob_ctxt)) {
@@ -1020,7 +1025,7 @@ impl SyntaxContext {
     }
 
     pub fn hygienic_eq(self, other: SyntaxContext, expn_id: ExpnId) -> bool {
-        HygieneData::with(|data| {
+        HygieneData::read_with(|data| {
             let mut self_normalized = data.normalize_to_macros_2_0(self);
             data.adjust(&mut self_normalized, expn_id);
             self_normalized == data.normalize_to_macros_2_0(other)
@@ -1033,7 +1038,7 @@ impl SyntaxContext {
         if self.is_root() {
             return self;
         }
-        HygieneData::with(|data| data.normalize_to_macros_2_0(self))
+        HygieneData::read_with(|data| data.normalize_to_macros_2_0(self))
     }
 
     #[inline]
@@ -1042,30 +1047,30 @@ impl SyntaxContext {
         if self.is_root() {
             return self;
         }
-        HygieneData::with(|data| data.normalize_to_macro_rules(self))
+        HygieneData::read_with(|data| data.normalize_to_macro_rules(self))
     }
 
     /// See [`SyntaxContextData::outer_expn`]
     #[inline]
     pub fn outer_expn(self) -> ExpnId {
-        HygieneData::with(|data| data.outer_expn(self))
+        HygieneData::read_with(|data| data.outer_expn(self))
     }
 
     /// `ctxt.outer_expn_data()` is equivalent to but faster than
     /// `ctxt.outer_expn().expn_data()`.
     #[inline]
     pub fn outer_expn_data(self) -> ExpnData {
-        HygieneData::with(|data| data.expn_data(data.outer_expn(self)).clone())
+        HygieneData::read_with(|data| data.expn_data(data.outer_expn(self)).clone())
     }
 
     #[inline]
     pub(crate) fn dollar_crate_name(self) -> Symbol {
-        HygieneData::with(|data| data.syntax_context_data[self].dollar_crate_name)
+        HygieneData::read_with(|data| data.syntax_context_data[self].dollar_crate_name)
     }
 
     #[inline]
     pub fn edition(self) -> Edition {
-        HygieneData::with(|data| data.expn_data(data.outer_expn(self)).edition)
+        HygieneData::read_with(|data| data.expn_data(data.outer_expn(self)).edition)
     }
 
     /// Returns whether this context originates in a foreign crate's external macro.
@@ -1495,7 +1500,7 @@ impl HygieneEncodeContext {
             let latest_contexts = { mem::take(&mut h_ctxt.borrow_mut().latest_ctxts) }.into_iter();
 
             for ctxt in latest_contexts {
-                let key = HygieneData::with(|data| data.syntax_context_data[ctxt].key());
+                let key = HygieneData::read_with(|data| data.syntax_context_data[ctxt].key());
                 encode_ctxt(encoder, ctxt, &key);
             }
 
@@ -1504,7 +1509,7 @@ impl HygieneEncodeContext {
             let latest_expns = { mem::take(&mut h_ctxt.borrow_mut().latest_expns) }.into_iter();
 
             for expn in latest_expns {
-                let (data, hash) = HygieneData::with(|data| {
+                let (data, hash) = HygieneData::read_with(|data| {
                     // We need `data` only for local expansions, so don't clone `data` for non-local
                     // expansions.
                     // FIXME: completely remove this clone
@@ -1588,7 +1593,8 @@ pub fn decode_expn_id(
     let expn_id = ExpnId { krate, local_id: index };
 
     // Fast path if the expansion has already been decoded.
-    if HygieneData::with(|hygiene_data| hygiene_data.foreign_expn_data.contains_key(&expn_id)) {
+    if HygieneData::read_with(|hygiene_data| hygiene_data.foreign_expn_data.contains_key(&expn_id))
+    {
         return expn_id;
     }
 
@@ -1693,7 +1699,7 @@ fn update_disambiguator(expn_data: &mut ExpnData, mut hcx: impl StableHashCtxt) 
 
         // Verify that the new disambiguator makes the hash unique
         #[cfg(debug_assertions)]
-        HygieneData::with(|data| {
+        HygieneData::read_with(|data| {
             assert_eq!(
                 data.expn_data_disambiguators.get(&expn_hash),
                 None,
@@ -1781,7 +1787,7 @@ impl ExpnId {
 
             match data {
                 Some(data) => get_hashing_data(data),
-                None => HygieneData::with(|data| get_hashing_data(data)),
+                None => HygieneData::read_with(|data| get_hashing_data(data)),
             }
         };
 

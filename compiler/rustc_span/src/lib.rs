@@ -87,7 +87,7 @@ use std::{cmp, fmt, iter};
 pub use macros::{bug, span_bug};
 use md5::{Digest, Md5};
 use rustc_data_structures::stable_hash::{StableHash, StableHasher};
-use rustc_data_structures::sync::{FreezeLock, FreezeWriteGuard, Lock};
+use rustc_data_structures::sync::{FreezeLock, FreezeWriteGuard, Lock, RwLock};
 use rustc_data_structures::unord::UnordMap;
 use rustc_hashes::{Hash64, Hash128};
 use rustc_unicode::unicode_width;
@@ -122,7 +122,7 @@ pub struct SessionGlobals {
     /// Maps a macro argument token into use of the corresponding metavariable in the macro body.
     /// Collisions are possible and processed in `maybe_use_metavar_location` on best effort basis.
     metavar_spans: MetavarSpansMap,
-    hygiene_data: Lock<hygiene::HygieneData>,
+    hygiene_data: RwLock<hygiene::HygieneData>,
 
     /// The session's source map, if there is one. This field should only be
     /// used in places where the `Session` is truly not available, such as
@@ -140,7 +140,7 @@ impl SessionGlobals {
             symbol_interner: symbol::Interner::with_extra_symbols(extra_symbols),
             span_interner: Lock::new(span_encoding::SpanInterner::default()),
             metavar_spans: Default::default(),
-            hygiene_data: Lock::new(hygiene::HygieneData::new(edition)),
+            hygiene_data: RwLock::new(hygiene::HygieneData::new(edition)),
             source_map: sm_inputs.map(|inputs| Arc::new(SourceMap::with_inputs(inputs))),
         }
     }
