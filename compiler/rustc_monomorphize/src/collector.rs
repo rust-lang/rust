@@ -693,6 +693,9 @@ struct MirUsedCollector<'a, 'tcx> {
     /// Note that this contains *not-monomorphized* items!
     used_mentioned_items: &'a mut UnordSet<MentionedItem<'tcx>>,
     instance: Instance<'tcx>,
+    /// Note that body is still generic and gets monomorphized lazily, so only use this with
+    /// values that went through monomorphize.
+    typing_env: ty::TypingEnv<'tcx>,
 }
 
 impl<'a, 'tcx> MirUsedCollector<'a, 'tcx> {
@@ -703,7 +706,7 @@ impl<'a, 'tcx> MirUsedCollector<'a, 'tcx> {
         trace!("monomorphize: self.instance={:?}", self.instance);
         self.instance.instantiate_mir_and_normalize_erasing_regions(
             self.tcx,
-            ty::TypingEnv::fully_monomorphized(),
+            self.typing_env,
             ty::EarlyBinder::bind(self.tcx, value),
         )
     }
@@ -715,7 +718,7 @@ impl<'a, 'tcx> MirUsedCollector<'a, 'tcx> {
         // a codegen-time error). rustc stops after collection if there was an error, so this
         // ensures codegen never has to worry about failing consts.
         // (codegen relies on this and ICEs will happen if this is violated.)
-        match const_.eval(self.tcx, ty::TypingEnv::fully_monomorphized(), constant.span) {
+        match const_.eval(self.tcx, self.typing_env, constant.span) {
             Ok(v) => Some(v),
             Err(ErrorHandled::TooGeneric(..)) => span_bug!(
                 constant.span,
@@ -848,7 +851,7 @@ impl<'a, 'tcx> MirVisitor<'tcx> for MirUsedCollector<'a, 'tcx> {
                         && let ty::FnDef(def_id, args) = callee_ty.kind()
                         && let instance = ty::Instance::expect_resolve(
                             self.tcx,
-                            ty::TypingEnv::fully_monomorphized(),
+                            self.typing_env,
                             def_id,
                             args.no_bound_vars().unwrap(),
                             source,
@@ -967,23 +970,13 @@ fn visit_fn_use<'tcx>(
     source: Span,
     output: &mut MonoItems<'tcx>,
 ) {
+    let typing_env = ty::TypingEnv::fully_monomorphized();
     if let ty::FnDef(def_id, args) = ty.kind() {
         let args = args.no_bound_vars().unwrap();
         let instance = if is_direct_call {
-            ty::Instance::expect_resolve(
-                tcx,
-                ty::TypingEnv::fully_monomorphized(),
-                def_id,
-                args,
-                source,
-            )
+            ty::Instance::expect_resolve(tcx, typing_env, def_id, args, source)
         } else {
-            match ty::Instance::resolve_for_fn_ptr(
-                tcx,
-                ty::TypingEnv::fully_monomorphized(),
-                def_id,
-                args,
-            ) {
+            match ty::Instance::resolve_for_fn_ptr(tcx, typing_env, def_id, args) {
                 Some(instance) => instance,
                 _ => bug!("failed to resolve instance for {ty}"),
             }
@@ -1366,6 +1359,7 @@ fn collect_items_of_instance<'tcx>(
         used_items: &mut used_items,
         used_mentioned_items: &mut used_mentioned_items,
         instance,
+        typing_env: ty::TypingEnv::fully_monomorphized(),
     };
 
     if mode == CollectionMode::UsedItems {
@@ -1424,21 +1418,11 @@ fn visit_mentioned_item<'tcx>(
 ) {
     match *item {
         MentionedItem::Fn(ty) => {
-            if let ty::FnDef(def_id, args) = ty.kind() {
-                let args = args.no_bound_vars().unwrap();
-                let instance = Instance::expect_resolve(
-                    tcx,
-                    ty::TypingEnv::fully_monomorphized(),
-                    def_id,
-                    args,
-                    span,
-                );
-                // `visit_instance_use` was written for "used" item collection but works just as well
-                // for "mentioned" item collection.
-                // We can set `is_direct_call`; that just means we'll skip a bunch of shims that anyway
-                // can't have their own failing constants.
-                visit_instance_use(tcx, instance, /*is_direct_call*/ true, span, output);
-            }
+            // `visit_fn_use` was written for "used" item collection but works just as well
+            // for "mentioned" item collection.
+            // We can set `is_direct_call`; that just means we'll skip a bunch of shims that anyway
+            // can't have their own failing constants.
+            visit_fn_use(tcx, ty, /*is_direct_call*/ true, span, output);
         }
         MentionedItem::Drop(ty) => {
             visit_drop_use(tcx, ty, /*is_direct_call*/ true, span, output);
@@ -1818,6 +1802,7 @@ impl<'v> RootCollector<'_, 'v> {
             self.tcx.dcx().emit_fatal(diagnostics::StartNotFound);
         };
         let main_ret_ty = self.tcx.fn_sig(main_def_id).no_bound_vars().unwrap().output();
+        let typing_env = ty::TypingEnv::fully_monomorphized();
 
         // Given that `main()` has no arguments,
         // then its return type cannot have
@@ -1825,13 +1810,13 @@ impl<'v> RootCollector<'_, 'v> {
         // regions must appear in the argument
         // listing.
         let main_ret_ty = self.tcx.normalize_erasing_regions(
-            ty::TypingEnv::fully_monomorphized(),
+            typing_env,
             Unnormalized::new_wip(main_ret_ty.no_bound_vars().unwrap()),
         );
 
         let start_instance = Instance::expect_resolve(
             self.tcx,
-            ty::TypingEnv::fully_monomorphized(),
+            typing_env,
             start_def_id,
             self.tcx.mk_args(&[main_ret_ty.into()]),
             DUMMY_SP,
