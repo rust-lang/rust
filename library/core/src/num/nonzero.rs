@@ -1352,8 +1352,8 @@ macro_rules! nonzero_integer {
             /// ```
             ///
             /// [`checked_mul`]: Self::checked_mul
-            #[stable(feature = "nonzero_ops", since = "CURRENT_RUSTC_VERSION")]
-            #[rustc_const_stable(feature = "nonzero_ops", since = "CURRENT_RUSTC_VERSION")]
+            #[stable(feature = "nonzero_ops", since = "1.102.0")]
+            #[rustc_const_stable(feature = "nonzero_ops", since = "1.102.0")]
             #[must_use = "this returns the result of the operation, \
                           without modifying the original"]
             #[inline]
@@ -1544,7 +1544,7 @@ macro_rules! nonzero_integer {
             /// #
             #[doc = concat!("assert!(NonZero::<", stringify!($Int), ">::from_ascii_bytes(b\"1 \").is_err());")]
             /// ```
-            #[stable(feature = "int_from_ascii", since = "CURRENT_RUSTC_VERSION")]
+            #[stable(feature = "int_from_ascii", since = "1.102.0")]
             #[rustc_const_unstable(feature = "const_convert", issue = "143773")]
             #[inline]
             pub const fn from_ascii_bytes<T>(src: T) -> Result<Self, ParseIntError>
@@ -1599,7 +1599,7 @@ macro_rules! nonzero_integer {
             /// #
             #[doc = concat!("assert!(NonZero::<", stringify!($Int), ">::from_ascii_bytes_radix(b\"1 \", 10).is_err());")]
             /// ```
-            #[stable(feature = "int_from_ascii", since = "CURRENT_RUSTC_VERSION")]
+            #[stable(feature = "int_from_ascii", since = "1.102.0")]
             #[rustc_const_unstable(feature = "const_convert", issue = "143773")]
             #[inline]
             pub const fn from_ascii_bytes_radix<T>(src: T, radix: u32) -> Result<Self, ParseIntError>
@@ -2053,8 +2053,8 @@ macro_rules! nonzero_integer_signedness_dependent_methods {
         /// ```
         ///
         /// [`checked_add`]: Self::checked_add
-        #[stable(feature = "nonzero_ops", since = "CURRENT_RUSTC_VERSION")]
-        #[rustc_const_stable(feature = "nonzero_ops", since = "CURRENT_RUSTC_VERSION")]
+        #[stable(feature = "nonzero_ops", since = "1.102.0")]
+        #[rustc_const_stable(feature = "nonzero_ops", since = "1.102.0")]
         #[must_use = "this returns the result of the operation, \
                       without modifying the original"]
         #[inline]

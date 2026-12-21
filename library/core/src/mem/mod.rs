@@ -39,7 +39,7 @@ use crate::ub_checks::assert_unsafe_precondition;
 use crate::{clone, cmp, fmt, hash, intrinsics, ptr};
 
 mod alignment;
-#[stable(feature = "alignment_type", since = "CURRENT_RUSTC_VERSION")]
+#[stable(feature = "alignment_type", since = "1.102.0")]
 pub use alignment::Alignment;
 
 mod manually_drop;
