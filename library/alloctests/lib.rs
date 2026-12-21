@@ -63,7 +63,6 @@
 #![feature(rustc_attrs)]
 #![feature(staged_api)]
 #![feature(test)]
-#![rustc_preserve_ub_checks]
 // tidy-alphabetical-end
 
 // Allow testing this library
