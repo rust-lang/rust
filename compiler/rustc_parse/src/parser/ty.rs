@@ -429,9 +429,9 @@ impl<'a> Parser<'a> {
             if self.may_recover()
                 && (self.eat_keyword_noexpect(kw::True) || self.eat_keyword_noexpect(kw::False))
             {
-                err.span_suggestion(
+                err.span_suggestion_label(
                     self.prev_token.span,
-                    "the type is called",
+                    "the type is called `bool`",
                     "bool",
                     Applicability::MachineApplicable,
                 );

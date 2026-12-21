@@ -426,7 +426,7 @@ impl<'a> Parser<'a> {
             let colon_span = self.prev_token.span;
             self.dcx()
                 .struct_span_err(colon_span, "unexpected colon after `where`")
-                .with_span_suggestion_short(
+                .with_span_suggestion_label(
                     colon_span,
                     "remove the colon",
                     "",
