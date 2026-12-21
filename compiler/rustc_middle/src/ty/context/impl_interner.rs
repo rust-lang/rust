@@ -846,6 +846,7 @@ bidirectional_lang_item_map! {
     FnStaticFnPtr,
     FutureOutput,
     Metadata,
+    TypeMaterializerTarget,
 // tidy-alphabetical-end
 }
 
@@ -900,6 +901,7 @@ bidirectional_lang_item_map! {
     TrivialClone,
     TryAsDyn,
     Tuple,
+    TypeMaterializer,
     Unpin,
     Unsize,
 // tidy-alphabetical-end

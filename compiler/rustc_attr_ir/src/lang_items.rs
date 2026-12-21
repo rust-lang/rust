@@ -493,8 +493,8 @@ language_item_table! {
     VariantGetter,           sym::variant_getter,      variant_getter,             Target::Fn,             GenericRequirement::Exact(1);
 
     // Type materializer
-    TypeMaterializer,        sym::type_materializer,         type_materializer,          Target::Struct,         GenericRequirement::None;
-    TypeMaterializerTrait,   sym::type_materializer_trait,   type_materializer_trait,    Target::Trait,          GenericRequirement::None;
+    TypeMaterializerTarget,  sym::type_materializer_target,  type_materializer_target,  Target::AssocTy(AssocCtxt::Trait),    GenericRequirement::Exact(0);
+    TypeMaterializer,        sym::type_materializer,         type_materializer,         Target::Trait,                        GenericRequirement::Exact(1);
 }
 
 /// The requirement imposed on the generics of a lang item
