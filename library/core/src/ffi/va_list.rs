@@ -432,7 +432,11 @@ cfg_select! {
         target_arch = "powerpc64",
         target_arch = "sparc",
         target_arch = "sparc64",
-        target_arch = "powerpc"
+        target_arch = "powerpc",
+        target_arch = "mips",
+        target_arch = "mips32r6",
+        target_arch = "mips64",
+        target_arch = "mips64r6"
     ) => {
         #[unstable_feature_bound(complex_numbers)]
         #[unstable(feature = "complex_numbers", issue = "154023")]
@@ -498,6 +502,8 @@ cfg_select! {
             all(target_arch = "powerpc64", target_feature = "vsx"),
             target_arch = "sparc",
             target_arch = "sparc64",
+            target_arch = "mips64",
+            target_arch = "mips64r6",
         ))]
         #[unstable_feature_bound(complex_numbers)]
         #[unstable(feature = "complex_numbers", issue = "154023")]
