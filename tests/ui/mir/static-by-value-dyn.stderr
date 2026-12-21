@@ -1,5 +1,5 @@
 error[E0277]: the size for values of type `(dyn Debug + Sync + 'static)` cannot be known at compilation time
-  --> $DIR/static-by-value-dyn.rs:8:1
+  --> $DIR/static-by-value-dyn.rs:9:1
    |
 LL | static STATIC_1: dyn Debug + Sync = *();
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ doesn't have a size known at compile-time
@@ -8,7 +8,7 @@ LL | static STATIC_1: dyn Debug + Sync = *();
    = note: statics and constants must have a statically known size
 
 error[E0614]: type `()` cannot be dereferenced
-  --> $DIR/static-by-value-dyn.rs:8:37
+  --> $DIR/static-by-value-dyn.rs:9:37
    |
 LL | static STATIC_1: dyn Debug + Sync = *();
    |                                     ^^^ can't be dereferenced

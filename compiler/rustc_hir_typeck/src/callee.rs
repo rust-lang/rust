@@ -547,7 +547,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             && args.len() == exp.len()
         {
             let start = callee_expr.span.shrink_to_hi();
-            err.span_suggestion(
+            err.span_suggestion_short(
                 start,
                 "consider separating array elements with a comma",
                 ",",
@@ -1034,7 +1034,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 .is_multiline(call_expr.span.with_lo(callee_expr.span.hi()))
                 && call_expr.span.ctxt() == callee_expr.span.ctxt();
             if call_is_multiline {
-                err.span_suggestion(
+                err.span_suggestion_short(
                     callee_expr.span.shrink_to_hi(),
                     "consider using a semicolon here to finish the statement",
                     ";",

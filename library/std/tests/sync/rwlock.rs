@@ -32,7 +32,9 @@ fn test_needs_drop() {
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Non-poison & Poison Tests
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-use super::nonpoison_and_poison_unwrap_test;
+use super::{
+    assert_drop, assert_panics_with, nonpoison_and_poison_unwrap_test, run_while_unwinding,
+};
 
 nonpoison_and_poison_unwrap_test!(
     name: smoke,
@@ -44,6 +46,20 @@ nonpoison_and_poison_unwrap_test!(
         drop(maybe_unwrap(l.write()));
         drop((maybe_unwrap(l.read()), maybe_unwrap(l.read())));
         drop(maybe_unwrap(l.write()));
+    }
+);
+
+nonpoison_and_poison_unwrap_test!(
+    name: guards_implement_drop,
+    test_body: {
+        use locks::{
+            MappedRwLockReadGuard, MappedRwLockWriteGuard, RwLockReadGuard, RwLockWriteGuard,
+        };
+
+        assert_drop::<RwLockReadGuard<'_, [u8]>>();
+        assert_drop::<MappedRwLockReadGuard<'_, [u8]>>();
+        assert_drop::<RwLockWriteGuard<'_, [u8]>>();
+        assert_drop::<MappedRwLockWriteGuard<'_, [u8]>>();
     }
 );
 
@@ -243,6 +259,30 @@ nonpoison_and_poison_unwrap_test!(
 
         inner(|| NonCopy(10), || NonCopy(20));
         inner(|| NonCopyNeedsDrop(10), || NonCopyNeedsDrop(20));
+    }
+);
+
+nonpoison_and_poison_unwrap_test!(
+    name: set_drops_old_value_after_unlock,
+    test_body: {
+        use locks::RwLock;
+
+        struct Old;
+        static LOCK: RwLock<Option<Old>> = RwLock::new(Some(Old));
+        static DROPS: AtomicUsize = AtomicUsize::new(0);
+
+        impl Drop for Old {
+            fn drop(&mut self) {
+                // If the `set` below still held the write lock while dropping the value it
+                // replaced, calling `write` here could deadlock. `try_write` lets the test fail
+                // immediately.
+                assert!(LOCK.try_write().unwrap().is_none());
+                DROPS.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+
+        maybe_unwrap(LOCK.set(None));
+        assert_eq!(DROPS.load(Ordering::Relaxed), 1);
     }
 );
 
@@ -448,6 +488,57 @@ nonpoison_and_poison_unwrap_test!(
         assert_eq!(*guard, [42]);
         drop(guard);
         assert_eq!(*maybe_unwrap(lock.get_mut()), [0, 42, 0, 0]);
+    }
+);
+
+nonpoison_and_poison_unwrap_test!(
+    name: filter_map_preserves_lock_ownership,
+    test_body: {
+        use locks::{
+            MappedRwLockReadGuard, MappedRwLockWriteGuard, RwLock, RwLockReadGuard,
+            RwLockWriteGuard,
+        };
+
+        let lock = RwLock::new([0; 4]);
+
+        // `filter_map` returns the original guard if the closure returns `None`.
+        //
+        // Releasing the lock would let another thread change the array before the caller retries
+        // with that guard.
+
+        let guard = maybe_unwrap(lock.write());
+        let guard = RwLockWriteGuard::filter_map(guard, |arr| arr.get_mut(4)).unwrap_err();
+        assert!(lock.try_write().is_err());
+
+        let guard = RwLockWriteGuard::filter_map(guard, |arr| arr.get_mut(1..3)).unwrap();
+        assert!(lock.try_read().is_err());
+
+        let guard = MappedRwLockWriteGuard::filter_map(guard, |s| s.get_mut(2)).unwrap_err();
+        assert!(lock.try_read().is_err());
+
+        let mut element = MappedRwLockWriteGuard::filter_map(guard, |s| s.first_mut()).unwrap();
+        *element = 42;
+        assert!(lock.try_read().is_err());
+        drop(element);
+
+        let guard = lock.try_read().unwrap();
+        assert_eq!(*guard, [0, 42, 0, 0]);
+
+        let guard = RwLockReadGuard::filter_map(guard, |arr| arr.get(4)).unwrap_err();
+        assert!(lock.try_write().is_err());
+
+        let guard = RwLockReadGuard::filter_map(guard, |arr| arr.get(1..3)).unwrap();
+        assert!(lock.try_write().is_err());
+
+        let guard = MappedRwLockReadGuard::filter_map(guard, |slice| slice.get(2)).unwrap_err();
+        assert!(lock.try_write().is_err());
+
+        let element = MappedRwLockReadGuard::filter_map(guard, |slice| slice.first()).unwrap();
+        assert_eq!(*element, 42);
+        assert!(lock.try_write().is_err());
+        drop(element);
+
+        assert!(lock.try_write().is_ok());
     }
 );
 
@@ -860,6 +951,182 @@ fn panic_while_mapping_write_unlocked_poison() {
     }
 
     drop(lock);
+}
+
+#[cfg(panic = "unwind")]
+nonpoison_and_poison_unwrap_test!(
+    name: read_guard_mapping_panic_allows_writes,
+    test_body: {
+        use locks::{MappedRwLockReadGuard, RwLock, RwLockReadGuard};
+
+        #[track_caller]
+        fn assert_can_write_after_panic(
+            method: &str,
+            map_guard_with_panic: impl FnOnce(RwLockReadGuard<'_, ()>),
+        ) {
+            let lock = RwLock::new(());
+            let reader = maybe_unwrap(lock.read());
+
+            assert_panics_with(method, || map_guard_with_panic(reader));
+
+            // If the mapping callback panics and the read guard fails to release the lock,
+            // writers stay blocked. `try_write` checks that the write lock can be acquired and
+            // that the panic left the lock unpoisoned.
+            assert!(lock.try_write().is_ok(), "a panic in {method} should release the lock");
+        }
+
+        assert_can_write_after_panic("RwLockReadGuard::map", |reader| {
+            let _mapped_reader =
+                RwLockReadGuard::map::<(), _>(reader, |_| panic!("RwLockReadGuard::map"));
+        });
+
+        assert_can_write_after_panic("RwLockReadGuard::filter_map", |reader| {
+            let _result = RwLockReadGuard::filter_map::<(), _>(reader, |_| {
+                panic!("RwLockReadGuard::filter_map")
+            });
+        });
+
+        assert_can_write_after_panic("MappedRwLockReadGuard::map", |reader| {
+            let mapped_reader = RwLockReadGuard::map(reader, |value| value);
+            let _mapped_reader = MappedRwLockReadGuard::map::<(), _>(mapped_reader, |_| {
+                panic!("MappedRwLockReadGuard::map")
+            });
+        });
+
+        assert_can_write_after_panic("MappedRwLockReadGuard::filter_map", |reader| {
+            let mapped_reader = RwLockReadGuard::map(reader, |value| value);
+            let _result = MappedRwLockReadGuard::filter_map::<(), _>(mapped_reader, |_| {
+                panic!("MappedRwLockReadGuard::filter_map")
+            });
+        });
+    }
+);
+
+#[test]
+#[cfg_attr(not(panic = "unwind"), ignore = "test requires unwinding support")]
+fn write_guard_mapping_panic_unlocks_and_poisons_lock() {
+    use std::sync::poison::{MappedRwLockWriteGuard, RwLock, RwLockWriteGuard, TryLockError};
+
+    #[track_caller]
+    fn assert_write_reports_poison(
+        method: &str,
+        map_guard_with_panic: impl FnOnce(RwLockWriteGuard<'_, ()>),
+    ) {
+        let lock = RwLock::new(());
+        let writer = lock.write().unwrap();
+
+        assert_panics_with(method, || map_guard_with_panic(writer));
+
+        let write_result = lock.try_write();
+        assert!(
+            matches!(write_result, Err(TryLockError::Poisoned(_))),
+            "a panic in {method} should release the write lock and poison the RwLock"
+        );
+
+        // The poison error owns the new write guard, so `try_read` must return `WouldBlock` until
+        // the error is dropped.
+        assert!(matches!(lock.try_read(), Err(TryLockError::WouldBlock)));
+    }
+
+    assert_write_reports_poison("RwLockWriteGuard::map", |writer| {
+        let _mapped_writer =
+            RwLockWriteGuard::map::<(), _>(writer, |_| panic!("RwLockWriteGuard::map"));
+    });
+
+    assert_write_reports_poison("RwLockWriteGuard::filter_map", |writer| {
+        let _result = RwLockWriteGuard::filter_map::<(), _>(writer, |_| {
+            panic!("RwLockWriteGuard::filter_map")
+        });
+    });
+
+    assert_write_reports_poison("MappedRwLockWriteGuard::map", |writer| {
+        let mapped_writer = RwLockWriteGuard::map(writer, |value| value);
+        let _mapped_writer = MappedRwLockWriteGuard::map::<(), _>(mapped_writer, |_| {
+            panic!("MappedRwLockWriteGuard::map")
+        });
+    });
+
+    assert_write_reports_poison("MappedRwLockWriteGuard::filter_map", |writer| {
+        let mapped_writer = RwLockWriteGuard::map(writer, |value| value);
+        let _result = MappedRwLockWriteGuard::filter_map::<(), _>(mapped_writer, |_| {
+            panic!("MappedRwLockWriteGuard::filter_map")
+        });
+    });
+}
+
+#[test]
+#[cfg_attr(not(panic = "unwind"), ignore = "test requires unwinding support")]
+fn write_guard_mapping_panic_unlocks_nonpoisoning_lock() {
+    use std::sync::nonpoison::{MappedRwLockWriteGuard, RwLock, RwLockWriteGuard};
+
+    #[track_caller]
+    fn assert_can_write_after_panic(
+        method: &str,
+        map_guard_with_panic: impl FnOnce(RwLockWriteGuard<'_, ()>),
+    ) {
+        let lock = RwLock::new(());
+        let writer = lock.write();
+
+        assert_panics_with(method, || map_guard_with_panic(writer));
+
+        // If the callback panics before `map` or `filter_map` can create a new guard, the original
+        // guard must release the write guard during unwinding.
+        assert!(lock.try_write().is_ok(), "a panic in {method} should release the lock");
+    }
+
+    assert_can_write_after_panic("RwLockWriteGuard::map", |writer| {
+        let _mapped_writer =
+            RwLockWriteGuard::map::<(), _>(writer, |_| panic!("RwLockWriteGuard::map"));
+    });
+
+    assert_can_write_after_panic("RwLockWriteGuard::filter_map", |writer| {
+        let _result = RwLockWriteGuard::filter_map::<(), _>(writer, |_| {
+            panic!("RwLockWriteGuard::filter_map")
+        });
+    });
+
+    assert_can_write_after_panic("MappedRwLockWriteGuard::map", |writer| {
+        let mapped_writer = RwLockWriteGuard::map(writer, |value| value);
+        let _mapped_writer = MappedRwLockWriteGuard::map::<(), _>(mapped_writer, |_| {
+            panic!("MappedRwLockWriteGuard::map")
+        });
+    });
+
+    assert_can_write_after_panic("MappedRwLockWriteGuard::filter_map", |writer| {
+        let mapped_writer = RwLockWriteGuard::map(writer, |value| value);
+        let _result = MappedRwLockWriteGuard::filter_map::<(), _>(mapped_writer, |_| {
+            panic!("MappedRwLockWriteGuard::filter_map")
+        });
+    });
+}
+
+#[test]
+#[cfg_attr(not(panic = "unwind"), ignore = "test requires unwinding support")]
+fn downgrade_during_unwind() {
+    use std::sync::poison::{RwLock, RwLockWriteGuard};
+
+    let lock = RwLock::new(1);
+    let writer = lock.write().unwrap();
+
+    // Only the read guard should drop during unwinding. If `downgrade` also ran the write guard's
+    // destructor, the next writer would get a poison error.
+    run_while_unwinding(|| drop(RwLockWriteGuard::downgrade(writer)));
+
+    assert_eq!(*lock.try_write().unwrap(), 1);
+}
+
+#[test]
+#[cfg_attr(not(panic = "unwind"), ignore = "test requires unwinding support")]
+fn downgrade_preserves_poison() {
+    use std::sync::poison::{RwLockWriteGuard, TryLockError};
+
+    let lock = new_poisoned_rwlock(1);
+    let writer = lock.write().unwrap_err().into_inner();
+
+    let reader = RwLockWriteGuard::downgrade(writer);
+
+    assert_eq!(*reader, 1);
+    assert!(matches!(lock.try_read(), Err(TryLockError::Poisoned(_))));
 }
 
 #[test]

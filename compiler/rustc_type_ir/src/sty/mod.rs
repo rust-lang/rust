@@ -1,5 +1,7 @@
 pub use consts::*;
+pub use predicates::*;
 mod consts;
+pub mod predicates;
 
 use std::fmt;
 

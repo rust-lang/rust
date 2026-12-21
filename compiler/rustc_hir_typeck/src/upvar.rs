@@ -1235,7 +1235,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         let line2 = lines.find(|line| !line.is_empty()).unwrap_or_default();
                         let indent =
                             line2.split_once(|c: char| !c.is_whitespace()).unwrap_or_default().0;
-                        lint.span_suggestion(
+                        lint.span_suggestion_verbose(
                             closure_body_span
                                 .with_lo(closure_body_span.lo() + BytePos::from_usize(line1.len()))
                                 .shrink_to_lo(),
@@ -1248,7 +1248,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         // braces, but with more than just the opening
                         // brace on the first line. We put the `let`
                         // directly after the `{`.
-                        lint.span_suggestion(
+                        lint.span_suggestion_verbose(
                             closure_body_span
                                 .with_lo(closure_body_span.lo() + BytePos(1))
                                 .shrink_to_lo(),
@@ -1272,7 +1272,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         );
                     }
                 } else {
-                    lint.span_suggestion(
+                    lint.span_suggestion_verbose(
                         closure_span,
                         diagnostic_msg,
                         migration_string,

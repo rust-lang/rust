@@ -150,7 +150,8 @@ pub(crate) enum AddReturnTypeSuggestion {
     #[suggestion(
         "try adding a return type",
         code = " -> {found}",
-        applicability = "machine-applicable"
+        applicability = "machine-applicable",
+        style = "short"
     )]
     Add {
         #[primary_span]
@@ -160,7 +161,8 @@ pub(crate) enum AddReturnTypeSuggestion {
     #[suggestion(
         "a return type might be missing here",
         code = " -> _",
-        applicability = "has-placeholders"
+        applicability = "has-placeholders",
+        style = "short"
     )]
     MissingHere {
         #[primary_span]
@@ -207,7 +209,7 @@ pub(crate) enum ExplicitDestructorCallSugg {
         applicability = "maybe-incorrect"
     )]
     Empty(#[primary_span] Span),
-    #[multipart_suggestion("consider using `drop` function", style = "short")]
+    #[multipart_suggestion("consider using `drop` function", style = "label")]
     Snippet {
         #[suggestion_part(code = "drop(")]
         lo: Span,
@@ -1281,7 +1283,7 @@ pub(crate) fn maybe_emit_plus_equals_diagnostic<'a>(
 
         err.span_label(assign_op.span, "cannot use `+=` in a let chain");
 
-        err.span_suggestion_short(
+        err.span_suggestion_label(
             assign_op.span,
             "you might have meant to compare with `==` instead of assigning with `+=`",
             "==",
@@ -1347,7 +1349,8 @@ pub(crate) struct FloatLiteralF32Fallback {
     #[suggestion(
         "explicitly specify the type as `f32`",
         code = "{literal}_f32",
-        applicability = "machine-applicable"
+        applicability = "machine-applicable",
+        style = "verbose"
     )]
     pub span: Option<Span>,
 }

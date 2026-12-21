@@ -1742,7 +1742,7 @@ impl<'a> Parser<'a> {
                 if self.token == token::CloseBrace {
                     // If the struct looks otherwise well formed, recover and continue.
                     if let Some(sp) = comma_sp {
-                        err.span_suggestion_short(
+                        err.span_suggestion_label(
                             sp,
                             "remove this comma",
                             "",
