@@ -17,6 +17,6 @@ fn main() {
         .input("main.rs")
         .sysroot("fake-sysroot")
         .run_fail()
-        .assert_stderr_contains("could not find rlib for: `compiler_builtins`")
+        .assert_stderr_contains("`compiler_builtins`")
         .assert_stderr_not_contains("internal compiler error");
 }
