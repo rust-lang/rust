@@ -466,7 +466,7 @@ where
 {
     async fn resolve(self) {
         // We're awaiting `<V as AttributeValue>::{synthetic#0}` here.
-        // Normalizing that one via the the impl we're currently in
+        // Normalizing that one via the impl we're currently in
         // relies on `collect_return_position_impl_trait_in_trait_tys` which
         // ends up relying on auto-trait leakage when checking that the
         // opaque return type of this function implements the `Send` item
