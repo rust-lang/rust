@@ -10,16 +10,16 @@
 
 use run_make_support::{diff, run_with_args, rustc};
 
-// On musl and AIX, `dlclose` does not invoke TLS destructors upon unloading,
+// On musl, FreeBSD, and AIX, `dlclose` does not invoke TLS destructors upon unloading,
 // so only the `load_only` case is tested on those platforms.
 //
 // Reference for musl:
 // https://wiki.musl-libc.org/functional-differences-from-glibc.html#Unloading-libraries
 
-#[cfg(any(target_env = "musl", target_os = "aix"))]
+#[cfg(any(target_env = "musl", target_os = "aix", target_os = "freebsd"))]
 const TEST_MODES: &[&str] = &["load_only"];
 
-#[cfg(not(any(target_env = "musl", target_os = "aix")))]
+#[cfg(not(any(target_env = "musl", target_os = "aix", target_os = "freebsd")))]
 const TEST_MODES: &[&str] = &["unload", "load_only"];
 
 fn main() {
