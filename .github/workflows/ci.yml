@@ -83,6 +83,9 @@ jobs:
     #
     # We only enable the environment for the rust-lang/rust repository, so that CI works on forks.
     environment: ${{ ((github.repository == 'rust-lang/rust' && (github.ref == 'refs/heads/automation/bors/try' || github.ref == 'refs/heads/automation/bors/try-perf' || github.ref == 'refs/heads/automation/bors/auto')) && 'bors') || '' }}
+    permissions:
+      id-token: write # Required by `aws-actions/configure-aws-credentials` to fetch an OIDC token.
+      packages: write # Required by `src/ci/docker/run.sh` to cache images.
     env:
       CI_JOB_NAME: ${{ matrix.name }}
       CI_JOB_DOC_URL: ${{ matrix.doc_url }}
