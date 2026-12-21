@@ -831,8 +831,8 @@ fn pat_ty_is_known_nonnull<'tcx>(
     try {
         match *pat {
             ty::PatternKind::Range { start, end } => {
-                let start = start.try_to_value()?.try_to_bits(tcx, typing_env)?;
-                let end = end.try_to_value()?.try_to_bits(tcx, typing_env)?;
+                let start = start.try_to_value()?.try_to_bits(tcx)?;
+                let end = end.try_to_value()?.try_to_bits(tcx)?;
 
                 // This also works for negative numbers, as we just need
                 // to ensure we aren't wrapping over zero.
