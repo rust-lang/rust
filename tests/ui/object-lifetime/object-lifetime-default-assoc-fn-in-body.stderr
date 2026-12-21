@@ -1,0 +1,20 @@
+error: lifetime may not live long enough
+  --> $DIR/object-lifetime-default-assoc-fn-in-body.rs:12:5
+   |
+LL | fn f<'r>()
+   |      -- lifetime `'r` defined here
+...
+LL |     <() as Trait0<'r, dyn Bound>>::f();
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ requires that `'r` must outlive `'static`
+
+error: lifetime may not live long enough
+  --> $DIR/object-lifetime-default-assoc-fn-in-body.rs:20:12
+   |
+LL | fn g<'r>() {
+   |      -- lifetime `'r` defined here
+LL |     // REGRESSION:
+LL |     let _: Option<Box<dyn Bound + 'static>> = <() as Trait1>::f::<'r, dyn Bound>();
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ type annotation requires that `'r` must outlive `'static`
+
+error: aborting due to 2 previous errors
+
