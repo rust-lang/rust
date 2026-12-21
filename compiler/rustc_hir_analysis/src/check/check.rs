@@ -2342,7 +2342,7 @@ pub(super) fn check_potentially_region_dependent_goals<'tcx>(
     let typing_mode = TypingMode::borrowck(tcx, def_id);
     let infcx = tcx.infer_ctxt().ignoring_regions().build(typing_mode);
     let ocx = ObligationCtxt::new_with_diagnostics(&infcx);
-    for (predicate, cause) in tcx.potentially_region_dependent_goals(def_id) {
+    for (predicate, cause) in tcx.potentially_region_dependent_goals_in_typeck(def_id) {
         let predicate = fold_regions(tcx, *predicate, |_, _| {
             infcx.next_region_var(RegionVariableOrigin::Misc(cause.span))
         });

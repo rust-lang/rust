@@ -133,7 +133,7 @@ declare_hooks! {
         body: &mir::Body<'tcx>,
     ) -> Option<Box<dyn Fn(mir::PassWhere, &mut dyn io::Write) -> io::Result<()>>>;
 
-    hook potentially_region_dependent_goals(
+    hook potentially_region_dependent_goals_in_typeck(
         def_id: LocalDefId
     ) -> &'tcx FxIndexSet<(ty::Predicate<'tcx>, ObligationCause<'tcx>)>;
 }

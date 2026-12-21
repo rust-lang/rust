@@ -758,5 +758,6 @@ pub fn provide(providers: &mut Providers) {
     providers.queries.used_trait_imports = used_trait_imports;
     providers.queries.check_transmutes = intrinsicck::check_transmutes;
     providers.queries.check_offloads = intrinsicck::check_offloads;
-    providers.hooks.potentially_region_dependent_goals = potentially_region_dependent_goals;
+    providers.hooks.potentially_region_dependent_goals_in_typeck =
+        potentially_region_dependent_goals;
 }
