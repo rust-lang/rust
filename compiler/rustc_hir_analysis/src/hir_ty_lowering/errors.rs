@@ -556,7 +556,9 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
                         .chain(generic_args.constraints.iter().map(|c| c.span))
                         .collect();
                     spans.sort_by_key(|s| (s.lo(), s.hi()));
-                    if spans.len() == 1 {
+                    if let [span] = &spans[..]
+                        && span.contains(self.0)
+                    {
                         // We have `Trait<Param = Ty>`, we'll leave behind `Trait`.
                         return ControlFlow::Break(generic_args.span_ext().unwrap());
                     }
