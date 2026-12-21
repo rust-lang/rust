@@ -1,19 +1,8 @@
-error: expected expression, found `,`
-  --> $DIR/recover-bad-type-in-assoc-item-constraint.rs:5:47
-   |
-LL | fn my_iter() -> impl Iterator<Item = (&'static, u16)> {
-   |                                               ^ expected expression
-
 error: expected type, found `,`
   --> $DIR/recover-bad-type-in-assoc-item-constraint.rs:5:47
    |
 LL | fn my_iter() -> impl Iterator<Item = (&'static, u16)> {
    |                                               ^ expected type
-   |
-help: expressions must be enclosed in braces to be used as const generic arguments
-   |
-LL | fn my_iter() -> impl Iterator<Item = { (&'static, u16) }> {
-   |                                      +                 +
 
-error: aborting due to 2 previous errors
+error: aborting due to 1 previous error
 
