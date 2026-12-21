@@ -10,7 +10,7 @@ focus: ".search-input"
 press-key: "Enter"
 
 call-function: ("wait-for-search-results", {})
-assert-count: ("#search-tabs button", 1)
+assert-count: ("#search-tabs label", 1)
 assert-count: (".search-results > a", 1)
 
 assert: "//div[@class='type-signature']/strong[text()='Iterator']"
@@ -36,7 +36,7 @@ press-key: "Enter"
 
 call-function: ("wait-for-search-results", {})
 assert-text: ("//div[@class='type-signature']", "F -> WhereWhitespace<T>")
-assert-count: ("#search-tabs button", 1)
+assert-count: ("#search-tabs label", 1)
 assert-count: (".search-results > a", 1)
 assert-count: ("//div[@class='type-signature']/div[@class='where']", 0)
 

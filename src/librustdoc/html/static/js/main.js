@@ -322,7 +322,7 @@ function preLoadCss(cssUrl) {
             let el = container.querySelector(".search-out");
             if (!el) {
                 el = document.createElement("div");
-                el.className = "search-out";
+                el.className = "search-out tabs";
                 container.appendChild(el);
             }
             return el;
@@ -663,8 +663,7 @@ function preLoadCss(cssUrl) {
             case "Enter":
                 nonnull(document.getElementById(
                     nonnull(document.activeElement.getAttribute("for")),
-                // @ts-expect-error
-                )).checked = true;
+                )).click();
                 break;
             }
         } else {

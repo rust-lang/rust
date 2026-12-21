@@ -15,7 +15,7 @@ define-function: (
 
         call-function: ("wait-for-search-results", {})
         assert-css: (
-            "#search-tabs > button > .count",
+            "#search-tabs > label > .count",
             {"color": |count_color|},
             ALL,
         )

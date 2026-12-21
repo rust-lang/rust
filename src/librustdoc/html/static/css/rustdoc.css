@@ -1398,10 +1398,6 @@ so that we can apply CSS-filters to change the arrow color in themes */
 
 .search-results {
 	display: none;
-}
-
-.search-results.active {
-	display: block;
 	margin: 0;
 	padding: 0;
 }
@@ -2096,10 +2092,6 @@ span.tooltip:hover::after {
 	display: none;
 }
 
-.search-failed.active {
-	display: block;
-}
-
 .search-failed > ul {
 	text-align: left;
 	max-width: 570px;
@@ -2112,12 +2104,7 @@ span.tooltip:hover::after {
 	margin-bottom: 4px;
 }
 
-#search-tabs {
-	display: flex;
-	flex-direction: row;
-	gap: 1px;
-}
-#search-tabs button, .tabs-header > label {
+.tabs-header > label {
 	text-align: center;
 	font-size: 1.125rem;
 	border: 0;
@@ -2126,11 +2113,10 @@ span.tooltip:hover::after {
 	line-height: 1.5;
 	color: inherit;
 }
-#search-tabs button:not(.selected), .tabs-header > input + label {
+.tabs-header > input + label {
 	background-color: var(--search-tab-button-not-selected-background);
 	border-top-color: var(--search-tab-button-not-selected-border-top-color);
 }
-#search-tabs button:hover, #search-tabs button.selected,
 .tabs-header > label:hover, .tabs-header > input:checked + label {
 	background-color: var(--search-tab-button-selected-background);
 	border-top-color: var(--search-tab-button-selected-border-top-color);
@@ -2150,13 +2136,18 @@ span.tooltip:hover::after {
 .tabs-header > label:not(:last-of-type) {
 	border-right: 1px solid var(--main-background-color);
 }
-.tabs > .content {
+.tabs > .content > * {
 	display: none;
+}
+.tabs > .content {
 	overflow-y: auto;
 }
-.tabs:has(> .tabs-header > input:nth-of-type(1):checked) > section.content:nth-of-type(1),
-.tabs:has(> .tabs-header > input:nth-of-type(2):checked) > section.content:nth-of-type(2),
-.tabs:has(> .tabs-header > input:nth-of-type(3):checked) > section.content:nth-of-type(3) {
+#search .tabs > .content {
+	overflow-y: visible;
+}
+.tabs:has(> .tabs-header > input:nth-of-type(1):checked) > .content > :nth-child(1),
+.tabs:has(> .tabs-header > input:nth-of-type(2):checked) > .content > :nth-child(2),
+.tabs:has(> .tabs-header > input:nth-of-type(3):checked) > .content > :nth-child(3) {
 	display: block;
 }
 .tabs-header > input {
