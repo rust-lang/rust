@@ -122,4 +122,17 @@ fn main() {
         .link_arg("run_make_warn")
         .run_fail()
         .assert_stderr_contains(r#""$message_type":"diagnostic""#);
+    if run_make_support::is_darwin() {
+        run_rustc()
+            .arg("-Dlinker-messages")
+            .arg("-Wlinker-info")
+            .link_arg("eh_frame")
+            .run()
+            .assert_stderr_contains("warning: __eh_frame section too large");
+        run_rustc()
+            .arg("-Dlinker-messages")
+            .link_arg("eh_frame")
+            .run()
+            .assert_stderr_not_contains("__eh_frame");
+    }
 }
