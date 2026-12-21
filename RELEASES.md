@@ -1,3 +1,283 @@
+Version 1.101.0 (2026-12-24)
+==========================
+
+<a id="1.101.0-Language"></a>
+
+Language
+--------
+- [Stabilize the `#[optimize]` attribute](https://github.com/rust-lang/rust/pull/157273), which lets you hint the compiler to optimize an individual function for `size` or `speed`, or to reduce optimizations with `none` (similar to `-Copt-level=0`). The attribute also applies to closures defined inside the annotated function.
+- [Allow unary operand types to be inferred later](https://github.com/rust-lang/rust/pull/159744)
+- [Implement `Fn` traits for safe functions of any ABI](https://github.com/rust-lang/rust/pull/160186)
+- [Stabilize the WebAssembly `wide-arithmetic` target feature](https://github.com/rust-lang/rust/pull/160877)
+- [Guarantee that `extern "C"` and `extern "C-unwind"` functions are mutually ABI-compatible](https://github.com/rust-lang/rust/pull/161904)
+- [Paths to associated types in type parameter defaults that are not fully qualified now get properly resolved](https://github.com/rust-lang/rust/pull/161998)
+- [Add `let_underscore_drop_guard` lint.](https://github.com/rust-lang/rust/pull/164414) It lints against using `let _ = expr;` or `_ = expr` in order to ignore a `DropGuard`.
+
+<a id="1.101.0-Compiler"></a>
+
+Compiler
+--------
+- [Make inline attributes apply to the generated `poll` in async fn](https://github.com/rust-lang/rust/pull/149245)
+- [Allow `#[inline(always)]` together with `#[target_feature(enable = "<feature>")]`](https://github.com/rust-lang/rust/pull/162460). This was previously a hard error due to soundness issues unearthed in LLVM. These issues have been fixed as of LLVM23, as such the feature is now available.
+- [Stabilize `-Zembed-metadata` as `-Cembed-metadata`](https://github.com/rust-lang/rust/pull/163436). This flag can be used to reduce the disk size of generated .rlib files. Cargo might use it in the future to reduce the size of the build directory.
+- [Retry linking without `--no-rosegment` if unsupported](https://github.com/rust-lang/rust/pull/166973)
+
+<a id="1.101.0-Libraries"></a>
+
+Libraries
+---------
+- [Guarantee that the alignment of `RawWakerVTable` is at least 8 bytes](https://github.com/rust-lang/rust/pull/158186)
+- [`'static` lifetimes in `thread_local!` are now elided like in ordinary `static` variables](https://github.com/rust-lang/rust/pull/159564)
+- [`Vec::into_boxed_slice`](https://doc.rust-lang.org/stable/std/vec/struct.Vec.html#method.into_boxed_slice) is now guaranteed to be in-place if `len() == capacity()`
+
+<a id="1.101.0-Stabilized-APIs"></a>
+
+Stabilized APIs
+---------------
+
+- [`Result::into_ok`](https://doc.rust-lang.org/stable/std/result/enum.Result.html#method.into_ok)
+- [`Result::into_err`](https://doc.rust-lang.org/stable/std/result/enum.Result.html#method.into_err)
+- [`String::into_chars`](https://doc.rust-lang.org/stable/std/string/struct.String.html#method.into_chars)
+- [`string::IntoChars`](https://doc.rust-lang.org/stable/std/string/struct.IntoChars.html)
+- [`Vec::try_remove`](https://doc.rust-lang.org/stable/std/vec/struct.Vec.html#method.try_remove)
+- [`vec::IntoIter`](https://doc.rust-lang.org/stable/std/vec/struct.IntoIter.html) is now explicitly nameable as a type with custom allocators
+- [`vec::IntoIter::allocator`](https://doc.rust-lang.org/stable/std/vec/struct.IntoIter.html#method.allocator)
+- [`<[T]>::split_once`](https://doc.rust-lang.org/stable/std/primitive.slice.html#method.split_once)
+- [`<[T]>::rsplit_once`](https://doc.rust-lang.org/stable/std/primitive.slice.html#method.rsplit_once)
+- [`<*const T>::try_cast_aligned`](https://doc.rust-lang.org/stable/std/primitive.pointer.html#method.try_cast_aligned)
+- [`<*mut T>::try_cast_aligned`](https://doc.rust-lang.org/stable/std/primitive.pointer.html#method.try_cast_aligned-1)
+- [`NonNull::try_cast_aligned`](https://doc.rust-lang.org/stable/std/ptr/struct.NonNull.html#method.try_cast_aligned)
+- [`<*const T>::cast_slice`](https://doc.rust-lang.org/stable/std/primitive.pointer.html#method.cast_slice)
+- [`<*mut T>::cast_slice`](https://doc.rust-lang.org/stable/std/primitive.pointer.html#method.cast_slice-1)
+- [`NonNull::cast_slice`](https://doc.rust-lang.org/stable/std/ptr/struct.NonNull.html#method.cast_slice)
+- [`<uN>::funnel_shl`](https://doc.rust-lang.org/stable/std/primitive.usize.html#method.funnel_shl)
+- [`<uN>::funnel_shr`](https://doc.rust-lang.org/stable/std/primitive.usize.html#method.funnel_shr)
+- [`<uN>::unchecked_funnel_shl`](https://doc.rust-lang.org/stable/std/primitive.usize.html#method.unchecked_funnel_shl)
+- [`<uN>::unchecked_funnel_shr`](https://doc.rust-lang.org/stable/std/primitive.usize.html#method.unchecked_funnel_shr)
+- [`From<&NonZero<T>> for &T`](https://doc.rust-lang.org/stable/std/convert/trait.From.html#impl-From<%26NonZero<T>>-for-%26T)
+- [`From<[NonZero<T>; N]> for [T; N]`](https://doc.rust-lang.org/stable/std/convert/trait.From.html#impl-From%3C%5BNonZero%3CT%3E;+N%5D%3E-for-%5BT;+N%5D)
+- [`TryFrom<&T> for &NonZero<T>`](https://doc.rust-lang.org/stable/std/convert/trait.TryFrom.html#impl-TryFrom<%26i32>-for-%26NonZero<i32>)
+- [`TryFrom<&[T]> for &[NonZero<T>]`](https://doc.rust-lang.org/stable/std/convert/trait.TryFrom.html#impl-TryFrom%3C%26%5BT%5D%3E-for-%26%5BNonZero%3CT%3E%5D)
+- [`TryFrom<[T; N]> for [NonZero<T>; N]`](https://doc.rust-lang.org/stable/std/convert/trait.TryFrom.html#impl-TryFrom%3C%26%5BT%5D%3E-for-%26%5BNonZero%3CT%3E%5D)
+- [`impl Default for NumBuffer`](https://doc.rust-lang.org/stable/std/fmt/struct.NumBuffer.html#impl-Default-for-NumBuffer%3CT%3E)
+- [`ffi::c_str::Display`](https://doc.rust-lang.org/stable/std/ffi/c_str/struct.Display.html)
+- [`ffi::CStr::display`](https://doc.rust-lang.org/stable/std/ffi/struct.CStr.html#method.display)
+- [`fmt::DebugList::entry_with`](https://doc.rust-lang.org/stable/std/fmt/struct.DebugList.html#method.entry_with)
+- [`fmt::DebugMap::key_with`](https://doc.rust-lang.org/stable/std/fmt/struct.DebugMap.html#method.key_with)
+- [`fmt::DebugMap::value_with`](https://doc.rust-lang.org/stable/std/fmt/struct.DebugMap.html#method.value_with)
+- [`fmt::DebugSet::entry_with`](https://doc.rust-lang.org/stable/std/fmt/struct.DebugSet.html#method.entry_with)
+- [`fmt::DebugStruct::field_with`](https://doc.rust-lang.org/stable/std/fmt/struct.DebugStruct.html#method.field_with)
+- [`fmt::DebugTuple::field_with`](https://doc.rust-lang.org/stable/std/fmt/struct.DebugTuple.html#method.field_with)
+- [`sync::SyncView`](https://doc.rust-lang.org/stable/std/sync/struct.SyncView.html)
+- [`os::windows::process::CommandExt::inherit_handles`](https://doc.rust-lang.org/stable/std/os/windows/process/trait.CommandExt.html#tymethod.inherit_handles)
+- [`os::windows::process::ExitCodeExt`](https://doc.rust-lang.org/stable/std/os/windows/process/trait.ExitCodeExt.html)
+- [`arch::loongarch64::lsx_*`](https://doc.rust-lang.org/stable/core/arch/loongarch64/index.html?search=loongarch64%3A%3Alsx_)
+- [`arch::loongarch64::lasx_*`](https://doc.rust-lang.org/stable/core/arch/loongarch64/index.html?search=loongarch64%3A%3Alasx_)
+
+These previously stable APIs are now stable in const contexts:
+
+- [`BinaryHeap::len`](https://doc.rust-lang.org/stable/std/collections/struct.BinaryHeap.html#method.len)
+- [`BinaryHeap::is_empty`](https://doc.rust-lang.org/stable/std/collections/struct.BinaryHeap.html#method.is_empty)
+- [`BTreeMap::len`](https://doc.rust-lang.org/stable/std/collections/struct.BTreeMap.html#method.len)
+- [`BTreeMap::is_empty`](https://doc.rust-lang.org/stable/std/collections/struct.BTreeMap.html#method.is_empty)
+- [`BTreeSet::len`](https://doc.rust-lang.org/stable/std/collections/struct.BTreeSet.html#method.len)
+- [`BTreeSet::is_empty`](https://doc.rust-lang.org/stable/std/collections/struct.BTreeSet.html#method.is_empty)
+- [`LinkedList::len`](https://doc.rust-lang.org/stable/std/collections/struct.LinkedList.html#method.len)
+- [`LinkedList::is_empty`](https://doc.rust-lang.org/stable/std/collections/struct.LinkedList.html#method.is_empty)
+- [`VecDeque::len`](https://doc.rust-lang.org/stable/std/collections/struct.VecDeque.html#method.len)
+- [`VecDeque::is_empty`](https://doc.rust-lang.org/stable/std/collections/struct.VecDeque.html#method.is_empty)
+
+<a id="1.101.0-Cargo"></a>
+
+Cargo
+-----
+
+- [Two new configs are added: `build.profile` and `install.profile`.](https://github.com/rust-lang/cargo/pull/17215) These override the default profile Cargo compiles with -- see the [documentation](https://doc.rust-lang.org/stable/cargo/reference/config.html#buildprofile) for more details.
+- [Stabilize `profile.trim-paths`.](https://github.com/rust-lang/cargo/pull/17488) This profile setting sanitizes absolute paths embedded in build outputs, such as paths in panic messages and debuginfo, for privacy and reproducibility. See [RFC 3127](https://rust-lang.github.io/rfcs/3127-trim-paths.html) and the [documentation](https://doc.rust-lang.org/stable/cargo/reference/profiles.html#trim-paths).
+
+Rustdoc
+-----
+- [The settings popover in rustdoc is now organized as tabs](https://github.com/rust-lang/rust/pull/163224)
+
+<a id="1.101.0-Compatibility-Notes"></a>
+
+Compatibility Notes
+-------------------
+- [Zero-sized types with a C ABI (`repr(C)` and arrays) are no longer considered ABI-compatible with other zero-sized types](https://doc.rust-lang.org/stable/std/primitive.fn.html#abi-compatibility)
+- [`*-windows-gnu` targets use native thread-local storage now](https://github.com/rust-lang/rust/pull/159021)
+- [Rust now rejects `#[cfg]` attributes on expressions when removing the expression would leave invalid syntax, even if the predicate currently evaluates to `true`](https://github.com/rust-lang/rust/pull/159580). Previously, such code could compile on one target but fail on another when the predicate evaluated to `false`.
+- [In match guards, it's no longer possible to mutate a place being matched on by first assigning to one of its fields or elements. In nested slice index expressions, it's no longer possible to replace an indexed-into slice mid-indexing by first assigning to one of its elements.](https://github.com/rust-lang/rust/pull/160902)
+- [Error on non-literal expressions in doc attributes on macro calls](https://github.com/rust-lang/rust/pull/160904)
+- [Updated documentation of `fn_addr_eq` to remove incorrectly claimed guarantees](https://github.com/rust-lang/rust/pull/162140)
+- [Make `std::fs::{File, ReadDir, DirEntry}` always `needs_drop` even when unsupported](https://github.com/rust-lang/rust/pull/162444)
+- [It is now an error if it is ambiguous whether an attribute refers to a tool attribute or an attribute macro](https://github.com/rust-lang/rust/pull/162597)
+ `#![no_implicit_prelude]` no longer [suppresses tool attributes](https://github.com/rust-lang/rust/pull/165377) which makes certain cases no longer an error.
+- [Leading parenthesized precise capturing lists in bare trait object types (e.g., `(use<…>)+`) are no longer syntactically valid](https://github.com/rust-lang/rust/pull/162652)
+- [Fix the feature gating of `#[rustc_splat]` in function types and required trait functions](https://github.com/rust-lang/rust/pull/162761)
+- [Introduce future compatibility warning for `#[panic_handler]` on `unsafe fn`](https://github.com/rust-lang/rust/pull/162974)
+- [Add future incompatibility lint for accidentally allowed imports of items in the unstable `intrinsics` module](https://github.com/rust-lang/rust/pull/163161)
+- [slightly weaken lifetime handling in coherence checking](https://github.com/rust-lang/rust/pull/163267)
+- [Update the minimum external LLVM to 22](https://github.com/rust-lang/rust/pull/163572)
+- [Add a future compatibility warning for `#[no_link]`](https://github.com/rust-lang/rust/pull/164028)
+- `std::vec::from_elem`, an implementation detail of the `vec!` macro, was incorrectly marked as stable since 1.0 and is now deprecated. In all cases, `std::vec::from_elem(x, n)` should be replaced with `vec![x; n]`. We plan to remove this function in a future release.
+- [Prevent `OUT_DIR` env var from leaking into `cargo run`.](https://github.com/rust-lang/cargo/pull/17503) `OUT_DIR` is set only for build script execution and compilation of the crate, but has been accidentally leaked since 1.77.0.
+- [Cargo now fetches with the `git` CLI by default when `git` is installed,](https://github.com/rust-lang/cargo/pull/17329) for better compatibility, especially for SSH fetches. When `git` is not found, Cargo falls back to the built-in Git support with a warning, as we may fully drop the support [in the future](https://github.com/rust-lang/cargo/pull/17568).
+
+Version 1.100.1 (2026-11-27)
+==========================
+
+<a id="1.100.1"></a>
+
+- [library: fix regression where some types were not inferred as having `Iterator` impls](https://github.com/rust-lang/rust/issues/166229)
+  - This backports a change to the unstable `const` version of `Iterator`, which
+    unintentionally caused existing code to not be seen as implementing `Iterator`
+    when a valid implementation was present.
+
+Version 1.100.0 (2026-11-12)
+==========================
+
+<a id="1.100.0-Language"></a>
+
+Language
+--------
+- [Stabilize never type](https://github.com/rust-lang/rust/pull/155499)
+- [Lint against repeated `#[repr(..)]` attributes](https://github.com/rust-lang/rust/pull/157036)
+- [Stabilize `extern "custom"`](https://github.com/rust-lang/rust/pull/158504)
+- [Extend `dropping_references`, `dropping_copy_types` and `undropped_manually_drops` lints to `drop_in_place`](https://github.com/rust-lang/rust/pull/160229)
+- [`unfulfilled_lint_expectations` no longer fires on `#[expect(dead_code)]` inside code that is covered by a dead parent's diagnostic](https://github.com/rust-lang/rust/pull/161005)
+- [Turn the error for `repr(align)` fields in a `repr(packed)` type into a deny-by-default lint `aligned_fields_in_packed`](https://github.com/rust-lang/rust/pull/162160)
+- [volatile: allow accesses to non-AM memory to trap](https://github.com/rust-lang/rust/pull/160564/)
+
+
+<a id="1.100.0-Compiler"></a>
+
+Compiler
+--------
+- [Stabilize `-Cprofile-sample-use`](https://github.com/rust-lang/rust/pull/155942)
+- [Enable next solver by default in orphanck](https://github.com/rust-lang/rust/pull/160668)
+
+
+<a id="1.100.0-Platform-Support"></a>
+
+Platform Support
+----------------
+- [`i686-pc-windows-gnu` is now a tier 2 without host tools target](https://github.com/rust-lang/rust/pull/161681)
+- [Promote `wasm32-wasip3` to Tier 2](https://github.com/rust-lang/rust/pull/161940)
+- [Add new Tier 3 target `powerpc64-sony-ps3`](https://github.com/rust-lang/rust/pull/162072)
+
+
+Refer to Rust's [platform support page][platform-support-doc]
+for more information on Rust's tiered platform support.
+
+[platform-support-doc]: https://doc.rust-lang.org/rustc/platform-support.html
+
+<a id="1.100.0-Libraries"></a>
+
+Libraries
+---------
+- [Stabilize custom allocators](https://github.com/rust-lang/rust/pull/156882)
+- [Map `ENOTSUP` to `ErrorKind::Unsupported`](https://github.com/rust-lang/rust/pull/158580)
+- [Fix soundness issues in `std::sys::pal::sgx::waitqueue::unsafe_list`](https://github.com/rust-lang/rust/pull/161334)
+
+
+<a id="1.100.0-Stabilized-APIs"></a>
+
+Stabilized APIs
+---------------
+
+- [`impl PartialEq<Cow<'_, [U]>> for Vec<T, A>`](https://doc.rust-lang.org/stable/std/vec/struct.Vec.html#impl-PartialEq%3CCow%3C'_,+%5BU%5D%3E%3E-for-Vec%3CT,+A%3E)
+- [`impl PartialEq<Cow<'_, [U]>> for &[T]`](https://doc.rust-lang.org/stable/std/primitive.slice.html#impl-PartialEq%3CCow%3C'_,+%5BU%5D%3E%3E-for-%26%5BT%5D)
+- [`impl PartialEq<Cow<'_, [U]>> for &mut [T]`](https://doc.rust-lang.org/stable/std/primitive.slice.html#impl-PartialEq%3CCow%3C'_,+%5BU%5D%3E%3E-for-%26mut+%5BT%5D)
+- [`std::alloc::Allocator`](https://doc.rust-lang.org/stable/std/alloc/trait.Allocator.html)
+- [`std::alloc::Global`](https://doc.rust-lang.org/stable/std/alloc/struct.Global.html)
+- [`std::alloc::System`](https://doc.rust-lang.org/stable/std/alloc/struct.System.html)
+- [`impl Allocator for Global`](https://doc.rust-lang.org/stable/std/alloc/trait.Allocator.html#impl-Allocator-for-Global)
+- [`impl Allocator for System`](https://doc.rust-lang.org/stable/std/alloc/trait.Allocator.html#impl-Allocator-for-System)
+- [`impl<A: Allocator> Allocator for &A`](https://doc.rust-lang.org/stable/std/alloc/trait.Allocator.html#impl-Allocator-for-%26A)
+- [`impl<T: Allocator, A: Allocator> Allocator for Box<T, A>`](https://doc.rust-lang.org/stable/std/alloc/trait.Allocator.html#impl-Allocator-for-Box%3CT,+A%3E)
+- [`impl<A: Allocator> Allocator for &mut A`](https://doc.rust-lang.org/stable/std/alloc/trait.Allocator.html#impl-Allocator-for-%26mut+A)
+- [`impl<T: Allocator, A: Allocator> Allocator for Arc<T, A>`](https://doc.rust-lang.org/stable/std/alloc/trait.Allocator.html#impl-Allocator-for-Arc%3CT,+A%3E)
+- [`impl<T: Allocator, A: Allocator> Allocator for Rc<T, A>`](https://doc.rust-lang.org/stable/std/alloc/trait.Allocator.html#impl-Allocator-for-Rc%3CT,+A%3E)
+- [`Box::new_in`](https://doc.rust-lang.org/stable/std/boxed/struct.Box.html#method.new_in)
+- [`Box::from_raw_in`](https://doc.rust-lang.org/stable/std/boxed/struct.Box.html#method.from_raw_in)
+- [`Box::from_non_null_in`](https://doc.rust-lang.org/stable/std/boxed/struct.Box.html#method.from_non_null_in)
+- [`Box::into_raw_with_allocator`](https://doc.rust-lang.org/stable/std/boxed/struct.Box.html#method.into_raw_with_allocator)
+- [`Box::into_non_null_with_allocator`](https://doc.rust-lang.org/stable/std/boxed/struct.Box.html#method.into_non_null_with_allocator)
+- [`Box::allocator`](https://doc.rust-lang.org/stable/std/boxed/struct.Box.html#method.allocator)
+- [`Vec::new_in`](https://doc.rust-lang.org/stable/std/vec/struct.Vec.html#method.new_in)
+- [`Vec::with_capacity_in`](https://doc.rust-lang.org/stable/std/vec/struct.Vec.html#method.with_capacity_in)
+- [`Vec::from_raw_parts_in`](https://doc.rust-lang.org/stable/std/vec/struct.Vec.html#method.from_raw_parts_in)
+- [`Vec::from_parts_in`](https://doc.rust-lang.org/stable/std/vec/struct.Vec.html#method.from_parts_in)
+- [`Vec::into_raw_parts_with_allocator`](https://doc.rust-lang.org/stable/std/vec/struct.Vec.html#method.into_raw_parts_with_allocator)
+- [`Vec::into_parts_with_allocator`](https://doc.rust-lang.org/stable/std/vec/struct.Vec.html#method.into_parts_with_allocator)
+- [`Vec::allocator`](https://doc.rust-lang.org/stable/std/vec/struct.Vec.html#method.allocator)
+- [`Child::main_thread_handle`](https://doc.rust-lang.org/stable/std/os/windows/process/trait.ChildExt.html#tymethod.main_thread_handle)
+- [`impl Default for std::sync::Once`](https://doc.rust-lang.org/stable/std/sync/struct.Once.html#impl-Default-for-Once)
+- [`bool::toggle`](https://doc.rust-lang.org/stable/std/primitive.bool.html#method.toggle)
+- [`Box::take`](https://doc.rust-lang.org/stable/std/boxed/struct.Box.html#method.take)
+- [`Box::map`](https://doc.rust-lang.org/stable/std/boxed/struct.Box.html#method.map)
+- [`Rc::map`](https://doc.rust-lang.org/stable/std/rc/struct.Rc.html#method.map)
+- [`Arc::map`](https://doc.rust-lang.org/stable/std/sync/struct.Arc.html#method.map)
+- [`impl AsRef<T> for !`](https://doc.rust-lang.org/stable/std/primitive.never.html#impl-AsRef<T>-for-!)
+- [`impl AsMut<T> for !`](https://doc.rust-lang.org/stable/std/primitive.never.html#impl-AsMut<T>-for-!)
+- [`core::mem::DropGuard`](https://doc.rust-lang.org/stable/core/mem/struct.DropGuard.html)
+- [`core::mem::conjure_zst`](https://doc.rust-lang.org/stable/core/mem/fn.conjure_zst.html)
+- [`UnsafeCell::replace`](https://doc.rust-lang.org/stable/std/cell/struct.UnsafeCell.html#method.replace)
+- [`UnsafeCell::as_ref_unchecked`](https://doc.rust-lang.org/stable/std/cell/struct.UnsafeCell.html#method.as_ref_unchecked)
+- [`UnsafeCell::as_mut_unchecked`](https://doc.rust-lang.org/stable/std/cell/struct.UnsafeCell.html#method.as_mut_unchecked)
+- [`str::trim_prefix`](https://doc.rust-lang.org/stable/std/primitive.str.html#method.trim_prefix)
+- [`str::trim_suffix`](https://doc.rust-lang.org/stable/std/primitive.str.html#method.trim_suffix)
+- [`[T]::trim_prefix`](https://doc.rust-lang.org/stable/std/primitive.slice.html#method.trim_prefix)
+- [`[T]::trim_suffix`](https://doc.rust-lang.org/stable/std/primitive.slice.html#method.trim_suffix)
+- [`Path::trim_prefix`](https://doc.rust-lang.org/stable/std/path/struct.Path.html#method.trim_prefix)
+- [`Vec::from_fn`](https://doc.rust-lang.org/stable/std/vec/struct.Vec.html#method.from_fn)
+- [`os::windows::process::CommandExt::show_window`](https://doc.rust-lang.org/stable/std/os/windows/process/trait.CommandExt.html#tymethod.show_window)
+
+<a id="1.100.0-Cargo"></a>
+
+Cargo
+-----
+- Introduced Cargo's own linting system: some Cargo warnings are now emitted as lints that users can control in the `[lints.cargo]` table. This includes a new built-in unused dependency check via the `cargo::unused_dependencies` lint. [docs](https://doc.rust-lang.org/stable/cargo/reference/lints.html) [#17298](https://github.com/rust-lang/cargo/pull/17298)
+- Introduced minimum publish age configurations, also known as dependency cooldowns. When the relevant config is set, the resolver ignores versions published more recently than that, unless they are already in `Cargo.lock`. ([RFC 3923](https://rust-lang.github.io/rfcs/3923-cargo-min-publish-age.html)) [docs](https://doc.rust-lang.org/stable/cargo/reference/resolver.html#publish-age) [#17335](https://github.com/rust-lang/cargo/pull/17335)
+- cargo-install: now uses the existing lockfile in the `.crate` tarball by default. `--locked` in cargo install becomes a no-op. [#17388](https://github.com/rust-lang/cargo/pull/17388)
+- Cargo now uses a new directory layout for intermediate build artifacts. Tools that inspect the build directory may need to use [Cargo’s JSON messages](https://doc.rust-lang.org/stable/cargo/reference/external-tools.html#json-messages) to locate build artifacts instead of relying on the build directory layout. The layout is not a stable interface and is subject to change. ([build cache doc](https://doc.rust-lang.org/stable/cargo/reference/build-cache.html)) [#17354](https://github.com/rust-lang/cargo/pull/17354)
+
+Rustdoc
+-----
+- [Add new `invalid_markdown_table` rustdoc lint](https://github.com/rust-lang/rust/pull/159583)
+
+<a id="1.100.0-Compatibility-Notes"></a>
+
+Compatibility Notes
+-------------------
+- [Closures now more precisely capture variables used in `if let`. This may cause new errors](https://github.com/rust-lang/rust/pull/154210)
+- [Check dyn-compatibility of trait objects in more places](https://github.com/rust-lang/rust/pull/154992)
+- [`Infallible` is now a type alias to `!`](https://github.com/rust-lang/rust/pull/155499)
+- [The never type fallback was changed to `!` on all editions](https://github.com/rust-lang/rust/pull/155499)
+- [`box` patterns are no longer syntactically allowed](https://github.com/rust-lang/rust/pull/156749)
+- [Report Query Cycle errors in more cases when computing the layout of enums with explicit discriminants](https://github.com/rust-lang/rust/pull/157562)
+- [Always escape grapheme extenders in `str::escape_debug`](https://github.com/rust-lang/rust/pull/158303)
+- [Make let-else respect `macro_rules` `expr` metavariable grouping](https://github.com/rust-lang/rust/pull/158515)
+- [`Iterator::{min,max}(_by_key)` changed which `Ord` methods they use.](https://github.com/rust-lang/rust/pull/160203) This cannot change behaviour (other than being potentially faster) for types correctly following the [`Ord` rules](https://doc.rust-lang.org/std/cmp/trait.Ord.html), but may impact types with inconsistent trait implementations.
+- [Emit an error when trying to enable SSE/AVX on an x86 (32bit or 64bit) softfloat target](https://github.com/rust-lang/rust/pull/160302)
+- [Require windowed (and exception) for Xtensa ABI](https://github.com/rust-lang/rust/pull/160643)
+- [windows-gnullvm: always link libunwind statically](https://github.com/rust-lang/rust/pull/160712)
+- [From version 1.94 up to 1.100 a number of ARMv7-A hardfloat targets required the `VFPv3-D32` FPU as a minimum, as they erroneously had the `d32` feature in their baseline list of features. Breakage introduced as a result of correcting this can be fixed by passing `-Ctarget-feature=+d32` to Rust.](https://github.com/rust-lang/rust/pull/160911)
+- [Change "Rust" ABI on x86 to use SSE registers if they are always-available for the current target](https://github.com/rust-lang/rust/pull/161583)
+- [Make the `ambiguous_glob_imported_traits` lint fire in slightly more cases](https://github.com/rust-lang/rust/pull/161805)
+- [Make `+fix-cortex-a53-835769` a default feature for `aarch64-unknown-fuchsia`](https://github.com/rust-lang/rust/pull/161886)
+- [Some impls on `Box` have been generalised to arbitrary allocators, which may cause new type inference errors](https://github.com/rust-lang/rust/pull/161946)
+- [The standard library now uses Unicode version 18.0.0](https://doc.rust-lang.org/stable/std/primitive.char.html#associatedconstant.UNICODE_VERSION)
+- [WASI SDK version was bumped from 33 to 34](https://github.com/rust-lang/rust/pull/163809)
+- [On ARM targets, `-Ctarget-feature`/`-Ctarget-cpu` values that would alter the ABI are rejected as hard errors now.](https://github.com/rust-lang/rust/pull/161280)
+
+<a id="1.100.0-Internal-Changes"></a>
+
+Other
+-----
+
+- [Test harness now allows passing `--test-threads` and `--color` multiple times, with later arguments overriding earlier ones](https://github.com/rust-lang/rust/pull/161312)
+
 Version 1.99.1 (2026-10-15)
 ===========================
 
@@ -510,12 +790,12 @@ Libraries
 Stabilized APIs
 ---------------
 
-- [`MaybeUninit<[T; N]>: From<[MaybeUninit<T>; N]>`](https://doc.rust-lang.org/stable/std/mem/union.MaybeUninit.html#impl-From%3CMaybeUninit%3C%5BT;+N%5D%3E%3E-for-%5BMaybeUninit%3CT%3E;+N%5D)
+- [`MaybeUninit<[T; N]>: From<[MaybeUninit<T>; N]>`](https://doc.rust-lang.org/stable/std/mem/union.MaybeUninit.html#impl-From%3C%5BMaybeUninit%3CT%3E;+N%5D%3E-for-MaybeUninit%3C%5BT;+N%5D%3E)
 - [`MaybeUninit<[T; N]>: AsRef<[MaybeUninit<T>; N]>`](https://doc.rust-lang.org/stable/std/mem/union.MaybeUninit.html#impl-AsRef%3C%5BMaybeUninit%3CT%3E;+N%5D%3E-for-MaybeUninit%3C%5BT;+N%5D%3E)
 - [`MaybeUninit<[T; N]>: AsRef<[MaybeUninit<T>]>`](https://doc.rust-lang.org/stable/std/mem/union.MaybeUninit.html#impl-AsRef%3C%5BMaybeUninit%3CT%3E%5D%3E-for-MaybeUninit%3C%5BT;+N%5D%3E)
 - [`MaybeUninit<[T; N]>: AsMut<[MaybeUninit<T>; N]>`](https://doc.rust-lang.org/beta/std/mem/union.MaybeUninit.html#impl-AsMut%3C%5BMaybeUninit%3CT%3E;+N%5D%3E-for-MaybeUninit%3C%5BT;+N%5D%3E)
 - [`MaybeUninit<[T; N]>: AsMut<[MaybeUninit<T>]>`](https://doc.rust-lang.org/stable/std/mem/union.MaybeUninit.html#impl-AsMut%3C%5BMaybeUninit%3CT%3E%5D%3E-for-MaybeUninit%3C%5BT;+N%5D%3E)
-- [`[MaybeUninit<T>; N]: From<MaybeUninit<[T; N]>>`](https://doc.rust-lang.org/stable/std/mem/union.MaybeUninit.html#impl-From%3C%5BMaybeUninit%3CT%3E;+N%5D%3E-for-MaybeUninit%3C%5BT;+N%5D%3E)
+- [`[MaybeUninit<T>; N]: From<MaybeUninit<[T; N]>>`](https://doc.rust-lang.org/stable/std/mem/union.MaybeUninit.html#impl-From%3CMaybeUninit%3C%5BT;+N%5D%3E%3E-for-%5BMaybeUninit%3CT%3E;+N%5D)
 - [`Cell<[T; N]>: AsRef<[Cell<T>; N]>`](https://doc.rust-lang.org/stable/std/cell/struct.Cell.html#impl-AsRef%3C%5BCell%3CT%3E;+N%5D%3E-for-Cell%3C%5BT;+N%5D%3E)
 - [`Cell<[T; N]>: AsRef<[Cell<T>]>`](https://doc.rust-lang.org/stable/std/cell/struct.Cell.html#impl-AsRef%3C%5BCell%3CT%3E%5D%3E-for-Cell%3C%5BT;+N%5D%3E)
 - [`Cell<[T]>: AsRef<[Cell<T>]>`](https://doc.rust-lang.org/stable/std/cell/struct.Cell.html#impl-AsRef%3C%5BCell%3CT%3E%5D%3E-for-Cell%3C%5BT%5D%3E)
@@ -15040,7 +15320,11 @@ Version 1.0.0-alpha (2015-01-09)
     * Most crates that are not `std` have been moved out of the Rust
       distribution into the Cargo ecosystem so they can evolve
       separately and don't need to be stabilized as quickly, including
-      'time', 'getopts', 'num', 'regex', and 'term'.
+      [`time`](https://crates.io/crates/time),
+      [`getopts`](https://crates.io/crates/getopts),
+      [`num`](https://crates.io/crates/num),
+      [`regex`](https://crates.io/crates/regex),
+      and [`term`](https://crates.io/crates/term).
     * Documentation continues to be expanded with more API coverage, more
       examples, and more in-depth explanations. The guides have been
       consolidated into [The Rust Programming Language][trpl].
@@ -15062,7 +15346,7 @@ Version 1.0.0-alpha (2015-01-09)
     * [`where` clauses][where] provide a more versatile and attractive
       syntax for specifying generic bounds, though the previous syntax
       remains valid.
-    * Rust again picks a [fallback][fb] (either i32 or f64) for uninferred
+    * Rust again picks a [fallback][fb] (either `i32` or `f64`) for uninferred
       numeric types.
     * Rust [no longer has a runtime][rt] of any description, and only
       supports OS threads, not green threads.
@@ -15223,9 +15507,14 @@ Version 0.12.0 (2014-10-09)
       consistency with the in-development Rust coding
       guidelines. The standard library documentation tracks
       stabilization progress.
-    * Minor libraries have been moved out-of-tree to the rust-lang org
-      on GitHub: uuid, semver, glob, num, hexfloat, fourcc. They can
-      be installed with Cargo.
+    * Minor libraries have been moved out-of-tree to the rust-lang org on GitHub:
+      [`uuid`](https://crates.io/crates/uuid),
+      [`semver`](https://crates.io/crates/semver),
+      [`glob`](https://crates.io/crates/glob), 
+      [`num`](https://crates.io/crates/num), 
+      [`hexfloat`](https://crates.io/crates/hexfloat), and
+      [`fourcc`](https://crates.io/crates/fourcc).
+      They can be installed with Cargo.
     * Lifetime elision allows lifetime annotations to be left off of
       function declarations in many common scenarios.
     * Rust now works on 64-bit Windows.
@@ -15234,14 +15523,14 @@ Version 0.12.0 (2014-10-09)
     * Indexing can be overloaded with the `Index` and `IndexMut`
       traits.
     * The `if let` construct takes a branch only if the `let` pattern
-      matches, currently behind the 'if_let' feature gate.
+      matches, currently behind the `if_let` feature gate.
     * 'where clauses', a more flexible syntax for specifying trait
       bounds that is more aesthetic, have been added for traits and
       free functions. Where clauses will in the future make it
       possible to constrain associated types, which would be
       impossible with the existing syntax.
     * A new slicing syntax (e.g. `[0..4]`) has been introduced behind
-      the 'slicing_syntax' feature gate, and can be overloaded with
+      the `slicing_syntax` feature gate, and can be overloaded with
       the `Slice` or `SliceMut` traits.
     * The syntax for matching of sub-slices has been changed to use a
       postfix `..` instead of prefix (.e.g. `[a, b, c..]`), for
@@ -15250,8 +15539,8 @@ Version 0.12.0 (2014-10-09)
     * The syntax for matching inclusive ranges in patterns has changed
       from `0..3` to `0...4` to be consistent with the exclusive range
       syntax for slicing.
-    * Matching of sub-slices in non-tail positions (e.g.  `[a.., b,
-      c]`) has been put behind the 'advanced_slice_patterns' feature
+    * Matching of sub-slices in non-tail positions (e.g. `[a.., b,
+      c]`) has been put behind the `advanced_slice_patterns` feature
       gate and may be removed in the future.
     * Components of tuples and tuple structs can be extracted using
       the `value.0` syntax, currently behind the `tuple_indexing`
@@ -15265,7 +15554,7 @@ Version 0.12.0 (2014-10-09)
     * `let` and `match` bindings and argument names in macros are now
       hygienic.
     * The new, more efficient, closure types ('unboxed closures') have
-      been added under a feature gate, 'unboxed_closures'. These will
+      been added under a feature gate, `unboxed_closures`. These will
       soon replace the existing closure types, once higher-ranked
       trait lifetimes are added to the language.
     * `move` has been added as a keyword, for indicating closures
@@ -15293,14 +15582,14 @@ Version 0.12.0 (2014-10-09)
 
   * Libraries
     * Library documentation has been improved for a number of modules.
-    * Bit-vectors, collections::bitv has been modernized.
+    * Bit-vectors, `collections::bitv` has been modernized.
     * The url crate is deprecated in favor of
-      http://github.com/servo/rust-url, which can be installed with
+      <https://github.com/servo/rust-url>, which can be installed with
       Cargo.
     * Most I/O stream types can be cloned and subsequently closed from
       a different thread.
     * A `std::time::Duration` type has been added for use in I/O
-      methods that rely on timers, as well as in the 'time' crate's
+      methods that rely on timers, as well as in the `time` crate's
       `Timespec` arithmetic.
     * The runtime I/O abstraction layer that enabled the green thread
       scheduler to do non-thread-blocking I/O has been removed, along
@@ -15336,14 +15625,14 @@ Version 0.11.0 (2014-07-02)
   * ~1700 changes, numerous bugfixes
 
   * Language
-    * ~[T] has been removed from the language. This type is superseded by
-      the Vec<T> type.
-    * ~str has been removed from the language. This type is superseded by
-      the String type.
-    * ~T has been removed from the language. This type is superseded by the
-      Box<T> type.
-    * @T has been removed from the language. This type is superseded by the
-      standard library's std::gc::Gc<T> type.
+    * `~[T]` has been removed from the language. This type is superseded by
+      the `Vec<T>` type.
+    * `~str` has been removed from the language. This type is superseded by
+      the `String` type.
+    * `~T` has been removed from the language. This type is superseded by the
+      `Box<T>` type.
+    * `@T` has been removed from the language. This type is superseded by the
+      standard library's `std::gc::Gc<T>` type.
     * Struct fields are now all private by default.
     * Vector indices and shift amounts are both required to be a `uint`
       instead of any integral type.
@@ -15356,24 +15645,24 @@ Version 0.11.0 (2014-07-02)
       is still provided by a library implementation.
     * Private enum variants are now disallowed.
     * The `priv` keyword has been removed from the language.
-    * A closure can no longer be invoked through a &-pointer.
+    * A closure can no longer be invoked through a `&`-pointer.
     * The `use foo, bar, baz;` syntax has been removed from the language.
     * The transmute intrinsic no longer works on type parameters.
     * Statics now allow blocks/items in their definition.
-    * Trait bounds are separated from objects with + instead of : now.
+    * Trait bounds are separated from objects with `+` instead of `:` now.
     * Objects can no longer be read while they are mutably borrowed.
     * The address of a static is now marked as insignificant unless the
-      #[inline(never)] attribute is placed it.
-    * The #[unsafe_destructor] attribute is now behind a feature gate.
+      `#[inline(never)]` attribute is placed it.
+    * The `#[unsafe_destructor]` attribute is now behind a feature gate.
     * Struct literals are no longer allowed in ambiguous positions such as
-      if, while, match, and for..in.
+      `if`, `while`, `match`, and `for..in`.
     * Declaration of lang items and intrinsics are now feature-gated by
       default.
     * Integral literals no longer default to `int`, and floating point
       literals no longer default to `f64`. Literals must be suffixed with an
       appropriate type if inference cannot determine the type of the
       literal.
-    * The Box<T> type is no longer implicitly borrowed to &mut T.
+    * The `Box<T>` type is no longer implicitly borrowed to `&mut T`.
     * Procedures are now required to not capture borrowed references.
 
   * Libraries
@@ -15386,41 +15675,41 @@ Version 0.11.0 (2014-07-02)
       kernel development for example.
     * A regex crate has been added to the standard distribution. This crate
       includes statically compiled regular expressions.
-    * The unwrap/unwrap_err methods on Result require a Show bound for
+    * The `unwrap`/`unwrap_err` methods on Result require a `Show` bound for
       better error messages.
-    * The return types of the std::comm primitives have been centralized
-      around the Result type.
+    * The return types of the `std::comm` primitives have been centralized
+      around the `Result` type.
     * A number of I/O primitives have gained the ability to time out their
       operations.
     * A number of I/O primitives have gained the ability to close their
       reading/writing halves to cancel pending operations.
     * Reverse iterator methods have been removed in favor of `rev()` on
       their forward-iteration counterparts.
-    * A bitflags! macro has been added to enable easy interop with C and
+    * A `bitflags!` macro has been added to enable easy interop with C and
       management of bit flags.
-    * A debug_assert! macro is now provided which is disabled when
+    * A `debug_assert!` macro is now provided which is disabled when
       `--cfg ndebug` is passed to the compiler.
-    * A graphviz crate has been added for creating .dot files.
-    * The std::cast module has been migrated into std::mem.
-    * The std::local_data api has been migrated from freestanding functions
+    * A graphviz crate has been added for creating `.dot` files.
+    * The `std::cast` module has been migrated into `std::mem`.
+    * The `std::local_data` api has been migrated from freestanding functions
       to being based on methods.
-    * The Pod trait has been renamed to Copy.
+    * The `Pod` trait has been renamed to `Copy`.
     * jemalloc has been added as the default allocator for types.
     * The API for allocating memory has been changed to use proper alignment
       and sized deallocation
-    * Connecting a TcpStream or binding a TcpListener is now based on a
-      string address and a u16 port. This allows connecting to a hostname as
+    * Connecting a `TcpStream` or binding a `TcpListener` is now based on a
+      string address and a `u16` port. This allows connecting to a hostname as
       opposed to an IP.
-    * The Reader trait now contains a core method, read_at_least(), which
+    * The `Reader` trait now contains a core method, `read_at_least()`, which
       correctly handles many repeated 0-length reads.
     * The process-spawning API is now centered around a builder-style
-      Command struct.
-    * The :? printing qualifier has been moved from the standard library to
+      `Command` struct.
+    * The `:?` printing qualifier has been moved from the standard library to
       an external libdebug crate.
-    * Eq/Ord have been renamed to PartialEq/PartialOrd. TotalEq/TotalOrd
-      have been renamed to Eq/Ord.
-    * The select/plural methods have been removed from format!. The escapes
-      for { and } have also changed from \{ and \} to {{ and }},
+    * `Eq`/`Ord` have been renamed to `PartialEq`/`PartialOrd`. `TotalEq`/`TotalOrd`
+      have been renamed to `Eq`/`Ord`.
+    * The select/plural methods have been removed from `format!`. The escapes
+      for `{` and `}` have also changed from `\{` and `\}` to `{{` and `}}`,
       respectively.
     * The TaskBuilder API has been re-worked to be a true builder, and
       extension traits for spawning native/green tasks have been added.
@@ -15434,11 +15723,11 @@ Version 0.11.0 (2014-07-02)
     * Debug info continues to be improved greatly with general bug fixes and
       better support for situations like link time optimization (LTO).
     * Usage of syntax extensions when cross-compiling has been fixed.
-    * Functionality equivalent to GCC & Clang's -ffunction-sections,
-      -fdata-sections and --gc-sections has been enabled by default
+    * Functionality equivalent to GCC & Clang's `-ffunction-sections`,
+      `-fdata-sections` and `--gc-sections` has been enabled by default
     * The compiler is now stricter about where it will load module files
       from when a module is declared via `mod foo;`.
-    * The #[phase(syntax)] attribute has been renamed to #[phase(plugin)].
+    * The `#[phase(syntax)]` attribute has been renamed to `#[phase(plugin)]`.
       Syntax extensions are now discovered via a "plugin registrar" type
       which will be extended in the future to other various plugins.
     * Lints have been restructured to allow for dynamically loadable lints.
@@ -15449,12 +15738,12 @@ Version 0.11.0 (2014-07-02)
       * The search index has been reduced in size by a great amount.
       * Cross-crate documentation via `pub use` has been greatly improved.
       * Primitive types are now hyperlinked and documented.
-    * Documentation has been moved from static.rust-lang.org/doc to
-      doc.rust-lang.org
-    * A new sandbox, play.rust-lang.org, is available for running and
+    * Documentation has been moved from <https://static.rust-lang.org/doc> to
+      <https://doc.rust-lang.org>
+    * A new sandbox, <https://play.rust-lang.org>, is available for running and
       sharing rust code examples on-line.
     * Unused attributes are now more robustly warned about.
-    * The dead_code lint now warns about unused struct fields.
+    * The `dead_code` lint now warns about unused struct fields.
     * Cross-compiling to iOS is now supported.
     * Cross-compiling to mipsel is now supported.
     * Stability attributes are now inherited by default and no longer apply
@@ -15482,9 +15771,9 @@ Version 0.10 (2014-04-03)
     * Headers on `~` allocations which contain `@` boxes inside the type for
       reference counting have been removed.
     * The semantics around the lifetimes of temporary expressions have changed,
-      see #3511 and #11585 for more information.
+      see [#3511](https://github.com/rust-lang/rust/issues/3511) and [#11585](https://github.com/rust-lang/rust/issues/11585) for more information.
     * Cross-crate syntax extensions are now possible, but feature gated. See
-      #11151 for more information. This includes both `macro_rules!` macros as
+      [#11151](https://github.com/rust-lang/rust/issues/11151) for more information. This includes both `macro_rules!` macros as
       well as syntax extensions such as `format!`.
     * New lint modes have been added, and older ones have been turned on to be
       warn-by-default.
@@ -15517,7 +15806,7 @@ Version 0.10 (2014-04-03)
     * An `Unsafe` type was introduced for interior mutability. It is now
       considered undefined to transmute from `&T` to `&mut T` without using the
       `Unsafe` type.
-    * The #[linkage] attribute was implemented for extern statics/functions.
+    * The `#[linkage]` attribute was implemented for extern statics/functions.
     * The inner attribute syntax has changed from `#[foo];` to `#![foo]`.
     * `Pod` was renamed to `Copy`.
 
@@ -15529,7 +15818,7 @@ Version 0.10 (2014-04-03)
     * std: `std::condition` has been removed. All I/O errors are now propagated
       through the `Result` type. In order to assist with error handling, a
       `try!` macro for unwrapping errors with an early return and a lint for
-      unused results has been added. See #12039 for more information.
+      unused results has been added. See [#12039](https://github.com/rust-lang/rust/issues/12039) for more information.
     * std: The `vec` module has been renamed to `slice`.
     * std: A new vector type, `Vec<T>`, has been added in preparation for DST.
       This will become the only growable vector in the future.
@@ -15622,7 +15911,7 @@ Version 0.10 (2014-04-03)
     * Many `rustdoc` improvements:
       * code blocks are syntax highlighted.
       * render standalone markdown files.
-      * the --test flag tests all code blocks by default.
+      * the `--test` flag tests all code blocks by default.
       * exported macros are displayed.
       * re-exported types have their documentation inlined at the location of the
         first re-export.
@@ -15639,7 +15928,7 @@ Version 0.9 (2014-01-09)
       * The `float` type has been removed. Use `f32` or `f64` instead.
       * A new facility for enabling experimental features (feature gating) has
         been added, using the crate-level `#[feature(foo)]` attribute.
-      * Managed boxes (@) are now behind a feature gate
+      * Managed boxes (`@`) are now behind a feature gate
         (`#[feature(managed_boxes)]`) in preparation for future removal. Use the
         standard library's `Gc` or `Rc` types instead.
       * `@mut` has been removed. Use `std::cell::{Cell, RefCell}` instead.
@@ -15791,7 +16080,7 @@ Version 0.9 (2014-01-09)
       * `rustc`'s support for generating debug info is improved again.
       * `rustc` has better error reporting for unbalanced delimiters.
       * `rustc`'s JIT support was removed due to bitrot.
-      * Executables and static libraries can be built with LTO (-Z lto)
+      * Executables and static libraries can be built with LTO (`-Z lto`)
       * `rustc` adds a `--dep-info` flag for communicating dependencies to
         build tools.
 
@@ -15810,12 +16099,12 @@ Version 0.8 (2013-09-26)
       * `copy` is no longer a keyword. It has been replaced by the `Clone` trait.
       * rustc can omit emission of code for the `debug!` macro if it is passed
         `--cfg ndebug`
-      * mod.rs is now "blessed". When loading `mod foo;`, rustc will now look
-        for foo.rs, then foo/mod.rs, and will generate an error when both are
+      * `mod.rs` is now "blessed". When loading `mod foo;`, rustc will now look
+        for `foo.rs`, then `foo/mod.rs`, and will generate an error when both are
         present.
       * Strings no longer contain trailing nulls. The new `std::c_str` module
         provides new mechanisms for converting to C strings.
-      * The type of foreign functions is now `extern "C" fn` instead of `*u8'.
+      * The type of foreign functions is now `extern "C" fn` instead of `*u8`.
       * The FFI has been overhauled such that foreign functions are called directly,
         instead of through a stack-switching wrapper.
       * Calling a foreign function must be done through a Rust function with the
@@ -15873,7 +16162,7 @@ Version 0.8 (2013-09-26)
       * std: The `iterator` module was renamed to `iter`.
       * std: Integral types now support the `checked_add`, `checked_sub`, and
         `checked_mul` operations for detecting overflow.
-      * std: Many methods in `str`, `vec`, `option, `result` were renamed for
+      * std: Many methods in `str`, `vec`, `option`, `result` were renamed for
         consistency.
       * std: Methods are standardizing on conventions for casting methods:
         `to_foo` for copying, `into_foo` for moving, `as_foo` for temporary
@@ -15941,7 +16230,7 @@ Version 0.8 (2013-09-26)
       * rustpkg builds into target-specific directories so it can be used for
         cross-compiling.
       * The number of concurrent test tasks is controlled by the environment
-        variable RUST_TEST_TASKS.
+        variable `RUST_TEST_TASKS`.
       * The test harness can now report metrics for benchmarks.
       * All tools have man pages.
       * Programs compiled with `--test` now support the `-h` and `--help` flags.
@@ -15998,7 +16287,7 @@ Version 0.7 (2013-07-03)
       * `Encodable`, `Decodable`, `Ord`, `TotalOrd`, `TotalEq`, `DeepClone`,
         `Rand`, `Zero` and `ToStr` can all be automatically derived with
         `#[deriving(...)]`.
-      * The `bytes!` macro returns a vector of bytes for string, u8, char,
+      * The `bytes!` macro returns a vector of bytes for `string`, `u8`, `char`,
         and unsuffixed integer literals.
 
    * Libraries
@@ -16026,7 +16315,7 @@ Version 0.7 (2013-07-03)
         in `vec`, `str`. In the future methods will also work as functions.
       * std: `reinterpret_cast` removed. Use `transmute`.
       * std: ascii string handling in `std::ascii`.
-      * std: `Rand` is implemented for ~/@.
+      * std: `Rand` is implemented for `~`/`@`.
       * std: `run` module for spawning processes overhauled.
       * std: Various atomic types added to `unstable::atomic`.
       * std: Various types implement `Zero`.
@@ -16120,11 +16409,11 @@ Version 0.6 (2013-04-03)
       * Types with owned pointers or custom destructors move by default,
         eliminating the `move` keyword
       * All foreign functions are considered unsafe
-      * &mut is now unaliasable
-      * Writes to borrowed @mut pointers are prevented dynamically
-      * () has size 0
-      * The name of the main function can be customized using #[main]
-      * The default type of an inferred closure is &fn instead of @fn
+      * `&mut` is now unaliasable
+      * Writes to borrowed `@mut` pointers are prevented dynamically
+      * `()` has size 0
+      * The name of the main function can be customized using `#[main]`
+      * The default type of an inferred closure is `&fn` instead of `@fn`
       * `use` statements may no longer be "chained" - they cannot import
         identifiers imported by previous `use` statements
       * `use` statements are crate relative, importing from the "top"
@@ -16133,12 +16422,12 @@ Version 0.6 (2013-04-03)
       * Method visibility is inherited from the implementation declaration
       * Structural records have been removed
       * Many more types can be used in static items, including enums
-        'static-lifetime pointers and vectors
+        `'static`-lifetime pointers and vectors
       * Pattern matching over vectors improved and expanded
       * Typechecking of closure types has been overhauled to
         improve inference and eliminate unsoundness
       * Macros leave scope at the end of modules, unless that module is
-        tagged with #[macro_escape]
+        tagged with `#[macro_escape]`
 
    * Libraries
       * Added big integers to `std::bigint`
@@ -16216,7 +16505,7 @@ Version 0.5 (2012-12-21)
       * New condition handling system in `core::condition`
       * Timsort added to `std::sort`
       * New priority queue, `std::priority_queue`
-      * Pipes for serializable types, `std::flatpipes'
+      * Pipes for serializable types, `std::flatpipes`
       * Serialization overhauled to be trait-based
       * Expanded `getopts` definitions
       * Moved futures to `std`
@@ -16236,16 +16525,16 @@ Version 0.4 (2012-10-15)
 
    * Syntax
       * All keywords are now strict and may not be used as identifiers anywhere
-      * Keyword removal: 'again', 'import', 'check', 'new', 'owned', 'send',
-        'of', 'with', 'to', 'class'.
+      * Keyword removal: `again`, `import`, `check`, `new`, `owned`, `send`,
+        `of`, `with`, `to`, `class`.
       * Classes are replaced with simpler structs
       * Explicit method self types
       * `ret` became `return` and `alt` became `match`
-      * `import` is now `use`; `use is now `extern mod`
+      * `import` is now `use`; `use` is now `extern mod`
       * `extern mod { ... }` is now `extern { ... }`
       * `use mod` is the recommended way to import modules
       * `pub` and `priv` replace deprecated export lists
-      * The syntax of `match` pattern arms now uses fat arrow (=>)
+      * The syntax of `match` pattern arms now uses fat arrow (`=>`)
       * `main` no longer accepts an args vector; use `os::args` instead
 
    * Semantics
@@ -16260,10 +16549,10 @@ Version 0.4 (2012-10-15)
 
    * Libraries
       * Most binary operators can now be overloaded via the traits in
-        `core::ops'
+        `core::ops`
       * `std::net::url` for representing URLs
       * Sendable hash maps in `core::send_map`
-      * `core::task' gained a (currently unsafe) task-local storage API
+      * `core::task` gained a (currently unsafe) task-local storage API
 
    * Concurrency
       * An efficient new intertask communication primitive called the pipe,
@@ -16293,12 +16582,12 @@ Version 0.3  (2012-07-12)
    * New coding conveniences
       * Integer-literal suffix inference
       * Per-item control over warnings, errors
-      * #[cfg(windows)] and #[cfg(unix)] attributes
+      * `#[cfg(windows)]` and `#[cfg(unix)]` attributes
       * Documentation comments
       * More compact closure syntax
-      * 'do' expressions for treating higher-order functions as
+      * `do`-expressions for treating higher-order functions as
         control structures
-      * *-patterns (wildcard extended to all constructor fields)
+      * `*`-patterns (wildcard extended to all constructor fields)
 
    * Semantic cleanup
       * Name resolution pass and exhaustiveness checker rewritten
@@ -16310,19 +16599,19 @@ Version 0.3  (2012-07-12)
 
    * Experimental new language features
       * Slices and fixed-size, interior-allocated vectors
-      * #!-comments for lang versioning, shell execution
+      * `#!`-comments for lang versioning, shell execution
       * Destructors and iface implementation for classes;
         type-parameterized classes and class methods
-      * 'const' type kind for types that can be used to implement
+      * `const` type kind for types that can be used to implement
         shared-memory concurrency patterns
 
    * Type reflection
 
    * Removal of various obsolete features
-      * Keywords: 'be', 'prove', 'syntax', 'note', 'mutable', 'bind',
-                 'crust', 'native' (now 'extern'), 'cont' (now 'again')
+      * Keywords: `be`, `prove`, `syntax`, `note`, `mutable`, `bind`,
+                 `crust`, `native` (now `extern`), `cont` (now `again`)
 
-      * Constructs: do-while loops ('do' repurposed), fn binding,
+      * Constructs: do-while loops (`do` repurposed), fn binding,
                     resources (replaced by destructors)
 
    * Compiler reorganization
@@ -16337,8 +16626,8 @@ Version 0.3  (2012-07-12)
       * Par: parallel map and search routines
       * Extensive work on libuv interface
       * Much vector code moved to libraries
-      * Syntax extensions: #line, #col, #file, #mod, #stringify,
-        #include, #include_str, #include_bin
+      * Syntax extensions: `#line`, `#col`, `#file`, `#mod`, `#stringify`,
+        `#include`, `#include_str`, `#include_bin`
 
    * Tool improvements
       * Cargo automatically resolves dependencies
@@ -16347,7 +16636,7 @@ Version 0.3  (2012-07-12)
 Version 0.2  (2012-03-29)
 =========================
 
-   * >1500 changes, numerous bugfixes
+   * \>1500 changes, numerous bugfixes
 
    * New docs and doc tooling
 
@@ -16369,19 +16658,19 @@ Version 0.2  (2012-03-29)
       * Classes
 
    * Various language extensions
-      * C-callback function types: 'crust fn ...'
-      * Infinite-loop construct: 'loop { ... }'
-      * Shorten 'mutable' to 'mut'
-      * Required mutable-local qualifier: 'let mut ...'
-      * Basic glob-exporting: 'export foo::*;'
-      * Alt now exhaustive, 'alt check' for runtime-checked
-      * Block-function form of 'for' loop, with 'break' and 'ret'.
+      * C-callback function types: `crust fn ...`
+      * Infinite-loop construct: `loop { ... }`
+      * Shorten `mutable` to `mut`
+      * Required mutable-local qualifier: `let mut ...`
+      * Basic glob-exporting: `export foo::*;`
+      * Alt now exhaustive, `alt check` for runtime-checked
+      * Block-function form of `for` loop, with `break` and `ret`.
 
    * New library code
       * AST quasi-quote syntax extension
       * Revived libuv interface
-      * New modules: core::{future, iter}, std::arena
-      * Merged per-platform std::{os*, fs*} to core::{libc, os}
+      * New modules: `core::{future, iter}`, `std::arena`
+      * Merged per-platform `std::{os*, fs*}` to `core::{libc, os}`
       * Extensive cleanup, regularization in libstd, libcore
 
 
