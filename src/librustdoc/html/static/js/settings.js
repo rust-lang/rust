@@ -127,7 +127,7 @@
      * @return {(string | HTMLDivElement)[]}
      */
     function buildSettingsPageSections(tabs) {
-        let output = "";
+        let output = "<section class='content'>";
         const headers = document.createElement("div");
         headers.className = "tabs-header";
 
@@ -149,7 +149,7 @@
             label.innerText = tab.name;
             headers.appendChild(label);
 
-            output += "<section class='content'>";
+            output += "<div>";
             for (const setting of tab.settings) {
                 const js_data_name = setting["js_name"];
                 const setting_name = setting["name"];
@@ -186,8 +186,9 @@
 </div>`;
                 }
             }
-            output += "</section>";
+            output += "</div>";
         }
+        output += "</section>";
         return [headers, output];
     }
 
