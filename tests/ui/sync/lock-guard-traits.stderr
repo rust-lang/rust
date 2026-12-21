@@ -1,0 +1,311 @@
+error[E0277]: `std::sync::RwLockReadGuard<'static, u8>` cannot be sent between threads safely
+  --> $DIR/lock-guard-traits.rs:11:19
+   |
+LL |     assert_send::<sync::RwLockReadGuard<'static, u8>>();
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `std::sync::RwLockReadGuard<'static, u8>` cannot be sent between threads safely
+   |
+   = help: the trait `Send` is not implemented for `std::sync::RwLockReadGuard<'static, u8>`
+note: required by a bound in `assert_send`
+  --> $DIR/lock-guard-traits.rs:9:23
+   |
+LL |     fn assert_send<T: Send>() {}
+   |                       ^^^^ required by this bound in `assert_send`
+
+error[E0277]: `std::sync::RwLockWriteGuard<'static, u8>` cannot be sent between threads safely
+  --> $DIR/lock-guard-traits.rs:12:19
+   |
+LL |     assert_send::<sync::RwLockWriteGuard<'static, u8>>();
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `std::sync::RwLockWriteGuard<'static, u8>` cannot be sent between threads safely
+   |
+   = help: the trait `Send` is not implemented for `std::sync::RwLockWriteGuard<'static, u8>`
+note: required by a bound in `assert_send`
+  --> $DIR/lock-guard-traits.rs:9:23
+   |
+LL |     fn assert_send<T: Send>() {}
+   |                       ^^^^ required by this bound in `assert_send`
+
+error[E0277]: `std::sync::MappedMutexGuard<'static, u8>` cannot be sent between threads safely
+  --> $DIR/lock-guard-traits.rs:13:19
+   |
+LL |     assert_send::<sync::MappedMutexGuard<'static, u8>>();
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `std::sync::MappedMutexGuard<'static, u8>` cannot be sent between threads safely
+   |
+   = help: the trait `Send` is not implemented for `std::sync::MappedMutexGuard<'static, u8>`
+note: required by a bound in `assert_send`
+  --> $DIR/lock-guard-traits.rs:9:23
+   |
+LL |     fn assert_send<T: Send>() {}
+   |                       ^^^^ required by this bound in `assert_send`
+
+error[E0277]: `std::sync::MappedRwLockReadGuard<'static, u8>` cannot be sent between threads safely
+  --> $DIR/lock-guard-traits.rs:14:19
+   |
+LL |     assert_send::<sync::MappedRwLockReadGuard<'static, u8>>();
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `std::sync::MappedRwLockReadGuard<'static, u8>` cannot be sent between threads safely
+   |
+   = help: the trait `Send` is not implemented for `std::sync::MappedRwLockReadGuard<'static, u8>`
+note: required by a bound in `assert_send`
+  --> $DIR/lock-guard-traits.rs:9:23
+   |
+LL |     fn assert_send<T: Send>() {}
+   |                       ^^^^ required by this bound in `assert_send`
+
+error[E0277]: `std::sync::MappedRwLockWriteGuard<'static, u8>` cannot be sent between threads safely
+  --> $DIR/lock-guard-traits.rs:15:19
+   |
+LL |     assert_send::<sync::MappedRwLockWriteGuard<'static, u8>>();
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `std::sync::MappedRwLockWriteGuard<'static, u8>` cannot be sent between threads safely
+   |
+   = help: the trait `Send` is not implemented for `std::sync::MappedRwLockWriteGuard<'static, u8>`
+note: required by a bound in `assert_send`
+  --> $DIR/lock-guard-traits.rs:9:23
+   |
+LL |     fn assert_send<T: Send>() {}
+   |                       ^^^^ required by this bound in `assert_send`
+
+error[E0277]: `std::sync::nonpoison::MutexGuard<'static, u8>` cannot be sent between threads safely
+  --> $DIR/lock-guard-traits.rs:17:19
+   |
+LL |     assert_send::<nonpoison::MutexGuard<'static, u8>>();
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `std::sync::nonpoison::MutexGuard<'static, u8>` cannot be sent between threads safely
+   |
+   = help: the trait `Send` is not implemented for `std::sync::nonpoison::MutexGuard<'static, u8>`
+note: required by a bound in `assert_send`
+  --> $DIR/lock-guard-traits.rs:9:23
+   |
+LL |     fn assert_send<T: Send>() {}
+   |                       ^^^^ required by this bound in `assert_send`
+
+error[E0277]: `std::sync::nonpoison::RwLockReadGuard<'static, u8>` cannot be sent between threads safely
+  --> $DIR/lock-guard-traits.rs:18:19
+   |
+LL |     assert_send::<nonpoison::RwLockReadGuard<'static, u8>>();
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `std::sync::nonpoison::RwLockReadGuard<'static, u8>` cannot be sent between threads safely
+   |
+   = help: the trait `Send` is not implemented for `std::sync::nonpoison::RwLockReadGuard<'static, u8>`
+note: required by a bound in `assert_send`
+  --> $DIR/lock-guard-traits.rs:9:23
+   |
+LL |     fn assert_send<T: Send>() {}
+   |                       ^^^^ required by this bound in `assert_send`
+
+error[E0277]: `std::sync::nonpoison::RwLockWriteGuard<'static, u8>` cannot be sent between threads safely
+  --> $DIR/lock-guard-traits.rs:19:19
+   |
+LL |     assert_send::<nonpoison::RwLockWriteGuard<'static, u8>>();
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `std::sync::nonpoison::RwLockWriteGuard<'static, u8>` cannot be sent between threads safely
+   |
+   = help: the trait `Send` is not implemented for `std::sync::nonpoison::RwLockWriteGuard<'static, u8>`
+note: required by a bound in `assert_send`
+  --> $DIR/lock-guard-traits.rs:9:23
+   |
+LL |     fn assert_send<T: Send>() {}
+   |                       ^^^^ required by this bound in `assert_send`
+
+error[E0277]: `std::sync::nonpoison::MappedMutexGuard<'static, u8>` cannot be sent between threads safely
+  --> $DIR/lock-guard-traits.rs:20:19
+   |
+LL |     assert_send::<nonpoison::MappedMutexGuard<'static, u8>>();
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `std::sync::nonpoison::MappedMutexGuard<'static, u8>` cannot be sent between threads safely
+   |
+   = help: the trait `Send` is not implemented for `std::sync::nonpoison::MappedMutexGuard<'static, u8>`
+note: required by a bound in `assert_send`
+  --> $DIR/lock-guard-traits.rs:9:23
+   |
+LL |     fn assert_send<T: Send>() {}
+   |                       ^^^^ required by this bound in `assert_send`
+
+error[E0277]: `std::sync::nonpoison::MappedRwLockReadGuard<'static, u8>` cannot be sent between threads safely
+  --> $DIR/lock-guard-traits.rs:21:19
+   |
+LL |     assert_send::<nonpoison::MappedRwLockReadGuard<'static, u8>>();
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `std::sync::nonpoison::MappedRwLockReadGuard<'static, u8>` cannot be sent between threads safely
+   |
+   = help: the trait `Send` is not implemented for `std::sync::nonpoison::MappedRwLockReadGuard<'static, u8>`
+note: required by a bound in `assert_send`
+  --> $DIR/lock-guard-traits.rs:9:23
+   |
+LL |     fn assert_send<T: Send>() {}
+   |                       ^^^^ required by this bound in `assert_send`
+
+error[E0277]: `std::sync::nonpoison::MappedRwLockWriteGuard<'static, u8>` cannot be sent between threads safely
+  --> $DIR/lock-guard-traits.rs:22:19
+   |
+LL |     assert_send::<nonpoison::MappedRwLockWriteGuard<'static, u8>>();
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `std::sync::nonpoison::MappedRwLockWriteGuard<'static, u8>` cannot be sent between threads safely
+   |
+   = help: the trait `Send` is not implemented for `std::sync::nonpoison::MappedRwLockWriteGuard<'static, u8>`
+note: required by a bound in `assert_send`
+  --> $DIR/lock-guard-traits.rs:9:23
+   |
+LL |     fn assert_send<T: Send>() {}
+   |                       ^^^^ required by this bound in `assert_send`
+
+error[E0277]: `Cell<u8>` cannot be shared between threads safely
+  --> $DIR/lock-guard-traits.rs:27:19
+   |
+LL |     assert_sync::<sync::RwLockReadGuard<'static, Cell<u8>>>();
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Cell<u8>` cannot be shared between threads safely
+   |
+   = help: the trait `Sync` is not implemented for `Cell<u8>`
+   = note: if you want to do aliasing and mutation between multiple threads, use `std::sync::RwLock` or `std::sync::atomic::AtomicU8` instead
+   = note: required for `std::sync::RwLockReadGuard<'static, Cell<u8>>` to implement `Sync`
+note: required by a bound in `assert_sync`
+  --> $DIR/lock-guard-traits.rs:25:23
+   |
+LL |     fn assert_sync<T: Sync>() {}
+   |                       ^^^^ required by this bound in `assert_sync`
+
+error[E0277]: `Cell<u8>` cannot be shared between threads safely
+  --> $DIR/lock-guard-traits.rs:28:19
+   |
+LL |     assert_sync::<sync::RwLockWriteGuard<'static, Cell<u8>>>();
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Cell<u8>` cannot be shared between threads safely
+   |
+   = help: the trait `Sync` is not implemented for `Cell<u8>`
+   = note: if you want to do aliasing and mutation between multiple threads, use `std::sync::RwLock` or `std::sync::atomic::AtomicU8` instead
+   = note: required for `std::sync::RwLockWriteGuard<'static, Cell<u8>>` to implement `Sync`
+note: required by a bound in `assert_sync`
+  --> $DIR/lock-guard-traits.rs:25:23
+   |
+LL |     fn assert_sync<T: Sync>() {}
+   |                       ^^^^ required by this bound in `assert_sync`
+
+error[E0277]: `Cell<u8>` cannot be shared between threads safely
+  --> $DIR/lock-guard-traits.rs:29:19
+   |
+LL |     assert_sync::<sync::MappedMutexGuard<'static, Cell<u8>>>();
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Cell<u8>` cannot be shared between threads safely
+   |
+   = help: the trait `Sync` is not implemented for `Cell<u8>`
+   = note: if you want to do aliasing and mutation between multiple threads, use `std::sync::RwLock` or `std::sync::atomic::AtomicU8` instead
+   = note: required for `std::sync::MappedMutexGuard<'static, Cell<u8>>` to implement `Sync`
+note: required by a bound in `assert_sync`
+  --> $DIR/lock-guard-traits.rs:25:23
+   |
+LL |     fn assert_sync<T: Sync>() {}
+   |                       ^^^^ required by this bound in `assert_sync`
+
+error[E0277]: `Cell<u8>` cannot be shared between threads safely
+  --> $DIR/lock-guard-traits.rs:30:19
+   |
+LL |     assert_sync::<sync::MappedRwLockReadGuard<'static, Cell<u8>>>();
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Cell<u8>` cannot be shared between threads safely
+   |
+   = help: the trait `Sync` is not implemented for `Cell<u8>`
+   = note: if you want to do aliasing and mutation between multiple threads, use `std::sync::RwLock` or `std::sync::atomic::AtomicU8` instead
+   = note: required for `std::sync::MappedRwLockReadGuard<'static, Cell<u8>>` to implement `Sync`
+note: required by a bound in `assert_sync`
+  --> $DIR/lock-guard-traits.rs:25:23
+   |
+LL |     fn assert_sync<T: Sync>() {}
+   |                       ^^^^ required by this bound in `assert_sync`
+
+error[E0277]: `Cell<u8>` cannot be shared between threads safely
+  --> $DIR/lock-guard-traits.rs:31:19
+   |
+LL |     assert_sync::<sync::MappedRwLockWriteGuard<'static, Cell<u8>>>();
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Cell<u8>` cannot be shared between threads safely
+   |
+   = help: the trait `Sync` is not implemented for `Cell<u8>`
+   = note: if you want to do aliasing and mutation between multiple threads, use `std::sync::RwLock` or `std::sync::atomic::AtomicU8` instead
+   = note: required for `std::sync::MappedRwLockWriteGuard<'static, Cell<u8>>` to implement `Sync`
+note: required by a bound in `assert_sync`
+  --> $DIR/lock-guard-traits.rs:25:23
+   |
+LL |     fn assert_sync<T: Sync>() {}
+   |                       ^^^^ required by this bound in `assert_sync`
+
+error[E0277]: `Cell<u8>` cannot be shared between threads safely
+  --> $DIR/lock-guard-traits.rs:33:19
+   |
+LL |     assert_sync::<nonpoison::MutexGuard<'static, Cell<u8>>>();
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Cell<u8>` cannot be shared between threads safely
+   |
+   = help: the trait `Sync` is not implemented for `Cell<u8>`
+   = note: if you want to do aliasing and mutation between multiple threads, use `std::sync::RwLock` or `std::sync::atomic::AtomicU8` instead
+   = note: required for `std::sync::nonpoison::MutexGuard<'static, Cell<u8>>` to implement `Sync`
+note: required by a bound in `assert_sync`
+  --> $DIR/lock-guard-traits.rs:25:23
+   |
+LL |     fn assert_sync<T: Sync>() {}
+   |                       ^^^^ required by this bound in `assert_sync`
+
+error[E0277]: `Cell<u8>` cannot be shared between threads safely
+  --> $DIR/lock-guard-traits.rs:34:19
+   |
+LL |     assert_sync::<nonpoison::RwLockReadGuard<'static, Cell<u8>>>();
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Cell<u8>` cannot be shared between threads safely
+   |
+   = help: the trait `Sync` is not implemented for `Cell<u8>`
+   = note: if you want to do aliasing and mutation between multiple threads, use `std::sync::RwLock` or `std::sync::atomic::AtomicU8` instead
+   = note: required for `std::sync::nonpoison::RwLockReadGuard<'static, Cell<u8>>` to implement `Sync`
+note: required by a bound in `assert_sync`
+  --> $DIR/lock-guard-traits.rs:25:23
+   |
+LL |     fn assert_sync<T: Sync>() {}
+   |                       ^^^^ required by this bound in `assert_sync`
+
+error[E0277]: `Cell<u8>` cannot be shared between threads safely
+  --> $DIR/lock-guard-traits.rs:35:19
+   |
+LL |     assert_sync::<nonpoison::RwLockWriteGuard<'static, Cell<u8>>>();
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Cell<u8>` cannot be shared between threads safely
+   |
+   = help: the trait `Sync` is not implemented for `Cell<u8>`
+   = note: if you want to do aliasing and mutation between multiple threads, use `std::sync::RwLock` or `std::sync::atomic::AtomicU8` instead
+   = note: required for `std::sync::nonpoison::RwLockWriteGuard<'static, Cell<u8>>` to implement `Sync`
+note: required by a bound in `assert_sync`
+  --> $DIR/lock-guard-traits.rs:25:23
+   |
+LL |     fn assert_sync<T: Sync>() {}
+   |                       ^^^^ required by this bound in `assert_sync`
+
+error[E0277]: `Cell<u8>` cannot be shared between threads safely
+  --> $DIR/lock-guard-traits.rs:36:19
+   |
+LL |     assert_sync::<nonpoison::MappedMutexGuard<'static, Cell<u8>>>();
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Cell<u8>` cannot be shared between threads safely
+   |
+   = help: the trait `Sync` is not implemented for `Cell<u8>`
+   = note: if you want to do aliasing and mutation between multiple threads, use `std::sync::RwLock` or `std::sync::atomic::AtomicU8` instead
+   = note: required for `std::sync::nonpoison::MappedMutexGuard<'static, Cell<u8>>` to implement `Sync`
+note: required by a bound in `assert_sync`
+  --> $DIR/lock-guard-traits.rs:25:23
+   |
+LL |     fn assert_sync<T: Sync>() {}
+   |                       ^^^^ required by this bound in `assert_sync`
+
+error[E0277]: `Cell<u8>` cannot be shared between threads safely
+  --> $DIR/lock-guard-traits.rs:37:19
+   |
+LL |     assert_sync::<nonpoison::MappedRwLockReadGuard<'static, Cell<u8>>>();
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Cell<u8>` cannot be shared between threads safely
+   |
+   = help: the trait `Sync` is not implemented for `Cell<u8>`
+   = note: if you want to do aliasing and mutation between multiple threads, use `std::sync::RwLock` or `std::sync::atomic::AtomicU8` instead
+   = note: required for `std::sync::nonpoison::MappedRwLockReadGuard<'static, Cell<u8>>` to implement `Sync`
+note: required by a bound in `assert_sync`
+  --> $DIR/lock-guard-traits.rs:25:23
+   |
+LL |     fn assert_sync<T: Sync>() {}
+   |                       ^^^^ required by this bound in `assert_sync`
+
+error[E0277]: `Cell<u8>` cannot be shared between threads safely
+  --> $DIR/lock-guard-traits.rs:38:19
+   |
+LL |     assert_sync::<nonpoison::MappedRwLockWriteGuard<'static, Cell<u8>>>();
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Cell<u8>` cannot be shared between threads safely
+   |
+   = help: the trait `Sync` is not implemented for `Cell<u8>`
+   = note: if you want to do aliasing and mutation between multiple threads, use `std::sync::RwLock` or `std::sync::atomic::AtomicU8` instead
+   = note: required for `std::sync::nonpoison::MappedRwLockWriteGuard<'static, Cell<u8>>` to implement `Sync`
+note: required by a bound in `assert_sync`
+  --> $DIR/lock-guard-traits.rs:25:23
+   |
+LL |     fn assert_sync<T: Sync>() {}
+   |                       ^^^^ required by this bound in `assert_sync`
+
+error: aborting due to 22 previous errors
+
+For more information about this error, try `rustc --explain E0277`.
