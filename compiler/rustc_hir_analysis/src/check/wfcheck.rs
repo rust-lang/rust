@@ -1207,7 +1207,11 @@ fn check_eiis_fn(tcx: TyCtxt<'_>, def_id: LocalDefId) {
     }
 }
 
-fn check_eiis_static<'tcx>(tcx: TyCtxt<'tcx>, def_id: LocalDefId, ty: Ty<'tcx>) {
+fn check_eiis_static<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    def_id: LocalDefId,
+    ty: ty::Unnormalized<'tcx, Ty<'tcx>>,
+) {
     // does the function have an EiiImpl attribute? that contains the defid of a *macro*
     // that was used to mark the implementation. This is a two step process.
     if let Some(EiiImpl { resolution, span, .. }) = find_attr!(tcx, def_id, EiiImpl(i) => &**i) {
@@ -1236,17 +1240,14 @@ fn check_eiis_static<'tcx>(tcx: TyCtxt<'tcx>, def_id: LocalDefId, ty: Ty<'tcx>) 
 pub(crate) fn check_static_item<'tcx>(
     tcx: TyCtxt<'tcx>,
     item_id: LocalDefId,
-    ty: Ty<'tcx>,
-    should_check_for_sync: bool,
 ) -> Result<(), ErrorGuaranteed> {
+    let ty = tcx.type_of(item_id).instantiate_identity();
     enter_wf_checking_ctxt(tcx, item_id, |wfcx| {
-        if should_check_for_sync {
-            check_eiis_static(tcx, item_id, ty);
-        }
+        check_eiis_static(tcx, item_id, ty);
 
         let span = tcx.ty_span(item_id);
         let loc = WellFormedLoc::Ty(item_id);
-        let item_ty = wfcx.deeply_normalize(span, loc, Unnormalized::new_wip(ty));
+        let item_ty = wfcx.deeply_normalize(span, loc, ty);
 
         let is_foreign_item = tcx.is_foreign_item(item_id);
         let is_structurally_foreign_item = || {
@@ -1277,8 +1278,7 @@ pub(crate) fn check_static_item<'tcx>(
         }
 
         // Ensure that the end result is `Sync` in a non-thread local `static`.
-        let should_check_for_sync = should_check_for_sync
-            && !is_foreign_item
+        let should_check_for_sync = !is_foreign_item
             && tcx.static_mutability(item_id.to_def_id()) == Some(hir::Mutability::Not)
             && !tcx.is_thread_local_static(item_id.to_def_id());
 
