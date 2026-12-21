@@ -7,7 +7,7 @@
 //@ revisions: polonius_next polonius
 //@ check-pass
 //@ [polonius_next] compile-flags: -Z polonius=next
-//@ [polonius] compile-flags: -Z polonius
+//@ [polonius] compile-flags: -Z polonius=legacy
 
 use std::{io, mem};
 use std::io::Read;

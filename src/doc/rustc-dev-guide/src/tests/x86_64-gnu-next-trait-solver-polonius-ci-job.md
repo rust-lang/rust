@@ -37,10 +37,6 @@ For more context, see:
 > $ RUSTFLAGS_NOT_BOOTSTRAP="-Znext-solver=globally" ./x test tests/ui --compare-mode next-solver --stage 1 -- \
 >     --ignore-compare-mode-output=src/tools/compiletest/next-solver-different-output.txt
 > ```
->
-> ```console
-> $ RUSTFLAGS_NOT_BOOTSTRAP="-Znext-solver=globally" ./x test tests/ui --compare-mode polonius --stage 1
-> ```
 
 ## What failures and remedies might be specific to this combination?
 

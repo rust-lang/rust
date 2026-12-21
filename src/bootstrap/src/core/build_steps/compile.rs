@@ -1386,8 +1386,6 @@ fn rustc_cargo_env(builder: &Builder<'_>, cargo: &mut Cargo, target: TargetSelec
 
     let nightly = builder.config.channel == "nightly" || builder.config.channel == "dev";
     if nightly {
-        // We want to enable Polonius Alpha by default on nighty
-        cargo.env("CFG_DEFAULT_POLONIUS_NEXT", "1");
         // Enable 2 threads for the parallel frontend by default on nightly
         cargo.env("CFG_DEFAULT_FRONTEND_JOBS", "2");
     }

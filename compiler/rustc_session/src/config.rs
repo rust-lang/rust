@@ -3578,7 +3578,7 @@ impl PatchableFunctionEntry {
 
 /// `-Zpolonius` values, enabling the borrow checker polonius analysis, and which version: legacy,
 /// or future prototype.
-#[derive(Clone, Copy, PartialEq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Hash, Debug, Default)]
 pub enum Polonius {
     /// Polonius is disabled, only use NLL.
     Off,
@@ -3586,20 +3586,12 @@ pub enum Polonius {
     /// Legacy version, using datalog and the `polonius-engine` crate. Historical value for `-Zpolonius`.
     Legacy,
 
-    /// In-tree prototype, extending the NLL infrastructure.
+    /// Polonius Alpha
+    #[default]
     Next,
 }
 
-impl Default for Polonius {
-    fn default() -> Self {
-        Self::DEFAULT
-    }
-}
-
 impl Polonius {
-    pub(crate) const DEFAULT: Self =
-        if option_env!("CFG_DEFAULT_POLONIUS_NEXT").is_some() { Self::Next } else { Self::Off };
-
     /// Returns whether the legacy version of polonius is enabled
     pub fn is_legacy_enabled(&self) -> bool {
         matches!(self, Polonius::Legacy)
