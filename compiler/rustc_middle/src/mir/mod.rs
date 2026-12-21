@@ -1613,7 +1613,7 @@ impl Location {
         while let Some(block) = queue.pop() {
             // If we haven't visited this block before, then make sure we visit its predecessors.
             if visited.insert(block) {
-                queue.extend(predecessors[block].iter().cloned());
+                queue.extend(predecessors[block].iter());
             } else {
                 continue;
             }

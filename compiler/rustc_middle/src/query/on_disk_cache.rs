@@ -366,7 +366,7 @@ impl OnDiskCache {
     where
         T: for<'a> Decodable<CacheDecoder<'a, 'tcx>>,
     {
-        let pos = index.get(&dep_node_index).cloned()?;
+        let pos = index.get(&dep_node_index).copied()?;
         let value = self.with_decoder(tcx, pos, |decoder| decode_tagged(decoder, dep_node_index));
         Some(value)
     }
