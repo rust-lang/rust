@@ -122,6 +122,8 @@ fn main() {
                 target_arch = "loongarch32",
                 target_arch = "loongarch64",
                 target_arch = "arm",
+                target_arch = "wasm32",
+                target_arch = "wasm64",
             )
         ))]
         {
@@ -219,6 +221,8 @@ fn main() {
                     target_arch = "riscv64",
                     target_arch = "loongarch32",
                     target_arch = "loongarch64",
+                    target_arch = "wasm32",
+                    target_arch = "wasm64",
                 ))]
                 {
                     use std::num::Complex;
