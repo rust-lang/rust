@@ -62,12 +62,10 @@ extern crate test;
 
 use std::env::{self, VarError};
 use std::io::{self, IsTerminal};
-use std::path::Path;
 use std::process::{ExitCode, Termination};
 
 use rustc_ast::ast;
 use rustc_errors::DiagCtxtHandle;
-use rustc_hir::def_id::LOCAL_CRATE;
 use rustc_interface::interface;
 use rustc_middle::ty::TyCtxt;
 use rustc_session::config::{Input, RustcOptGroup, make_crate_type_option};
@@ -1045,7 +1043,7 @@ fn main_args(early_dcx: &mut EarlyDiagCtxt, at_args: &[String]) -> ExitCode {
             }
 
             if let Some(metrics_dir) = &sess.opts.unstable_opts.metrics_dir {
-                dump_feature_usage_metrics(tcx, metrics_dir);
+                rustc_driver::dump_feature_usage_metrics(tcx, metrics_dir);
             }
 
             if run_check {
@@ -1084,17 +1082,4 @@ fn main_args(early_dcx: &mut EarlyDiagCtxt, at_args: &[String]) -> ExitCode {
         })
         .0
     })
-}
-
-fn dump_feature_usage_metrics(tcx: TyCtxt<'_>, metrics_dir: &Path) {
-    let hash = tcx.crate_hash(LOCAL_CRATE);
-    let crate_name = tcx.crate_name(LOCAL_CRATE);
-    let metrics_file_name = format!("unstable_feature_usage_metrics-{crate_name}-{hash}.json");
-    let metrics_path = metrics_dir.join(metrics_file_name);
-    if let Err(error) = tcx.features().dump_feature_usage_metrics(metrics_path) {
-        // FIXME(yaahc): once metrics can be enabled by default we will want "failure to emit
-        // default metrics" to only produce a warning when metrics are enabled by default and emit
-        // an error only when the user manually enables metrics
-        tcx.dcx().err(format!("cannot emit feature usage metrics: {error}"));
-    }
 }
