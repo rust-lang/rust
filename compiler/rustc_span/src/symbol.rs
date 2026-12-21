@@ -2290,6 +2290,7 @@ symbols! {
         type_length_limit,
         type_macros,
         type_materializer,
+        type_materializer_target,
         type_materializer_trait,
         type_name,
         type_privacy_lints,

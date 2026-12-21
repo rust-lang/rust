@@ -1025,6 +1025,22 @@ where
             ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)
         })
     }
+
+    fn consider_builtin_trait_type_materializer(
+        ecx: &mut EvalCtxt<'_, D>,
+        goal: Goal<<D as SolverDelegate>::Interner, Self>,
+    ) -> Result<Candidate<<D as SolverDelegate>::Interner>, NoSolutionOrRerunNonErased> {
+        if goal.predicate.polarity != ty::ClausePolarity::Positive {
+            return Err(NoSolution.into());
+        }
+
+        let ty::Tuple(_) = goal.predicate.self_ty().kind() else {
+            return Err(NoSolution.into());
+        };
+
+        ecx.probe_builtin_trait_candidate(BuiltinImplSource::Misc)
+            .enter(|ecx| ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes))
+    }
 }
 
 impl<D, I> EvalCtxt<'_, D>

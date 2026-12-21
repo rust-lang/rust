@@ -306,6 +306,14 @@ impl<I: Interner> ValTreeKind<I> {
             ValTreeKind::Leaf(_) | ValTreeKind::TypeId(..) => None,
         }
     }
+
+    /// Attempts to convert to a `ValTreeKind::Leaf` value.
+    pub fn try_to_type(&self) -> Option<I::Ty> {
+        match self {
+            ValTreeKind::TypeId(ty) => Some(*ty),
+            ValTreeKind::Branch(_) | ValTreeKind::Leaf(..) => None,
+        }
+    }
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]

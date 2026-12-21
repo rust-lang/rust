@@ -448,6 +448,11 @@ where
         ecx: &mut EvalCtxt<'_, D>,
         goal: Goal<I, Self>,
     ) -> Result<Candidate<I>, NoSolutionOrRerunNonErased>;
+
+    fn consider_builtin_trait_type_materializer(
+        ecx: &mut EvalCtxt<'_, D>,
+        goal: Goal<I, Self>,
+    ) -> Result<Candidate<I>, NoSolutionOrRerunNonErased>;
 }
 
 /// Allows callers of `assemble_and_evaluate_candidates` to choose whether to limit
@@ -758,6 +763,9 @@ where
                     G::consider_builtin_try_as_dyn_candidate(self, goal)
                 }
                 Some(SolverTraitLangItem::Field) => G::consider_builtin_field_candidate(self, goal),
+                Some(SolverTraitLangItem::TypeMaterializer) => {
+                    G::consider_builtin_trait_type_materializer(self, goal)
+                }
                 _ => Err(NoSolution.into()),
             }
         };

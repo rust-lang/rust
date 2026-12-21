@@ -493,6 +493,13 @@ where
     ) -> Result<Candidate<<D as SolverDelegate>::Interner>, NoSolutionOrRerunNonErased> {
         unreachable!("Field is not const")
     }
+
+    fn consider_builtin_trait_type_materializer(
+        _ecx: &mut EvalCtxt<'_, D>,
+        _goal: Goal<<D as SolverDelegate>::Interner, Self>,
+    ) -> Result<Candidate<<D as SolverDelegate>::Interner>, NoSolutionOrRerunNonErased> {
+        unreachable!("Trait Materializer is not const")
+    }
 }
 
 impl<D, I> EvalCtxt<'_, D>

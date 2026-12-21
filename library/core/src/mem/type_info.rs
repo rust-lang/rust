@@ -1255,16 +1255,10 @@ impl FieldId {
     }
 }
 
-#[derive(Debug)]
 #[lang = "type_materializer"]
-/// blo
-pub struct TypeMaterializer<const T: TypeId> {
-    _inner: (),
-}
-
-#[lang = "type_materializer_trait"]
-/// blap
-pub trait TypeMaterializerTrait<const T: TypeId> {
-    /// blip
+/// Trait to expose the type behind a TypeId
+pub trait TypeMaterializer<const T: TypeId> {
+    /// The type behind the type id
+    #[lang = "type_materializer_target"]
     type Ty;
 }

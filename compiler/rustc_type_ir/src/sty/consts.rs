@@ -195,6 +195,15 @@ impl<I: Interner> Const<I> {
         self.to_value().valtree().kind().to_branch()
     }
 
+    /// Converts to a `ValTreeKind::TypeId` value, `panic`'ing
+    /// if this constant is some other kind.
+    ///
+    /// Note that this does not normalize the constant.
+    #[inline]
+    pub fn to_type(self) -> I::Ty {
+        self.to_value().valtree().kind().to_type()
+    }
+
     /// Attempts to convert to a `ValTreeKind::Leaf` value.
     ///
     /// Note that this does not normalize the constant.
@@ -213,6 +222,14 @@ impl<I: Interner> Const<I> {
     /// Note that this does not normalize the constant.
     pub fn try_to_scalar(self) -> Option<I::Scalar> {
         self.try_to_leaf().map(|x| x.to_scalar())
+    }
+
+    /// Attempts to convert to a `ValTreeKind::TypeId` value.
+    ///
+    /// Note that this does not normalize the constant.
+    #[inline]
+    pub fn try_to_type(self) -> Option<I::Ty> {
+        self.try_to_value()?.valtree().kind().try_to_type()
     }
 
     /// Creates a constant with the given integer value and interns it.
