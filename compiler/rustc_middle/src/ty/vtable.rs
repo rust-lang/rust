@@ -5,7 +5,7 @@ use rustc_macros::StableHash;
 use rustc_type_ir::elaborate;
 
 use crate::mir::interpret::{
-    AllocId, AllocInit, Allocation, CTFE_ALLOC_SALT, Pointer, Scalar, alloc_range,
+    AllocInit, Allocation, CTFE_ALLOC_SALT, ConstAllocation, Pointer, Scalar, alloc_range,
 };
 use crate::ty::{self, Instance, TraitRef, Ty, TyCtxt};
 
@@ -81,10 +81,10 @@ pub(crate) fn vtable_min_entries<'tcx>(
 /// The interpreter should use `AllocId` that refer to a `GlobalAlloc::VTable` instead.
 /// (This is similar to statics, which also have a similar "internal" `AllocId` storing their
 /// initial contents.)
-pub(super) fn vtable_allocation_provider<'tcx>(
+pub(super) fn materialize_vtable_allocation_provider<'tcx>(
     tcx: TyCtxt<'tcx>,
     key: (Ty<'tcx>, Option<ty::ExistentialTraitRef<'tcx>>),
-) -> AllocId {
+) -> ConstAllocation<'tcx> {
     let (ty, poly_trait_ref) = key;
 
     let vtable_entries = if let Some(poly_trait_ref) = poly_trait_ref {
@@ -160,5 +160,5 @@ pub(super) fn vtable_allocation_provider<'tcx>(
     }
 
     vtable.mutability = Mutability::Not;
-    tcx.reserve_and_set_memory_alloc(tcx.mk_const_alloc(vtable))
+    tcx.mk_const_alloc(vtable)
 }

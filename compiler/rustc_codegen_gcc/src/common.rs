@@ -88,16 +88,12 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
                 alloc
             }
 
-            GlobalAlloc::VTable(ty, dyn_ty) => {
-                self.tcx
-                    .global_alloc(self.tcx.vtable_allocation((
-                        ty,
-                        dyn_ty.principal().map(|principal| {
-                            self.tcx.instantiate_bound_regions_with_erased(principal)
-                        }),
-                    )))
-                    .unwrap_memory()
-            }
+            GlobalAlloc::VTable(ty, dyn_ty) => self.tcx.materialize_vtable_allocation((
+                ty,
+                dyn_ty
+                    .principal()
+                    .map(|principal| self.tcx.instantiate_bound_regions_with_erased(principal)),
+            )),
         };
 
         if need_symbol_name {
