@@ -1,4 +1,4 @@
-error[E0554]: `#![feature]` may not be used on the stable release channel
+error[E0554]: `#![feature]` may not be used on the beta release channel
   --> $DIR/const-method-stable.rs:6:34
    |
 LL | #![cfg_attr(any(const_op, both), feature(const_ops))]
