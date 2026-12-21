@@ -113,6 +113,10 @@ fn main() {
                 target_arch = "aarch64",
                 target_arch = "sparc",
                 target_arch = "sparc64",
+                target_arch = "mips",
+                target_arch = "mips32r6",
+                target_arch = "mips64",
+                target_arch = "mips64r6",
             )
         ))]
         {
@@ -203,6 +207,8 @@ fn main() {
                     target_arch = "aarch64",
                     target_arch = "sparc",
                     target_arch = "sparc64",
+                    target_arch = "mips64",
+                    target_arch = "mips64r6",
                 ))]
                 {
                     use std::num::Complex;

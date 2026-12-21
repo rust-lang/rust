@@ -138,6 +138,113 @@ extern "C" fn pass_complex_f128(c: &Complex<f128>) {
 }
 
 #[unsafe(no_mangle)]
+unsafe extern "C" fn read_complex_f32(ap: &mut VaList<'_>) -> Complex<f32> {
+    // CHECK-LABEL: read_complex_f32
+    //
+    // MIPS: lw $1, 0($4)
+    // MIPS-NEXT: addiu $2, $1, 8
+    // MIPS-NEXT: sw $2, 0($4)
+    // MIPS-NEXT: lwc1 $f0, 0($1)
+    // MIPS-NEXT: lwc1 $f2, 4($1)
+    // MIPS-NEXT: jr $ra
+    // MIPS-NEXT: nop
+    //
+    // MIPS64: ld $1, 0($4)
+    // MIPS64-NEXT: daddiu $2, $1, 8
+    // MIPS64-NEXT: sd $2, 0($4)
+    // MIPS64-NEXT: lwc1 $f0, 0($1)
+    // MIPS64-NEXT: lwc1 $f2, 4($1)
+    // MIPS64-NEXT: jrc $ra
+    //
+    // MIPS64EL: ld $1, 0($4)
+    // MIPS64EL-NEXT: daddiu $2, $1, 8
+    // MIPS64EL-NEXT: sd $2, 0($4)
+    // MIPS64EL-NEXT: lwc1 $f0, 0($1)
+    // MIPS64EL-NEXT: lwc1 $f2, 4($1)
+    // MIPS64EL-NEXT: jr $ra
+    // MIPS64EL-NEXT: nop
+    ap.next_arg()
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn read_complex_f64(ap: &mut VaList<'_>) -> Complex<f64> {
+    // CHECK-LABEL: read_complex_f64
+    //
+    // MIPS: lw $1, 0($4)
+    // MIPS-NEXT: addiu $2, $zero, -8
+    // MIPS-NEXT: addiu $1, $1, 7
+    // MIPS-NEXT: and $1, $1, $2
+    // MIPS-NEXT: addiu $2, $1, 16
+    // MIPS-NEXT: sw $2, 0($4)
+    // MIPS-NEXT: ldc1 $f0, 0($1)
+    // MIPS-NEXT: ldc1 $f2, 8($1)
+    // MIPS-NEXT: jr $ra
+    // MIPS-NEXT: nop
+    //
+    // MIPS64: ld $1, 0($4)
+    // MIPS64-NEXT: daddiu $2, $1, 16
+    // MIPS64-NEXT: sd $2, 0($4)
+    // MIPS64-NEXT: ldc1 $f0, 0($1)
+    // MIPS64-NEXT: ldc1 $f2, 8($1)
+    // MIPS64-NEXT: jrc $ra
+    //
+    // MIPS64EL: ld $1, 0($4)
+    // MIPS64EL-NEXT: daddiu $2, $1, 16
+    // MIPS64EL-NEXT: sd $2, 0($4)
+    // MIPS64EL-NEXT: ldc1 $f0, 0($1)
+    // MIPS64EL-NEXT: ldc1 $f2, 8($1)
+    // MIPS64EL-NEXT: jr $ra
+    // MIPS64EL-NEXT: nop
+    ap.next_arg()
+}
+
+#[unsafe(no_mangle)]
+#[cfg(any(target_arch = "mips64", target_arch = "mips64r6"))]
+unsafe extern "C" fn read_complex_f128(ap: &mut VaList<'_>) -> Complex<f128> {
+    // MIPS64-LABEL: read_complex_f128
+    // MIPS64EL-LABEL: read_complex_f128
+    //
+    // MIPS64: ld $1, 0($5)
+    // MIPS64-NEXT: daddiu $2, $zero, -16
+    // MIPS64-NEXT: daddiu $1, $1, 15
+    // MIPS64-NEXT: and $2, $1, $2
+    // MIPS64-NEXT: daddiu $3, $2, 32
+    // MIPS64-NEXT: sd $3, 0($5)
+    // MIPS64-NEXT: daddiu $3, $zero, 8
+    // MIPS64-NEXT: ld $5, 24($2)
+    // MIPS64-NEXT: sd $5, 24($4)
+    // MIPS64-NEXT: ld $5, 16($2)
+    // MIPS64-NEXT: sd $5, 16($4)
+    // MIPS64-NEXT: dins $1, $3, 0, 4
+    // MIPS64-NEXT: ld $1, 0($1)
+    // MIPS64-NEXT: sd $1, 8($4)
+    // MIPS64-NEXT: ld $1, 0($2)
+    // MIPS64-NEXT: move $2, $4
+    // MIPS64-NEXT: jr $ra
+    // MIPS64-NEXT: sd $1, 0($4)
+    //
+    // MIPS64EL: ld $1, 0($5)
+    // MIPS64EL-NEXT: daddiu $2, $zero, -16
+    // MIPS64EL-NEXT: daddiu $1, $1, 15
+    // MIPS64EL-NEXT: and $2, $1, $2
+    // MIPS64EL-NEXT: daddiu $3, $2, 32
+    // MIPS64EL-NEXT: sd $3, 0($5)
+    // MIPS64EL-NEXT: daddiu $3, $zero, 8
+    // MIPS64EL-NEXT: ld $5, 24($2)
+    // MIPS64EL-NEXT: sd $5, 24($4)
+    // MIPS64EL-NEXT: ld $5, 16($2)
+    // MIPS64EL-NEXT: sd $5, 16($4)
+    // MIPS64EL-NEXT: dins $1, $3, 0, 4
+    // MIPS64EL-NEXT: ld $1, 0($1)
+    // MIPS64EL-NEXT: sd $1, 8($4)
+    // MIPS64EL-NEXT: ld $1, 0($2)
+    // MIPS64EL-NEXT: move $2, $4
+    // MIPS64EL-NEXT: jr $ra
+    // MIPS64EL-NEXT: sd $1, 0($4)
+    ap.next_arg()
+}
+
+#[unsafe(no_mangle)]
 unsafe extern "C" fn read_f64(ap: &mut VaList<'_>) -> f64 {
     // CHECK-LABEL: read_f64
     //
