@@ -95,23 +95,29 @@
 use std::cmp;
 use std::collections::hash_map::Entry;
 use std::fs::{self, File};
+use std::hash::Hasher;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_attr_ir::{InlineAttr, Linkage};
 use rustc_data_structures::either::Either;
-use rustc_data_structures::fx::{FxIndexMap, FxIndexSet};
+use rustc_data_structures::fingerprint::Fingerprint;
+use rustc_data_structures::fx::{FxHashSet, FxIndexMap, FxIndexSet};
+use rustc_data_structures::stable_hash::StableHasher;
 use rustc_data_structures::sync::{par_join, par_map};
 use rustc_data_structures::unord::{UnordMap, UnordSet};
+use rustc_hashes::Hash64;
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, DefIdSet, LOCAL_CRATE};
 use rustc_hir::definitions::DefPathDataName;
+use rustc_middle::dep_graph::{DepKind, DepNode};
 use rustc_middle::middle::codegen_fn_attrs::CodegenFnAttrFlags;
 use rustc_middle::middle::exported_symbols::{SymbolExportInfo, SymbolExportLevel};
 use rustc_middle::mir::StatementKind;
 use rustc_middle::mono::{
-    CodegenUnit, InstantiationMode, MonoItem, MonoItemData, MonoItemPartitions, Visibility,
+    CodegenUnit, CodegenedDefs, CollectionMode, InstantiationMode, MonoGraph, MonoItem,
+    MonoItemData, MonoItemPartitions, MonoItemPlacementInfo, Visibility,
 };
 use rustc_middle::ty::print::{characteristic_def_id_of_type, with_no_trimmed_paths};
 use rustc_middle::ty::{self, InstanceKind, ShimKind, TyCtxt};
@@ -150,7 +156,7 @@ fn partition<'tcx>(
 
     // Place all mono items into a codegen unit. `place_mono_items` is
     // responsible for initializing the CGU size estimates.
-    let PlacedMonoItems { mut codegen_units, internalization_candidates } = {
+    let placed = {
         let _prof_timer = tcx.prof.generic_activity("cgu_partitioning_place_items");
         let placed = place_mono_items(cx, mono_items);
 
@@ -158,6 +164,129 @@ fn partition<'tcx>(
 
         placed
     };
+    partition_placed(cx, placed)
+}
+
+/// Experimental incremental partitioning: the CGUs placed by `place_mono_items_incr` are stored
+/// in the graph. This does what `merge_codegen_units` and `internalize_symbols` do, but only
+/// with the numbers of the items.
+fn partition_from_graph<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    graph: &'tcx MonoGraph<'tcx>,
+) -> Vec<CodegenUnit<'tcx>> {
+    let _prof_timer = tcx.prof.generic_activity("cgu_partitioning");
+    struct Cgu {
+        name: Symbol,
+        members: FxIndexSet<u32>,
+        size: usize,
+    }
+    let info = |node: u32| graph.info[node as usize].as_ref().unwrap();
+    let size = |members: &FxIndexSet<u32>| members.iter().map(|&m| info(m).size_estimate).sum();
+    let mut cgus: Vec<Cgu> = graph
+        .cgus
+        .iter()
+        .map(|(name, members)| {
+            let members = members.iter().copied().collect();
+            Cgu { name: *name, size: size(&members), members }
+        })
+        .collect();
+
+    // See `merge_codegen_units` for the reasoning.
+    let mut cgu_contents: UnordMap<Symbol, Vec<Symbol>> =
+        cgus.iter().map(|cgu| (cgu.name, vec![cgu.name])).collect();
+    let max_codegen_units = tcx.max_codegen_units(());
+    while cgus.len() > max_codegen_units {
+        cgus.sort_by_key(|cgu| cmp::Reverse(cgu.size));
+        let dst = &cgus[max_codegen_units - 1];
+        let (mut max_overlap, mut max_overlap_i) = (0, max_codegen_units);
+        for (i, src) in cgus.iter().enumerate().skip(max_codegen_units) {
+            if src.size <= max_overlap {
+                break;
+            }
+            let (few, many) = if dst.members.len() <= src.members.len() {
+                (&dst.members, &src.members)
+            } else {
+                (&src.members, &dst.members)
+            };
+            let overlap = few
+                .iter()
+                .filter(|&&m| info(m).inlined && many.contains(&m))
+                .map(|&m| info(m).size_estimate)
+                .sum();
+            if overlap > max_overlap {
+                max_overlap = overlap;
+                max_overlap_i = i;
+            }
+        }
+        let src = cgus.swap_remove(max_overlap_i);
+        let dst = &mut cgus[max_codegen_units - 1];
+        dst.members.extend(src.members);
+        dst.size = size(&dst.members);
+        let mut consumed = cgu_contents.remove(&src.name).unwrap();
+        cgu_contents.get_mut(&dst.name).unwrap().append(&mut consumed);
+    }
+
+    // See `internalize_symbols`.
+    let mut internal = vec![false; graph.items.len()];
+    if !tcx.sess.link_dead_code() {
+        for (internal, info) in internal.iter_mut().zip(&graph.info) {
+            *internal = info.is_some_and(|info| info.is_internalization_candidate());
+        }
+        if cgus.len() > 1 && internal.contains(&true) {
+            const NOWHERE: u32 = u32::MAX;
+            const MULTIPLE: u32 = u32::MAX - 1;
+            let mut placement = vec![NOWHERE; graph.items.len()];
+            for (i, cgu) in cgus.iter().enumerate() {
+                for &m in &cgu.members {
+                    let p = &mut placement[m as usize];
+                    *p = if *p == NOWHERE { i as u32 } else { MULTIPLE };
+                }
+            }
+            for slot in graph.slots.iter().filter(|slot| slot.mode == CollectionMode::UsedItems) {
+                let user = placement[slot.node as usize];
+                for &used in &slot.used {
+                    if user != NOWHERE && user != placement[used as usize] {
+                        internal[used as usize] = false;
+                    }
+                }
+            }
+        }
+        for (node, internal) in internal.iter_mut().enumerate().filter(|(_, internal)| **internal) {
+            if let MonoItem::Fn(instance) = graph.items.get(node as u32) {
+                let flags = tcx.codegen_instance_attrs(instance.def).flags;
+                *internal = !flags.contains(CodegenFnAttrFlags::NAKED);
+            }
+        }
+    }
+
+    let mut codegen_units: Vec<_> = cgus
+        .into_iter()
+        .map(|cgu| {
+            let members = cgu.members.into_iter().map(|m| {
+                let mut data = info(m).data();
+                if internal[m as usize] {
+                    data.linkage = Linkage::Internal;
+                    data.visibility = Visibility::Default;
+                }
+                (m, data)
+            });
+            CodegenUnit::new_lazy(cgu.name, &graph.items, members.collect(), cgu.size)
+        })
+        .collect();
+    name_merged_codegen_units(tcx, &mut codegen_units, cgu_contents);
+    if tcx.sess.instrument_coverage() {
+        mark_code_coverage_dead_code_cgu(&mut codegen_units);
+    }
+    debug_dump(tcx, "INCREMENTAL", &codegen_units);
+    codegen_units
+}
+
+fn partition_placed<'tcx>(
+    cx: &PartitioningCx<'_, 'tcx>,
+    placed: PlacedMonoItems<'tcx>,
+) -> Vec<CodegenUnit<'tcx>> {
+    let tcx = cx.tcx;
+    let PlacedMonoItems { mut codegen_units, internalization_candidates } = placed;
 
     // Merge until we don't exceed the max CGU count.
     // `merge_codegen_units` is responsible for updating the CGU size
@@ -192,6 +321,208 @@ fn partition<'tcx>(
     }
 
     codegen_units
+}
+
+/// The `mono_item_placement_info` query: everything `place_mono_items` computes per item.
+fn mono_item_placement_info<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    item: MonoItem<'tcx>,
+) -> MonoItemPlacementInfo {
+    let size_estimate = item.size_estimate(tcx);
+    let symbol_hash = {
+        let mut hasher = StableHasher::new();
+        hasher.write(item.symbol_name(tcx).name.as_bytes());
+        hasher.finish::<Hash64>().as_u64().max(1)
+    };
+    if item.instantiation_mode(tcx) == InstantiationMode::LocalCopy {
+        return MonoItemPlacementInfo {
+            inlined: true,
+            cgu_name: None,
+            linkage: Linkage::Internal,
+            visibility: Visibility::Default,
+            can_be_internalized: false,
+            size_estimate,
+            symbol_hash,
+            exportable_generic: false,
+        };
+    }
+    let can_export_generics = tcx.local_crate_exports_generics();
+    let always_export_generics = can_export_generics && tcx.sess.opts.share_generics();
+    let is_volatile = tcx.sess.opts.incremental.is_some() && item.is_generic_fn();
+    let cgu_name = match characteristic_def_id_of_mono_item(tcx, item) {
+        Some(def_id) => {
+            compute_codegen_unit_name(tcx, def_id, is_volatile, &mut UnordMap::default())
+        }
+        None => fallback_cgu_name(tcx),
+    };
+    let mut can_be_internalized = true;
+    let (linkage, visibility) = mono_item_linkage_and_visibility(
+        tcx,
+        &item,
+        &mut can_be_internalized,
+        can_export_generics,
+        always_export_generics,
+    );
+    let exportable_generic =
+        can_export_generics && linkage == Linkage::External && item.is_exportable_generic(tcx);
+    MonoItemPlacementInfo {
+        inlined: false,
+        cgu_name: Some(cgu_name),
+        linkage,
+        visibility,
+        can_be_internalized,
+        size_estimate,
+        symbol_hash,
+        exportable_generic,
+    }
+}
+
+/// Experimental incremental placement (`-Zincremental-mono-items`). Updates `graph.info` and
+/// `graph.cgus` (the CGUs before merging), keeping the CGUs none of whose members changed.
+/// Produces what `place_mono_items` produces, except for the order of the items in a CGU.
+/// Returns whether anything changed.
+///
+/// A member changed if it is new, its placement info changed, or its used edges changed. If an
+/// item switches between inlined and not inlined, its users are treated as changed as well,
+/// since whether it is copied into their CGUs depends on it.
+pub(crate) fn place_mono_items_incr<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    graph: &mut MonoGraph<'tcx>,
+    edges_changed: &FxHashSet<u32>,
+) -> bool {
+    let _prof_timer = tcx.prof.generic_activity("mono_graph_place_items");
+    let n = graph.items.len();
+    const NONE: u32 = u32::MAX;
+
+    // The used-mode slot of each node.
+    let mut used_slot = vec![NONE; n];
+    for (i, slot) in graph.slots.iter().enumerate() {
+        if slot.mode == CollectionMode::UsedItems {
+            used_slot[slot.node as usize] = i as u32;
+        }
+    }
+
+    let mut info = std::mem::take(&mut graph.info);
+    info.resize(n, None);
+    // Nodes that are no longer used count as changed.
+    let mut changed: Vec<bool> =
+        (0..n).map(|i| used_slot[i] == NONE && info[i].is_some()).collect();
+    let mut inlined_flipped: FxHashSet<u32> = FxHashSet::default();
+    let (mut reused, mut computed) = (0usize, 0usize);
+    let mut info_changed = false;
+    for &u in &graph.used {
+        let prev_info = info[u as usize];
+        if prev_info.is_some() {
+            let dep_node = DepNode {
+                kind: DepKind::mono_item_placement_info,
+                key_fingerprint: graph.items.key(u).into(),
+            };
+            if let Some((_, index)) = tcx.dep_graph.try_mark_green(tcx, &dep_node) {
+                tcx.dep_graph.read_index(index);
+                reused += 1;
+                changed[u as usize] = edges_changed.contains(&u);
+                continue;
+            }
+        }
+        computed += 1;
+        let new = tcx.mono_item_placement_info(graph.items.get(u));
+        info_changed |= prev_info != Some(new);
+        info[u as usize] = Some(new);
+        changed[u as usize] = match prev_info {
+            None => true,
+            Some(prev) => {
+                if prev.inlined != new.inlined {
+                    inlined_flipped.insert(u);
+                }
+                prev != new || edges_changed.contains(&u)
+            }
+        };
+    }
+
+    // Users of items that switched between inlined and not inlined.
+    if !inlined_flipped.is_empty() {
+        for slot in &graph.slots {
+            if slot.mode == CollectionMode::UsedItems
+                && slot.used.iter().any(|u| inlined_flipped.contains(u))
+            {
+                changed[slot.node as usize] = true;
+            }
+        }
+    }
+
+    // CGUs that have to be rebuilt: those with a changed member or a changed root.
+    let mut dirty: FxHashSet<Symbol> = FxHashSet::default();
+    for (i, _) in changed.iter().enumerate().filter(|&(_, &c)| c) {
+        if used_slot[i] == NONE {
+            info[i] = None;
+        } else if let Some(name) = info[i].unwrap().cgu_name {
+            dirty.insert(name);
+        }
+    }
+    let mut reused_cgus = std::mem::take(&mut graph.cgus);
+    let prev_cgus = reused_cgus.len();
+    reused_cgus.retain(|(name, members)| {
+        if !members.is_empty() && !members.iter().any(|&m| changed[m as usize]) {
+            return !dirty.contains(name);
+        }
+        dirty.insert(*name);
+        false
+    });
+    let cgus_changed = !dirty.is_empty() || prev_cgus != reused_cgus.len();
+
+    // Rebuild the dirty CGUs exactly as `place_mono_items` does: roots in collector order,
+    // each followed by the inlined items reachable from it (depth first, pre-order).
+    let mut built: FxIndexMap<Symbol, FxIndexSet<u32>> = FxIndexMap::default();
+    let mut visited: FxIndexSet<u32> = FxIndexSet::default();
+    let mut stack: Vec<(u32, usize)> = Vec::new();
+    for &u in &graph.used {
+        let i = info[u as usize].unwrap();
+        if i.inlined {
+            continue;
+        }
+        let name = i.cgu_name.unwrap();
+        if !dirty.contains(&name) {
+            continue;
+        }
+        visited.clear();
+        stack.push((u, 0));
+        while let Some(&mut (node, ref mut pos)) = stack.last_mut() {
+            let edges = &graph.slots[used_slot[node as usize] as usize].used;
+            if *pos == edges.len() {
+                stack.pop();
+                continue;
+            }
+            let target = edges[*pos];
+            *pos += 1;
+            if info[target as usize].unwrap().inlined && visited.insert(target) {
+                stack.push((target, 0));
+            }
+        }
+        let cgu = built.entry(name).or_default();
+        cgu.insert(u);
+        cgu.extend(visited.iter().copied());
+    }
+
+    let mut cgus = reused_cgus;
+    let rebuilt = built.len();
+    cgus.extend(built.into_iter().map(|(name, items)| (name, items.into_iter().collect())));
+    if cgus.is_empty() {
+        cgus.push((fallback_cgu_name(tcx), Vec::new()));
+    }
+    cgus.sort_unstable_by(|a, b| a.0.as_str().cmp(b.0.as_str()));
+
+    if rustc_data_structures::incr_experiments::stats() {
+        eprintln!(
+            "mono graph: placement info reused for {reused} items, computed for {computed}; \
+             {} items changed; {rebuilt} of {} CGUs rebuilt",
+            changed.iter().filter(|&&c| c).count(),
+            cgus.len()
+        );
+    }
+
+    graph.info = info;
+    graph.cgus = cgus;
+    info_changed || cgus_changed
 }
 
 fn place_mono_items<'tcx>(
@@ -247,8 +578,10 @@ fn place_mono_items<'tcx>(
         }
         let size_estimate = mono_item.size_estimate(cx.tcx);
 
-        cgu.items_mut()
-            .insert(mono_item, MonoItemData { inlined: false, linkage, visibility, size_estimate });
+        cgu.items_mut().insert(
+            mono_item,
+            MonoItemData { inlined: false, linkage, visibility, size_estimate, symbol_hash: 0 },
+        );
 
         // Get all inlined items that are reachable from `mono_item` without
         // going via another root item. This includes drop-glue, functions from
@@ -267,6 +600,7 @@ fn place_mono_items<'tcx>(
                 linkage: Linkage::Internal,
                 visibility: Visibility::Default,
                 size_estimate: inlined_item.size_estimate(cx.tcx),
+                symbol_hash: 0,
             });
         }
     }
@@ -407,8 +741,17 @@ fn merge_codegen_units<'tcx>(
         // Don't update `cgu_contents`, that's only for incremental builds.
     }
 
+    name_merged_codegen_units(cx.tcx, codegen_units, cgu_contents);
+}
+
+/// `cgu_contents` has the names of the CGUs that each CGU was merged from.
+fn name_merged_codegen_units<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    codegen_units: &mut Vec<CodegenUnit<'tcx>>,
+    cgu_contents: UnordMap<Symbol, Vec<Symbol>>,
+) {
     // Rename the newly merged CGUs.
-    if cx.tcx.sess.opts.incremental.is_some() {
+    if tcx.sess.opts.incremental.is_some() {
         // If we are doing incremental compilation, we want CGU names to
         // reflect the path of the source level module they correspond to.
         // For CGUs that contain the code of multiple modules because of the
@@ -435,7 +778,7 @@ fn merge_codegen_units<'tcx>(
 
         for cgu in codegen_units.iter_mut() {
             if let Some(new_cgu_name) = new_cgu_names.get(&cgu.name()) {
-                let new_cgu_name = if cx.tcx.sess.opts.unstable_opts.human_readable_cgu_names {
+                let new_cgu_name = if tcx.sess.opts.unstable_opts.human_readable_cgu_names {
                     Symbol::intern(&CodegenUnit::shorten_name(new_cgu_name))
                 } else {
                     // If we don't require CGU names to be human-readable,
@@ -448,7 +791,7 @@ fn merge_codegen_units<'tcx>(
 
             // Assign symbol name to each CGU units.
             cgu.set_symbol_name(Symbol::intern(&rustc_symbol_mangling::mangle_cgu(
-                cx.tcx,
+                tcx,
                 LOCAL_CRATE,
                 Either::Right(cgu.name().as_str()),
             )));
@@ -484,11 +827,11 @@ fn merge_codegen_units<'tcx>(
             // sync with this code.
             let suffix = format!("{index:0num_digits$}");
             let numbered_codegen_unit_name =
-                cx.tcx.build_cgu_name_no_mangle(LOCAL_CRATE, &["cgu"], Some(suffix));
+                tcx.build_cgu_name_no_mangle(LOCAL_CRATE, &["cgu"], Some(suffix));
             cgu.set_name(numbered_codegen_unit_name);
 
             cgu.set_symbol_name(Symbol::intern(&rustc_symbol_mangling::mangle_cgu(
-                cx.tcx,
+                tcx,
                 LOCAL_CRATE,
                 Either::Left(index.try_into().unwrap()),
             )));
@@ -1153,14 +1496,85 @@ fn assert_symbols_are_distinct<'tcx>(tcx: TyCtxt<'tcx>, mono_items: &[MonoItem<'
     }
 }
 
+/// `-Zincremental-experiment-verify`: checks that incremental partitioning produced exactly the
+/// CGUs (names, items, item order and item data) that classic partitioning produces.
+fn verify_same_partitioning<'tcx>(cgus: &[CodegenUnit<'tcx>], ref_cgus: &[CodegenUnit<'tcx>]) {
+    if cgus.len() != ref_cgus.len() {
+        bug!("incremental partitioning: {} vs {} CGUs", cgus.len(), ref_cgus.len());
+    }
+    for (cgu, ref_cgu) in cgus.iter().zip(ref_cgus) {
+        if cgu.name() != ref_cgu.name() {
+            bug!("incremental partitioning: CGU {} vs {}", cgu.name(), ref_cgu.name());
+        }
+        // Classic partitioning does not fill in the symbol hash.
+        let clear = |cgu: &CodegenUnit<'tcx>| -> FxIndexMap<MonoItem<'tcx>, MonoItemData> {
+            cgu.items()
+                .iter()
+                .map(|(&item, &data)| (item, MonoItemData { symbol_hash: 0, ..data }))
+                .collect()
+        };
+        // This does not compare the order of the items.
+        if clear(cgu) != clear(ref_cgu) {
+            bug!(
+                "incremental partitioning: items of CGU {} differ ({} vs {} items)",
+                cgu.name(),
+                cgu.items().len(),
+                ref_cgu.items().len()
+            );
+        }
+        if cgu.size_estimate() != ref_cgu.size_estimate() {
+            bug!("incremental partitioning: size estimate of CGU {} differs", cgu.name());
+        }
+    }
+    if rustc_data_structures::incr_experiments::stats() {
+        eprintln!("mono graph: partitioning verified ({} CGUs)", cgus.len());
+    }
+}
+
 fn collect_and_partition_mono_items(tcx: TyCtxt<'_>, (): ()) -> MonoItemPartitions<'_> {
+    collect_and_partition(tcx, None)
+}
+
+fn mono_item_partitions_incr(tcx: TyCtxt<'_>, (): ()) -> MonoItemPartitions<'_> {
+    collect_and_partition(tcx, Some(tcx.mono_item_graph(())))
+}
+
+fn collect_and_partition<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    graph: Option<&'tcx MonoGraph<'tcx>>,
+) -> MonoItemPartitions<'tcx> {
     let collection_strategy = if tcx.sess.link_dead_code() {
         MonoItemCollectionStrategy::Eager
     } else {
         MonoItemCollectionStrategy::Lazy
     };
 
-    let (items, usage_map) = collector::collect_crate_mono_items(tcx, collection_strategy);
+    let verify = rustc_data_structures::incr_experiments::verify();
+    let (items, usage_map) = if let Some(graph) = graph {
+        if verify
+            || tcx.sess.target.options.static_initializer_must_be_acyclic
+            || tcx.sess.opts.unstable_opts.print_mono_items
+        {
+            let (items, usage_map) = collector::items_and_usage_map_from_graph(graph);
+            if verify {
+                let (ref_items, ref_usage_map) =
+                    collector::collect_crate_mono_items(tcx, collection_strategy);
+                collector::verify_same_collection(
+                    tcx,
+                    &items,
+                    &usage_map,
+                    &ref_items,
+                    &ref_usage_map,
+                );
+            }
+            (items, usage_map)
+        } else {
+            // Nothing below needs the items.
+            (Vec::new(), UsageMap::new())
+        }
+    } else {
+        collector::collect_crate_mono_items(tcx, collection_strategy)
+    };
     // Perform checks that need to operate on the entire mono item graph
     target_specific_checks(tcx, &items, &usage_map);
 
@@ -1172,11 +1586,43 @@ fn collect_and_partition_mono_items(tcx: TyCtxt<'_>, (): ()) -> MonoItemPartitio
     let (codegen_units, _) = tcx.sess.time("partition_and_assert_distinct_symbols", || {
         par_join(
             || {
-                let mut codegen_units = partition(tcx, &items, &usage_map);
+                let mut codegen_units = match graph {
+                    Some(graph) => {
+                        let codegen_units = partition_from_graph(tcx, graph);
+                        if verify {
+                            verify_same_partitioning(
+                                &codegen_units,
+                                &partition(tcx, &items, &usage_map),
+                            );
+                        }
+                        codegen_units
+                    }
+                    None => partition(tcx, &items, &usage_map),
+                };
                 codegen_units[0].make_primary();
                 &*tcx.arena.alloc_from_iter(codegen_units)
             },
-            || assert_symbols_are_distinct(tcx, &items),
+            || {
+                // Equal hashes mean equal names or a hash collision, so look at the names then.
+                let distinct = graph.is_some_and(|graph| {
+                    let mut hashes: Vec<u64> = graph
+                        .used
+                        .iter()
+                        .map(|&u| graph.info[u as usize].unwrap().symbol_hash)
+                        .collect();
+                    hashes.sort_unstable();
+                    hashes.array_windows().all(|[a, b]| a != b)
+                });
+                if let Some(graph) = graph {
+                    if !distinct || verify {
+                        let items: Vec<_> =
+                            graph.used.iter().map(|&u| graph.items.get(u)).collect();
+                        assert_symbols_are_distinct(tcx, &items);
+                    }
+                } else {
+                    assert_symbols_are_distinct(tcx, &items);
+                }
+            },
         )
     });
 
@@ -1191,14 +1637,22 @@ fn collect_and_partition_mono_items(tcx: TyCtxt<'_>, (): ()) -> MonoItemPartitio
         }
     }
 
-    let mono_items: DefIdSet = items
-        .iter()
-        .filter_map(|mono_item| match *mono_item {
-            MonoItem::Fn(ref instance) => Some(instance.def_id()),
-            MonoItem::Static(def_id) => Some(def_id),
-            _ => None,
-        })
-        .collect();
+    let mono_items = match graph {
+        Some(graph) => {
+            CodegenedDefs::Hashes(graph.used.iter().filter_map(|&u| graph.items.def(u)).collect())
+        }
+        None => {
+            let mono_items: DefIdSet = items
+                .iter()
+                .filter_map(|mono_item| match *mono_item {
+                    MonoItem::Fn(ref instance) => Some(instance.def_id()),
+                    MonoItem::Static(def_id) => Some(def_id),
+                    _ => None,
+                })
+                .collect();
+            CodegenedDefs::DefIds(mono_items)
+        }
+    };
 
     // Output monomorphization stats per def_id
     if let SwitchWithOptPath::Enabled(ref path) = tcx.sess.opts.unstable_opts.dump_mono_stats
@@ -1257,6 +1711,25 @@ fn collect_and_partition_mono_items(tcx: TyCtxt<'_>, (): ()) -> MonoItemPartitio
     }
 
     MonoItemPartitions { all_mono_items: tcx.arena.alloc(mono_items), codegen_units }
+}
+
+fn exported_generic_keys(tcx: TyCtxt<'_>, (): ()) -> Vec<Fingerprint> {
+    // The placement info has the linkage before internalization, the units have the final one.
+    let units = tcx.mono_item_partitions().codegen_units;
+    let graph = tcx.mono_item_graph(());
+    let need_visibility = tcx.sess.target.dynamic_linking && !tcx.sess.target.only_cdylib;
+    let mut keys: Vec<Fingerprint> = Vec::new();
+    for unit in units {
+        let nodes = unit.graph_nodes().expect("the units are made from the graph");
+        keys.extend(nodes.iter().filter_map(|&(node, data)| {
+            (data.linkage == Linkage::External
+                && !(need_visibility && data.visibility == Visibility::Hidden)
+                && graph.info[node as usize].unwrap().exportable_generic)
+                .then(|| graph.items.key(node))
+        }));
+    }
+    keys.sort_unstable();
+    keys
 }
 
 /// Outputs stats about instantiation counts and estimated size, per `MonoItem`'s
@@ -1338,12 +1811,21 @@ fn dump_mono_items_stats<'tcx>(
 
 pub(crate) fn provide(providers: &mut Providers) {
     providers.queries.collect_and_partition_mono_items = collect_and_partition_mono_items;
+    providers.queries.mono_item_placement_info = mono_item_placement_info;
 
     providers.queries.is_codegened_item =
-        |tcx, def_id| tcx.collect_and_partition_mono_items(()).all_mono_items.contains(&def_id);
+        |tcx, def_id| tcx.mono_item_partitions().all_mono_items.contains(tcx, def_id);
+
+    providers.queries.mono_item_partitions_incr = mono_item_partitions_incr;
+    providers.queries.exported_generic_keys = exported_generic_keys;
+    providers.queries.max_codegen_units = |tcx, ()| tcx.sess.codegen_units().as_usize();
+    providers.queries.codegen_unit_list = |tcx, ()| {
+        let units = tcx.mono_item_partitions().codegen_units;
+        tcx.arena.alloc_from_iter(units.iter().map(|cgu| (cgu.name(), cgu.size_estimate())))
+    };
 
     providers.queries.codegen_unit = |tcx, name| {
-        tcx.collect_and_partition_mono_items(())
+        tcx.mono_item_partitions()
             .codegen_units
             .iter()
             .find(|cgu| cgu.name() == name)

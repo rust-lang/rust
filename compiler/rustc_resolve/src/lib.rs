@@ -1762,6 +1762,10 @@ impl<'tcx> Resolver<'_, 'tcx> {
         debug_assert_eq!(span.parent(), None);
         let _id = self.tcx.untracked().source_span.push(span);
         debug_assert_eq!(_id, def_id);
+        if is_owner {
+            let is_adt = matches!(def_kind, DefKind::Struct | DefKind::Enum | DefKind::Union);
+            rustc_span::hygiene::set_item_def(span, def_id, is_adt);
+        }
 
         // Some things for which we allocate `LocalDefId`s don't correspond to
         // anything in the AST, so they don't have a `NodeId`. For these cases

@@ -47,7 +47,7 @@ use crate::def_id::{CRATE_DEF_ID, CrateNum, DefId, LOCAL_CRATE, LocalDefId, ModI
 use crate::edition::Edition;
 use crate::source_map::SourceMap;
 use crate::symbol::{Symbol, kw, sym};
-use crate::{DUMMY_SP, Span, SpanDecoder, SpanEncoder, with_session_globals};
+use crate::{BytePos, DUMMY_SP, Span, SpanDecoder, SpanEncoder, with_session_globals};
 
 rustc_index::newtype_index! {
     /// A `SyntaxContext` represents a chain of pairs `(ExpnId, Transparency)` named "marks".
@@ -148,6 +148,14 @@ impl<E> ContextOrd<E> for ExpnHash {
 }
 
 impl ExpnHash {
+    pub fn from_fingerprint(hash: Fingerprint) -> ExpnHash {
+        ExpnHash(hash)
+    }
+
+    pub fn as_fingerprint(self) -> Fingerprint {
+        self.0
+    }
+
     /// Returns the [StableCrateId] identifying the crate this [ExpnHash]
     /// originates from.
     #[inline]
@@ -226,11 +234,17 @@ impl LocalExpnId {
 
     pub fn fresh(mut expn_data: ExpnData, hcx: impl StableHashCtxt) -> LocalExpnId {
         debug_assert_eq!(expn_data.parent.krate, LOCAL_CRATE);
-        let expn_hash = update_disambiguator(&mut expn_data, hcx);
+        // Desugarings are created during lowering and know their HIR owner.
+        let call_site_parent = match expn_data.kind {
+            ExpnKind::Desugaring(_, owner) => Some(CallSiteBase::Def(owner)),
+            _ => None,
+        };
+        let expn_hash = update_disambiguator(&mut expn_data, call_site_parent, hcx);
         HygieneData::with(|data| {
             let expn_id = data.local_expn_data.push(Some(expn_data));
             let _eid = data.local_expn_hashes.push(expn_hash);
             debug_assert_eq!(expn_id, _eid);
+            data.set_call_site_base(expn_id, call_site_parent);
             let _old_id = data.expn_hash_to_expn_id.insert(expn_hash, expn_id.to_expn_id());
             debug_assert!(_old_id.is_none());
             expn_id
@@ -239,7 +253,7 @@ impl LocalExpnId {
 
     #[inline]
     pub fn expn_data(self) -> ExpnData {
-        HygieneData::with(|data| data.local_expn_data(self).clone())
+        self.to_expn_id().expn_data()
     }
 
     #[inline]
@@ -248,15 +262,29 @@ impl LocalExpnId {
     }
 
     #[inline]
-    pub fn set_expn_data(self, mut expn_data: ExpnData, hcx: impl StableHashCtxt) {
+    pub fn set_expn_data(self, expn_data: ExpnData, hcx: impl StableHashCtxt) {
+        self.set_expn_data_with_call_site_parent(expn_data, None, hcx)
+    }
+
+    /// Like `set_expn_data`, but `call_site` is hashed relative to `call_site_parent`
+    /// (the definition enclosing the macro call) instead of by absolute position, so the
+    /// `ExpnHash` does not change when the enclosing definition moves.
+    #[inline]
+    pub fn set_expn_data_with_call_site_parent(
+        self,
+        mut expn_data: ExpnData,
+        call_site_parent: Option<CallSiteBase>,
+        hcx: impl StableHashCtxt,
+    ) {
         debug_assert_eq!(expn_data.parent.krate, LOCAL_CRATE);
-        let expn_hash = update_disambiguator(&mut expn_data, hcx);
+        let expn_hash = update_disambiguator(&mut expn_data, call_site_parent, hcx);
         HygieneData::with(|data| {
             let old_expn_data = &mut data.local_expn_data[self];
             assert!(old_expn_data.is_none(), "expansion data is reset for an expansion ID");
             *old_expn_data = Some(expn_data);
             debug_assert_eq!(data.local_expn_hashes[self].0, Fingerprint::ZERO);
             data.local_expn_hashes[self] = expn_hash;
+            data.set_call_site_base(self, call_site_parent);
             let _old_id = data.expn_hash_to_expn_id.insert(expn_hash, self.to_expn_id());
             debug_assert!(_old_id.is_none());
         });
@@ -274,6 +302,17 @@ impl LocalExpnId {
     pub fn expansion_cause(self) -> Option<Span> {
         self.to_expn_id().expansion_cause()
     }
+}
+
+/// What the call site of an expansion is hashed relative to, so that its `ExpnHash` does not
+/// change when the code around it moves.
+#[derive(Clone, Copy, Debug)]
+pub enum CallSiteBase {
+    /// The definition that encloses the macro call.
+    Def(LocalDefId),
+    /// The item that an attribute or derive is applied to. It has no definition yet when the
+    /// expansion is created.
+    Span(Span),
 }
 
 impl ExpnId {
@@ -306,7 +345,7 @@ impl ExpnId {
 
     #[inline]
     pub fn expn_data(self) -> ExpnData {
-        HygieneData::with(|data| data.expn_data(self).clone())
+        HygieneData::with(|data| data.tracked_expn_data(self))
     }
 
     #[inline]
@@ -522,6 +561,15 @@ pub(crate) struct HygieneData {
     /// The keys of this map are always computed with `ExpnData.disambiguator`
     /// set to 0.
     expn_data_disambiguators: UnhashMap<Hash64, u32>,
+    /// The definitions that call sites are hashed relative to. The `ExpnHash` does not change
+    /// when they move, so whoever reads the call site has to depend on their position.
+    /// `None` for an attribute or derive whose item has no definition (yet).
+    call_site_bases: FxHashMap<LocalExpnId, Option<LocalDefId>>,
+    /// The expansions of attributes and derives by the position of their item and their own, until
+    /// a definition is created there.
+    pending_call_sites: FxHashMap<BytePos, Vec<LocalExpnId>>,
+    /// The types at each position: they get their definitions before their derives are resolved.
+    adt_positions: FxHashMap<BytePos, LocalDefId>,
 }
 
 impl HygieneData {
@@ -547,6 +595,9 @@ impl HygieneData {
             syntax_context_data: IndexVec::from_elem_n(root_ctxt_data, 1),
             syntax_context_map: iter::once((root_ctxt_data.key(), SyntaxContext::root())).collect(),
             expn_data_disambiguators: UnhashMap::default(),
+            call_site_bases: FxHashMap::default(),
+            pending_call_sites: FxHashMap::default(),
+            adt_positions: FxHashMap::default(),
             first_non_det_syntax_context: None,
             first_non_det_local_expn_id: None,
         }
@@ -576,6 +627,48 @@ impl HygieneData {
         } else {
             &self.foreign_expn_data[&expn_id]
         }
+    }
+
+    fn set_call_site_base(&mut self, expn_id: LocalExpnId, base: Option<CallSiteBase>) {
+        if !rustc_data_structures::incr_experiments::call_site_parents() {
+            return;
+        }
+        let def_id = match base {
+            None => return,
+            Some(CallSiteBase::Def(def_id)) => Some(def_id),
+            Some(CallSiteBase::Span(item)) => {
+                let lo = item.data_untracked().lo;
+                let def_id = self.adt_positions.get(&lo).copied();
+                if def_id.is_none() {
+                    // A macro can also give the new item its own span. Then the item starts at
+                    // the call site, and moves with it as well.
+                    let call_site = self.local_expn_data(expn_id).call_site.data_untracked();
+                    for lo in [lo, call_site.lo] {
+                        self.pending_call_sites.entry(lo).or_default().push(expn_id);
+                    }
+                }
+                def_id
+            }
+        };
+        self.call_site_bases.insert(expn_id, def_id);
+    }
+
+    /// The call site, relative to the definition that it was hashed relative to.
+    fn call_site(&self, expn_id: ExpnId) -> Span {
+        let call_site = self.expn_data(expn_id).call_site;
+        match expn_id.as_local().and_then(|expn_id| self.call_site_bases.get(&expn_id)) {
+            // This replaces the parent from the expansion, which for attributes and derives is the
+            // definition around the item. Not `with_parent`, which would record a read of it.
+            Some(&Some(def_id)) => {
+                let data = call_site.data_untracked();
+                Span::new(data.lo, data.hi, data.ctxt, Some(def_id))
+            }
+            _ => call_site,
+        }
+    }
+
+    fn tracked_expn_data(&self, expn_id: ExpnId) -> ExpnData {
+        ExpnData { call_site: self.call_site(expn_id), ..self.expn_data(expn_id).clone() }
     }
 
     fn is_descendant_of(&self, mut expn_id: ExpnId, ancestor: ExpnId) -> bool {
@@ -651,7 +744,7 @@ impl HygieneData {
             debug!("walk_chain({:?}): outer_expn={:?}", span, outer_expn);
             let expn_data = self.expn_data(outer_expn);
             debug!("walk_chain({:?}): expn_data={:?}", span, expn_data);
-            span = expn_data.call_site;
+            span = self.call_site(outer_expn);
         }
         debug!("walk_chain: for span {:?} >>> return span = {:?}", orig_span, span);
         span
@@ -670,7 +763,7 @@ impl HygieneData {
             debug!("walk_chain_collapsed({:?}): outer_expn={:?}", span, outer_expn);
             let expn_data = self.expn_data(outer_expn);
             debug!("walk_chain_collapsed({:?}): expn_data={:?}", span, expn_data);
-            span = expn_data.call_site;
+            span = self.call_site(outer_expn);
             if expn_data.collapse_debuginfo {
                 ret_span = span;
             }
@@ -783,6 +876,22 @@ impl HygieneData {
         };
         ctxt
     }
+}
+
+/// Registers the definition of an item, for the call sites of its attributes and derives.
+pub fn set_item_def(span: Span, def_id: LocalDefId, is_adt: bool) {
+    if !rustc_data_structures::incr_experiments::call_site_parents() {
+        return;
+    }
+    let lo = span.data_untracked().lo;
+    HygieneData::with(|data| {
+        for expn_id in data.pending_call_sites.remove(&lo).into_iter().flatten() {
+            data.call_site_bases.entry(expn_id).or_default().get_or_insert(def_id);
+        }
+        if is_adt {
+            data.adt_positions.entry(lo).or_insert(def_id);
+        }
+    })
 }
 
 pub fn walk_chain(span: Span, to: SyntaxContext) -> Span {
@@ -1055,7 +1164,7 @@ impl SyntaxContext {
     /// `ctxt.outer_expn().expn_data()`.
     #[inline]
     pub fn outer_expn_data(self) -> ExpnData {
-        HygieneData::with(|data| data.expn_data(data.outer_expn(self)).clone())
+        HygieneData::with(|data| data.tracked_expn_data(data.outer_expn(self)))
     }
 
     #[inline]
@@ -1260,9 +1369,41 @@ impl ExpnData {
     }
 
     #[inline]
-    fn hash_expn(&self, hcx: &mut impl StableHashCtxt) -> Hash64 {
+    fn hash_expn(
+        &self,
+        call_site_parent: Option<CallSiteBase>,
+        hcx: &mut impl StableHashCtxt,
+    ) -> Hash64 {
         let mut hasher = StableHasher::new();
-        self.stable_hash(hcx, &mut hasher);
+        if !expn_rel_enabled() {
+            self.stable_hash(hcx, &mut hasher);
+            return hasher.finish();
+        }
+        // Only the hash sees the parents; the stored spans stay without one.
+        let mut tmp = self.clone();
+        // The definition of a local macro is hashed relative to the macro itself.
+        if let Some(def_id) = self.macro_def_id.and_then(|def_id| def_id.as_local())
+            && self.def_site.parent().is_none()
+        {
+            tmp.def_site = tmp.def_site.with_parent(Some(def_id));
+        }
+        let mut anchor = None;
+        match call_site_parent {
+            Some(CallSiteBase::Def(parent)) => {
+                tmp.call_site = tmp.call_site.with_parent(Some(parent));
+            }
+            Some(CallSiteBase::Span(span)) => {
+                anchor = Some(span);
+                tmp.call_site = DUMMY_SP.with_ctxt(self.call_site.ctxt());
+            }
+            _ => {}
+        }
+        tmp.stable_hash(hcx, &mut hasher);
+        if let Some(anchor) = anchor {
+            let (call_site, anchor) = (self.call_site.data_untracked(), anchor.data_untracked());
+            hasher.write_u32(call_site.lo.0.wrapping_sub(anchor.lo.0));
+            hasher.write_u32(call_site.hi.0.wrapping_sub(anchor.lo.0));
+        }
         hasher.finish()
     }
 }
@@ -1527,6 +1668,29 @@ impl HygieneEncodeContext {
     }
 }
 
+impl SyntaxContext {
+    /// The call site of the expansion that created this context. Records a dependency if its
+    /// position can change without changing the hash of the context.
+    pub fn tracked_call_site(self) -> Span {
+        let (call_site, untracked) = HygieneData::with(|data| {
+            let expn_id = data.outer_expn(self);
+            let untracked = expn_id
+                .as_local()
+                .is_some_and(|expn_id| data.call_site_bases.get(&expn_id) == Some(&None));
+            (data.call_site(expn_id), untracked)
+        });
+        if untracked {
+            (*crate::CALL_SITE_TRACK)();
+        }
+        call_site
+    }
+
+    /// The data that identifies this context.
+    pub fn key(self) -> SyntaxContextKey {
+        HygieneData::with(|data| data.syntax_context_data[self].key())
+    }
+}
+
 /// Additional information used to assist in decoding hygiene data
 #[derive(Default)]
 pub struct HygieneDecodeContext {
@@ -1625,6 +1789,16 @@ pub fn decode_syntax_context<D: Decoder>(
     decode_data: impl FnOnce(&mut D, DecodedSyntaxContext) -> SyntaxContextKey,
 ) -> SyntaxContext {
     let decoded_ctxt: DecodedSyntaxContext = Decodable::decode(d);
+    syntax_context_from_decoded(d, decoded_ctxt, context, decode_data)
+}
+
+/// Like `decode_syntax_context`, for a context whose number was already read.
+pub fn syntax_context_from_decoded<D>(
+    d: &mut D,
+    decoded_ctxt: DecodedSyntaxContext,
+    context: &HygieneDecodeContext,
+    decode_data: impl FnOnce(&mut D, DecodedSyntaxContext) -> SyntaxContextKey,
+) -> SyntaxContext {
     if decoded_ctxt.is_root() {
         trace!("decode_syntax_context: deserialized root");
         // The root is special
@@ -1670,11 +1844,20 @@ impl<D: SpanDecoder> Decodable<D> for LocalExpnId {
 /// `set_expn_data`). It is *not* called for foreign `ExpnId`s deserialized
 /// from another crate's metadata - since `ExpnHash` includes the stable crate id,
 /// collisions are only possible between `ExpnId`s within the same crate.
-fn update_disambiguator(expn_data: &mut ExpnData, mut hcx: impl StableHashCtxt) -> ExpnHash {
+/// Experiment switch: hash expansion call sites relative to their enclosing definition.
+pub fn expn_rel_enabled() -> bool {
+    rustc_data_structures::incr_experiments::relative_expn_hash()
+}
+
+fn update_disambiguator(
+    expn_data: &mut ExpnData,
+    call_site_parent: Option<CallSiteBase>,
+    mut hcx: impl StableHashCtxt,
+) -> ExpnHash {
     // This disambiguator should not have been set yet.
     assert_eq!(expn_data.disambiguator, 0, "Already set disambiguator for ExpnData: {expn_data:?}");
     hcx.assert_default_stable_hash_controls("ExpnData (disambiguator)");
-    let mut expn_hash = expn_data.hash_expn(&mut hcx);
+    let mut expn_hash = expn_data.hash_expn(call_site_parent, &mut hcx);
 
     let disambiguator = HygieneData::with(|data| {
         // If this is the first ExpnData with a given hash, then keep our
@@ -1689,7 +1872,7 @@ fn update_disambiguator(expn_data: &mut ExpnData, mut hcx: impl StableHashCtxt) 
         debug!("Set disambiguator for expn_data={:?} expn_hash={:?}", expn_data, expn_hash);
 
         expn_data.disambiguator = disambiguator;
-        expn_hash = expn_data.hash_expn(&mut hcx);
+        expn_hash = expn_data.hash_expn(call_site_parent, &mut hcx);
 
         // Verify that the new disambiguator makes the hash unique
         #[cfg(debug_assertions)]

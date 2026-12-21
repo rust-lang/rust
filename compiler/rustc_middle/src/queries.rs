@@ -60,6 +60,7 @@ use rustc_crate_store::{
     CrateDepKind, CrateSource, CrateSourceFlags, ExternCrate, ForeignModule, LinkagePreference,
     NativeLib,
 };
+use rustc_data_structures::fingerprint::Fingerprint;
 use rustc_data_structures::fx::{FxIndexMap, FxIndexSet};
 use rustc_data_structures::sorted_map::SortedMap;
 use rustc_data_structures::steal::Steal;
@@ -193,6 +194,21 @@ rustc_queries! {
 
     query resolutions(_: ()) -> &'tcx ResolverGlobalCtxt {
         desc { "getting the resolver outputs" }
+    }
+
+    // Parts of `resolutions`, so that a change of another part does not affect their users.
+    query resolver_effective_visibilities(_: ()) -> &'tcx EffectiveVisibilities {
+        desc { "getting the effective visibilities of the resolver" }
+    }
+    query macro_reachable_adts(_: ()) -> &'tcx FxIndexMap<LocalDefId, FxIndexSet<LocalDefId>> {
+        desc { "getting the types that are reachable from macros" }
+    }
+    query maybe_unused_trait_imports(_: ()) -> &'tcx FxIndexSet<LocalDefId> {
+        desc { "getting the trait imports that may be unused" }
+    }
+    /// The crate imported by the given `extern crate` item.
+    query extern_mod_stmt_cnum(key: LocalDefId) -> Option<CrateNum> {
+        desc { "looking up the crate of `{}`", tcx.def_path_str(key) }
     }
 
     query resolver_for_lowering_raw(_: ()) -> (
@@ -565,6 +581,23 @@ rustc_queries! {
     query lint_expectations(_: ()) -> &'tcx Vec<(StableLintExpectationId, LintExpectation)> {
         arena_cache
         desc { "computing `#[expect]`ed lints in this crate" }
+    }
+
+    query lint_expectations_in_module(key: LocalModId) -> &'tcx Vec<(StableLintExpectationId, LintExpectation)> {
+        arena_cache
+        desc { "finding `#[expect]`ed lints in {}", describe_as_module(key, tcx) }
+        cache_on_disk
+    }
+
+    query lints_enabled_in_module(key: LocalModId) -> &'tcx [Symbol] {
+        desc { "finding the lints that are enabled by attributes in {}", describe_as_module(key, tcx) }
+        cache_on_disk
+    }
+
+    /// Sorted names of the lints that an item in the crate sets to another level than `allow`.
+    query lints_enabled_on_items(_: ()) -> &'tcx [Symbol] {
+        desc { "finding the lints that are enabled by attributes" }
+        cache_on_disk
     }
 
     query skippable_lints(_: ()) -> &'tcx UnordSet<LintId> {
@@ -1206,6 +1239,12 @@ rustc_queries! {
         desc { "linting {}", describe_as_module(key, tcx) }
     }
 
+    /// Experimental (`-Zincremental-item-checks`): the part of `lint_mod` for an item of a module,
+    /// or of an impl or trait in a module.
+    query lint_item(key: LocalDefId) {
+        desc { "linting `{}`", tcx.def_path_str(key) }
+    }
+
     query check_unused_traits(_: ()) {
         desc { "checking unused trait imports in crate" }
     }
@@ -1233,6 +1272,39 @@ rustc_queries! {
     query live_symbols_and_trivial_usage_sites(_: ()) -> Result<&'tcx DeadCodeLivenessSummary, ErrorGuaranteed> {
         arena_cache
         desc { "finding live symbols in crate" }
+    }
+
+    /// Experimental (`-Zincremental-item-checks`): what visiting the item does in the dead code
+    /// pass.
+    query dead_code_refs(key: LocalDefId) -> &'tcx [rustc_middle::middle::item_refs::DeadCodeRef] {
+        desc { "finding the uses in `{}`", tcx.def_path_str(key) }
+        cache_on_disk
+    }
+
+    /// Whether dead code in the definition is allowed or expected, or it is used in a way that the
+    /// compiler does not see. Looking up the attributes adds a dependency on the whole item.
+    query dead_code_exemption(key: LocalDefId) -> Option<bool> {
+        desc { "checking if `{}` may be dead", tcx.def_path_str(key) }
+        cache_on_disk
+    }
+
+    /// Experimental (`-Zincremental-item-checks`): the local definitions in the interface.
+    query interface_refs(key: LocalDefId) -> &'tcx [(rustc_middle::middle::item_refs::InterfacePart, LocalDefId)] {
+        desc { "finding definitions in the interface of `{}`", tcx.def_path_str(key) }
+        cache_on_disk
+    }
+
+    /// Whether a reachable function or static belongs in `reachable_non_generics`. This does not
+    /// change with the spans in `generics_of`.
+    query is_non_generic_export(key: LocalDefId) -> bool {
+        desc { "checking if `{}` is exported without generics", tcx.def_path_str(key) }
+        cache_on_disk
+    }
+
+    /// Experimental (`-Zincremental-item-checks`): what is reachable if the item is.
+    query reachable_refs(key: LocalDefId) -> &'tcx [rustc_middle::middle::item_refs::ReachableRef] {
+        desc { "finding what is reachable from `{}`", tcx.def_path_str(key) }
+        cache_on_disk
     }
 
     query check_mod_deathness(key: LocalModId) {
@@ -1422,8 +1494,8 @@ rustc_queries! {
 
     /// Performs part of the privacy check and computes effective visibilities.
     query effective_visibilities(_: ()) -> &'tcx EffectiveVisibilities {
-        eval_always
         desc { "checking effective visibilities" }
+        cache_on_disk
     }
     query check_private_in_public(module_def_id: LocalModId) {
         desc {
@@ -1897,6 +1969,7 @@ rustc_queries! {
     }
     query required_panic_strategy(_: CrateNum) -> Option<PanicStrategy> {
         desc { "getting a crate's required panic strategy" }
+        cache_on_disk
         separate_provide_extern
     }
     query panic_in_drop_strategy(_: CrateNum) -> PanicStrategy {
@@ -1972,11 +2045,17 @@ rustc_queries! {
         cache_on_disk
         separate_provide_extern
     }
+    /// Whether the definition is reexported or public, see `EffectiveVisibilities::is_exported`.
+    query is_exported_definition(def_id: LocalDefId) -> bool {
+        desc { "checking whether `{}` is exported", tcx.def_path_str(def_id) }
+        cache_on_disk
+    }
     query is_unreachable_local_definition(def_id: LocalDefId) -> bool {
         desc {
             "checking whether `{}` is reachable from outside the crate",
             tcx.def_path_str(def_id),
         }
+        cache_on_disk
     }
 
     /// The entire set of monomorphizations the local crate can safely
@@ -2006,6 +2085,16 @@ rustc_queries! {
             tcx.def_path_str(def_id),
         }
         separate_provide_extern
+    }
+
+    /// Experimental (`-Zincremental-mono-items`): the upstream crate that exports this instance of
+    /// a generic function or drop glue. The result is stored on disk, so that unchanged instances
+    /// do not need the map of all upstream monomorphizations.
+    ///
+    /// Only used through `Instance::upstream_monomorphization()`.
+    query upstream_monomorphization_of(key: (DefId, GenericArgs<'tcx>)) -> Option<CrateNum> {
+        desc { "looking for an upstream instance of `{}`", tcx.def_path_str(key.0) }
+        cache_on_disk
     }
 
     /// Returns the upstream crate that exports drop-glue for the given
@@ -2524,6 +2613,51 @@ rustc_queries! {
         desc { "collect_and_partition_mono_items" }
     }
 
+    /// Experimental (`-Zincremental-mono-items`): what CGU placement needs to know about a mono
+    /// item.
+    query mono_item_placement_info(item: MonoItem<'tcx>) -> rustc_middle::mono::MonoItemPlacementInfo {
+        desc { "computing the placement info of a mono item" }
+    }
+
+    /// Experimental (`-Zincremental-mono-items`): the mono item graph, persisted so that the next
+    /// session can update it incrementally. See `rustc_middle::mono::MonoGraph`.
+    query mono_item_graph(_: ()) -> &'tcx rustc_middle::mono::MonoGraph<'tcx> {
+        arena_cache
+        no_hash
+        cache_on_disk
+        desc { "collecting the mono item graph" }
+    }
+
+    /// Experimental (`-Zincremental-mono-items`): how many codegen units there can be. The option
+    /// is not tracked, so incremental partitioning must not read it from the session.
+    query max_codegen_units(_: ()) -> usize {
+        eval_always
+        desc { "getting the maximum number of codegen units" }
+    }
+
+    /// Experimental (`-Zincremental-mono-items`): replaces `collect_and_partition_mono_items`. It
+    /// is not `eval_always`, so nothing runs if no mono item changed.
+    ///
+    /// Use [`TyCtxt::mono_item_partitions`], which picks the right one.
+    query mono_item_partitions_incr(_: ()) -> MonoItemPartitions<'tcx> {
+        desc { "partitioning the mono item graph" }
+    }
+
+    /// Experimental (`-Zincremental-mono-items`): the names and size estimates of the codegen
+    /// units, which is all that codegen needs if every unit is reused.
+    query codegen_unit_list(_: ()) -> &'tcx [(Symbol, usize)] {
+        desc { "listing the codegen units" }
+        cache_on_disk
+    }
+
+    /// Experimental (`-Zincremental-mono-items`): the mono items that `exported_generic_symbols`
+    /// has for the local crate, as sorted keys of [`rustc_middle::mono::LazyMonoItems`].
+    query exported_generic_keys(_: ()) -> &'tcx Vec<Fingerprint> {
+        arena_cache
+        cache_on_disk
+        desc { "listing the exported generic mono items" }
+    }
+
     query is_codegened_item(def_id: DefId) -> bool {
         desc { "determining whether `{}` needs codegen", tcx.def_path_str(def_id) }
     }
@@ -2848,6 +2982,12 @@ rustc_queries! {
         cache_on_disk
     }
 
+    /// The roots of mono item collection that come from one item, impl item or nested body.
+    query mono_roots_of(key: LocalDefId) -> &'tcx [Spanned<MonoItem<'tcx>>] {
+        desc { "collecting the mono item roots of `{}`", tcx.def_path_str(key) }
+        cache_on_disk
+    }
+
     query size_estimate(key: ty::Instance<'tcx>) -> usize {
         desc { "estimating codegen size of `{}`", key }
         cache_on_disk
@@ -2948,6 +3088,10 @@ rustc_queries! {
     non_query CompileMonoItem
     /// Special task for emitting crate metadata.
     non_query Metadata
+    /// Special task for encoding the metadata of one definition.
+    non_query MetadataDef
+    /// Special task for encoding the list of all impls.
+    non_query MetadataImpls
 }
 
 rustc_with_all_queries! { define_query_api! }

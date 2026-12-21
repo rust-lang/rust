@@ -461,6 +461,7 @@ fn copy_all_cgu_workproducts_to_incr_comp_cache_dir(
     sess: &Session,
     incr_comp_session: &mut IncrCompSession,
     compiled_modules: &CompiledModules,
+    output_filenames: &OutputFilenames,
 ) {
     if sess.opts.unstable_opts.disable_incr_comp_backend_caching {
         return;
@@ -488,12 +489,21 @@ fn copy_all_cgu_workproducts_to_incr_comp_cache_dir(
         if let Some(path) = &module.bytecode {
             files.push((OutputType::Bitcode.extension(), path.as_path()));
         }
+        // The positions that `-Zincremental-patch-lines` saved for the codegen unit.
+        let positions = output_filenames.temp_path_ext_for_cgu("pos", &module.name);
+        let has_positions = positions.exists();
+        if has_positions {
+            files.push(("pos", positions.as_path()));
+        }
         copy_cgu_workproduct_to_incr_comp_cache_dir(
             sess,
             incr_comp_session,
             &module.name,
             files.as_slice(),
         );
+        if has_positions {
+            let _ = fs::remove_file(&positions);
+        }
     }
 }
 
@@ -939,6 +949,10 @@ fn execute_copy_from_cache_work_item(
         };
     if should_emit_obj && object.is_none() {
         dcx.emit_fatal(diagnostics::NoSavedObjectFile { cgu_name: &module.name })
+    }
+    if let Some(saved_file) = module.source.saved_files.get("pos") {
+        let output_path = cgcx.output_filenames.temp_path_ext_for_cgu("pos", &module.name);
+        load_from_incr_comp_dir(output_path, saved_file);
     }
 
     CompiledModule {
@@ -1863,8 +1877,11 @@ fn spawn_work<'a, B: WriteBackendMethods>(
     let prof = prof.clone();
 
     let name = work.short_description();
+    // Usually this only creates a hard link, which is much cheaper than starting a thread.
+    let run_inline = matches!(work, WorkItem::CopyPostLtoArtifacts(_));
     let f = move || {
-        let _profiler = if cgcx.time_trace { B::thread_profiler() } else { Box::new(()) };
+        let _profiler =
+            if cgcx.time_trace && !run_inline { B::thread_profiler() } else { Box::new(()) };
 
         let result = std::panic::catch_unwind(AssertUnwindSafe(|| match work {
             WorkItem::Optimize(m) => execute_optimize_work_item(&cgcx, &prof, shared_emitter, m),
@@ -1893,6 +1910,9 @@ fn spawn_work<'a, B: WriteBackendMethods>(
         };
         drop(coordinator_send.send(msg));
     };
+    if run_inline {
+        return f();
+    }
     std::thread::Builder::new()
         .name(name)
         .stack_size(stack_size)
@@ -2128,6 +2148,7 @@ impl<B: WriteBackendMethods> OngoingCodegen<B> {
                         sess,
                         incr_comp_session,
                         &compiled_modules,
+                        &self.output_filenames,
                     );
                 }
 
@@ -2257,6 +2278,7 @@ impl<B: WriteBackendMethods> PendingLto<B> {
                         sess,
                         incr_comp_session,
                         &compiled_modules,
+                        &self.output_filenames,
                     );
                 }
 

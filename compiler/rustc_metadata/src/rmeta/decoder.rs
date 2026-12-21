@@ -50,7 +50,7 @@ mod cstore_impl;
 /// A reference to the raw binary version of crate metadata.
 /// This struct applies [`MemDecoder`]'s validation when constructed
 /// so that later constructions are guaranteed to succeed.
-pub(crate) struct MetadataBlob(OwnedSlice);
+pub(crate) struct MetadataBlob(OwnedSlice, Option<link::LinkTables>);
 
 impl std::ops::Deref for MetadataBlob {
     type Target = [u8];
@@ -64,7 +64,18 @@ impl std::ops::Deref for MetadataBlob {
 impl MetadataBlob {
     /// Runs the [`MemDecoder`] validation and if it passes, constructs a new [`MetadataBlob`].
     pub(crate) fn new(slice: OwnedSlice) -> Result<Self, ()> {
-        if MemDecoder::new(&slice, 0).is_ok() { Ok(Self(slice)) } else { Err(()) }
+        if MemDecoder::new(&slice, 0).is_err() {
+            return Err(());
+        }
+        let links =
+            if slice.starts_with(METADATA_HEADER) { link::LinkTables::read(&slice) } else { None };
+        Ok(Self(slice, links))
+    }
+
+    /// The tables of linked metadata, see `link`.
+    #[inline]
+    fn links(&self) -> Option<&link::LinkTables> {
+        self.1.as_ref()
     }
 
     /// Since this has passed the validation of [`MetadataBlob::new`], this returns bytes which are
@@ -370,10 +381,74 @@ impl<'a, 'tcx> MetadataDecodeContext<'a, 'tcx> {
     }
 }
 
+impl CrateMetadata {
+    /// Only for linked metadata.
+    fn linked_context(&self, tcx: TyCtxt<'_>, ctxt: DecodedSyntaxContext) -> SyntaxContextKey {
+        let links = self.blob.links().unwrap();
+        let pos = links.context_pos(&self.blob, ctxt.as_u32());
+        Decodable::decode(&mut (self, tcx).decoder(pos))
+    }
+
+    fn opt_expn_hash(&self, tcx: TyCtxt<'_>, index: ExpnIndex) -> Option<ExpnHash> {
+        if let Some(links) = self.blob.links() {
+            let pos = links.expansion_pos(&self.blob, index.as_u32())?;
+            return Some(Decodable::decode(&mut (self, tcx).decoder(pos)));
+        }
+        self.root.expn_hashes.get(self, index).map(|lazy| lazy.decode((self, tcx)))
+    }
+
+    fn expn(&self, tcx: TyCtxt<'_>, index: ExpnIndex) -> (ExpnData, ExpnHash) {
+        if let Some(links) = self.blob.links() {
+            let pos = links.expansion_pos(&self.blob, index.as_u32()).unwrap();
+            let decoder = &mut (self, tcx).decoder(pos);
+            let hash = Decodable::decode(decoder);
+            return (Decodable::decode(decoder), hash);
+        }
+        let data = self.root.expn_data.get(self, index).unwrap().decode((self, tcx));
+        (data, self.opt_expn_hash(tcx, index).unwrap())
+    }
+}
+
+impl<'a, 'tcx> MetadataDecodeContext<'a, 'tcx> {
+    fn decode_linked_span(&mut self, span: link::LinkedSpan) -> Span {
+        let (cdata, tcx) = (self.cdata, self.tcx);
+        let ctxt = rustc_span::hygiene::syntax_context_from_decoded(
+            self,
+            DecodedSyntaxContext::from_u32(span.ctxt),
+            &cdata.hygiene_context,
+            |_, ctxt| cdata.linked_context(tcx, ctxt),
+        );
+        let Some((cnum, file, lo)) = span.place else {
+            return DUMMY_SP.with_ctxt(ctxt);
+        };
+        // See `SpanData::decode` for foreign files.
+        let file = if cnum == LOCAL_CRATE.as_u32() {
+            cdata.imported_source_file(tcx, file)
+        } else {
+            let cnum = self.map_encoded_cnum_to_current(CrateNum::from_u32(cnum));
+            CStore::from_tcx(tcx).get_crate_data(cnum).imported_source_file(tcx, file)
+        };
+        let lo = file.translated_source_file.start_pos + BytePos(lo);
+        SpanData { lo, hi: lo + BytePos(span.len), ctxt, parent: None }.span()
+    }
+}
+
 impl<'a> BlobDecodeContext<'a> {
     #[inline]
     pub(crate) fn blob(&self) -> &'a MetadataBlob {
         self.blob
+    }
+
+    /// Reads a reference to an entry of a link table.
+    #[inline]
+    fn read_link_ref(&mut self) -> u32 {
+        link::read_ref(self.opaque.read_raw_bytes(link::REF_LEN))
+    }
+
+    /// Reads a reference to a name. Only for linked metadata.
+    fn read_linked_name(&mut self, links: &link::LinkTables) -> Result<&'a [u8], u32> {
+        let symbol = self.read_link_ref();
+        if Symbol::is_predefined(symbol) { Err(symbol) } else { Ok(links.name(self.blob, symbol)) }
     }
 
     fn decode_symbol_or_byte_symbol<S>(
@@ -432,6 +507,33 @@ impl<'a, 'tcx> TyDecoder<'tcx> for MetadataDecodeContext<'a, 'tcx> {
         r
     }
 
+    fn decode_type_ref(&mut self) -> Option<Ty<'tcx>> {
+        let blob = self.blob_decoder.blob;
+        let links = blob.links()?;
+        let index = self.blob_decoder.read_link_ref();
+        Some(self.cached_ty_for_shorthand(index as usize, |this| {
+            this.with_position(links.type_pos(blob, index), |this| {
+                let kind = Decodable::decode(this);
+                this.tcx.mk_ty_from_kind(kind)
+            })
+        }))
+    }
+
+    fn decode_predicate_ref(&mut self) -> Option<ty::PredicateKind<'tcx>> {
+        let blob = self.blob_decoder.blob;
+        let links = blob.links()?;
+        let index = self.blob_decoder.read_link_ref();
+        Some(self.with_position(links.predicate_pos(blob, index), Decodable::decode))
+    }
+
+    fn read_alloc_index(&mut self) -> u32 {
+        if self.blob_decoder.blob.links().is_some() {
+            self.blob_decoder.read_link_ref()
+        } else {
+            self.read_u32()
+        }
+    }
+
     fn decode_alloc_id(&mut self) -> rustc_middle::mir::interpret::AllocId {
         let ads = self.alloc_decoding_session;
         ads.decode_alloc_id(self)
@@ -472,6 +574,15 @@ impl<'a, 'tcx> SpanDecoder for MetadataDecodeContext<'a, 'tcx> {
         let cdata = self.cdata;
         let tcx = self.tcx;
 
+        if self.blob_decoder.blob.links().is_some() {
+            let number = self.blob_decoder.read_link_ref();
+            return rustc_span::hygiene::syntax_context_from_decoded(
+                self,
+                DecodedSyntaxContext::from_u32(number),
+                &cdata.hygiene_context,
+                |_, ctxt| cdata.linked_context(tcx, ctxt),
+            );
+        }
         let cname = cdata.root.name();
         rustc_span::hygiene::decode_syntax_context(
             self,
@@ -492,8 +603,13 @@ impl<'a, 'tcx> SpanDecoder for MetadataDecodeContext<'a, 'tcx> {
 
     fn decode_expn_id(&mut self) -> ExpnId {
         let tcx = self.tcx;
-        let cnum = CrateNum::decode(self);
-        let index = u32::decode(self);
+        let raw_cnum = CrateNum::from_u32(self.read_u32());
+        let cnum = self.map_encoded_cnum_to_current(raw_cnum);
+        let index = if raw_cnum == LOCAL_CRATE && self.blob_decoder.blob.links().is_some() {
+            self.blob_decoder.read_link_ref()
+        } else {
+            u32::decode(self)
+        };
 
         let expn_id = rustc_span::hygiene::decode_expn_id(cnum, index, |expn_id| {
             let ExpnId { krate: cnum, local_id: index } = expn_id;
@@ -507,14 +623,17 @@ impl<'a, 'tcx> SpanDecoder for MetadataDecodeContext<'a, 'tcx> {
                 cstore = CStore::from_tcx(tcx);
                 cstore.get_crate_data(cnum)
             };
-            let expn_data = cdata.root.expn_data.get(cdata, index).unwrap().decode((cdata, tcx));
-            let expn_hash = cdata.root.expn_hashes.get(cdata, index).unwrap().decode((cdata, tcx));
-            (expn_data, expn_hash)
+            cdata.expn(tcx, index)
         });
         expn_id
     }
 
     fn decode_span(&mut self) -> Span {
+        let blob = self.blob_decoder.blob;
+        if let Some(links) = blob.links() {
+            let index = self.blob_decoder.read_link_ref();
+            return self.decode_linked_span(links.span(blob, index));
+        }
         let start = self.position();
         let tag = SpanTag(self.peek_byte());
         let data = if tag.kind() == SpanKind::Indirect {
@@ -557,9 +676,20 @@ impl<'a, 'tcx> BlobDecoder for MetadataDecodeContext<'a, 'tcx> {
 
 impl<'a> BlobDecoder for BlobDecodeContext<'a> {
     fn decode_def_index(&mut self) -> DefIndex {
+        if self.blob.links().is_some() {
+            return DefIndex::from_u32(self.read_link_ref());
+        }
         DefIndex::from_u32(self.read_u32())
     }
     fn decode_symbol(&mut self) -> Symbol {
+        if let Some(links) = self.blob.links() {
+            return match self.read_linked_name(links) {
+                // SAFETY: references to names are only encoded for `Symbol`s here, which are
+                // UTF-8. This is trusted to the same degree as in `read_str`.
+                Ok(name) => Symbol::intern(unsafe { std::str::from_utf8_unchecked(name) }),
+                Err(predefined) => Symbol::new(predefined),
+            };
+        }
         self.decode_symbol_or_byte_symbol(
             Symbol::new,
             |this| Symbol::intern(this.read_str()),
@@ -568,6 +698,12 @@ impl<'a> BlobDecoder for BlobDecodeContext<'a> {
     }
 
     fn decode_byte_symbol(&mut self) -> ByteSymbol {
+        if let Some(links) = self.blob.links() {
+            return match self.read_linked_name(links) {
+                Ok(name) => ByteSymbol::intern(name),
+                Err(predefined) => ByteSymbol::new(predefined),
+            };
+        }
         self.decode_symbol_or_byte_symbol(
             ByteSymbol::new,
             |this| ByteSymbol::intern(this.read_byte_str()),
@@ -1650,6 +1786,14 @@ impl CrateMetadata {
         &self,
         tcx: TyCtxt<'tcx>,
     ) -> &'tcx [(ExportedSymbol<'tcx>, SymbolExportInfo)] {
+        if let Some(links) = self.blob.links()
+            && let mut positions = links.export_positions(&self.blob).peekable()
+            && positions.peek().is_some()
+        {
+            return tcx.arena.alloc_from_iter(
+                positions.map(|pos| Decodable::decode(&mut (self, tcx).decoder(pos))),
+            );
+        }
         tcx.arena.alloc_from_iter(self.root.exported_generic_symbols.decode((self, tcx)))
     }
 
@@ -1697,8 +1841,7 @@ impl CrateMetadata {
 
     fn expn_hash_to_expn_id(&self, tcx: TyCtxt<'_>, index_guess: u32, hash: ExpnHash) -> ExpnId {
         let index_guess = ExpnIndex::from_u32(index_guess);
-        let old_hash =
-            self.root.expn_hashes.get(self, index_guess).map(|lazy| lazy.decode((self, tcx)));
+        let old_hash = self.opt_expn_hash(tcx, index_guess);
 
         let index = if old_hash == Some(hash) {
             // Fast path: the expn and its index is unchanged from the
@@ -1710,13 +1853,15 @@ impl CrateMetadata {
             // `DefPathHash`, if its still exists. This requires decoding every `DefPathHash`
             // stored in this crate.
             let map = self.expn_hash_map.get_or_init(|| {
-                let end_id = self.root.expn_hashes.size() as u32;
-                let mut map =
-                    UnhashMap::with_capacity_and_hasher(end_id as usize, Default::default());
-                for i in 0..end_id {
+                let ids = match self.blob.links() {
+                    Some(links) => links.expansions(),
+                    None => 0..self.root.expn_hashes.size() as u32,
+                };
+                let mut map = UnhashMap::with_capacity_and_hasher(ids.len(), Default::default());
+                for i in ids {
                     let i = ExpnIndex::from_u32(i);
-                    if let Some(hash) = self.root.expn_hashes.get(self, i) {
-                        map.insert(hash.decode((self, tcx)), i);
+                    if let Some(hash) = self.opt_expn_hash(tcx, i) {
+                        map.insert(hash, i);
                     }
                 }
                 map
@@ -1724,7 +1869,7 @@ impl CrateMetadata {
             map[&hash]
         };
 
-        let data = self.root.expn_data.get(self, index).unwrap().decode((self, tcx));
+        let (data, _) = self.expn(tcx, index);
         rustc_span::hygiene::register_expn_id(self.cnum, index, data, hash)
     }
 
@@ -2012,8 +2157,10 @@ impl CrateMetadata {
             .decode(&blob)
             .map(|trait_impls| (trait_impls.trait_id, trait_impls.impls))
             .collect();
-        let alloc_decoding_state =
-            AllocDecodingState::new(root.interpret_alloc_index.decode(&blob).collect());
+        let alloc_decoding_state = AllocDecodingState::new(match blob.links() {
+            Some(links) => links.alloc_positions(&blob),
+            None => root.interpret_alloc_index.decode(&blob).collect(),
+        });
 
         // Pre-decode the DefPathHash->DefIndex table. This is a cheap operation
         // that does not copy any data. It just does some data verification.

@@ -1,5 +1,5 @@
 use std::fs::File;
-use std::io::{self, Write};
+use std::io::{self, Seek, Write};
 use std::marker::PhantomData;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -41,12 +41,16 @@ pub struct FileEncoder {
     buf: Box<[u8; BUF_SIZE]>,
     buffered: usize,
     flushed: usize,
-    file: File,
+    // `None` for `FileEncoder::in_memory`.
+    file: Option<File>,
     // This is used to implement delayed error handling, as described in the
     // comment on `trait Encoder`.
     res: Result<(), io::Error>,
     path: PathBuf,
     flush_strategy: Option<Box<dyn FnMut(&[u8]) + Send>>,
+    /// While this is set, flushed data is collected here instead of being written to the file,
+    /// see [`FileEncoder::hold_in_memory`].
+    held: Option<Vec<u8>>,
     #[cfg(debug_assertions)]
     finished: bool,
 }
@@ -64,9 +68,29 @@ impl FileEncoder {
             path: path.as_ref().into(),
             buffered: 0,
             flushed: 0,
-            file,
+            file: Some(file),
             res: Ok(()),
             flush_strategy: None,
+            held: None,
+            #[cfg(debug_assertions)]
+            finished: false,
+        })
+    }
+
+    /// Continues an existing file at `position`; everything after it is cut off.
+    pub fn resume<P: AsRef<Path>>(path: P, position: usize) -> io::Result<Self> {
+        let mut file = File::options().read(true).write(true).open(&path)?;
+        file.set_len(position as u64)?;
+        file.seek(io::SeekFrom::End(0))?;
+        Ok(FileEncoder {
+            buf: vec![0u8; BUF_SIZE].into_boxed_slice().try_into().unwrap(),
+            path: path.as_ref().into(),
+            buffered: 0,
+            flushed: position,
+            file: Some(file),
+            res: Ok(()),
+            flush_strategy: None,
+            held: None,
             #[cfg(debug_assertions)]
             finished: false,
         })
@@ -79,6 +103,49 @@ impl FileEncoder {
         let mut encoder = Self::new(path)?;
         encoder.flush_strategy = Some(strategy);
         Ok(encoder)
+    }
+
+    /// Collects everything that is encoded from here on in memory, so that it can still be
+    /// changed. [`FileEncoder::release`] writes it to the file.
+    pub fn hold_in_memory(&mut self) {
+        self.flush();
+        self.held = Some(Vec::new());
+    }
+
+    /// An encoder without a file. Use [`FileEncoder::take_held`] to get the data.
+    pub fn in_memory() -> Self {
+        FileEncoder {
+            buf: vec![0u8; BUF_SIZE].into_boxed_slice().try_into().unwrap(),
+            path: PathBuf::new(),
+            buffered: 0,
+            flushed: 0,
+            file: None,
+            res: Ok(()),
+            flush_strategy: None,
+            held: Some(Vec::new()),
+            #[cfg(debug_assertions)]
+            finished: false,
+        }
+    }
+
+    /// Ends an encoder without a file.
+    pub fn take_held(&mut self) -> Vec<u8> {
+        self.flush();
+        #[cfg(debug_assertions)]
+        {
+            self.finished = true;
+        }
+        self.held.take().expect("nothing is held")
+    }
+
+    /// Ends [`FileEncoder::hold_in_memory`]: `patch` can change and extend the collected data,
+    /// which is then written.
+    pub fn release(&mut self, patch: impl FnOnce(&mut Vec<u8>)) {
+        self.flush();
+        let mut held = self.held.take().expect("nothing is held");
+        self.flushed -= held.len();
+        patch(&mut held);
+        self.write_all(&held);
     }
 
     #[inline]
@@ -96,8 +163,14 @@ impl FileEncoder {
         {
             self.finished = false;
         }
+        if let Some(held) = &mut self.held {
+            held.extend_from_slice(&self.buf[..self.buffered]);
+            self.flushed += self.buffered;
+            self.buffered = 0;
+            return;
+        }
         if self.res.is_ok() {
-            self.res = self.file.write_all(&self.buf[..self.buffered]);
+            self.res = self.file.as_mut().unwrap().write_all(&self.buf[..self.buffered]);
         }
         self.flushed += self.buffered;
         if let Some(f) = &mut self.flush_strategy {
@@ -108,7 +181,7 @@ impl FileEncoder {
 
     #[inline]
     pub fn file(&self) -> &File {
-        &self.file
+        self.file.as_ref().unwrap()
     }
 
     #[inline]
@@ -129,9 +202,12 @@ impl FileEncoder {
         if let Some(dest) = self.buf.get_mut(..buf.len()) {
             dest.copy_from_slice(buf);
             self.buffered += buf.len();
+        } else if let Some(held) = &mut self.held {
+            held.extend_from_slice(buf);
+            self.flushed += buf.len();
         } else {
             if self.res.is_ok() {
-                self.res = self.file.write_all(buf);
+                self.res = self.file.as_mut().unwrap().write_all(buf);
                 if let Some(f) = &mut self.flush_strategy {
                     f(buf);
                 }

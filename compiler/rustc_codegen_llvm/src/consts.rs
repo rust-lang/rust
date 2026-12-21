@@ -3,6 +3,7 @@ use std::ops::Range;
 use rustc_abi::{Align, ExternAbi, HasDataLayout, Primitive, Scalar, Size, WrappingRange};
 use rustc_attr_ir::Linkage;
 use rustc_attr_ir::lang_items::LangItem;
+use rustc_codegen_ssa::back::line_patch;
 use rustc_codegen_ssa::common;
 use rustc_codegen_ssa::traits::*;
 use rustc_hir::def::DefKind;
@@ -300,7 +301,8 @@ impl<'ll> CodegenCx<'ll, '_> {
         kind: Option<&str>,
     ) -> Value<'ll> {
         let gv = match kind {
-            Some(kind) if !self.tcx.sess.fewer_names() => {
+            // `-Zincremental-patch-lines` finds `core::panic::Location` constants by name.
+            Some(kind) if !self.tcx.sess.fewer_names() || kind == line_patch::CALLER_LOCATION => {
                 let name = self.generate_local_symbol_name(kind);
                 self.define_global(&name, self.val_ty(cv)).unwrap_or_else(|| {
                     bug!("symbol `{}` is already defined", name);
@@ -326,7 +328,14 @@ impl<'ll> CodegenCx<'ll, '_> {
         align: Align,
         kind: Option<&str>,
     ) -> Value<'ll> {
-        if let Some(&gv) = self.const_globals.borrow().get(&cv) {
+        // `core::panic::Location` constants that `-Zincremental-patch-lines` patches are not
+        // shared with other constants.
+        let globals = if kind == Some(line_patch::CALLER_LOCATION) {
+            &self.caller_location_globals
+        } else {
+            &self.const_globals
+        };
+        if let Some(&gv) = globals.borrow().get(&cv) {
             unsafe {
                 // Upgrade the alignment in cases where the same constant is used with different
                 // alignment requirements
@@ -340,7 +349,7 @@ impl<'ll> CodegenCx<'ll, '_> {
         let gv = self.static_addr_of_mut(cv, align, kind);
         llvm::set_global_constant(gv, true);
 
-        self.const_globals.borrow_mut().insert(cv, gv);
+        globals.borrow_mut().insert(cv, gv);
         gv
     }
 

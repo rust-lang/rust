@@ -582,11 +582,11 @@ fn hex_encode(data: &[u8]) -> String {
 
 pub(crate) fn file_metadata<'ll>(cx: &CodegenCx<'ll, '_>, source_file: &SourceFile) -> &'ll DIFile {
     let cache_key = Some((source_file.stable_id, source_file.src_hash));
-    return debug_context(cx)
-        .created_files
-        .borrow_mut()
-        .entry(cache_key)
-        .or_insert_with(|| alloc_new_file_metadata(cx, source_file));
+    return debug_context(cx).created_files.borrow_mut().entry(cache_key).or_insert_with(|| {
+        let dbg_cx = debug_context(cx);
+        dbg_cx.created_file_ids.borrow_mut().push((source_file.stable_id, source_file.src_hash));
+        alloc_new_file_metadata(cx, source_file)
+    });
 
     #[instrument(skip(cx, source_file), level = "debug")]
     fn alloc_new_file_metadata<'ll>(

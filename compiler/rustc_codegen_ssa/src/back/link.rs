@@ -550,6 +550,9 @@ fn link_rlib<'a>(
     tmpdir: &TempDir,
 ) -> Box<dyn ArchiveBuilder + 'a> {
     let mut ab = archive_builder_builder.new_archive_builder(sess);
+    if flavor == RlibFlavor::Normal {
+        ab.align_members();
+    }
 
     // Pre-compute the list of Rust object filenames and materialize the rmeta-link
     // wrapper file before any `add_file` calls. This lets the rmeta-link member be

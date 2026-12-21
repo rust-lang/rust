@@ -6,13 +6,17 @@ fn node(kind: DepKind, first: u64, second: u64) -> DepNode {
 
 fn single_kind_graph(nodes: Vec<DepNode>) -> SerializedDepGraph {
     let kind = nodes[0].kind;
-    let nodes = IndexVec::from_raw(nodes);
+    // The graph borrows its data, because it can be mapped from a file.
+    let nodes: &'static IndexSlice<_, DepNode> = IndexSlice::from_raw(nodes.leak());
     let mut kinds = Vec::new();
     kinds.resize_with(DepKind::NUM_VARIANTS, LazyKindIndex::default);
     kinds[kind.as_usize()].len = nodes.len() as u32;
     SerializedDepGraph {
         live_node_count: nodes.len(),
-        reverse_index: LazyNodeIndex { nodes_by_kind: nodes.indices().map(Some).collect(), kinds },
+        reverse_index: LazyNodeIndex {
+            nodes_by_kind: nodes.indices().map(Some).collect::<Vec<_>>().leak(),
+            kinds,
+        },
         nodes,
         ..Default::default()
     }

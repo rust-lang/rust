@@ -76,6 +76,10 @@ pub struct LintStore {
     /// They benefit from incremental compilation.
     pub(crate) late_lint_mod_passes: Vec<LateLintPassFactory>,
 
+    /// Like `late_lint_mod_passes`, for passes that keep no state between items, so that they can
+    /// run on each item separately.
+    pub(crate) late_lint_item_passes: Vec<LateLintPassFactory>,
+
     /// Lints indexed by name.
     by_name: UnordMap<LintName, TargetLint>,
 
@@ -199,6 +203,7 @@ impl LintStore {
             early_lint_passes: vec![],
             late_lint_passes: vec![],
             late_lint_mod_passes: vec![],
+            late_lint_item_passes: vec![],
             by_name: Default::default(),
             lint_groups: Default::default(),
         }
@@ -243,6 +248,11 @@ impl LintStore {
     /// See the comment on `LintStore::late_lint_mod_passes`.
     pub fn register_late_lint_mod_pass(&mut self, pass: LateLintPassFactory) {
         self.late_lint_mod_passes.push(pass);
+    }
+
+    /// See the comment on `LintStore::late_lint_item_passes`.
+    pub fn register_late_lint_item_pass(&mut self, pass: LateLintPassFactory) {
+        self.late_lint_item_passes.push(pass);
     }
 
     /// Helper method for register_early/late_pass

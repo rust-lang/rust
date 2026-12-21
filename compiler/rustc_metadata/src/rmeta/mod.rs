@@ -51,7 +51,7 @@ use rustc_span::edition::Edition;
 use rustc_span::hygiene::{DecodedSyntaxContext, ExpnIndex, MacroKind, SyntaxContextKey};
 use rustc_span::{self, ExpnData, ExpnHash, ExpnId, Ident, Span, Symbol};
 use rustc_target::spec::{PanicStrategy, TargetTuple};
-use table::TableBuilder;
+use table::{IsDefault, TableBuilder};
 
 use crate::eii::EiiMapEncodedKeyValue;
 use crate::rmeta::parameterized::EncodeFrom;
@@ -60,6 +60,7 @@ use crate::rmeta::remapped_def_id::RemappedRawDefId;
 mod decoder;
 mod def_path_hash_map;
 mod encoder;
+mod link;
 mod parameterized;
 mod table;
 
@@ -70,7 +71,7 @@ pub(crate) fn rustc_version(cfg_version: &'static str) -> String {
 /// Metadata encoding version.
 /// N.B., increment this if you change the format of metadata such that
 /// the rustc version can't be found to compare with `rustc_version()`.
-const METADATA_VERSION: u8 = 12;
+const METADATA_VERSION: u8 = 14;
 
 /// Metadata header which includes `METADATA_VERSION`.
 ///
@@ -87,7 +88,10 @@ const ROOT_POS_OFFSET: usize = METADATA_HEADER.len();
 const ROOT_POS_LEN: usize = size_of::<u64>();
 const UNHASHED_POS_OFFSET: usize = ROOT_POS_OFFSET + ROOT_POS_LEN;
 const UNHASHED_POS_LEN: usize = size_of::<u64>();
-const CRATE_HASH_OFFSET: usize = UNHASHED_POS_OFFSET + UNHASHED_POS_LEN;
+/// Position of the directory of the link tables (u64), 0 if there are none. See `link`.
+const LINK_POS_OFFSET: usize = UNHASHED_POS_OFFSET + UNHASHED_POS_LEN;
+const LINK_POS_LEN: usize = size_of::<u64>();
+const CRATE_HASH_OFFSET: usize = LINK_POS_OFFSET + LINK_POS_LEN;
 const CRATE_HASH_LEN: usize = size_of::<Fingerprint>();
 const VERSION_OFFSET: usize = CRATE_HASH_OFFSET + CRATE_HASH_LEN;
 
@@ -585,6 +589,42 @@ macro_rules! define_tables {
             }
         }
 
+        // Tables are numbered for linked metadata, the optional ones start at 128.
+        impl TableBuilders {
+            fn expect_reuse(&mut self) {
+                $(self.$name1.expect_reuse();)+
+                $(self.$name2.expect_reuse();)+
+            }
+
+            fn reuse(&mut self, old: &link::OldTables<'_>) {
+                $(self.$name1.reuse(${index()}, old);)+
+                $(self.$name2.reuse(128 + ${index()}, old);)+
+            }
+        }
+
+        impl LazyTables {
+            /// Number, position, width and length of every table.
+            fn places(&self) -> Vec<[u32; 4]> {
+                let place = |table: u8, position: NonZero<usize>, width: usize, len: usize| {
+                    [table as u32, position.get() as u32, width as u32, len as u32]
+                };
+                vec![
+                    $(place(
+                        ${index()},
+                        self.$name1.position,
+                        self.$name1.width_and_sparse,
+                        self.$name1.len,
+                    ),)+
+                    $(place(
+                        128 + ${index()},
+                        self.$name2.position,
+                        self.$name2.width_and_sparse,
+                        self.$name2.len,
+                    ),)+
+                ]
+            }
+        }
+
         impl<'tcx, 'b> TableWriter<'tcx, 'b> {
             $(
                 /// Records a value into the corresponding `TableBuilders` field, encoding it in
@@ -595,7 +635,11 @@ macro_rules! define_tables {
                 {
                     let encoded = <$T1 as EncodeFrom<'tcx, T>>::encode_from(self.encoder, v);
                     let idx = self.encoder.local_defs_remapping.map_local_def_id(i);
-                    self.encoder.tables.$name1.set(idx, encoded);
+                    let value: $T1 = encoded;
+                    if !IsDefault::is_default(&value) {
+                        self.encoder.record_cell(${index()}, idx.index.as_u32());
+                    }
+                    self.encoder.tables.$name1.set(idx, value);
                 }
             )+
             $(
@@ -607,7 +651,11 @@ macro_rules! define_tables {
                 {
                     let encoded = <$T2 as EncodeFrom<'tcx, T>>::encode_from(self.encoder, v);
                     let idx = self.encoder.local_defs_remapping.map_local_def_id(i);
-                    self.encoder.tables.$name2.set(idx, Some(encoded));
+                    let value: Option<$T2> = Some(encoded);
+                    if !IsDefault::is_default(&value) {
+                        self.encoder.record_cell(128 + ${index()}, idx.index.as_u32());
+                    }
+                    self.encoder.tables.$name2.set(idx, value);
                 }
             )+
         }

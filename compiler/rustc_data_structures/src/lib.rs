@@ -60,6 +60,7 @@ pub mod flock;
 pub mod frozen;
 pub mod fx;
 pub mod graph;
+pub mod incr_experiments;
 pub mod intern;
 pub mod jobserver;
 pub mod marker;

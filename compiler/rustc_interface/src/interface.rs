@@ -41,6 +41,9 @@ pub struct Compiler {
 
     /// A reference to the current `GlobalCtxt` which we pass on to `GlobalCtxt`.
     pub(crate) current_gcx: CurrentGcx,
+
+    /// See [`Config::exits_after_compiling`].
+    pub(crate) exits_after_compiling: bool,
 }
 
 /// Converts strings provided as `--cfg [cfgspec]` into a `Cfg`.
@@ -372,6 +375,10 @@ pub struct Config {
     /// enabled. Makes it so that "please report a bug" is hidden, as ICEs with
     /// internal features are wontfix, and they are usually the cause of the ICEs.
     pub using_internal_features: &'static std::sync::atomic::AtomicBool,
+
+    /// The process exits soon after the compilation, so the memory of the global context does not
+    /// need to be freed.
+    pub exits_after_compiling: bool,
 }
 
 // JUSTIFICATION: before session exists, only config
@@ -418,7 +425,7 @@ pub fn run_compiler<R: Send>(config: Config, f: impl FnOnce(&Compiler) -> R + Se
 
             let temps_dir = config.opts.unstable_opts.temps_dir.as_deref().map(PathBuf::from);
 
-            let early_sess =
+            let mut early_sess =
                 rustc_session::build_early_session(config.opts, target, config.ice_file);
 
             let mut codegen_backend = match config.make_codegen_backend {
@@ -434,6 +441,9 @@ pub fn run_compiler<R: Send>(config: Config, f: impl FnOnce(&Compiler) -> R + Se
                     make_codegen_backend(&early_sess)
                 }
             };
+            if codegen_backend.name() != "llvm" {
+                disable_incr_experiments(&mut early_sess.opts.unstable_opts);
+            }
             let (codegen_backend_init, target_config) = codegen_backend.init(&early_sess);
 
             let mut sess = rustc_session::build_session(
@@ -449,6 +459,8 @@ pub fn run_compiler<R: Send>(config: Config, f: impl FnOnce(&Compiler) -> R + Se
                 util::rustc_version_str().unwrap_or("unknown"),
                 config.using_internal_features,
             );
+
+            set_incr_experiments(&sess);
 
             // STACK_SIZE is setup in run_in_thread_pool_with_globals, before arriving here.
             sess.opts.recommended_stack_size = *util::STACK_SIZE.get().unwrap();
@@ -501,6 +513,7 @@ pub fn run_compiler<R: Send>(config: Config, f: impl FnOnce(&Compiler) -> R + Se
                 codegen_backend,
                 override_queries: config.override_queries,
                 current_gcx,
+                exits_after_compiling: config.exits_after_compiling,
             };
 
             // There are two paths out of `f`.
@@ -567,4 +580,48 @@ pub fn try_print_query_stack(limit_frames: Option<usize>, file: Option<std::fs::
     } else {
         eprintln!("end of query stack");
     }
+}
+
+/// The incremental experiments only support the LLVM backend.
+fn disable_incr_experiments(o: &mut config::UnstableOptions) {
+    o.incremental_push_dep_graph = false;
+    o.incremental_dep_graph_delta = false;
+    o.incremental_cache_delta = false;
+    o.relative_expn_hash = false;
+    o.late_line_column = false;
+    o.incremental_mono_items = false;
+    o.incremental_item_checks = false;
+    o.linked_metadata = false;
+    o.incremental_patch_lines = false;
+    o.incremental_aligned_rlib = false;
+    o.incremental_thin_rlib = false;
+}
+
+/// Makes the switches of the incremental experiments available where no `Session` is at hand.
+fn set_incr_experiments(sess: &Session) {
+    use rustc_data_structures::incr_experiments as e;
+    let o = &sess.opts.unstable_opts;
+    let compact = o.incremental_compact.as_deref();
+    let mut flags = 0;
+    let mut set = |on: bool, flag: u32| {
+        if on {
+            flags |= flag;
+        }
+    };
+    set(o.incremental_push_dep_graph, e::PUSH_DEP_GRAPH);
+    set(o.incremental_dep_graph_delta, e::DEP_GRAPH_DELTA);
+    set(o.incremental_cache_delta, e::CACHE_DELTA);
+    set(o.relative_expn_hash, e::RELATIVE_EXPN_HASH);
+    set(o.relative_expn_hash && sess.opts.incremental.is_some(), e::CALL_SITE_PARENTS);
+    set(o.late_line_column, e::LATE_LINE_COLUMN);
+    set(o.incremental_mono_items, e::MONO_ITEMS);
+    set(o.incremental_item_checks, e::ITEM_CHECKS);
+    set(o.linked_metadata, e::LINKED_METADATA);
+    set(o.incremental_experiment_stats, e::STATS);
+    set(o.incremental_experiment_verify, e::VERIFY);
+    set(o.incremental_red_cause, e::RED_CAUSE);
+    set(o.incremental_phases, e::PHASES);
+    set(matches!(compact, Some("all" | "cache")), e::COMPACT_CACHE);
+    set(matches!(compact, Some("all" | "graph")), e::COMPACT_GRAPH);
+    e::set(flags);
 }

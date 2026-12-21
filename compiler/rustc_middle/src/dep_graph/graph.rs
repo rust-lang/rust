@@ -2,17 +2,18 @@ use std::assert_matches;
 use std::cell::Cell;
 use std::fmt::Debug;
 use std::hash::Hash;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use rustc_data_structures::fingerprint::{Fingerprint, PackedFingerprint};
-use rustc_data_structures::fx::FxHashSet;
+use rustc_data_structures::fx::{FxHashMap, FxHashSet};
 use rustc_data_structures::profiling::{QueryInvocationId, SelfProfilerRef};
 use rustc_data_structures::sharded::ShardedHashMap;
 use rustc_data_structures::stable_hash::{StableHash, StableHasher};
 use rustc_data_structures::sync::{AtomicU64, Lock, WorkerLocal};
 use rustc_data_structures::unord::UnordMap;
 use rustc_errors::DiagInner;
+use rustc_hir::def::DefKind;
 use rustc_index::IndexVec;
 use rustc_macros::{Decodable, Encodable};
 use rustc_serialize::opaque::{FileEncodeResult, FileEncoder};
@@ -26,6 +27,7 @@ use {super::debug::EdgeFilter, std::env};
 use super::edges::{ReadsRecorder, SMALL_READS_MAX, TaskReads};
 use super::retained::RetainedDepGraph;
 use super::serialized::{GraphEncoder, SerializedDepGraph, SerializedDepNodeIndex};
+use super::store::{DepGraphStore, StoreConfig, diff_sorted};
 use super::{DepKind, DepNode, WorkProductId, read_deps, with_deps};
 use crate::ich::StableHashState;
 use crate::ty::TyCtxt;
@@ -168,6 +170,68 @@ pub struct DepGraphData {
     /// Pool of read recorders, amortized across tasks. Global rather than per worker so the
     /// retained memory is bounded by the total number of concurrently recording tasks.
     read_recorder_pool: Lock<Vec<ReadsRecorder>>,
+
+    /// Experimental push mode (`-Zincremental-push-dep-graph`): set once red has been propagated
+    /// forward from the changed inputs. See [`DepGraph::push_propagate`].
+    push: OnceLock<PushState>,
+
+    /// Replaces `PushState::suspect` once red has been propagated a second time, see
+    /// [`DepGraph::push_refine`].
+    refined: OnceLock<Suspects>,
+
+    /// Replaces `refined` once red has been propagated before codegen, see
+    /// [`DepGraph::push_refine_codegen`].
+    codegen_refined: OnceLock<Suspects>,
+
+    /// Delta mode: previous-session nodes dropped by [`DepGraph::push_finish`].
+    delta_dropped: OnceLock<FxHashSet<u32>>,
+}
+
+/// Result of [`DepGraph::push_propagate`].
+struct PushState {
+    suspects: Suspects,
+    /// The nodes that were red before the propagation started.
+    red: Vec<u32>,
+    /// Previous-session nodes that depend on a `SideEffect` node, directly or not. The side effects
+    /// must be replayed when the node is marked green.
+    reaches_side_effect: Vec<bool>,
+}
+
+/// Previous-session nodes that may have changed: reachable from a red node, or from an input that
+/// was not executed yet, without being proven green by re-execution. Every other previous-session
+/// node is green by construction.
+struct Suspects {
+    is_suspect: Vec<bool>,
+    /// The indices set in `is_suspect`.
+    list: Vec<u32>,
+}
+
+/// Experimental push mode for incremental compilation, enabled with `-Zincremental-push-dep-graph`.
+pub(crate) fn push_dg_enabled() -> bool {
+    rustc_data_structures::incr_experiments::push_dep_graph()
+}
+
+/// Prints when parts of the work start and end (`-Zincremental-phases`), in order to assign the
+/// samples of a profile to them.
+pub struct Phases(Option<std::time::Instant>);
+
+impl Phases {
+    pub fn start() -> Self {
+        Phases(rustc_data_structures::incr_experiments::phases().then(std::time::Instant::now))
+    }
+
+    /// Ends the current part and starts the next one.
+    pub fn done(&mut self, name: &str) {
+        if let Some(start) = &mut self.0 {
+            let end = std::time::Instant::now();
+            eprintln!("PHASE {name} | {start:?} | {end:?}");
+            *start = std::time::Instant::now();
+        }
+    }
+}
+
+fn push_stats_enabled() -> bool {
+    rustc_data_structures::incr_experiments::stats()
 }
 
 pub fn hash_result<R>(hcx: &mut StableHashState<'_>, result: &R) -> Fingerprint
@@ -185,13 +249,65 @@ impl DepGraph {
         prev_graph: Arc<SerializedDepGraph>,
         prev_work_products: WorkProductMap,
         encoder: FileEncoder,
+        store_config: Option<StoreConfig>,
     ) -> DepGraph {
         let prev_index_space_len = prev_graph.index_space_len();
 
-        let current =
-            CurrentDepGraph::new(session, prev_index_space_len, encoder, Arc::clone(&prev_graph));
+        let current = CurrentDepGraph::new(
+            session,
+            prev_index_space_len,
+            encoder,
+            Arc::clone(&prev_graph),
+            store_config,
+        );
 
         let colors = DepNodeColorMap::new(prev_index_space_len);
+
+        if current.encoder.identity() {
+            // Push mode: previous-session nodes keep their index, including the two reserved
+            // nodes, which are re-created at their fixed indices.
+            current.encoder.send_new_at(
+                DepNodeIndex::SINGLETON_ZERO_DEPS_ANON_NODE,
+                DepNode {
+                    kind: DepKind::AnonZeroDeps,
+                    key_fingerprint: current.anon_id_seed.into(),
+                },
+                Fingerprint::ZERO,
+                &[],
+            );
+            current.encoder.send_new_at(
+                DepNodeIndex::FOREVER_RED_NODE,
+                DepNode { kind: DepKind::Red, key_fingerprint: Fingerprint::ZERO.into() },
+                Fingerprint::ZERO,
+                &[],
+            );
+            let zero = SerializedDepNodeIndex::from_u32(0);
+            let result = colors.try_set_color(
+                zero,
+                DesiredColor::Green { index: DepNodeIndex::SINGLETON_ZERO_DEPS_ANON_NODE },
+            );
+            assert_matches!(result, TrySetColorResult::Success);
+            let result =
+                colors.try_set_color(SerializedDepNodeIndex::from_u32(1), DesiredColor::Red);
+            assert_matches!(result, TrySetColorResult::Success);
+            return DepGraph {
+                prof: session.prof.clone(),
+                data: Some(Arc::new(DepGraphData {
+                    previous_work_products: prev_work_products,
+                    current,
+                    previous: prev_graph,
+                    colors,
+                    debug_loaded_from_disk: Default::default(),
+                    green_edge_buf: WorkerLocal::default(),
+                    read_recorder_pool: Lock::new(Vec::new()),
+                    push: OnceLock::new(),
+                    refined: OnceLock::new(),
+                    codegen_refined: OnceLock::new(),
+                    delta_dropped: OnceLock::new(),
+                })),
+                virtual_dep_node_index: Arc::new(AtomicU32::new(0)),
+            };
+        }
 
         // Instantiate a node with zero dependencies only once for anonymous queries.
         let _green_node_index = current.alloc_new_node(
@@ -227,6 +343,10 @@ impl DepGraph {
                 debug_loaded_from_disk: Default::default(),
                 green_edge_buf: WorkerLocal::default(),
                 read_recorder_pool: Lock::new(Vec::new()),
+                push: OnceLock::new(),
+                refined: OnceLock::new(),
+                codegen_refined: OnceLock::new(),
+                delta_dropped: OnceLock::new(),
             })),
             virtual_dep_node_index: Arc::new(AtomicU32::new(0)),
         }
@@ -408,8 +528,15 @@ impl DepGraphData {
         };
 
         let edges: &[DepNodeIndex] = task_deps.as_ref().map_or(&[], |deps| deps.edges());
+        let mut phases = (dep_node.kind == DepKind::Metadata).then(Phases::start);
         let dep_node_index =
             self.hash_result_and_alloc_node(tcx, dep_node, edges, &result, hash_result);
+        if let Some(phases) = &mut phases {
+            phases.done("dependency list: write the node");
+            if push_stats_enabled() {
+                eprintln!("PUSH-DG metadata node: {} edges", edges.len());
+            }
+        }
         if let Some(TaskDeps { reads: TaskReads::Recorded(recorder), .. }) = task_deps {
             recorder.release(&self.read_recorder_pool);
         }
@@ -513,6 +640,11 @@ impl DepGraphData {
         hashing_timer.finish_with_query_invocation_id(dep_node_index.into());
         dep_node_index
     }
+}
+
+/// Experiment: `-Zincremental-red-cause` prints why a previous node could not be marked green.
+fn red_cause_enabled() -> bool {
+    rustc_data_structures::incr_experiments::red_cause()
 }
 
 impl DepGraph {
@@ -847,6 +979,250 @@ impl DepGraphData {
         }
     }
 
+    /// Push mode: is this previous-session node green by construction?
+    #[inline]
+    fn push_clean(&self, prev_index: SerializedDepNodeIndex) -> bool {
+        self.suspects().is_some_and(|suspects| !suspects.is_suspect[prev_index.as_usize()])
+    }
+
+    #[inline]
+    fn suspects(&self) -> Option<&Suspects> {
+        self.codegen_refined
+            .get()
+            .or_else(|| self.refined.get())
+            .or_else(|| self.push.get().map(|push| &push.suspects))
+    }
+
+    /// Push mode: the nodes of `base` that depend on something red, on a node in `red` or on an
+    /// input that was not executed yet, without proven green nodes in between. Nothing is executed.
+    fn propagate_red<'a>(
+        &self,
+        tcx: TyCtxt<'_>,
+        base: &Suspects,
+        red: impl Iterator<Item = &'a u32>,
+    ) -> Suspects {
+        let prev = &*self.previous;
+        let idx = SerializedDepNodeIndex::from_u32;
+        let deps = Dependents::new(prev);
+        let mut is_suspect = vec![false; prev.index_space_len()];
+        let mut list: Vec<u32> = Vec::new();
+        let unknown = |i: u32| matches!(self.colors.get(idx(i)), DepNodeColor::Unknown);
+
+        let add_dependents = |i: u32, is_suspect: &mut Vec<bool>, list: &mut Vec<u32>| {
+            let is_suspect = Cell::from_mut(&mut is_suspect[..]).as_slice_of_cells();
+            deps.for_each(
+                prev,
+                i as usize,
+                |d| is_suspect[d].get() || !base.is_suspect[d],
+                |d| {
+                    if unknown(d as u32) {
+                        is_suspect[d].set(true);
+                        list.push(d as u32);
+                    }
+                },
+            )
+        };
+        // The always-red node is a seed too.
+        add_dependents(1, &mut is_suspect, &mut list);
+        for &i in red {
+            add_dependents(i, &mut is_suspect, &mut list);
+        }
+        for &i in &base.list {
+            if tcx.is_eval_always(prev.index_to_node(idx(i)).kind)
+                && unknown(i)
+                && !is_suspect[i as usize]
+            {
+                is_suspect[i as usize] = true;
+                list.push(i);
+            }
+        }
+        let mut next = 0;
+        while let Some(&i) = list.get(next) {
+            next += 1;
+            add_dependents(i, &mut is_suspect, &mut list);
+        }
+        Suspects { is_suspect, list }
+    }
+
+    /// Push mode: marks a node that is green by construction as green, without looking at its
+    /// dependencies. Its side effects are replayed, as `try_mark_previous_green` would.
+    fn mark_clean_green<'tcx>(
+        &self,
+        tcx: TyCtxt<'tcx>,
+        prev_index: SerializedDepNodeIndex,
+    ) -> Option<DepNodeIndex> {
+        let index = DepNodeIndex::from_u32(prev_index.as_u32());
+        match self.colors.try_set_color(prev_index, DesiredColor::Green { index }) {
+            TrySetColorResult::Success => {
+                if self.push.get().unwrap().reaches_side_effect[prev_index.as_usize()] {
+                    self.replay_side_effects_below(tcx, prev_index);
+                }
+                Some(index)
+            }
+            TrySetColorResult::AlreadyGreen { index } => Some(index),
+            TrySetColorResult::AlreadyRed => None,
+        }
+    }
+
+    /// Replays the side effects of a clean node and of everything that it depends on. They must not
+    /// wait until the session is finished: lint expectations and used features are checked before.
+    fn replay_side_effects_below<'tcx>(
+        &self,
+        tcx: TyCtxt<'tcx>,
+        prev_index: SerializedDepNodeIndex,
+    ) {
+        let reaches_side_effect = &self.push.get().unwrap().reaches_side_effect;
+        let mut stack = vec![prev_index];
+        while let Some(node) = stack.pop() {
+            self.replay_side_effects_of(tcx, node);
+            for dep in self.previous.edge_targets_from(node) {
+                // Dependencies of a clean node are clean, and those with a color were handled when
+                // they got it.
+                if reaches_side_effect[dep.as_usize()]
+                    && matches!(self.colors.get(dep), DepNodeColor::Unknown)
+                {
+                    let index = DepNodeIndex::from_u32(dep.as_u32());
+                    if let TrySetColorResult::Success =
+                        self.colors.try_set_color(dep, DesiredColor::Green { index })
+                    {
+                        stack.push(dep);
+                    }
+                }
+            }
+        }
+    }
+
+    fn replay_side_effects_of<'tcx>(&self, tcx: TyCtxt<'tcx>, prev_index: SerializedDepNodeIndex) {
+        for dep in self.previous.edge_targets_from(prev_index) {
+            if self.previous.index_to_node(dep).kind == DepKind::SideEffect
+                && matches!(self.colors.get(dep), DepNodeColor::Unknown)
+            {
+                self.force_side_effect(tcx, dep);
+            }
+        }
+    }
+
+    /// Experimental (`-Zincremental-experiment-stats`): how far does "red" reach in the previous
+    /// dep graph when propagated forward along reversed edges? Printed at the end of the session.
+    #[allow(rustc::potential_query_instability)] // diagnostic output only, sorted
+    fn print_red_reach_stats<'tcx>(&self, tcx: TyCtxt<'tcx>) {
+        let start = std::time::Instant::now();
+        let prev = &*self.previous;
+        let n = prev.index_space_len();
+        // Reverse adjacency (dependents) in CSR form.
+        let mut offsets = vec![0u32; n + 1];
+        let mut edge_count = 0usize;
+        for i in 0..n {
+            for t in prev.edge_targets_from(SerializedDepNodeIndex::from_usize(i)) {
+                offsets[t.as_usize() + 1] += 1;
+                edge_count += 1;
+            }
+        }
+        for i in 0..n {
+            offsets[i + 1] += offsets[i];
+        }
+        let mut fill = offsets.clone();
+        let mut dependents = vec![0u32; edge_count];
+        for i in 0..n {
+            for t in prev.edge_targets_from(SerializedDepNodeIndex::from_usize(i)) {
+                let slot = &mut fill[t.as_usize()];
+                dependents[*slot as usize] = i as u32;
+                *slot += 1;
+            }
+        }
+        let build = start.elapsed();
+
+        let color = |i: usize| self.colors.get(SerializedDepNodeIndex::from_usize(i));
+        let (mut green, mut red, mut unknown) = (0usize, 0usize, 0usize);
+        for i in 0..n {
+            match color(i) {
+                DepNodeColor::Green(_) => green += 1,
+                DepNodeColor::Red => red += 1,
+                DepNodeColor::Unknown => unknown += 1,
+            }
+        }
+
+        // `cutoff`: stop at nodes this session proved green (what executing reached nodes and
+        // comparing their hashes would achieve); otherwise propagate through everything.
+        let reach = |cutoff: bool| {
+            let t = std::time::Instant::now();
+            let mut seen = vec![false; n];
+            let mut stack: Vec<u32> = Vec::new();
+            for i in 0..n {
+                if matches!(color(i), DepNodeColor::Red) {
+                    seen[i] = true;
+                    stack.push(i as u32);
+                }
+            }
+            let mut by_kind: FxHashMap<DepKind, usize> = FxHashMap::default();
+            let mut frontier: FxHashMap<DepKind, usize> = FxHashMap::default();
+            let mut frontier_seen = vec![false; n];
+            let mut count = 0usize;
+            while let Some(i) = stack.pop() {
+                let i = i as usize;
+                count += 1;
+                *by_kind
+                    .entry(prev.index_to_node(SerializedDepNodeIndex::from_usize(i)).kind)
+                    .or_default() += 1;
+                for &d in &dependents[offsets[i] as usize..offsets[i + 1] as usize] {
+                    let d = d as usize;
+                    if cutoff && matches!(color(d), DepNodeColor::Green(_)) {
+                        if !frontier_seen[d] {
+                            frontier_seen[d] = true;
+                            *frontier
+                                .entry(
+                                    prev.index_to_node(SerializedDepNodeIndex::from_usize(d)).kind,
+                                )
+                                .or_default() += 1;
+                        }
+                        continue;
+                    }
+                    if seen[d] {
+                        continue;
+                    }
+                    seen[d] = true;
+                    stack.push(d as u32);
+                }
+            }
+            let mut kinds: Vec<_> = by_kind.into_iter().collect();
+            kinds.sort_by(|a, b| b.1.cmp(&a.1));
+            let mut frontier: Vec<_> = frontier.into_iter().collect();
+            frontier.sort_by(|a, b| b.1.cmp(&a.1));
+            if cutoff {
+                eprintln!(
+                    "DG-STATS green frontier (dependents of red that had to be re-executed and \
+                     hash-compared): {} nodes; {}",
+                    frontier.iter().map(|x| x.1).sum::<usize>(),
+                    frontier
+                        .iter()
+                        .take(12)
+                        .map(|(k, c)| format!("{k:?}={c}"))
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                );
+            }
+            (count, kinds, t.elapsed())
+        };
+        eprintln!(
+            "DG-STATS prev nodes {n}, edges {edge_count}; colors at end: green {green}, red {red}, \
+             unknown {unknown}; reverse edges built in {build:?}"
+        );
+        for cutoff in [false, true] {
+            let (count, kinds, t) = reach(cutoff);
+            eprintln!(
+                "DG-STATS reach from red ({}): {count} nodes in {t:?}; top kinds: {}",
+                if cutoff { "stop at green" } else { "no cutoff" },
+                kinds
+                    .iter()
+                    .take(12)
+                    .map(|(k, c)| format!("{k:?}={c}"))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            );
+        }
+        let _ = tcx;
+    }
+
     fn promote_node_and_deps_to_current(
         &self,
         prev_index: SerializedDepNodeIndex,
@@ -868,6 +1244,12 @@ impl DepGraphData {
 }
 
 impl DepGraph {
+    /// Experimental: the index of `dep_node` in the previous session's dep graph, if it existed.
+    /// Used to load the previous value of a disk-cached query that is being recomputed.
+    pub fn prev_index_of(&self, dep_node: &DepNode) -> Option<SerializedDepNodeIndex> {
+        self.data.as_ref()?.previous.node_to_index_opt(dep_node)
+    }
+
     /// Checks whether a previous work product exists for `v` and, if
     /// so, return the path that leads to it. Used to skip doing work.
     pub fn previous_work_product(&self, v: &WorkProductId) -> Option<WorkProduct> {
@@ -905,6 +1287,27 @@ impl DepGraph {
     ) -> Option<(SerializedDepNodeIndex, DepNodeIndex)> {
         self.data()?.try_mark_green(tcx, dep_node)
     }
+
+    /// Like [`Self::try_mark_green`], with `hint` as a guess of the index of `dep_node` in the
+    /// previous session, which saves looking it up if it is right. Nodes keep their index from one
+    /// session to the next in push mode, see [`Self::keeps_prev_indices`].
+    pub fn try_mark_green_at<'tcx>(
+        &self,
+        tcx: TyCtxt<'tcx>,
+        dep_node: &DepNode,
+        hint: u32,
+    ) -> Option<(SerializedDepNodeIndex, DepNodeIndex)> {
+        let data = self.data()?;
+        let prev = &data.previous;
+        if (hint as usize) < prev.index_space_len()
+            && let prev_index = SerializedDepNodeIndex::from_u32(hint)
+            && prev.index_to_node(prev_index) == dep_node
+        {
+            data.try_mark_prev_green(tcx, prev_index)
+        } else {
+            data.try_mark_green(tcx, dep_node)
+        }
+    }
 }
 
 impl DepGraphData {
@@ -924,11 +1327,26 @@ impl DepGraphData {
         let prev_index = self.previous.node_to_index_opt(dep_node)?;
 
         debug_assert_eq!(self.previous.index_to_node(prev_index), dep_node);
+        self.try_mark_prev_green(tcx, prev_index)
+    }
 
+    /// The part of [`Self::try_mark_green`] after the node was found in the previous session.
+    fn try_mark_prev_green<'tcx>(
+        &self,
+        tcx: TyCtxt<'tcx>,
+        prev_index: SerializedDepNodeIndex,
+    ) -> Option<(SerializedDepNodeIndex, DepNodeIndex)> {
         match self.colors.get(prev_index) {
             DepNodeColor::Green(dep_node_index) => Some((prev_index, dep_node_index)),
             DepNodeColor::Red => None,
             DepNodeColor::Unknown => {
+                // Push mode: nodes outside the suspect region are green by construction.
+                if self.push_clean(prev_index) {
+                    return self
+                        .mark_clean_green(tcx, prev_index)
+                        .map(|dep_node_index| (prev_index, dep_node_index));
+                }
+
                 // This DepNode and the corresponding query invocation existed
                 // in the previous compilation session too, so we can try to
                 // mark it as green by recursively marking all of its
@@ -972,13 +1390,31 @@ impl DepGraphData {
 
                 // This dependency's result is different to the previous compilation session. We
                 // cannot mark this dep_node as green, so stop checking.
-                DepNodeColor::Red => return None,
+                DepNodeColor::Red => {
+                    if red_cause_enabled() {
+                        eprintln!(
+                            "RED-CAUSE {:?} <- {:?}",
+                            self.previous.index_to_node(prev_dep_node_index),
+                            self.previous.index_to_node(parent_dep_node_index)
+                        );
+                    }
+                    return None;
+                }
 
                 // We still need to determine this dependency's colour.
                 DepNodeColor::Unknown => {}
             }
 
             let parent_dep_node = self.previous.index_to_node(parent_dep_node_index);
+
+            // Push mode: nodes outside the suspect region are green by construction.
+            if parent_dep_node.kind != DepKind::SideEffect
+                && self.push_clean(parent_dep_node_index)
+                && let Some(parent_index) = self.mark_clean_green(tcx, parent_dep_node_index)
+            {
+                edges.push(parent_index);
+                continue;
+            }
 
             // If this dependency isn't eval_always, try to mark it green recursively.
             if !tcx.is_eval_always(parent_dep_node.kind)
@@ -1005,7 +1441,16 @@ impl DepGraphData {
                     edges.push(parent_index);
                     continue;
                 }
-                DepNodeColor::Red => return None,
+                DepNodeColor::Red => {
+                    if red_cause_enabled() {
+                        eprintln!(
+                            "RED-CAUSE {:?} <- {:?}",
+                            self.previous.index_to_node(prev_dep_node_index),
+                            parent_dep_node
+                        );
+                    }
+                    return None;
+                }
                 DepNodeColor::Unknown => {}
             }
 
@@ -1078,6 +1523,32 @@ impl DepGraph {
         let _prof_timer = tcx.prof.generic_activity("incr_comp_query_cache_promotion");
 
         let data = self.data.as_ref().unwrap();
+        if rustc_data_structures::incr_experiments::stats() {
+            data.print_red_reach_stats(tcx);
+        }
+        if let Some(dropped) = data.delta_dropped.get() {
+            // Nodes that were not marked in this session are green, unless they were dropped.
+            for kind in (1..=DepKind::MAX).map(DepKind::from_u16) {
+                let Some(promote_fn) = tcx.dep_kind_vtable(kind).promote_from_disk_fn else {
+                    continue;
+                };
+                for prev_index in data.previous.nodes_of_kind(kind) {
+                    let index = DepNodeIndex::from_u32(prev_index.as_u32());
+                    match data.colors.get(prev_index) {
+                        DepNodeColor::Red => continue,
+                        DepNodeColor::Green(_) => {}
+                        DepNodeColor::Unknown => {
+                            if dropped.contains(&prev_index.as_u32()) {
+                                continue;
+                            }
+                            data.colors.try_set_color(prev_index, DesiredColor::Green { index });
+                        }
+                    }
+                    promote_fn(tcx, *data.previous.index_to_node(prev_index), prev_index, index);
+                }
+            }
+            return;
+        }
         for prev_index in data.colors.values.indices() {
             match data.colors.get(prev_index) {
                 DepNodeColor::Green(dep_node_index) => {
@@ -1095,6 +1566,71 @@ impl DepGraph {
                 }
             }
         }
+    }
+
+    /// Push mode: nodes of the previous session have the same index in this session.
+    pub fn keeps_prev_indices(&self) -> bool {
+        self.data.as_ref().is_some_and(|data| data.current.encoder.identity())
+    }
+
+    /// Push mode, after [`Self::push_finish`]: is the result that the previous session stored for
+    /// this node still the result of the query?
+    pub fn prev_value_is_valid(&self, prev_index: SerializedDepNodeIndex) -> bool {
+        let data = self.data.as_ref().unwrap();
+        if prev_index.as_usize() >= data.previous.index_space_len() {
+            return false;
+        }
+        match data.colors.get(prev_index) {
+            DepNodeColor::Green(_) => true,
+            DepNodeColor::Red => false,
+            // Nodes that were not marked in this session are green, unless they were dropped.
+            DepNodeColor::Unknown => {
+                data.previous.index_to_node(prev_index).kind != DepKind::Null
+                    && data
+                        .delta_dropped
+                        .get()
+                        .is_some_and(|dropped| !dropped.contains(&prev_index.as_u32()))
+            }
+        }
+    }
+
+    /// Push mode, after [`Self::push_finish`]: the previous-session nodes for which
+    /// [`Self::prev_value_is_valid`] is false, in no particular order. `None` if that is not known.
+    pub fn prev_nodes_with_invalid_values(&self) -> Option<Vec<SerializedDepNodeIndex>> {
+        let data = self.data.as_ref()?;
+        let dropped = data.delta_dropped.get()?;
+        let prev = &*data.previous;
+        let unknown = |i| matches!(data.colors.get(i), DepNodeColor::Unknown);
+        let mut invalid: Vec<_> = (0..prev.index_space_len())
+            .map(SerializedDepNodeIndex::from_usize)
+            .filter(|&i| matches!(data.colors.get(i), DepNodeColor::Red))
+            .collect();
+        invalid.extend(prev.nodes_of_kind(DepKind::Null).filter(|&i| unknown(i)));
+        #[allow(rustc::potential_query_instability)] // the order does not matter
+        invalid.extend(
+            dropped
+                .iter()
+                .map(|&i| SerializedDepNodeIndex::from_u32(i))
+                .filter(|&i| unknown(i) && prev.index_to_node(i).kind != DepKind::Null),
+        );
+        Some(invalid)
+    }
+
+    pub(crate) fn valid_prev_nodes_of_kind(
+        &self,
+        kind: DepKind,
+        filter: impl Fn(SerializedDepNodeIndex) -> bool,
+    ) -> Vec<SerializedDepNodeIndex> {
+        let data = self.data.as_ref().unwrap();
+        data.previous
+            .nodes_of_kind(kind)
+            .filter(|&i| filter(i) && self.prev_value_is_valid(i))
+            .inspect(|&i| {
+                // Mark it, so that the value can be verified.
+                let index = DepNodeIndex::from_u32(i.as_u32());
+                data.colors.try_set_color(i, DesiredColor::Green { index });
+            })
+            .collect()
     }
 
     pub(crate) fn finish_encoding(&self) -> FileEncodeResult {
@@ -1225,6 +1761,7 @@ impl CurrentDepGraph {
         prev_index_space_len: usize,
         encoder: FileEncoder,
         previous: Arc<SerializedDepGraph>,
+        store_config: Option<StoreConfig>,
     ) -> Self {
         let mut stable_hasher = StableHasher::new();
         previous.session_count().hash(&mut stable_hasher);
@@ -1242,7 +1779,13 @@ impl CurrentDepGraph {
         let new_node_count_estimate = 102 * previous.live_node_count() / 100 + 200;
 
         CurrentDepGraph {
-            encoder: GraphEncoder::new(session, encoder, prev_index_space_len, previous),
+            encoder: GraphEncoder::new(
+                session,
+                encoder,
+                prev_index_space_len,
+                previous,
+                store_config,
+            ),
             anon_node_to_index: ShardedHashMap::with_capacity(
                 3 * new_node_count_estimate / 100, // Reserve capacity for 3% anon nodes
             ),
@@ -1480,5 +2023,768 @@ impl<'tcx> TyCtxt<'tcx> {
     #[inline(always)]
     fn is_eval_always(self, kind: DepKind) -> bool {
         self.dep_kind_vtable(kind).is_eval_always
+    }
+}
+
+/// Push mode: can this node of the previous session be executed before anything asked for it?
+///
+/// Most queries may only be executed once the dependencies that the asking query read before
+/// them are known to be unchanged. `const_conditions` of a function that is no longer `const`
+/// is a compiler bug for example, and so is `type_of` of an anonymous constant before the query
+/// that feeds it ran. Only list queries here that are valid for every definition that exists,
+/// or check that the current session is going to ask for the key.
+fn can_run_early(tcx: TyCtxt<'_>, node: &DepNode) -> bool {
+    match node.kind {
+        // Lookups in the results of name resolution.
+        DepKind::expn_that_defined
+        | DepKind::extern_mod_stmt_cnum
+        | DepKind::stripped_cfg_items
+        | DepKind::resolver_effective_visibilities
+        | DepKind::maybe_unused_trait_imports
+        | DepKind::all_local_trait_impls
+        | DepKind::local_trait_impls
+        | DepKind::macro_reachable_adts => true,
+        // Works for every kind of HIR owner. It creates definitions, so it is red in every session.
+        DepKind::resolve_bound_vars => node
+            .extract_def_id(tcx)
+            .and_then(|d| d.as_local())
+            .is_some_and(|d| tcx.opt_hir_owner_nodes(d).is_some()),
+        // The analysis asks for these for every body. Anonymous constants are left out because
+        // their type is fed, and other constants because they do not always have MIR.
+        DepKind::typeck_root | DepKind::thir_body | DepKind::mir_built => {
+            let Some(def_id) = node.extract_def_id(tcx).and_then(|d| d.as_local()) else {
+                return false;
+            };
+            let root = tcx.typeck_root_def_id_local(def_id);
+            let is_body = |d| tcx.hir_maybe_body_owned_by(d).is_some();
+            matches!(
+                tcx.def_kind(root),
+                DefKind::Fn | DefKind::AssocFn | DefKind::Static { nested: false, .. }
+            ) && is_body(root)
+                && (def_id == root
+                    || node.kind != DepKind::typeck_root
+                        && tcx.def_kind(def_id) == DefKind::Closure
+                        && is_body(def_id))
+        }
+        _ => false,
+    }
+}
+
+/// Reverse adjacency of the previous graph in CSR form: the dependents of node `i` are
+/// `dependents[offsets[i]..offsets[i + 1]]`.
+fn build_dependents(prev: &SerializedDepGraph) -> (Vec<u32>, Vec<u32>) {
+    let n = prev.index_space_len();
+    let mut offsets = vec![0u32; n + 1];
+    for i in 0..n {
+        for t in prev.edge_targets_from(SerializedDepNodeIndex::from_usize(i)) {
+            offsets[t.as_usize() + 1] += 1;
+        }
+    }
+    for i in 0..n {
+        offsets[i + 1] += offsets[i];
+    }
+    let mut fill = offsets.clone();
+    let mut dependents = vec![0u32; offsets[n] as usize];
+    for i in 0..n {
+        for t in prev.edge_targets_from(SerializedDepNodeIndex::from_usize(i)) {
+            let slot = &mut fill[t.as_usize()];
+            dependents[*slot as usize] = i as u32;
+            *slot += 1;
+        }
+    }
+    (offsets, dependents)
+}
+
+impl DepGraph {
+    /// Experimental push mode (`-Zincremental-push-dep-graph`). Called once the inputs are known
+    /// (after lowering). Starts from the previous-session nodes that are red so far, and from
+    /// inputs (`eval_always` nodes) that have not been executed yet, and walks forward along
+    /// reversed edges. A dependent that is valid to execute whatever changed (see
+    /// [`can_run_early`]) is re-executed and its result hash compared: if equal it is green and
+    /// propagation stops there, otherwise propagation continues through it. All other dependents
+    /// are only marked suspect and propagation continues through them. Afterwards, every node not
+    /// marked suspect is green by construction, and `try_mark_green` answers for it without walking
+    /// its dependencies. Suspect nodes are decided on demand, with their dependencies checked in
+    /// order, so a query is never executed for a key that nothing would ask it for any more.
+    #[allow(rustc::potential_query_instability)] // stats output only, sorted
+    pub fn push_propagate<'tcx>(&self, tcx: TyCtxt<'tcx>) {
+        let Some(data) = &self.data else { return };
+        if !data.current.encoder.identity() || data.push.get().is_some() {
+            return;
+        }
+        let _prof_timer = tcx.prof.generic_activity("push_dg_propagate");
+        let start = std::time::Instant::now();
+        let prev = &*data.previous;
+        let n = prev.index_space_len();
+        let idx = SerializedDepNodeIndex::from_usize;
+        let deps = Dependents::new(prev);
+        let built = start.elapsed();
+
+        let mut suspect = vec![false; n];
+        let mut pending = vec![false; n];
+        let mut queued = vec![false; n];
+        let mut deferred = vec![false; n];
+        let mut queue: std::collections::VecDeque<u32> = Default::default();
+
+        fn enqueue_dependents(
+            i: usize,
+            deps: &Dependents<'_>,
+            prev: &SerializedDepGraph,
+            colors: &DepNodeColorMap,
+            queued: &mut [bool],
+            queue: &mut std::collections::VecDeque<u32>,
+        ) {
+            let queued = Cell::from_mut(queued).as_slice_of_cells();
+            deps.for_each(
+                prev,
+                i,
+                |d| queued[d].get(),
+                |d| {
+                    let di = SerializedDepNodeIndex::from_usize(d);
+                    // Side effect nodes depend on the always-red node; they are replayed, not
+                    // propagated through.
+                    if prev.index_to_node(di).kind == DepKind::SideEffect
+                        || matches!(colors.get(di), DepNodeColor::Green(_))
+                    {
+                        return;
+                    }
+                    queued[d].set(true);
+                    queue.push_back(d as u32);
+                },
+            )
+        }
+
+        let (mut seeds_red, mut seeds_pending) = (0usize, 0usize);
+        let (mut inputs_green, mut inputs_red) = (0usize, 0usize);
+        let mut red_kinds: FxHashMap<DepKind, usize> = FxHashMap::default();
+        let mut forced_time: FxHashMap<DepKind, (usize, std::time::Duration)> =
+            FxHashMap::default();
+        let mut pending_kinds: FxHashMap<DepKind, usize> = FxHashMap::default();
+        for kind in (1..=DepKind::MAX).map(DepKind::from_u16) {
+            if kind == DepKind::SideEffect || !tcx.is_eval_always(kind) {
+                continue;
+            }
+            for di in prev.nodes_of_kind(kind) {
+                let i = di.as_usize();
+                if i < 2 || !matches!(data.colors.get(di), DepNodeColor::Unknown) {
+                    continue;
+                }
+                // Execute inputs that have not run yet, except the late roots of the
+                // pipeline, so that their dependents can be decided now.
+                let late = matches!(
+                    kind,
+                    DepKind::required_analysis
+                        | DepKind::collect_and_partition_mono_items
+                        | DepKind::mono_item_graph
+                        | DepKind::check_expectations
+                        | DepKind::diagnostic_hir_wf_check
+                        | DepKind::all_canonical_symbols
+                        // Only valid for modules, and a module can become something else.
+                        | DepKind::doc_link_resolutions
+                        | DepKind::doc_link_traits_in_scope
+                );
+                let vtable = tcx.dep_kind_vtable(kind);
+                if !late
+                    && vtable.force_from_dep_node_fn.is_some()
+                    && vtable.key_fingerprint_style.is_maybe_recoverable()
+                {
+                    let node = *prev.index_to_node(di);
+                    let frame = MarkFrame { index: di, parent: None };
+                    let t = std::time::Instant::now();
+                    tcx.try_force_from_dep_node(node, di, &frame);
+                    let e = forced_time.entry(kind).or_insert((0usize, std::time::Duration::ZERO));
+                    e.0 += 1;
+                    e.1 += t.elapsed();
+                    match data.colors.get(di) {
+                        DepNodeColor::Green(_) => {
+                            inputs_green += 1;
+                            continue;
+                        }
+                        // Picked up from the log below.
+                        DepNodeColor::Red => {
+                            inputs_red += 1;
+                            continue;
+                        }
+                        DepNodeColor::Unknown => {}
+                    }
+                }
+                seeds_pending += 1;
+                *pending_kinds.entry(kind).or_default() += 1;
+                pending[i] = true;
+                queued[i] = true;
+                queue.push_back(i as u32);
+            }
+        }
+        let seeds = data.current.encoder.take_red_log();
+        for &i in &seeds {
+            seeds_red += 1;
+            *red_kinds.entry(prev.index_to_node(idx(i as usize)).kind).or_default() += 1;
+            if !queued[i as usize] {
+                queued[i as usize] = true;
+                queue.push_back(i);
+            }
+        }
+        // The always-red node is a seed too.
+        enqueue_dependents(1, &deps, prev, &data.colors, &mut queued, &mut queue);
+
+        let (mut red, mut forced_green, mut forced_red, mut already_green) = (0, 0, 0, 0);
+        let mut suspect_list = Vec::new();
+        let mut unresolved: FxHashMap<DepKind, usize> = FxHashMap::default();
+        while let Some(d) = queue.pop_front() {
+            let d = d as usize;
+            let di = idx(d);
+            match data.colors.get(di) {
+                DepNodeColor::Green(_) => {
+                    already_green += 1;
+                    continue;
+                }
+                DepNodeColor::Red => {
+                    red += 1;
+                    enqueue_dependents(d, &deps, prev, &data.colors, &mut queued, &mut queue);
+                    continue;
+                }
+                DepNodeColor::Unknown => {}
+            }
+            let node = *prev.index_to_node(di);
+            let vtable = tcx.dep_kind_vtable(node.kind);
+            // Re-execute only when a dependency is red (as `try_mark_previous_green` would).
+            // A node reached only through suspect nodes stays suspect and is decided on demand.
+            let has_red_dep =
+                prev.edge_targets_from(di).any(|t| matches!(data.colors.get(t), DepNodeColor::Red));
+            // The backend asks for these after analysis succeeded and everything else is decided.
+            let late = matches!(
+                node.kind,
+                DepKind::mono_item_graph
+                    | DepKind::mono_item_partitions_incr
+                    | DepKind::codegen_unit_list
+                    | DepKind::codegen_unit
+                    | DepKind::exported_generic_symbols
+                    | DepKind::exported_generic_keys
+            );
+            let forceable = has_red_dep
+                && !late
+                && !pending[d]
+                && !vtable.is_eval_always
+                && vtable.force_from_dep_node_fn.is_some()
+                && vtable.key_fingerprint_style.is_maybe_recoverable()
+                && !prev.edge_targets_from(di).any(|t| {
+                    pending[t.as_usize()] && matches!(data.colors.get(t), DepNodeColor::Unknown)
+                })
+                && can_run_early(tcx, &node);
+            if forceable {
+                let frame = MarkFrame { index: di, parent: None };
+                let t = std::time::Instant::now();
+                tcx.try_force_from_dep_node(node, di, &frame);
+                let e = forced_time.entry(node.kind).or_insert((0usize, std::time::Duration::ZERO));
+                e.0 += 1;
+                e.1 += t.elapsed();
+                match data.colors.get(di) {
+                    DepNodeColor::Green(_) => {
+                        forced_green += 1;
+                        continue;
+                    }
+                    DepNodeColor::Red => {
+                        forced_red += 1;
+                        enqueue_dependents(d, &deps, prev, &data.colors, &mut queued, &mut queue);
+                        continue;
+                    }
+                    DepNodeColor::Unknown => {}
+                }
+            }
+            // A definition that a query created gets nodes that depend on the always-red node and
+            // cannot be executed. They are decided when that query has run. It depends on the
+            // always-red node as well, so it is in the queue already.
+            if !vtable.is_eval_always
+                && !late
+                && !deferred[d]
+                && vtable.force_from_dep_node_fn.is_some()
+                && prev.edge_targets_from(di).any(|t| t.as_usize() == 1)
+            {
+                deferred[d] = true;
+                queue.push_back(d as u32);
+                continue;
+            }
+            suspect[d] = true;
+            suspect_list.push(d as u32);
+            *unresolved.entry(node.kind).or_default() += 1;
+            enqueue_dependents(d, &deps, prev, &data.colors, &mut queued, &mut queue);
+        }
+
+        let mut reaches_side_effect = vec![false; n];
+        let mut stack: Vec<usize> =
+            prev.nodes_of_kind(DepKind::SideEffect).map(|i| i.as_usize()).collect();
+        while let Some(i) = stack.pop() {
+            let reaches = Cell::from_mut(&mut reaches_side_effect[..]).as_slice_of_cells();
+            deps.for_each(
+                prev,
+                i,
+                |d| reaches[d].get(),
+                |d| {
+                    if !reaches[d].replace(true) {
+                        stack.push(d);
+                    }
+                },
+            );
+        }
+        drop(deps);
+
+        if push_stats_enabled() {
+            let fmt = |m: FxHashMap<DepKind, usize>| {
+                let mut v: Vec<_> = m.into_iter().collect();
+                v.sort_by(|a, b| b.1.cmp(&a.1));
+                let total: usize = v.iter().map(|x| x.1).sum();
+                let top = v
+                    .iter()
+                    .take(12)
+                    .map(|(k, c)| format!("{k:?}={c}"))
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                format!("{total} ({top})")
+            };
+            eprintln!(
+                "PUSH-DG propagate: {:?} (reverse edges {built:?}); seeds: red {seeds_red}, \
+                 pending inputs {seeds_pending} {}; reached: red {red}, already green \
+                 {already_green}, re-executed green {forced_green}, re-executed red \
+                 {forced_red}; suspect (unresolved) {}",
+                start.elapsed(),
+                fmt(pending_kinds),
+                fmt(unresolved),
+            );
+            eprintln!("PUSH-DG red seeds by kind: {}", fmt(red_kinds));
+            let mut ft: Vec<_> = forced_time.into_iter().collect();
+            ft.sort_by(|a, b| b.1.1.cmp(&a.1.1));
+            eprintln!(
+                "PUSH-DG inputs executed: green {inputs_green}, red {inputs_red}; executed by kind \
+                 (count, time): {}",
+                ft.iter()
+                    .take(15)
+                    .map(|(k, (c, t))| format!("{k:?}={c}/{:.1}ms", t.as_secs_f64() * 1e3))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            );
+        }
+        let suspects = Suspects { is_suspect: suspect, list: suspect_list };
+        let _ = data.push.set(PushState { suspects, red: seeds, reaches_side_effect });
+    }
+
+    /// Experimental push mode: propagates red a second time. Much of what was suspect in
+    /// [`Self::push_propagate`] has been decided since then, so this leaves only those suspects
+    /// that depend on something that is red or that is still undecided, without proven green
+    /// nodes in between. Nothing is executed here.
+    pub fn push_refine(&self, tcx: TyCtxt<'_>) {
+        let Some(data) = &self.data else { return };
+        let Some(push) = data.push.get() else { return };
+        if data.refined.get().is_some() {
+            return;
+        }
+        let start = std::time::Instant::now();
+        let mut phases = Phases::start();
+        let later = data.current.encoder.take_red_log();
+        let red = push.red.len() + later.len();
+        let suspects = data.propagate_red(tcx, &push.suspects, push.red.iter().chain(&later));
+        if push_stats_enabled() {
+            eprintln!(
+                "PUSH-DG refine: {:?}; red {red}, suspects {} -> {}",
+                start.elapsed(),
+                push.suspects.list.len(),
+                suspects.list.len(),
+            );
+        }
+        let _ = data.refined.set(suspects);
+        phases.done("second push");
+    }
+
+    /// Experimental push mode: propagates red a third time before codegen decides which codegen
+    /// units to reuse. `is_codegened_item` is decided first: it is valid for every definition, and
+    /// the codegen units depend on it for every item that they contain. Afterwards a codegen unit
+    /// that nothing red reaches is green by construction, and its dependencies are not walked.
+    pub fn push_refine_codegen(&self, tcx: TyCtxt<'_>) {
+        let Some(data) = &self.data else { return };
+        let (Some(push), Some(refined)) = (data.push.get(), data.refined.get()) else { return };
+        if data.codegen_refined.get().is_some() {
+            return;
+        }
+        let start = std::time::Instant::now();
+        let prev = &*data.previous;
+        let idx = SerializedDepNodeIndex::from_u32;
+        for &i in &refined.list {
+            let node = prev.index_to_node(idx(i));
+            if node.kind == DepKind::is_codegened_item
+                && matches!(data.colors.get(idx(i)), DepNodeColor::Unknown)
+                && data.try_mark_green(tcx, node).is_none()
+                && matches!(data.colors.get(idx(i)), DepNodeColor::Unknown)
+            {
+                let frame = MarkFrame { index: idx(i), parent: None };
+                tcx.try_force_from_dep_node(*node, idx(i), &frame);
+            }
+        }
+        // Everything that turned red was a suspect of the first propagation.
+        data.current.encoder.take_red_log();
+        let red: Vec<u32> = push
+            .suspects
+            .list
+            .iter()
+            .copied()
+            .filter(|&i| matches!(data.colors.get(idx(i)), DepNodeColor::Red))
+            .chain(push.red.iter().copied())
+            .collect();
+        let suspects = data.propagate_red(tcx, refined, red.iter());
+        if push_stats_enabled() {
+            eprintln!(
+                "PUSH-DG codegen refine: {:?}; red {}, suspects {} -> {}",
+                start.elapsed(),
+                red.len(),
+                refined.list.len(),
+                suspects.list.len(),
+            );
+        }
+        let _ = data.codegen_refined.set(suspects);
+    }
+
+    /// Whether red was propagated in this session.
+    pub fn push_active(&self) -> bool {
+        self.data.as_ref().is_some_and(|data| data.push.get().is_some())
+    }
+
+    /// The nodes of the previous session of this kind that are not green by construction. `None`
+    /// if that is not known.
+    pub fn suspects_of_kind(&self, kind: DepKind) -> Option<Vec<DepNode>> {
+        let data = self.data.as_ref()?;
+        let suspects = data.refined.get()?;
+        // Otherwise nodes that nothing marked are lost, see `push_finish`.
+        if !data.current.encoder.delta() {
+            return None;
+        }
+        let nodes = suspects
+            .list
+            .iter()
+            .map(|&i| data.previous.index_to_node(SerializedDepNodeIndex::from_u32(i)));
+        Some(nodes.filter(|node| node.kind == kind).copied().collect())
+    }
+
+    /// Makes the current task depend on those dependencies of this kind that `node` had in the
+    /// previous session and that are green by construction. Returns their number. They are not
+    /// marked green, [`Self::push_finish`] keeps them.
+    #[inline(never)]
+    pub fn read_clean_deps_of(&self, node: &DepNode, kind: DepKind) -> usize {
+        let Some(data) = &self.data else { return 0 };
+        let Some(prev_index) = data.previous.node_to_index_opt(node) else { return 0 };
+        let suspects = data.refined.get().unwrap();
+        let mut count = 0;
+        read_deps(|task_deps| {
+            let TaskDepsRef::Allow(deps) = task_deps else { panic!("expected a task") };
+            let reads = &mut deps.lock().reads;
+            for dep in data.previous.edge_targets_from(prev_index) {
+                if !suspects.is_suspect[dep.as_usize()]
+                    && data.previous.index_to_node(dep).kind == kind
+                {
+                    let index = DepNodeIndex::from_u32(dep.as_u32());
+                    reads.insert(index, &data.read_recorder_pool);
+                    count += 1;
+                }
+            }
+        });
+        count
+    }
+
+    /// Experimental push mode: at the end of the session, before the dep graph is finished,
+    /// carries the previous-session nodes that are still live over into the new graph. Live
+    /// means reachable, along previous edges, from a node colored in this session; nodes that
+    /// were re-executed contribute their new edges (whose targets were all read, so colored).
+    /// Unreachable nodes are dropped, as they would be without push mode. Side effects of live
+    /// nodes that were never marked are replayed.
+    pub fn push_finish<'tcx>(&self, tcx: TyCtxt<'tcx>) {
+        let Some(data) = &self.data else { return };
+        if !data.current.encoder.identity() {
+            return;
+        }
+        let _prof_timer = tcx.prof.generic_activity("push_dg_finish");
+        if data.current.encoder.delta() {
+            self.push_propagate(tcx);
+            data.finish_delta(tcx);
+            return;
+        }
+        let start = std::time::Instant::now();
+        let prev = &*data.previous;
+        let n = prev.index_space_len();
+        let idx = SerializedDepNodeIndex::from_usize;
+        let encoder = &data.current.encoder;
+        let suspects = data.suspects();
+
+        let mut live = vec![false; n];
+        let mut stack: Vec<u32> = Vec::new();
+        for i in 0..n {
+            if !matches!(data.colors.get(idx(i)), DepNodeColor::Unknown) {
+                live[i] = true;
+                if !encoder.is_prev_encoded(idx(i)) {
+                    stack.push(i as u32);
+                }
+            }
+        }
+        let touched = stack.len();
+        let (mut reached, mut violations) = (0usize, 0usize);
+        while let Some(x) = stack.pop() {
+            for t in prev.edge_targets_from(idx(x as usize)) {
+                let t = t.as_usize();
+                if live[t] {
+                    continue;
+                }
+                // Only nodes that are green by construction can be reached without having been
+                // marked: marked green nodes have marked dependencies, and fast-path green
+                // nodes have only green-by-construction dependencies.
+                if suspects.is_none_or(|s| s.is_suspect[t]) {
+                    violations += 1;
+                    continue;
+                }
+                live[t] = true;
+                reached += 1;
+                stack.push(t as u32);
+            }
+        }
+
+        // Replay the side effects of live nodes that were never marked.
+        let mut replayed = 0usize;
+        for i in 2..n {
+            if live[i]
+                && prev.index_to_node(idx(i)).kind == DepKind::SideEffect
+                && matches!(data.colors.get(idx(i)), DepNodeColor::Unknown)
+            {
+                data.force_side_effect(tcx, idx(i));
+                replayed += 1;
+            }
+        }
+
+        let mut carried = 0usize;
+        let mut edge_buf = Vec::new();
+        for i in 2..n {
+            if !live[i] || encoder.is_prev_encoded(idx(i)) {
+                continue;
+            }
+            let index = DepNodeIndex::from_usize(i);
+            match data.colors.try_set_color(idx(i), DesiredColor::Green { index }) {
+                TrySetColorResult::Success | TrySetColorResult::AlreadyGreen { .. } => {}
+                TrySetColorResult::AlreadyRed => continue,
+            }
+            encoder.send_carried(idx(i), &mut edge_buf);
+            carried += 1;
+        }
+
+        if violations > 0 {
+            eprintln!("PUSH-DG: {violations} edges from live nodes to suspect unmarked nodes");
+        }
+        if push_stats_enabled() {
+            eprintln!(
+                "PUSH-DG finish: {:?}; touched {touched}, reached unmarked {reached}, dropped {}, \
+                 side effects replayed {replayed}, carried over {carried}",
+                start.elapsed(),
+                live.iter().filter(|&&l| !l).count(),
+            );
+        }
+    }
+}
+
+/// The dependents of previous-session nodes.
+enum Dependents<'a> {
+    Built(Vec<u32>, Vec<u32>),
+    Stored(&'a DepGraphStore),
+}
+
+impl<'a> Dependents<'a> {
+    fn new(prev: &'a SerializedDepGraph) -> Self {
+        match &prev.store {
+            Some(store) => Dependents::Stored(store),
+            None => {
+                let (offsets, dependents) = build_dependents(prev);
+                Dependents::Built(offsets, dependents)
+            }
+        }
+    }
+
+    fn for_each(
+        &self,
+        prev: &SerializedDepGraph,
+        i: usize,
+        skip: impl Fn(usize) -> bool,
+        mut f: impl FnMut(usize),
+    ) {
+        match self {
+            Dependents::Built(offsets, dependents) => {
+                for &d in &dependents[offsets[i] as usize..offsets[i + 1] as usize] {
+                    if !skip(d as usize) {
+                        f(d as usize)
+                    }
+                }
+            }
+            Dependents::Stored(store) => store.for_each_dependent(prev, i as u32, skip, f),
+        }
+    }
+}
+
+impl DepGraphData {
+    /// Delta mode: updates the reference counts for the nodes written in this session, and
+    /// drops the nodes that nothing depends on any more and that were not used in this session.
+    /// Only looks at changed nodes, at nodes without dependents and at what gets dropped.
+    fn finish_delta<'tcx>(&self, tcx: TyCtxt<'tcx>) {
+        let start = std::time::Instant::now();
+        let prev = &*self.previous;
+        let n = prev.index_space_len();
+        let store = prev.store.as_ref().unwrap();
+        let idx = SerializedDepNodeIndex::from_u32;
+        let unknown = |i: u32| {
+            (i as usize) < n
+                && matches!(self.colors.get(idx(i)), DepNodeColor::Unknown)
+                && prev.index_to_node(idx(i)).kind != DepKind::Null
+        };
+
+        // Changes of the reference counts in this session.
+        let mut counts: FxHashMap<u32, i32> = FxHashMap::default();
+        let mut candidates: Vec<u32> = Vec::new();
+        let changes = self.current.encoder.take_changes();
+        let mut at = 0;
+        let mut old: Vec<u32> = Vec::new();
+        for &(node, len) in &changes.nodes {
+            let mut new = changes.edges[at..at + len as usize].to_vec();
+            at += len as usize;
+            let mut phases = ((node as usize) < n
+                && prev.index_to_node(idx(node)).kind == DepKind::Metadata)
+                .then(Phases::start);
+            old.clear();
+            if (node as usize) < n {
+                old.extend(prev.edge_targets_from(idx(node)).map(|t| t.as_u32()));
+            }
+            old.sort_unstable();
+            new.sort_unstable();
+            let mut removed = Vec::new();
+            diff_sorted(&old, &new, |t| removed.push(t), |t| *counts.entry(t).or_default() += 1);
+            for t in removed {
+                *counts.entry(t).or_default() -= 1;
+                candidates.push(t);
+            }
+            if let Some(phases) = &mut phases {
+                phases.done("dependency list: compare with the old one");
+            }
+        }
+
+        // Suspect nodes that nothing asked for have no valid result.
+        let mut dropped: FxHashSet<u32> = FxHashSet::default();
+        let mut stack: Vec<u32> = Vec::new();
+        for &i in &self.suspects().unwrap().list {
+            if unknown(i) && dropped.insert(i) {
+                stack.push(i);
+            }
+        }
+        let suspects = stack.len();
+        let mut roots = 0usize;
+        candidates.extend(store.roots().inspect(|_| roots += 1));
+        for i in candidates {
+            if unknown(i)
+                && store.ref_count(i) + counts.get(&i).copied().unwrap_or(0) == 0
+                && dropped.insert(i)
+            {
+                stack.push(i);
+            }
+        }
+        while let Some(i) = stack.pop() {
+            for t in prev.edge_targets_from(idx(i)) {
+                let t = t.as_u32();
+                let count = counts.entry(t).or_default();
+                *count -= 1;
+                let count = store.ref_count(t) + *count;
+                assert!(
+                    count >= 0,
+                    "negative reference count for {:?}",
+                    prev.index_to_node(idx(t))
+                );
+                if count == 0 && unknown(t) && dropped.insert(t) {
+                    stack.push(t);
+                }
+            }
+        }
+
+        // Replay the side effects of live nodes that were never marked.
+        let mut replayed = 0usize;
+        for i in prev.nodes_of_kind(DepKind::SideEffect) {
+            if unknown(i.as_u32()) && !dropped.contains(&i.as_u32()) {
+                self.force_side_effect(tcx, i);
+                replayed += 1;
+            }
+        }
+
+        if rustc_data_structures::incr_experiments::verify() {
+            self.verify_delta(&changes, &dropped);
+        }
+        if push_stats_enabled() {
+            eprintln!(
+                "DG-DELTA finish: {:?}; written {} nodes / {} edges, count changes {}, roots \
+                 checked {roots}, suspects dropped {suspects}, dropped {}, side effects replayed \
+                 {replayed}, previous delta {} nodes / {} KB / {} dropped",
+                start.elapsed(),
+                changes.nodes.len(),
+                changes.edges.len(),
+                counts.len(),
+                dropped.len(),
+                store.records.len(),
+                store.delta_records.len() >> 10,
+                store.dropped.len(),
+            );
+        }
+        #[allow(rustc::potential_query_instability)] // sorted
+        let mut drops: Vec<u32> = dropped.iter().copied().collect();
+        drops.sort_unstable();
+        self.current.encoder.set_drops(drops);
+        let _ = self.delta_dropped.set(dropped);
+    }
+
+    /// Compares the result of reference counting with a full reachability pass.
+    fn verify_delta(&self, changes: &super::serialized::Changes, dropped: &FxHashSet<u32>) {
+        let prev = &*self.previous;
+        let n = prev.index_space_len();
+        let idx = SerializedDepNodeIndex::from_usize;
+        let mut rewritten = vec![false; n];
+        let mut live = vec![false; n];
+        let mut stack = Vec::new();
+        let mark = |i: usize, stack: &mut Vec<usize>, live: &mut Vec<bool>| {
+            if i < n && !live[i] {
+                live[i] = true;
+                stack.push(i);
+            }
+        };
+        let mut at = 0;
+        for &(node, len) in &changes.nodes {
+            if (node as usize) < n {
+                rewritten[node as usize] = true;
+            }
+            for &t in &changes.edges[at..at + len as usize] {
+                mark(t as usize, &mut stack, &mut live);
+            }
+            at += len as usize;
+        }
+        for i in 2..n {
+            if !matches!(self.colors.get(idx(i)), DepNodeColor::Unknown) {
+                mark(i, &mut stack, &mut live);
+            }
+        }
+        while let Some(i) = stack.pop() {
+            if !rewritten[i] {
+                for t in prev.edge_targets_from(idx(i)) {
+                    mark(t.as_usize(), &mut stack, &mut live);
+                }
+            }
+        }
+        let (mut leaked, mut lost, mut total) = (0, 0, 0);
+        for i in 2..n {
+            if prev.index_to_node(idx(i)).kind == DepKind::Null {
+                assert!(!live[i], "edge to a dropped node {i}");
+                continue;
+            }
+            total += live[i] as usize;
+            let kept = !dropped.contains(&(i as u32));
+            leaked += (kept && !live[i]) as usize;
+            lost += (!kept && live[i]) as usize;
+        }
+        eprintln!(
+            "DG-DELTA verify: live {total}, kept but unreachable {leaked}, dropped but live {lost}"
+        );
+        assert_eq!(lost, 0);
     }
 }

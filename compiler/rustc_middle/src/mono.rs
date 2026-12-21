@@ -1,26 +1,34 @@
 use std::borrow::Cow;
 use std::fmt;
 use std::hash::Hash;
+use std::sync::OnceLock;
 
 use rustc_attr_ir::{InlineAttr, Linkage};
 use rustc_data_structures::base_n::{BaseNString, CASE_INSENSITIVE, ToBaseN};
 use rustc_data_structures::fingerprint::Fingerprint;
-use rustc_data_structures::fx::FxIndexMap;
+use rustc_data_structures::fx::{FxHashMap, FxIndexMap};
 use rustc_data_structures::stable_hash::{
     StableHash, StableHashCtxt, StableHasher, ToStableHashKey,
 };
+use rustc_data_structures::unord::UnordSet;
 use rustc_hashes::Hash128;
 use rustc_hir::ItemId;
-use rustc_hir::def_id::{CrateNum, DefId, DefIdSet, LOCAL_CRATE};
+use rustc_hir::def_id::{CrateNum, DefId, DefIdSet, DefPathHash, LOCAL_CRATE};
 use rustc_macros::{StableHash, TyDecodable, TyEncodable};
+use rustc_serialize::{Decodable, Encodable};
 use rustc_session::config::OptLevel;
-use rustc_span::{OrdSpan, Span, Symbol};
+use rustc_span::{OrdSpan, Span, Symbol, bug};
 use rustc_target::spec::SymbolVisibility;
 use tracing::debug;
 
 use crate::dep_graph::dep_node::{make_compile_codegen_unit, make_compile_mono_item};
-use crate::dep_graph::{DepNode, WorkProduct, WorkProductId};
+use crate::dep_graph::{DepKind, DepNode, WorkProduct, WorkProductId};
 use crate::middle::codegen_fn_attrs::CodegenFnAttrFlags;
+use crate::middle::exported_symbols::{
+    ExportedSymbol, SymbolExportInfo, SymbolExportKind, SymbolExportLevel,
+};
+use crate::query::on_disk_cache::{CacheDecoder, CacheEncoder, cache_delta_enabled};
+use crate::ty::codec::TyEncoder;
 use crate::ty::{self, GenericArgs, Instance, InstanceKind, ShimKind, SymbolName, Ty, TyCtxt};
 
 /// Describes how a monomorphization will be instantiated in object files.
@@ -313,6 +321,78 @@ impl<'tcx> MonoItem<'tcx> {
     }
 }
 
+impl<'tcx> MonoItem<'tcx> {
+    /// Whether downstream crates can use this instance instead of their own. This does not look at
+    /// the linkage and visibility.
+    pub fn is_exportable_generic(&self, tcx: TyCtxt<'tcx>) -> bool {
+        let MonoItem::Fn(instance) = *self else { return false };
+        // `inline(never)` functions are shared even without share-generics.
+        if !tcx.sess.opts.share_generics()
+            && tcx.codegen_fn_attrs(instance.def_id()).inline != InlineAttr::Never
+        {
+            return false;
+        }
+
+        // Types that downstream crates cannot name are a reason not to export an instance.
+        let is_local_to_current_crate = |ty: Ty<'tcx>| {
+            let root_def_id = match ty.peel_refs().kind() {
+                ty::Closure(def_id, _)
+                | ty::FnDef(def_id, _)
+                | ty::Coroutine(def_id, _)
+                | ty::CoroutineClosure(def_id, _)
+                | ty::CoroutineWitness(def_id, _) => def_id,
+                _ => return false,
+            };
+            root_def_id.as_local().is_some_and(|def_id| tcx.is_unreachable_local_definition(def_id))
+        };
+        let is_instantiable = |ty: Ty<'tcx>| {
+            ty.walk().all(|arg| arg.as_type().is_none_or(|ty| !is_local_to_current_crate(ty)))
+        };
+        let args = instance.args;
+        match instance.def {
+            InstanceKind::Item(def_id) => {
+                args.non_erasable_generics().next().is_some()
+                    && args.types().all(is_instantiable)
+                    && is_instantiable(tcx.type_of(def_id).skip_binder())
+            }
+            // The definition of drop glue is in libcore.
+            InstanceKind::Shim(ShimKind::DropGlue(_, Some(ty))) => match ty.kind() {
+                ty::Adt(_, args) | ty::Closure(_, args) => args.types().all(is_instantiable),
+                _ => true,
+            },
+            InstanceKind::Shim(ShimKind::AsyncDropGlueCtor(..) | ShimKind::AsyncDropGlue(..)) => {
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// How an item for which `is_exportable_generic` is true is exported.
+    pub fn exported_generic_symbol(&self) -> (ExportedSymbol<'tcx>, SymbolExportInfo) {
+        let MonoItem::Fn(instance) = *self else { bug!("{self:?} is not generic") };
+        let symbol = match instance.def {
+            InstanceKind::Item(def_id) => ExportedSymbol::Generic(def_id, instance.args),
+            InstanceKind::Shim(ShimKind::DropGlue(_, Some(ty))) => ExportedSymbol::DropGlue(ty),
+            InstanceKind::Shim(ShimKind::AsyncDropGlueCtor(_, ty)) => {
+                ExportedSymbol::AsyncDropGlueCtorShim(ty)
+            }
+            InstanceKind::Shim(ShimKind::AsyncDropGlue(def_id, ty)) => {
+                ExportedSymbol::AsyncDropGlue(def_id, ty)
+            }
+            _ => bug!("{self:?} is not an exported generic symbol"),
+        };
+        // `rustc_std_internal_symbol` is false, generic functions must not be marked with this
+        // attribute.
+        let info = SymbolExportInfo {
+            level: SymbolExportLevel::Rust,
+            kind: SymbolExportKind::Text,
+            used: false,
+            rustc_std_internal_symbol: false,
+        };
+        (symbol, info)
+    }
+}
+
 impl<'tcx> fmt::Display for MonoItem<'tcx> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
@@ -338,10 +418,26 @@ impl ToStableHashKey for MonoItem<'_> {
 #[derive(Debug, StableHash, Copy, Clone)]
 pub struct MonoItemPartitions<'tcx> {
     pub codegen_units: &'tcx [CodegenUnit<'tcx>],
-    pub all_mono_items: &'tcx DefIdSet,
+    pub all_mono_items: &'tcx CodegenedDefs,
 }
 
+/// The definitions of all mono items that are functions or statics.
 #[derive(Debug, StableHash)]
+pub enum CodegenedDefs {
+    DefIds(DefIdSet),
+    /// Incremental collection does not need the `DefId`s.
+    Hashes(UnordSet<DefPathHash>),
+}
+
+impl CodegenedDefs {
+    pub fn contains(&self, tcx: TyCtxt<'_>, def_id: DefId) -> bool {
+        match self {
+            CodegenedDefs::DefIds(set) => set.contains(&def_id),
+            CodegenedDefs::Hashes(set) => set.contains(&tcx.def_path_hash(def_id)),
+        }
+    }
+}
+
 pub struct CodegenUnit<'tcx> {
     /// A name for this CGU. Incremental compilation requires that
     /// name be unique amongst **all** crates. Therefore, it should
@@ -353,7 +449,11 @@ pub struct CodegenUnit<'tcx> {
     /// and assume uniqueness.
     symbol_name: Option<Symbol>,
 
-    items: FxIndexMap<MonoItem<'tcx>, MonoItemData>,
+    items: OnceLock<FxIndexMap<MonoItem<'tcx>, MonoItemData>>,
+    /// Incremental partitioning: what `items` is built from when it is needed.
+    lazy_items: Option<LazyCguItems<'tcx>>,
+    /// Computed on first use, after the CGU is finished.
+    stable_hash: OnceLock<Fingerprint>,
     size_estimate: usize,
     primary: bool,
     /// True if this is CGU is used to hold code coverage information for dead code,
@@ -361,8 +461,57 @@ pub struct CodegenUnit<'tcx> {
     is_code_coverage_dead_code_cgu: bool,
 }
 
+struct LazyCguItems<'tcx> {
+    items: &'tcx LazyMonoItems<'tcx>,
+    members: Vec<(u32, MonoItemData)>,
+}
+
+impl fmt::Debug for CodegenUnit<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CodegenUnit")
+            .field("name", &self.name)
+            .field("items", &self.item_count())
+            .field("size_estimate", &self.size_estimate)
+            .finish_non_exhaustive()
+    }
+}
+
+impl StableHash for CodegenUnit<'_> {
+    fn stable_hash<Hcx: StableHashCtxt>(&self, hcx: &mut Hcx, hasher: &mut StableHasher) {
+        let CodegenUnit {
+            name,
+            symbol_name,
+            ref items,
+            ref lazy_items,
+            ref stable_hash,
+            size_estimate,
+            primary,
+            is_code_coverage_dead_code_cgu,
+        } = *self;
+        let hash = stable_hash.get_or_init(|| {
+            let mut hasher = StableHasher::new();
+            name.stable_hash(hcx, &mut hasher);
+            symbol_name.stable_hash(hcx, &mut hasher);
+            if let Some(lazy) = lazy_items {
+                lazy.members.len().stable_hash(hcx, &mut hasher);
+                for &(node, data) in &lazy.members {
+                    lazy.items.key(node).stable_hash(hcx, &mut hasher);
+                    data.stable_hash(hcx, &mut hasher);
+                }
+            } else {
+                items.get().stable_hash(hcx, &mut hasher);
+            }
+            size_estimate.stable_hash(hcx, &mut hasher);
+            primary.stable_hash(hcx, &mut hasher);
+            is_code_coverage_dead_code_cgu.stable_hash(hcx, &mut hasher);
+            hasher.finish()
+        });
+        hash.stable_hash(hcx, hasher);
+    }
+}
+
 /// Auxiliary info about a `MonoItem`.
-#[derive(Copy, Clone, PartialEq, Debug, StableHash)]
+#[derive(Copy, Clone, PartialEq, Debug, StableHash, TyEncodable, TyDecodable)]
 pub struct MonoItemData {
     /// A cached copy of the result of `MonoItem::instantiation_mode`, where
     /// `GloballyShared` maps to `false` and `LocalCopy` maps to `true`.
@@ -373,6 +522,9 @@ pub struct MonoItemData {
 
     /// A cached copy of the result of `MonoItem::size_estimate`.
     pub size_estimate: usize,
+
+    /// Hash of the symbol name, or 0 if incremental collection is off.
+    pub symbol_hash: u64,
 }
 
 /// Specifies the symbol visibility with regards to dynamic linking.
@@ -380,7 +532,7 @@ pub struct MonoItemData {
 /// Visibility doesn't have any effect when linkage is internal.
 ///
 /// DSO means dynamic shared object, that is a dynamically linked executable or dylib.
-#[derive(Copy, Clone, PartialEq, Debug, StableHash, TyEncodable, TyDecodable)]
+#[derive(Copy, Clone, PartialEq, Hash, Debug, StableHash, TyEncodable, TyDecodable)]
 pub enum Visibility {
     /// Export the symbol from the DSO and apply overrides of the symbol by outside DSOs to within
     /// the DSO if the object file format supports this.
@@ -410,7 +562,9 @@ impl<'tcx> CodegenUnit<'tcx> {
         CodegenUnit {
             name,
             symbol_name: None,
-            items: Default::default(),
+            items: OnceLock::from(FxIndexMap::default()),
+            lazy_items: None,
+            stable_hash: OnceLock::new(),
             size_estimate: 0,
             primary: false,
             is_code_coverage_dead_code_cgu: false,
@@ -433,12 +587,73 @@ impl<'tcx> CodegenUnit<'tcx> {
         self.primary = true;
     }
 
+    /// A codegen unit whose items are only known by their number in the mono item graph.
+    pub fn new_lazy(
+        name: Symbol,
+        items: &'tcx LazyMonoItems<'tcx>,
+        members: Vec<(u32, MonoItemData)>,
+        size_estimate: usize,
+    ) -> CodegenUnit<'tcx> {
+        CodegenUnit {
+            items: OnceLock::new(),
+            lazy_items: Some(LazyCguItems { items, members }),
+            size_estimate,
+            ..CodegenUnit::new(name)
+        }
+    }
+
+    /// Only good for its name and size, see the `codegen_unit_list` query.
+    pub fn new_without_items(name: Symbol, size_estimate: usize) -> CodegenUnit<'tcx> {
+        CodegenUnit { size_estimate, ..CodegenUnit::new(name) }
+    }
+
     pub fn items(&self) -> &FxIndexMap<MonoItem<'tcx>, MonoItemData> {
-        &self.items
+        self.items.get_or_init(|| {
+            let lazy = self.lazy_items.as_ref().unwrap();
+            lazy.members.iter().map(|&(node, data)| (lazy.items.get(node), data)).collect()
+        })
     }
 
     pub fn items_mut(&mut self) -> &mut FxIndexMap<MonoItem<'tcx>, MonoItemData> {
-        &mut self.items
+        self.items();
+        self.lazy_items = None;
+        self.items.get_mut().unwrap()
+    }
+
+    pub fn item_count(&self) -> usize {
+        match &self.lazy_items {
+            Some(lazy) => lazy.members.len(),
+            None => self.items().len(),
+        }
+    }
+
+    /// The items of a lazy unit, by their number in the mono item graph.
+    pub fn graph_nodes(&self) -> Option<&[(u32, MonoItemData)]> {
+        self.lazy_items.as_ref().map(|lazy| &lazy.members[..])
+    }
+
+    /// Calls `f` for the items that `filter` accepts, without decoding other items.
+    pub fn for_each_item(
+        &self,
+        filter: impl Fn(&MonoItemData) -> bool,
+        mut f: impl FnMut(MonoItem<'tcx>, MonoItemData),
+    ) {
+        match &self.lazy_items {
+            Some(lazy) => {
+                for &(node, data) in &lazy.members {
+                    if filter(&data) {
+                        f(lazy.items.get(node), data);
+                    }
+                }
+            }
+            None => {
+                for (&item, &data) in self.items() {
+                    if filter(&data) {
+                        f(item, data);
+                    }
+                }
+            }
+        }
     }
 
     pub fn is_code_coverage_dead_code_cgu(&self) -> bool {
@@ -491,7 +706,7 @@ impl<'tcx> CodegenUnit<'tcx> {
     pub fn compute_size_estimate(&mut self) {
         // The size of a codegen unit as the sum of the sizes of the items
         // within it.
-        self.size_estimate = self.items.values().map(|data| data.size_estimate).sum();
+        self.size_estimate = self.items().values().map(|data| data.size_estimate).sum();
     }
 
     /// Should only be called if [`compute_size_estimate`] has previously been called.
@@ -501,7 +716,7 @@ impl<'tcx> CodegenUnit<'tcx> {
     pub fn size_estimate(&self) -> usize {
         // Items are never zero-sized, so if we have items the estimate must be
         // non-zero, unless we forgot to call `compute_size_estimate` first.
-        assert!(self.items.is_empty() || self.size_estimate != 0);
+        assert!(self.item_count() == 0 || self.size_estimate != 0);
         self.size_estimate
     }
 
@@ -610,6 +825,23 @@ impl ToStableHashKey for CodegenUnit<'_> {
 }
 
 impl<'tcx> TyCtxt<'tcx> {
+    /// Experimental incremental mono item collection, enabled with `-Zincremental-mono-items` in
+    /// incremental builds.
+    pub fn mono_incr_enabled(self) -> bool {
+        self.sess.opts.incremental.is_some()
+            && rustc_data_structures::incr_experiments::mono_items()
+    }
+
+    /// The result of collecting and partitioning mono items. Incremental collection has its own
+    /// query, because it tracks its dependencies.
+    pub fn mono_item_partitions(self) -> MonoItemPartitions<'tcx> {
+        if self.mono_incr_enabled() {
+            self.mono_item_partitions_incr(())
+        } else {
+            self.collect_and_partition_mono_items(())
+        }
+    }
+
     /// CGU names should fulfill the following requirements:
     /// - They should be able to act as a file name on any kind of file system
     /// - They should not collide with other CGU names, even for different versions
@@ -698,7 +930,7 @@ impl<'tcx> TyCtxt<'tcx> {
 }
 
 /// See module-level docs of `rustc_monomorphize::collector` on some context for "mentioned" items.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, StableHash)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, StableHash, TyEncodable, TyDecodable)]
 pub enum CollectionMode {
     /// Collect items that are used, i.e., actually needed for codegen.
     ///
@@ -713,4 +945,381 @@ pub enum CollectionMode {
     /// might decide to run them before computing mentioned items.) The key property of this set is
     /// that it is optimization-independent.
     MentionedItems,
+}
+
+/// Experimental incremental mono item collection (`-Zincremental-mono-items`): the mono item graph
+/// of a session, persisted in the incremental cache so that the next session can reuse the edges of
+/// every node whose `items_of_instance` result is unchanged (green) instead of loading or
+/// recomputing them.
+#[derive(Debug, Default)]
+pub struct MonoGraph<'tcx> {
+    /// Node table. Edges are indices into this table.
+    pub items: LazyMonoItems<'tcx>,
+    /// The nodes collected in "used" mode, in a deterministic order: first those the previous
+    /// session had, in the same order, then new ones sorted by stable hash.
+    pub used: Vec<u32>,
+    /// One entry per `(node, mode)` pair the collector processed.
+    pub slots: Vec<MonoGraphSlot>,
+    /// Indexed by node: the placement info of used items. `None` for nodes that are only
+    /// mentioned.
+    pub info: Vec<Option<MonoItemPlacementInfo>>,
+    /// The codegen units before merging, sorted by name, with their items (nodes) in order.
+    pub cgus: Vec<(Symbol, Vec<u32>)>,
+    /// What the previous session stored.
+    old: StoredMonoGraph,
+    new: OnceLock<StoredMonoGraph>,
+}
+
+/// Where the parts of a [`MonoGraph`] are in the cache file.
+#[derive(Debug, Default, TyEncodable, TyDecodable)]
+struct StoredMonoGraph {
+    nodes: StoredTable,
+    used: StoredTable,
+    slots: StoredTable,
+    cgus: StoredTable,
+}
+
+/// A table that is stored in chunks, so that a session that appends to the previous cache file only
+/// writes the chunks that changed.
+#[derive(Debug, Default, TyEncodable, TyDecodable)]
+struct StoredTable {
+    len: usize,
+    /// Hash of the contents and position of every chunk.
+    chunks: Vec<(Fingerprint, u64)>,
+}
+
+impl StoredTable {
+    const NODES: usize = 64;
+    const USED: usize = 512;
+    const SLOTS: usize = 32;
+    const CGUS: usize = 2;
+
+    /// Writes `len` values. `self` is the table of the previous session.
+    fn update<'tcx>(
+        &self,
+        e: &mut CacheEncoder<'tcx>,
+        len: usize,
+        chunk_len: usize,
+        mut hash: impl FnMut(usize, &mut StableHasher),
+        mut encode: impl FnMut(usize, &mut CacheEncoder<'tcx>),
+    ) -> StoredTable {
+        let chunks = (0..len)
+            .step_by(chunk_len)
+            .enumerate()
+            .map(|(chunk, start)| {
+                let values = start..len.min(start + chunk_len);
+                let mut hasher = StableHasher::new();
+                values.len().hash(&mut hasher);
+                values.clone().for_each(|i| hash(i, &mut hasher));
+                let fingerprint: Fingerprint = hasher.finish();
+                if e.is_append()
+                    && let Some(&old) = self.chunks.get(chunk)
+                    && old.0 == fingerprint
+                {
+                    return old;
+                }
+                let position = e.position() as u64;
+                values.for_each(|i| encode(i, e));
+                (fingerprint, position)
+            })
+            .collect();
+        StoredTable { len, chunks }
+    }
+
+    fn decode<'tcx, T>(&self, tcx: TyCtxt<'tcx>, chunk_len: usize, mut f: impl FnMut(T))
+    where
+        T: for<'a> Decodable<CacheDecoder<'a, 'tcx>>,
+    {
+        let cache = tcx.query_system.on_disk_cache.as_ref().unwrap();
+        for (chunk, &(_, position)) in self.chunks.iter().enumerate() {
+            let len = chunk_len.min(self.len - chunk * chunk_len);
+            cache.decode_many_at(tcx, position, len, &mut f);
+        }
+    }
+}
+
+impl<'tcx> MonoGraph<'tcx> {
+    /// Writes everything that is not in the file that `e` continues. This has to happen before the
+    /// graph itself is encoded, which only stores where the parts are.
+    pub fn encode_parts(&self, e: &mut CacheEncoder<'tcx>) {
+        let MonoGraph { items, used, slots, info, cgus, old, new } = self;
+        let positions = items.encode_items(e);
+
+        // Symbols have different numbers in every session.
+        let mut names: FxHashMap<Symbol, Fingerprint> = Default::default();
+        let mut name_hash = |name: Symbol| {
+            *names.entry(name).or_insert_with(|| {
+                let mut hasher = StableHasher::new();
+                name.as_str().hash(&mut hasher);
+                hasher.finish()
+            })
+        };
+
+        let stored = StoredMonoGraph {
+            nodes: old.nodes.update(
+                e,
+                items.len(),
+                StoredTable::NODES,
+                |i, hasher| {
+                    (items.keys[i], items.defs[i], positions[i]).hash(hasher);
+                    info[i].is_some().hash(hasher);
+                    if let Some(info) = info[i] {
+                        let MonoItemPlacementInfo {
+                            inlined,
+                            cgu_name,
+                            linkage,
+                            visibility,
+                            can_be_internalized,
+                            size_estimate,
+                            symbol_hash,
+                            exportable_generic,
+                        } = info;
+                        cgu_name.map(&mut name_hash).hash(hasher);
+                        (inlined, linkage, visibility, can_be_internalized).hash(hasher);
+                        (size_estimate, symbol_hash, exportable_generic).hash(hasher);
+                    }
+                },
+                |i, e| {
+                    items.keys[i].encode(e);
+                    items.defs[i].encode(e);
+                    positions[i].encode(e);
+                    info[i].encode(e);
+                },
+            ),
+            used: old.used.update(
+                e,
+                used.len(),
+                StoredTable::USED,
+                |i, hasher| used[i].hash(hasher),
+                |i, e| used[i].encode(e),
+            ),
+            slots: old.slots.update(
+                e,
+                slots.len(),
+                StoredTable::SLOTS,
+                |i, hasher| slots[i].hash(hasher),
+                |i, e| slots[i].encode(e),
+            ),
+            cgus: old.cgus.update(
+                e,
+                cgus.len(),
+                StoredTable::CGUS,
+                |i, hasher| {
+                    name_hash(cgus[i].0).hash(hasher);
+                    cgus[i].1.hash(hasher);
+                },
+                |i, e| cgus[i].encode(e),
+            ),
+        };
+        new.set(stored).unwrap();
+    }
+}
+
+impl<'tcx> Encodable<CacheEncoder<'tcx>> for MonoGraph<'tcx> {
+    fn encode(&self, e: &mut CacheEncoder<'tcx>) {
+        self.new.get().expect("the parts are encoded before the graph").encode(e);
+    }
+}
+
+impl<'tcx> Decodable<CacheDecoder<'_, 'tcx>> for MonoGraph<'tcx> {
+    fn decode(d: &mut CacheDecoder<'_, 'tcx>) -> Self {
+        let tcx = rustc_type_ir::InternerDecoder::interner(d);
+        let old: StoredMonoGraph = Decodable::decode(d);
+        let n = old.nodes.len;
+        let mut items = LazyMonoItems {
+            tcx: Some(tcx),
+            keys: Vec::with_capacity(n),
+            defs: Vec::with_capacity(n),
+            positions: Vec::with_capacity(n),
+            values: (0..n).map(|_| OnceLock::new()).collect(),
+        };
+        let mut info = Vec::with_capacity(n);
+        old.nodes.decode(tcx, StoredTable::NODES, |(key, def, position, node_info)| {
+            items.keys.push(key);
+            items.defs.push(def);
+            items.positions.push(position);
+            info.push(node_info);
+        });
+        let mut used = Vec::with_capacity(old.used.len);
+        old.used.decode(tcx, StoredTable::USED, |node| used.push(node));
+        let mut slots = Vec::with_capacity(old.slots.len);
+        old.slots.decode(tcx, StoredTable::SLOTS, |slot| slots.push(slot));
+        let mut cgus = Vec::with_capacity(old.cgus.len);
+        old.cgus.decode(tcx, StoredTable::CGUS, |cgu| cgus.push(cgu));
+        if !cache_delta_enabled(tcx) {
+            // The old cache file is closed before the new one is written.
+            items.decode_all();
+        }
+        MonoGraph { items, used, slots, info, cgus, old, new: OnceLock::new() }
+    }
+}
+
+/// The items of a [`MonoGraph`]. Those that come from the previous session are only decoded when
+/// they are needed. An item that does not exist anymore cannot be decoded, but then nothing that
+/// is still valid refers to it.
+#[derive(Default)]
+pub struct LazyMonoItems<'tcx> {
+    tcx: Option<TyCtxt<'tcx>>,
+    /// Stable hash of the item, which is the key fingerprint of its `mono_item_placement_info` dep
+    /// node. The result hash of a query that returns an item covers it, so an item that was
+    /// reached through a green node still has the same hash.
+    keys: Vec<Fingerprint>,
+    /// The definition of functions and statics, 0 for `global_asm!`.
+    defs: Vec<DefPathHash>,
+    /// Position in the previous session's cache file, or 0.
+    positions: Vec<u64>,
+    values: Vec<OnceLock<MonoItem<'tcx>>>,
+}
+
+impl fmt::Debug for LazyMonoItems<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "LazyMonoItems({})", self.len())
+    }
+}
+
+impl<'tcx> LazyMonoItems<'tcx> {
+    pub fn len(&self) -> usize {
+        self.keys.len()
+    }
+
+    pub fn key_of(tcx: TyCtxt<'tcx>, item: MonoItem<'tcx>) -> Fingerprint {
+        DepNode::construct(tcx, DepKind::mono_item_placement_info, &item).key_fingerprint.into()
+    }
+
+    pub fn push(&mut self, tcx: TyCtxt<'tcx>, key: Fingerprint, item: MonoItem<'tcx>) {
+        self.keys.push(key);
+        self.defs.push(match item {
+            MonoItem::Fn(instance) => tcx.def_path_hash(instance.def_id()),
+            MonoItem::Static(def_id) => tcx.def_path_hash(def_id),
+            MonoItem::GlobalAsm(_) => DefPathHash::default(),
+        });
+        self.positions.push(0);
+        self.values.push(OnceLock::from(item));
+    }
+
+    pub fn key(&self, node: u32) -> Fingerprint {
+        self.keys[node as usize]
+    }
+
+    pub fn keys(&self) -> &[Fingerprint] {
+        &self.keys
+    }
+
+    pub fn def(&self, node: u32) -> Option<DefPathHash> {
+        Some(self.defs[node as usize]).filter(|&def| def != DefPathHash::default())
+    }
+
+    pub fn get(&self, node: u32) -> MonoItem<'tcx> {
+        *self.values[node as usize].get_or_init(|| {
+            let tcx = self.tcx.unwrap();
+            let pos = self.positions[node as usize];
+            tcx.dep_graph.with_query_deserialization(|| {
+                tcx.query_system.on_disk_cache.as_ref().unwrap().decode_at(tcx, pos)
+            })
+        })
+    }
+
+    /// Like `get`, but for an item that is known already.
+    pub fn set(&self, node: u32, item: MonoItem<'tcx>) {
+        let _ = self.values[node as usize].set(item);
+    }
+
+    fn decode_all(&self) {
+        for node in 0..self.len() {
+            self.get(node as u32);
+        }
+    }
+
+    /// Keeps the nodes that have a new number, which have to be in order.
+    pub fn retain(&mut self, keep: impl Fn(usize) -> bool) {
+        fn retain<T>(v: &mut Vec<T>, keep: &impl Fn(usize) -> bool) {
+            let mut i = 0;
+            v.retain(|_| {
+                i += 1;
+                keep(i - 1)
+            });
+        }
+        retain(&mut self.keys, &keep);
+        retain(&mut self.defs, &keep);
+        retain(&mut self.positions, &keep);
+        retain(&mut self.values, &keep);
+    }
+
+    /// Writes the items that are not in the file that `e` continues. Returns the positions of all.
+    fn encode_items(&self, e: &mut CacheEncoder<'tcx>) -> Vec<u64> {
+        (0..self.len())
+            .map(|i| {
+                if e.is_append() && self.positions[i] != 0 {
+                    return self.positions[i];
+                }
+                let position = e.position() as u64;
+                self.get(i as u32).encode(e);
+                position
+            })
+            .collect()
+    }
+}
+
+/// Everything CGU placement needs to know about a single mono item. Result of the
+/// `mono_item_placement_info` query.
+#[derive(Copy, Clone, PartialEq, Debug, StableHash, TyEncodable, TyDecodable)]
+pub struct MonoItemPlacementInfo {
+    /// `instantiation_mode` is `LocalCopy`.
+    pub inlined: bool,
+    /// The CGU a root (not inlined) item is placed in before merging.
+    pub cgu_name: Option<Symbol>,
+    pub linkage: Linkage,
+    pub visibility: Visibility,
+    pub can_be_internalized: bool,
+    pub size_estimate: usize,
+    /// Hash of the symbol name. Never 0.
+    pub symbol_hash: u64,
+    /// See `MonoItem::is_exportable_generic`. False for items without external linkage.
+    pub exportable_generic: bool,
+}
+
+impl MonoItemPlacementInfo {
+    pub fn is_internalization_candidate(&self) -> bool {
+        !self.inlined && self.visibility == Visibility::Hidden && self.can_be_internalized
+    }
+
+    /// The data of this item in the CGUs it is placed in, before internalization.
+    pub fn data(&self) -> MonoItemData {
+        if self.inlined {
+            MonoItemData {
+                inlined: true,
+                linkage: Linkage::Internal,
+                visibility: Visibility::Default,
+                size_estimate: self.size_estimate,
+                symbol_hash: self.symbol_hash,
+            }
+        } else {
+            MonoItemData {
+                inlined: false,
+                linkage: self.linkage,
+                visibility: self.visibility,
+                size_estimate: self.size_estimate,
+                symbol_hash: self.symbol_hash,
+            }
+        }
+    }
+}
+
+/// The result of processing one mono item in one collection mode.
+#[derive(Debug, PartialEq, Hash, TyEncodable, TyDecodable)]
+pub struct MonoGraphSlot {
+    pub node: u32,
+    pub mode: CollectionMode,
+    /// Key fingerprint of the `items_of_instance` dep node that produced the edges, so the next
+    /// session can try to mark it green without rehashing the key. `None` for statics and
+    /// `global_asm!`, whose edges are not cached by a query and are always recomputed.
+    pub dep_fingerprint: Option<Fingerprint>,
+    /// The index of that dep node, as a guess for the next session, see
+    /// [`crate::dep_graph::DepGraph::try_mark_green_at`]. `u32::MAX` if not known.
+    pub dep_index: u32,
+    /// Used items, in the order the collector found them.
+    pub used: Vec<u32>,
+    /// Mentioned items, in the order the collector found them (before filtering out items that
+    /// were already visited).
+    pub mentioned: Vec<u32>,
 }

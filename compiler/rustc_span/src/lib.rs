@@ -754,6 +754,30 @@ impl Span {
     pub fn with_hi(self, hi: BytePos) -> Span {
         self.data().with_hi(hi)
     }
+    /// The data of a span that is only used relative to itself, like its last character: it does
+    /// not depend on the position of the definition that the span is relative to.
+    pub fn data_relative(self) -> SpanData {
+        let data = self.data_untracked();
+        if data.parent.is_none() {
+            let _ = self.data();
+        }
+        data
+    }
+    /// The data of two spans that are only compared or combined with each other: it does not
+    /// depend on the position of the definition that both are relative to.
+    pub fn data_relative_pair(self, other: Span) -> (SpanData, SpanData) {
+        let (a, b) = (self.data_untracked(), other.data_untracked());
+        if a.parent.is_none() || a.parent != b.parent {
+            let _ = (self.data(), other.data());
+        }
+        (a, b)
+    }
+    /// `self.with_hi(other.hi())`, which does not depend on the position of the definition that
+    /// both spans are relative to.
+    pub fn with_hi_of(self, other: Span) -> Span {
+        let (a, b) = self.data_relative_pair(other);
+        a.with_hi(b.hi)
+    }
     #[inline]
     pub fn with_ctxt(self, ctxt: SyntaxContext) -> Span {
         self.map_ctxt(|_| ctxt)
@@ -837,16 +861,23 @@ impl Span {
     }
 
     /// Returns `true` if `self` fully encloses `other`.
+    ///
+    /// This does not record a dependency on the spans' parents (see `Span::data`): whether one
+    /// span encloses another only depends on the order of their endpoints, and an edit can only
+    /// change that by changing the text inside one of the spans, which changes that span's own
+    /// (relative or absolute) hash.
     pub fn contains(self, other: Span) -> bool {
-        let span = self.data();
-        let other = other.data();
+        let span = self.data_untracked();
+        let other = other.data_untracked();
         span.contains(other)
     }
 
     /// Returns `true` if `self` touches `other`.
+    ///
+    /// Like `contains`, this does not record a dependency on the spans' parents.
     pub fn overlaps(self, other: Span) -> bool {
-        let span = self.data();
-        let other = other.data();
+        let span = self.data_untracked();
+        let other = other.data_untracked();
         span.lo < other.hi && other.lo < span.hi
     }
 
@@ -875,14 +906,14 @@ impl Span {
     /// the macro callsite that expanded to it.
     pub fn source_callsite(self) -> Span {
         let ctxt = self.ctxt();
-        if !ctxt.is_root() { ctxt.outer_expn_data().call_site.source_callsite() } else { self }
+        if !ctxt.is_root() { ctxt.tracked_call_site().source_callsite() } else { self }
     }
 
     /// Returns the call-site span of the last macro expansion which produced this `Span`.
     /// (see [`ExpnData::call_site`]). Returns `None` if this is not an expansion.
     pub fn parent_callsite(self) -> Option<Span> {
         let ctxt = self.ctxt();
-        (!ctxt.is_root()).then(|| ctxt.outer_expn_data().call_site)
+        (!ctxt.is_root()).then(|| ctxt.tracked_call_site())
     }
 
     /// Find the first ancestor span that's contained within `outer`.
@@ -1143,7 +1174,12 @@ impl Span {
         a_orig: Span,
         b_orig: Span,
     ) -> Result<(SpanData, SpanData, Option<LocalDefId>), Span> {
-        let (a, b) = (a_orig.data(), b_orig.data());
+        // Spans relative to the same definition keep their order when it moves, so combining
+        // them does not depend on its position.
+        let (a, b) = (a_orig.data_untracked(), b_orig.data_untracked());
+        if a.parent.is_none() || a.parent != b.parent {
+            let _ = (a_orig.data(), b_orig.data());
+        }
         if a.ctxt == b.ctxt {
             return Ok((a, b, if a.parent == b.parent { a.parent } else { None }));
         }
@@ -2190,6 +2226,10 @@ impl fmt::Debug for SourceFile {
 pub struct StableSourceFileId(Hash128);
 
 impl StableSourceFileId {
+    pub fn to_le_bytes(self) -> [u8; 16] {
+        self.0.as_u128().to_le_bytes()
+    }
+
     fn from_filename_in_current_crate(filename: &FileName) -> Self {
         Self::from_filename_and_stable_crate_id(filename, None)
     }
@@ -2840,6 +2880,8 @@ pub struct FileLines {
 }
 
 pub static SPAN_TRACK: AtomicRef<fn(LocalDefId)> = AtomicRef::new(&((|_| {}) as fn(_)));
+/// Called when a call site is read that can move without a definition to depend on.
+pub static CALL_SITE_TRACK: AtomicRef<fn()> = AtomicRef::new(&((|| {}) as fn()));
 
 // _____________________________________________________________________________
 // SpanLinesError, SpanSnippetError, DistinctSources, MalformedSourceMapPositions

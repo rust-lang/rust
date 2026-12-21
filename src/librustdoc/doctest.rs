@@ -208,6 +208,7 @@ pub(crate) fn run(dcx: DiagCtxtHandle<'_>, input: Input, options: RustdocOptions
         make_codegen_backend: None,
         ice_file: None,
         using_internal_features: &rustc_driver::USING_INTERNAL_FEATURES,
+        exits_after_compiling: false,
     };
 
     let externs = options.externs.clone();

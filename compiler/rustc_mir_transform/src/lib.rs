@@ -51,6 +51,7 @@ mod ffi_unwind_calls;
 mod lint;
 mod lint_tail_expr_drop_order;
 mod liveness;
+mod lower_source_positions;
 mod patch;
 mod shim;
 mod ssa;
@@ -559,6 +560,7 @@ fn inner_mir_for_ctfe(tcx: TyCtxt<'_>, def: LocalDefId) -> Body<'_> {
     };
 
     let mut body = remap_mir_for_const_eval_select(tcx, body, hir::Constness::Const { always });
+    lower_source_positions::lower_source_positions(tcx, &mut body);
     // FIXME(reflection): probably need to look at this for comptime closures
     let passes: &[&dyn MirPass<'_>] = if matches!(tcx.def_kind(def), DefKind::Fn | DefKind::AssocFn)
         && matches!(tcx.constness(def), hir::Constness::Const { always: true })
@@ -848,6 +850,7 @@ fn inner_optimized_mir(tcx: TyCtxt<'_>, did: LocalDefId) -> Body<'_> {
     debug!("about to call mir_drops_elaborated...");
     let body = tcx.mir_drops_elaborated_and_const_checked(did).steal();
     let mut body = remap_mir_for_const_eval_select(tcx, body, hir::Constness::NotConst);
+    lower_source_positions::lower_source_positions(tcx, &mut body);
 
     if body.tainted_by_errors.is_some() {
         return body;
@@ -885,6 +888,7 @@ fn promoted_mir(tcx: TyCtxt<'_>, def: LocalDefId) -> &IndexVec<Promoted, Body<'_
     let mut promoted = tcx.mir_promoted(def).1.steal();
 
     for body in &mut promoted {
+        lower_source_positions::lower_source_positions(tcx, body);
         run_analysis_to_runtime_passes(tcx, body);
     }
 

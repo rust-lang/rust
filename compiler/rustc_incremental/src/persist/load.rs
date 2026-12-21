@@ -3,10 +3,12 @@
 use std::sync::Arc;
 
 use rustc_hashes::Hash64;
-use rustc_middle::dep_graph::{DepGraph, IncrCompSession, SerializedDepGraph, WorkProductMap};
+use rustc_middle::dep_graph::{
+    DepGraph, IncrCompSession, SerializedDepGraph, StoreConfig, WorkProductMap,
+};
 use rustc_middle::query::on_disk_cache::OnDiskCache;
 use rustc_serialize::opaque::{FileEncoder, MemDecoder};
-use rustc_serialize::{Decodable, Encodable};
+use rustc_serialize::{Decodable, Decoder, Encodable, Encoder};
 use rustc_session::config::IncrementalStateAssertion;
 use rustc_session::{Session, StableCrateId};
 use rustc_span::Symbol;
@@ -68,7 +70,25 @@ fn load_dep_graph(
                 return Err(());
             }
 
-            let prev_graph = SerializedDepGraph::decode(&mut decoder, &sess.prof);
+            // Experimental: a non-zero id means that this file is only a delta to a base file.
+            let base_id = u64::from_le_bytes(decoder.read_raw_bytes(8).try_into().unwrap());
+            let prev_graph = if base_id == 0 {
+                SerializedDepGraph::decode(&mut decoder, &sess.prof)
+            } else {
+                let base_path = old_dep_graph_base_path(incr_comp_session).unwrap();
+                match SerializedDepGraph::decode_delta(
+                    &mut decoder,
+                    &base_path,
+                    base_id,
+                    &sess.prof,
+                ) {
+                    Ok(graph) => graph,
+                    Err(err) => {
+                        sess.dcx().emit_warn(diagnostics::LoadDepGraph { path: base_path, err });
+                        return Err(());
+                    }
+                }
+            };
 
             Ok((prev_graph, prev_work_products))
         }
@@ -208,5 +228,23 @@ pub fn setup_dep_graph(
     // First encode the commandline arguments hash
     sess.opts.dep_tracking_hash(false).encode(&mut encoder);
 
-    (DepGraph::new(sess, prev_graph, prev_work_products, encoder), Some(incr_comp_session))
+    let store_config = StoreConfig {
+        dep_graph_path: dep_graph_path(&incr_comp_session),
+        base_path: dep_graph_base_path(&incr_comp_session),
+        header_len: encoder.position(),
+    };
+    let mut base_id = 0;
+    if let Some(id) = prev_graph.delta_base_id() {
+        let old = old_dep_graph_base_path(&incr_comp_session).unwrap();
+        rustc_fs_util::link_or_copy(&old, &store_config.base_path, false).unwrap_or_else(|err| {
+            sess.dcx().emit_fatal(diagnostics::CreateDepGraph { path: &old, err })
+        });
+        base_id = id;
+    }
+    encoder.emit_raw_bytes(&u64::to_le_bytes(base_id));
+
+    (
+        DepGraph::new(sess, prev_graph, prev_work_products, encoder, Some(store_config)),
+        Some(incr_comp_session),
+    )
 }

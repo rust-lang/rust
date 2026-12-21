@@ -2086,6 +2086,9 @@ symbols! {
         slice_patterns,
         slicing_syntax,
         soft_float: "soft-float",
+        source_column,
+        source_concat,
+        source_line,
         sparc,
         sparc64,
         sparc_target_feature,
@@ -3163,6 +3166,11 @@ impl Symbol {
     /// takes a `u32` argument instead of a `&self` argument. Use with care.
     pub fn is_predefined(index: u32) -> bool {
         index < PREDEFINED_SYMBOLS_COUNT
+    }
+
+    /// The number of predefined symbols.
+    pub fn predefined_count() -> u32 {
+        PREDEFINED_SYMBOLS_COUNT
     }
 }
 

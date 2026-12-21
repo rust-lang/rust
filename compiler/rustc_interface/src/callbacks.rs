@@ -14,7 +14,7 @@ use std::fmt::Arguments;
 use std::panic::Location;
 
 use rustc_errors::{DiagInner, DiagLocation, Level};
-use rustc_middle::dep_graph::{QuerySideEffect, TaskDepsRef};
+use rustc_middle::dep_graph::{DepNodeIndex, QuerySideEffect, TaskDepsRef};
 use rustc_middle::ty::tls;
 use rustc_span::{Span, Symbol};
 
@@ -27,11 +27,22 @@ fn track_span_parent(def_id: rustc_span::def_id::LocalDefId) {
                 TaskDepsRef::Allow(..) => true,
                 TaskDepsRef::EvalAlways | TaskDepsRef::Ignore | TaskDepsRef::Forbid => false,
             };
-            if tracks_deps {
+            if tracks_deps && !rustc_middle::dep_graph::deferred_positions::record(icx, def_id) {
                 let _span = icx.tcx.source_span(def_id);
                 // Sanity check: relative span's parent must be an absolute span.
                 debug_assert_eq!(_span.parent(), None);
             }
+        }
+    })
+}
+
+/// Makes the current query run in every session.
+fn track_call_site() {
+    tls::with_context_opt(|icx| {
+        if let Some(icx) = icx
+            && let TaskDepsRef::Allow(..) = icx.task_deps
+        {
+            icx.tcx.dep_graph.read_index(DepNodeIndex::FOREVER_RED_NODE);
         }
     })
 }
@@ -114,6 +125,7 @@ fn emit_bug_diagnostic(
 /// TyCtxt in.
 pub fn setup_callbacks() {
     rustc_span::SPAN_TRACK.swap(&(track_span_parent as fn(_)));
+    rustc_span::CALL_SITE_TRACK.swap(&(track_call_site as fn()));
     rustc_hir::def_id::DEF_ID_DEBUG.swap(&(def_id_debug as fn(_, &mut fmt::Formatter<'_>) -> _));
     rustc_errors::TRACK_DIAGNOSTIC.swap(&(track_diagnostic as _));
     rustc_feature::TRACK_FEATURE.swap(&(track_feature as _));

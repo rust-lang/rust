@@ -9,10 +9,12 @@ use rustc_data_structures::fx::{FxIndexMap, IndexEntry, default};
 use rustc_data_structures::stable_hash::{StableHash, StableHashCtxt, StableHasher};
 use rustc_hir::def::DefKind;
 use rustc_hir::{ItemKind, Node, UseKind, UseTree};
-use rustc_macros::StableHash;
+use rustc_macros::{StableHash, TyDecodable, TyEncodable};
+use rustc_serialize::{Decodable, Encodable};
 use rustc_span::def_id::{CRATE_DEF_ID, LocalDefId};
 use rustc_span::span_bug;
 
+use crate::ty::codec::{TyDecoder, TyEncoder};
 use crate::ty::{TyCtxt, Visibility};
 
 /// Represents the levels of effective visibility an item can have.
@@ -39,7 +41,7 @@ impl Level {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, StableHash)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, StableHash, TyEncodable, TyDecodable)]
 pub struct EffectiveVisibility {
     direct: Visibility,
     reexported: Visibility,
@@ -102,6 +104,34 @@ impl EffectiveVisibility {
 #[derive(Clone, Debug)]
 pub struct EffectiveVisibilities<Id = LocalDefId> {
     map: FxIndexMap<Id, EffectiveVisibility>,
+}
+
+impl PartialEq for EffectiveVisibilities {
+    fn eq(&self, other: &Self) -> bool {
+        self.map == other.map
+    }
+}
+
+// There are few different values, so they are stored in a table.
+impl<'tcx, E: TyEncoder<'tcx>> Encodable<E> for EffectiveVisibilities {
+    fn encode(&self, e: &mut E) {
+        let mut values: FxIndexMap<EffectiveVisibility, ()> = Default::default();
+        let entries: Vec<(LocalDefId, u32)> =
+            self.map.iter().map(|(&id, &v)| (id, values.insert_full(v, ()).0 as u32)).collect();
+        let values: Vec<EffectiveVisibility> = values.into_keys().collect();
+        values.encode(e);
+        entries.encode(e);
+    }
+}
+
+impl<'tcx, D: TyDecoder<'tcx>> Decodable<D> for EffectiveVisibilities {
+    fn decode(d: &mut D) -> Self {
+        let values: Vec<EffectiveVisibility> = Decodable::decode(d);
+        let entries: Vec<(LocalDefId, u32)> = Decodable::decode(d);
+        EffectiveVisibilities {
+            map: entries.into_iter().map(|(id, v)| (id, values[v as usize])).collect(),
+        }
+    }
 }
 
 impl EffectiveVisibilities {

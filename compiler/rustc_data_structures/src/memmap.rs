@@ -64,6 +64,17 @@ pub struct MmapMut(Vec<u8>);
 
 #[cfg(not(any(miri, target_arch = "wasm32")))]
 impl MmapMut {
+    /// Maps a file privately: writes go to memory only, never to the file.
+    ///
+    /// # Safety
+    ///
+    /// Same as [`Mmap::map`].
+    #[inline]
+    pub unsafe fn map_copy(file: File) -> io::Result<Self> {
+        // SAFETY: The caller must ensure that this is safe.
+        unsafe { memmap2::MmapOptions::new().map_copy(&file).map(MmapMut) }
+    }
+
     #[inline]
     pub fn map_anon(len: usize) -> io::Result<Self> {
         let mmap = memmap2::MmapMut::map_anon(len)?;

@@ -54,6 +54,8 @@ mod utils;
 pub(crate) struct CodegenUnitDebugContext<'ll, 'tcx> {
     builder: DIBuilderBox<'ll>,
     created_files: RefCell<UnordMap<Option<(StableSourceFileId, SourceFileHash)>, &'ll DIFile>>,
+    /// The source files of `created_files`, in creation order.
+    pub(crate) created_file_ids: RefCell<Vec<(StableSourceFileId, SourceFileHash)>>,
     type_map: metadata::TypeMap<'ll, 'tcx>,
     adt_stack: RefCell<Vec<(DefId, GenericArgs<'tcx>)>>,
     namespace_map: RefCell<DefIdMap<&'ll DIScope>>,
@@ -132,6 +134,7 @@ impl<'ll, 'tcx> CodegenUnitDebugContext<'ll, 'tcx> {
         CodegenUnitDebugContext {
             builder,
             created_files: Default::default(),
+            created_file_ids: Default::default(),
             type_map: Default::default(),
             adt_stack: Default::default(),
             namespace_map: Default::default(),

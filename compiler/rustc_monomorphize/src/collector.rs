@@ -210,17 +210,22 @@ use std::ops::ControlFlow;
 
 use rustc_attr_ir::InlineAttr;
 use rustc_attr_ir::lang_items::LangItem;
-use rustc_data_structures::fx::FxIndexMap;
+use rustc_data_structures::fingerprint::Fingerprint;
+use rustc_data_structures::fx::{FxHashMap, FxHashSet, FxIndexMap};
 use rustc_data_structures::sync::{Lock, par_for_each_in};
 use rustc_data_structures::unord::{UnordMap, UnordSet};
 use rustc_hir as hir;
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, DefIdMap, LocalDefId};
+use rustc_middle::dep_graph::{DepKind, DepNode};
 use rustc_middle::middle::codegen_fn_attrs::CodegenFnAttrFlags;
 use rustc_middle::mir::interpret::{AllocId, ErrorHandled, GlobalAlloc, Scalar};
 use rustc_middle::mir::visit::Visitor as MirVisitor;
 use rustc_middle::mir::{self, Body, Location, MentionedItem, traversal};
-use rustc_middle::mono::{CollectionMode, InstantiationMode, MonoItem, NormalizationErrorInMono};
+use rustc_middle::mono::{
+    CollectionMode, InstantiationMode, LazyMonoItems, MonoGraph, MonoGraphSlot, MonoItem,
+    NormalizationErrorInMono,
+};
 use rustc_middle::query::TyCtxtAt;
 use rustc_middle::ty::adjustment::{CustomCoerceUnsized, PointerCoercion};
 use rustc_middle::ty::layout::ValidityRequirement;
@@ -266,7 +271,7 @@ pub(crate) struct UsageMap<'tcx> {
 }
 
 impl<'tcx> UsageMap<'tcx> {
-    fn new() -> UsageMap<'tcx> {
+    pub(crate) fn new() -> UsageMap<'tcx> {
         UsageMap { used_map: Default::default(), user_map: Default::default() }
     }
 
@@ -387,6 +392,74 @@ fn collect_items_rec<'tcx>(
     recursion_limit: Limit,
     mode: CollectionMode,
 ) {
+    let (mut used_items, mut mentioned_items, recursion_depth_reset) =
+        collect_item(tcx, starting_item, recursion_depths, recursion_limit, mode);
+
+    // Only updating `usage_map` for used items as otherwise we may be inserting the same item
+    // multiple times (if it is first 'mentioned' and then later actually used), and the usage map
+    // logic does not like that.
+    // This is part of the output of collection and hence only relevant for "used" items.
+    // ("Mentioned" items are only considered internally during collection.)
+    if mode == CollectionMode::UsedItems {
+        state.usage_map.lock().record_used(starting_item.node, &used_items);
+    }
+
+    {
+        let mut visited = OnceCell::default();
+        if mode == CollectionMode::UsedItems {
+            used_items
+                .items
+                .retain(|k, _| visited.get_mut_or_init(|| state.visited.lock()).insert(*k));
+        }
+
+        let mut mentioned = OnceCell::default();
+        mentioned_items.items.retain(|k, _| {
+            !visited.get_or_init(|| state.visited.lock()).contains(k)
+                && mentioned.get_mut_or_init(|| state.mentioned.lock()).insert(*k)
+        });
+    }
+    if mode == CollectionMode::MentionedItems {
+        assert!(used_items.is_empty(), "'mentioned' collection should never encounter used items");
+    } else {
+        for used_item in used_items {
+            collect_items_rec(
+                tcx,
+                used_item,
+                state,
+                recursion_depths,
+                recursion_limit,
+                CollectionMode::UsedItems,
+            );
+        }
+    }
+
+    // Walk over mentioned items *after* used items, so that if an item is both mentioned and used then
+    // the loop above has fully collected it, so this loop will skip it.
+    for mentioned_item in mentioned_items {
+        collect_items_rec(
+            tcx,
+            mentioned_item,
+            state,
+            recursion_depths,
+            recursion_limit,
+            CollectionMode::MentionedItems,
+        );
+    }
+
+    if let Some((def_id, depth)) = recursion_depth_reset {
+        recursion_depths.insert(def_id, depth);
+    }
+}
+
+/// The items used and mentioned by a single mono item, and how to reset `recursion_depths` after
+/// everything reachable from it was collected.
+fn collect_item<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    starting_item: Spanned<MonoItem<'tcx>>,
+    recursion_depths: &mut DefIdMap<usize>,
+    recursion_limit: Limit,
+    mode: CollectionMode,
+) -> (MonoItems<'tcx>, MonoItems<'tcx>, Option<(DefId, usize)>) {
     let mut used_items = MonoItems::new();
     let mut mentioned_items = MonoItems::new();
     let recursion_depth_reset;
@@ -567,60 +640,8 @@ fn collect_items_rec<'tcx>(
             }
         }
     }
-    // Only updating `usage_map` for used items as otherwise we may be inserting the same item
-    // multiple times (if it is first 'mentioned' and then later actually used), and the usage map
-    // logic does not like that.
-    // This is part of the output of collection and hence only relevant for "used" items.
-    // ("Mentioned" items are only considered internally during collection.)
-    if mode == CollectionMode::UsedItems {
-        state.usage_map.lock().record_used(starting_item.node, &used_items);
-    }
 
-    {
-        let mut visited = OnceCell::default();
-        if mode == CollectionMode::UsedItems {
-            used_items
-                .items
-                .retain(|k, _| visited.get_mut_or_init(|| state.visited.lock()).insert(*k));
-        }
-
-        let mut mentioned = OnceCell::default();
-        mentioned_items.items.retain(|k, _| {
-            !visited.get_or_init(|| state.visited.lock()).contains(k)
-                && mentioned.get_mut_or_init(|| state.mentioned.lock()).insert(*k)
-        });
-    }
-    if mode == CollectionMode::MentionedItems {
-        assert!(used_items.is_empty(), "'mentioned' collection should never encounter used items");
-    } else {
-        for used_item in used_items {
-            collect_items_rec(
-                tcx,
-                used_item,
-                state,
-                recursion_depths,
-                recursion_limit,
-                CollectionMode::UsedItems,
-            );
-        }
-    }
-
-    // Walk over mentioned items *after* used items, so that if an item is both mentioned and used then
-    // the loop above has fully collected it, so this loop will skip it.
-    for mentioned_item in mentioned_items {
-        collect_items_rec(
-            tcx,
-            mentioned_item,
-            state,
-            recursion_depths,
-            recursion_limit,
-            CollectionMode::MentionedItems,
-        );
-    }
-
-    if let Some((def_id, depth)) = recursion_depth_reset {
-        recursion_depths.insert(def_id, depth);
-    }
+    (used_items, mentioned_items, recursion_depth_reset)
 }
 
 // Check whether we can normalize every type in the instantiated MIR body.
@@ -1527,22 +1548,17 @@ fn collect_roots(tcx: TyCtxt<'_>, mode: MonoItemCollectionStrategy) -> Vec<MonoI
 
         debug!("collect_roots: entry_fn = {:?}", entry_fn);
 
-        let mut collector = RootCollector { tcx, strategy: mode, entry_fn, output: &mut roots };
-
         let crate_items = tcx.hir_crate_items(());
-
-        for id in crate_items.free_items() {
-            collector.process_item(id);
+        let defs = crate_items
+            .free_items()
+            .map(|id| id.owner_id.def_id)
+            .chain(crate_items.impl_items().map(|id| id.owner_id.def_id))
+            .chain(crate_items.nested_bodies());
+        for def_id in defs {
+            roots.extend(tcx.mono_roots_of(def_id).iter().copied());
         }
 
-        for id in crate_items.impl_items() {
-            collector.process_impl_item(id);
-        }
-
-        for id in crate_items.nested_bodies() {
-            collector.process_nested_body(id);
-        }
-
+        let mut collector = RootCollector { tcx, strategy: mode, entry_fn, output: &mut roots };
         collector.push_extra_entry_roots();
     }
 
@@ -1962,7 +1978,475 @@ pub(crate) fn collect_crate_mono_items<'tcx>(
     (mono_items, state.usage_map.into_inner())
 }
 
+/// Not in the graph, or not processed.
+const NONE: u32 = u32::MAX;
+
+/// Experimental incremental collection (`-Zincremental-mono-items`): updates the previous session's
+/// graph in place. Nodes keep their number, and only `(item, mode)` pairs whose
+/// `items_of_instance` dep node is not green are collected again. What is still needed is found
+/// by walking over the node numbers from the roots.
+struct GraphCollector<'tcx> {
+    tcx: TyCtxt<'tcx>,
+    recursion_limit: Limit,
+    graph: MonoGraph<'tcx>,
+    /// By the stable hash of the item.
+    index: FxHashMap<Fingerprint, u32>,
+    /// By mode and node: the slot, or `NONE`.
+    slot_of: [Vec<u32>; 2],
+    /// By mode and node: was it reached in this session?
+    visited: [Vec<bool>; 2],
+    /// Slots whose edges were reused and that still have to be followed.
+    work: Vec<u32>,
+    /// Mentioned items of collected slots. They are followed after all used items are known.
+    deferred: Vec<(u32, Span)>,
+    /// Nodes that are new or whose used items changed.
+    edges_changed: FxHashSet<u32>,
+    /// Anything that is stored in the graph changed.
+    changed: bool,
+    /// Dep nodes keep their index in the next session, so slots can remember it.
+    keeps_indices: bool,
+    reused: usize,
+    computed: usize,
+}
+
+impl<'tcx> GraphCollector<'tcx> {
+    fn node(&mut self, item: MonoItem<'tcx>) -> u32 {
+        let key = LazyMonoItems::key_of(self.tcx, item);
+        if let Some(&node) = self.index.get(&key) {
+            self.graph.items.set(node, item);
+            return node;
+        }
+        let node = self.graph.items.len() as u32;
+        self.graph.items.push(self.tcx, key, item);
+        self.index.insert(key, node);
+        for mode in 0..2 {
+            self.slot_of[mode].push(NONE);
+            self.visited[mode].push(false);
+        }
+        node
+    }
+
+    fn visit(
+        &mut self,
+        node: u32,
+        span: Span,
+        mode: CollectionMode,
+        recursion_depths: &mut DefIdMap<usize>,
+    ) {
+        let n = node as usize;
+        // An item that is used does not have to be collected as mentioned.
+        if self.visited[CollectionMode::UsedItems as usize][n]
+            || std::mem::replace(&mut self.visited[mode as usize][n], true)
+        {
+            return;
+        }
+        let slot = self.slot_of[mode as usize][n];
+        if slot != NONE
+            && let Some(fingerprint) = self.graph.slots[slot as usize].dep_fingerprint
+        {
+            let dep_node =
+                DepNode { kind: DepKind::items_of_instance, key_fingerprint: fingerprint.into() };
+            let hint = self.graph.slots[slot as usize].dep_index;
+            if let Some((_, index)) =
+                self.tcx.dep_graph.try_mark_green_at(self.tcx, &dep_node, hint)
+            {
+                self.tcx.dep_graph.read_index(index);
+                if self.keeps_indices && hint != index.as_u32() {
+                    self.graph.slots[slot as usize].dep_index = index.as_u32();
+                    self.changed = true;
+                }
+                self.reused += 1;
+                self.work.push(slot);
+                return;
+            }
+        }
+
+        self.computed += 1;
+        let item = self.graph.items.get(node);
+        let (used, mentioned, recursion_depth_reset) = collect_item(
+            self.tcx,
+            respan(span, item),
+            recursion_depths,
+            self.recursion_limit,
+            mode,
+        );
+        let (dep_fingerprint, dep_index) = match item {
+            MonoItem::Fn(instance) => {
+                let dep_node =
+                    DepNode::construct(self.tcx, DepKind::items_of_instance, &(instance, mode));
+                // Nodes that are new in this session get their index in the next one.
+                let index = self
+                    .tcx
+                    .dep_graph
+                    .prev_index_of(&dep_node)
+                    .filter(|_| self.keeps_indices)
+                    .map_or(u32::MAX, |i| i.as_u32());
+                (Some(Fingerprint::from(dep_node.key_fingerprint)), index)
+            }
+            MonoItem::Static(_) | MonoItem::GlobalAsm(_) => (None, u32::MAX),
+        };
+        let used: Vec<(u32, Span)> =
+            used.into_iter().map(|i| (self.node(i.node), i.span)).collect();
+        let mentioned: Vec<(u32, Span)> =
+            mentioned.into_iter().map(|i| (self.node(i.node), i.span)).collect();
+        let new = MonoGraphSlot {
+            node,
+            mode,
+            dep_fingerprint,
+            dep_index,
+            used: used.iter().map(|i| i.0).collect(),
+            mentioned: mentioned.iter().map(|i| i.0).collect(),
+        };
+        if slot == NONE {
+            self.slot_of[mode as usize][n] = self.graph.slots.len() as u32;
+            self.graph.slots.push(new);
+            self.changed = true;
+            self.edges_changed.insert(node);
+        } else {
+            let old = &mut self.graph.slots[slot as usize];
+            if old.used != new.used {
+                self.edges_changed.insert(node);
+            }
+            if *old != new {
+                self.changed = true;
+                *old = new;
+            }
+        }
+
+        // Follow the edges right away, to keep track of the recursion depth.
+        match mode {
+            CollectionMode::UsedItems => {
+                for (node, span) in used {
+                    self.visit(node, span, mode, recursion_depths);
+                }
+                self.deferred.extend(mentioned);
+            }
+            CollectionMode::MentionedItems => {
+                assert!(
+                    used.is_empty(),
+                    "'mentioned' collection should never encounter used items"
+                );
+                for (node, span) in mentioned {
+                    self.visit(node, span, mode, recursion_depths);
+                }
+            }
+        }
+        if let Some((def_id, depth)) = recursion_depth_reset {
+            recursion_depths.insert(def_id, depth);
+        }
+    }
+
+    /// Visits `node` and everything reachable from it in the same mode.
+    fn visit_root(&mut self, node: u32, span: Span, mode: CollectionMode) {
+        self.visit(node, span, mode, &mut DefIdMap::default());
+        while let Some(slot) = self.work.pop() {
+            let edges = |graph: &MonoGraph<'tcx>, i: usize| {
+                let slot = &graph.slots[slot as usize];
+                match mode {
+                    CollectionMode::UsedItems => slot.used.get(i).copied(),
+                    CollectionMode::MentionedItems => slot.mentioned.get(i).copied(),
+                }
+            };
+            let mut i = 0;
+            while let Some(target) = edges(&self.graph, i) {
+                i += 1;
+                if !self.visited[mode as usize][target as usize] {
+                    self.visit(target, rustc_span::DUMMY_SP, mode, &mut DefIdMap::default());
+                }
+            }
+        }
+    }
+}
+
+pub(crate) fn collect_crate_mono_graph<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    strategy: MonoItemCollectionStrategy,
+    prev: Option<MonoGraph<'tcx>>,
+) -> MonoGraph<'tcx> {
+    const USED: usize = CollectionMode::UsedItems as usize;
+    const MENTIONED: usize = CollectionMode::MentionedItems as usize;
+    let _prof_timer = tcx.prof.generic_activity("monomorphization_collector");
+
+    let roots = tcx
+        .sess
+        .time("monomorphization_collector_root_collections", || collect_roots(tcx, strategy));
+
+    let graph = prev.unwrap_or_default();
+    let prev_len = graph.items.len();
+    let mut index = FxHashMap::default();
+    index.reserve(prev_len + prev_len / 16);
+    index.extend(graph.items.keys().iter().enumerate().map(|(i, &key)| (key, i as u32)));
+    let mut slot_of = [vec![NONE; prev_len], vec![NONE; prev_len]];
+    for (i, slot) in graph.slots.iter().enumerate() {
+        slot_of[slot.mode as usize][slot.node as usize] = i as u32;
+    }
+    let mut cx = GraphCollector {
+        tcx,
+        recursion_limit: tcx.recursion_limit(),
+        graph,
+        index,
+        slot_of,
+        visited: [vec![false; prev_len], vec![false; prev_len]],
+        work: Vec::new(),
+        deferred: Vec::new(),
+        edges_changed: FxHashSet::default(),
+        changed: false,
+        keeps_indices: tcx.dep_graph.keeps_prev_indices(),
+        reused: 0,
+        computed: 0,
+    };
+
+    tcx.sess.time("monomorphization_collector_graph_walk", || {
+        for root in roots {
+            let node = cx.node(root);
+            cx.visit_root(node, rustc_span::DUMMY_SP, CollectionMode::UsedItems);
+        }
+        for (node, span) in std::mem::take(&mut cx.deferred) {
+            cx.visit_root(node, span, CollectionMode::MentionedItems);
+        }
+        for slot in 0..cx.graph.slots.len() {
+            let mut i = 0;
+            // Not a `for` loop, because visiting can add slots.
+            while let slot = &cx.graph.slots[slot]
+                && slot.mode == CollectionMode::UsedItems
+                && cx.visited[USED][slot.node as usize]
+                && let Some(&node) = slot.mentioned.get(i)
+            {
+                i += 1;
+                cx.visit_root(node, rustc_span::DUMMY_SP, CollectionMode::MentionedItems);
+            }
+        }
+    });
+
+    let GraphCollector { mut graph, visited, edges_changed, mut changed, reused, computed, .. } =
+        cx;
+
+    // Forget slots that were not reached.
+    let slots = graph.slots.len();
+    graph.slots.retain(|slot| visited[slot.mode as usize][slot.node as usize]);
+    let dropped_slots = slots - graph.slots.len();
+
+    // The used items that remain keep their order, and new ones are added in a deterministic order.
+    let mut is_new = visited[USED].clone();
+    let used = graph.used.len();
+    graph.used.retain(|&node| std::mem::replace(&mut is_new[node as usize], false));
+    changed |= dropped_slots > 0 || used != graph.used.len();
+    let mut added: Vec<_> = (0..graph.items.len() as u32)
+        .filter(|&i| is_new[i as usize])
+        .map(|i| (graph.items.key(i), i))
+        .collect();
+    added.sort_unstable();
+    graph.used.extend(added.iter().map(|&(_, i)| i));
+    changed |= !added.is_empty();
+
+    if tcx
+        .sess
+        .opts
+        .unstable_opts
+        .offload
+        .iter()
+        .any(|o| matches!(o, Offload::Device(p) if p.is_empty()))
+    {
+        let mono_items: Vec<_> = graph.used.iter().map(|&i| graph.items.get(i)).collect();
+        crate::offload::check_offload_kernels_instantiated(tcx, &mono_items);
+    }
+
+    if rustc_data_structures::incr_experiments::stats() {
+        eprintln!(
+            "mono graph: {} used items ({} new), {} nodes ({} new), edges reused for {reused} \
+             (item, mode) pairs, computed for {computed}, {dropped_slots} dropped",
+            graph.used.len(),
+            added.len(),
+            graph.items.len(),
+            graph.items.len() - prev_len,
+        );
+    }
+
+    changed |= crate::partitioning::place_mono_items_incr(tcx, &mut graph, &edges_changed);
+
+    // Remove nodes that nothing refers to. Their items may not exist anymore.
+    let live = |i: usize| visited[USED][i] || visited[MENTIONED][i];
+    if !(0..graph.items.len()).all(live) {
+        changed = true;
+        let mut new_number = vec![NONE; graph.items.len()];
+        let mut next = 0;
+        for i in (0..graph.items.len()).filter(|&i| live(i)) {
+            new_number[i] = next;
+            graph.info[next as usize] = graph.info[i];
+            next += 1;
+        }
+        graph.items.retain(live);
+        graph.info.truncate(next as usize);
+        let renumber = |nodes: &mut Vec<u32>| {
+            for node in nodes {
+                *node = new_number[*node as usize];
+                debug_assert_ne!(*node, NONE);
+            }
+        };
+        renumber(&mut graph.used);
+        for slot in &mut graph.slots {
+            slot.node = new_number[slot.node as usize];
+            renumber(&mut slot.used);
+            renumber(&mut slot.mentioned);
+        }
+        for (_, members) in &mut graph.cgus {
+            renumber(members);
+        }
+    }
+
+    if let Some(cache) = &tcx.query_system.on_disk_cache {
+        let dep_node = DepNode::new_no_params(tcx, DepKind::mono_item_graph);
+        if !changed && let Some(index) = tcx.dep_graph.prev_index_of(&dep_node) {
+            cache.keep_old_value(index);
+        } else {
+            cache.set_write_mono_graph();
+        }
+    }
+    graph
+}
+
+/// The collector's output (used items and usage map), derived from the graph.
+pub(crate) fn items_and_usage_map_from_graph<'tcx>(
+    graph: &MonoGraph<'tcx>,
+) -> (Vec<MonoItem<'tcx>>, UsageMap<'tcx>) {
+    let items = graph.used.iter().map(|&i| graph.items.get(i)).collect();
+    let mut usage_map = UsageMap::new();
+    for slot in &graph.slots {
+        if slot.mode != CollectionMode::UsedItems {
+            continue;
+        }
+        let user = graph.items.get(slot.node);
+        let used: Vec<MonoItem<'tcx>> = slot.used.iter().map(|&i| graph.items.get(i)).collect();
+        for &used_item in &used {
+            usage_map.user_map.entry(used_item).or_default().push(user);
+        }
+        assert!(usage_map.used_map.insert(user, used).is_none());
+    }
+    (items, usage_map)
+}
+
+/// `-Zincremental-experiment-verify`: checks that incremental collection produced exactly what the
+/// classic collector produces.
+#[allow(rustc::potential_query_instability)] // only used for an error message
+pub(crate) fn verify_same_collection<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    items: &[MonoItem<'tcx>],
+    usage_map: &UsageMap<'tcx>,
+    ref_items: &[MonoItem<'tcx>],
+    ref_usage_map: &UsageMap<'tcx>,
+) {
+    // Incremental collection keeps the order of the previous session.
+    let items = &tcx.with_stable_hashing_context(|mut hcx| {
+        UnordSet::from_iter(items.iter().copied()).into_sorted(&mut hcx, true)
+    })[..];
+    if items != ref_items {
+        let set: FxHashSet<_> = items.iter().collect();
+        let ref_set: FxHashSet<_> = ref_items.iter().collect();
+        let missing: Vec<_> = ref_set.difference(&set).take(10).collect();
+        let extra: Vec<_> = set.difference(&ref_set).take(10).collect();
+        bug!(
+            "incremental mono collection differs: {} vs {} items; missing {missing:?}; \
+             extra {extra:?}",
+            items.len(),
+            ref_items.len()
+        );
+    }
+    ref_usage_map.used_map.items().all(|(item, used)| {
+        if usage_map.used_map.get(item) != Some(used) {
+            bug!(
+                "incremental mono collection: used items of {item:?} differ: {:?} vs {used:?}",
+                usage_map.used_map.get(item)
+            );
+        }
+        true
+    });
+    if usage_map.used_map.len() != ref_usage_map.used_map.len() {
+        bug!("incremental mono collection: used_map sizes differ");
+    }
+    ref_usage_map.user_map.items().all(|(item, users)| {
+        let a: FxHashSet<_> = users.iter().collect();
+        let b: FxHashSet<_> =
+            usage_map.user_map.get(item).map(|v| v.iter().collect()).unwrap_or_default();
+        if a != b {
+            bug!("incremental mono collection: users of {item:?} differ");
+        }
+        true
+    });
+    if rustc_data_structures::incr_experiments::stats() {
+        eprintln!("mono graph: verified against the classic collector ({} items)", items.len());
+    }
+}
+
+/// Loads the previous session's mono item graph from the incremental cache. Returns `None`
+/// if there is none, or if it cannot be decoded (for example because it refers to a definition
+/// that no longer exists), in which case collection starts from scratch.
+fn load_prev_mono_graph<'tcx>(tcx: TyCtxt<'tcx>) -> Option<MonoGraph<'tcx>> {
+    let _prof_timer = tcx.prof.generic_activity("mono_graph_load_previous");
+    let dep_node = DepNode::new_no_params(tcx, DepKind::mono_item_graph);
+    let prev_index = tcx.dep_graph.prev_index_of(&dep_node)?;
+    let cache = tcx.query_system.on_disk_cache.as_ref()?;
+    // Decoding panics on a `DefPathHash` that no longer resolves; treat that as "no previous
+    // graph" without printing an ICE message.
+    let hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(|info| {
+        if rustc_data_structures::incr_experiments::stats() {
+            eprintln!("mono graph: decoding the previous graph panicked: {info}");
+        }
+    }));
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        cache.try_load_query_value::<MonoGraph<'tcx>>(tcx, prev_index)
+    }));
+    std::panic::set_hook(hook);
+    match result {
+        Ok(graph) => graph,
+        Err(_) => {
+            if rustc_data_structures::incr_experiments::stats() {
+                eprintln!(
+                    "mono graph: previous graph could not be decoded, collecting from scratch"
+                );
+            }
+            None
+        }
+    }
+}
+
+/// The roots that `def_id` adds, which is an item, an impl item or a nested body. A query, so that
+/// the roots of items that did not change are loaded instead of computed again.
+fn mono_roots_of<'tcx>(tcx: TyCtxt<'tcx>, def_id: LocalDefId) -> &'tcx [Spanned<MonoItem<'tcx>>] {
+    let strategy = if tcx.sess.link_dead_code() {
+        MonoItemCollectionStrategy::Eager
+    } else {
+        MonoItemCollectionStrategy::Lazy
+    };
+    let mut roots = MonoItems::new();
+    let mut collector =
+        RootCollector { tcx, strategy, entry_fn: tcx.entry_fn(()), output: &mut roots };
+    match tcx.def_kind(def_id) {
+        DefKind::AssocFn | DefKind::AssocConst { .. } | DefKind::AssocTy => {
+            if matches!(tcx.def_kind(tcx.local_parent(def_id)), DefKind::Impl { .. }) {
+                collector.process_impl_item(hir::ImplItemId { owner_id: hir::OwnerId { def_id } });
+            }
+        }
+        DefKind::Closure => collector.process_nested_body(def_id),
+        _ if tcx.is_typeck_child(def_id.to_def_id()) => collector.process_nested_body(def_id),
+        _ => collector.process_item(hir::ItemId { owner_id: hir::OwnerId { def_id } }),
+    }
+    tcx.arena.alloc_from_iter(roots)
+}
+
+fn mono_item_graph<'tcx>(tcx: TyCtxt<'tcx>, (): ()) -> MonoGraph<'tcx> {
+    let strategy = if tcx.sess.link_dead_code() {
+        MonoItemCollectionStrategy::Eager
+    } else {
+        MonoItemCollectionStrategy::Lazy
+    };
+    let prev = load_prev_mono_graph(tcx);
+    collect_crate_mono_graph(tcx, strategy, prev)
+}
+
 pub(crate) fn provide(providers: &mut Providers) {
     providers.hooks.should_codegen_locally = should_codegen_locally;
     providers.queries.items_of_instance = items_of_instance;
+    providers.queries.mono_item_graph = mono_item_graph;
+    providers.queries.mono_roots_of = mono_roots_of;
 }

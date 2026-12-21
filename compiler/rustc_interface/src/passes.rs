@@ -1043,22 +1043,36 @@ pub fn create_and_enter_global_ctxt<T, F: for<'tcx> FnOnce(TyCtxt<'tcx>) -> T>(
     // Similarly, by creating `arena` here and passing in `&arena`, that reference has the type
     // `&'tcx WorkerLocal<Arena<'tcx>>`, also with one lifetime. And likewise for `hir_arena`.
 
-    let gcx_cell = OnceLock::new();
-    let arena = WorkerLocal::new(|_| Arena::default());
-    let hir_arena = WorkerLocal::new(|_| rustc_hir::Arena::default());
+    //
+    // When the process exits after the compilation, they are leaked instead: freeing all of it
+    // takes a noticeable amount of time, and nothing in them has to be dropped, everything that has
+    // to be written was written by `TyCtxt::finish`.
+    let (gcx_slot, arena_slot, hir_arena_slot);
+    let (gcx_cell, arena, hir_arena) = if compiler.exits_after_compiling {
+        (
+            &*Box::leak(Box::new(OnceLock::new())),
+            &*Box::leak(Box::new(WorkerLocal::new(|_| Arena::default()))),
+            &*Box::leak(Box::new(WorkerLocal::new(|_| rustc_hir::Arena::default()))),
+        )
+    } else {
+        gcx_slot = OnceLock::new();
+        arena_slot = WorkerLocal::new(|_| Arena::default());
+        hir_arena_slot = WorkerLocal::new(|_| rustc_hir::Arena::default());
+        (&gcx_slot, &arena_slot, &hir_arena_slot)
+    };
 
     let res = TyCtxt::create_global_ctxt(
-        &gcx_cell,
+        gcx_cell,
         &compiler.sess,
         crate_types,
         stable_crate_id,
-        &arena,
-        &hir_arena,
+        arena,
+        hir_arena,
         untracked,
         incr_comp_session.as_ref(),
         dep_graph,
         rustc_query_impl::query_system(
-            &arena,
+            arena,
             providers.queries,
             providers.extern_queries,
             query_result_on_disk_cache,
@@ -1152,6 +1166,8 @@ fn run_required_analyses(tcx: TyCtxt<'_>, (): ()) {
     // This is needed since the `hir_id_validator::check_crate` call above is not guaranteed
     // to use `hir_crate_items`.
     tcx.ensure_done().hir_crate_items(());
+    // Reports unreadable visualizer files even if compilation stops before they are needed.
+    tcx.ensure_done().debugger_visualizers(LOCAL_CRATE);
 
     tcx.untracked().definitions.write().commit_end_of_determinism();
 
@@ -1247,6 +1263,11 @@ fn run_required_analyses(tcx: TyCtxt<'_>, (): ()) {
 /// Runs the type-checking, region checking and other miscellaneous analysis
 /// passes on the crate.
 pub fn full_analysis(tcx: TyCtxt<'_>) {
+    // Experimental push mode (`-Zincremental-push-dep-graph`): once lowering has run, propagate red
+    // forward from the changed inputs, so that everything else is green by construction.
+    tcx.ensure_done().hir_crate_items(());
+    tcx.dep_graph.with_ignore(|| tcx.dep_graph.push_propagate(tcx));
+
     tcx.ensure_ok().required_analysis(());
 
     let sess = tcx.sess;
@@ -1375,7 +1396,7 @@ pub(crate) fn start_codegen<'tcx>(
 
     let codegen = tcx.sess.time("codegen_crate", || {
         if let Some(path) = offload_path {
-            let partitions = tcx.collect_and_partition_mono_items(());
+            let partitions = tcx.mono_item_partitions();
             rustc_monomorphize::pick_kernels_and_write_manifest(tcx, partitions, &path);
         }
 

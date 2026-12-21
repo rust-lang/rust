@@ -159,6 +159,10 @@ impl AllocDecodingState {
         AllocDecodingSession { state: self }
     }
 
+    pub(crate) fn data_offsets(&self) -> &[u64] {
+        &self.data_offsets
+    }
+
     pub fn new(data_offsets: Vec<u64>) -> Self {
         let decoding_state =
             std::iter::repeat_with(|| Lock::new(State::Empty)).take(data_offsets.len()).collect();
@@ -179,7 +183,7 @@ impl<'s> AllocDecodingSession<'s> {
         D: TyDecoder<'tcx>,
     {
         // Read the index of the allocation.
-        let idx = usize::try_from(decoder.read_u32()).unwrap();
+        let idx = usize::try_from(decoder.read_alloc_index()).unwrap();
         let pos = usize::try_from(self.state.data_offsets[idx]).unwrap();
 
         // Decode the `AllocDiscriminant` now so that we know if we have to reserve an

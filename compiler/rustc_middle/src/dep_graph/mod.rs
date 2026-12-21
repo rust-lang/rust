@@ -8,23 +8,26 @@ use tracing::instrument;
 pub use self::dep_node::{DepKind, DepKindVTable, DepNode, WorkProductId, dep_kind_from_label};
 pub use self::dep_node_key::DepNodeKey;
 pub use self::graph::{
-    DepGraph, DepGraphData, DepNodeColor, DepNodeIndex, QuerySideEffect, TaskDepsRef, WorkProduct,
-    WorkProductMap, hash_result,
+    DepGraph, DepGraphData, DepNodeColor, DepNodeIndex, Phases, QuerySideEffect, TaskDepsRef,
+    WorkProduct, WorkProductMap, hash_result,
 };
 use self::graph::{MarkFrame, print_markframe_trace};
 pub use self::retained::RetainedDepGraph;
 pub use self::serialized::{SerializedDepGraph, SerializedDepNodeIndex};
+pub use self::store::StoreConfig;
 pub use crate::dep_graph::debug::{DepNodeFilter, EdgeFilter};
 pub use crate::ty::print::with_reduced_queries;
 use crate::ty::{self, TyCtxt};
 
 mod debug;
+pub mod deferred_positions;
 pub(crate) mod dep_node;
 mod dep_node_key;
 mod edges;
 mod graph;
 mod retained;
 mod serialized;
+mod store;
 
 /// Holds data on the current incremental compilation session, if there is one.
 pub struct IncrCompSession {
@@ -158,6 +161,9 @@ impl<'tcx> TyCtxt<'tcx> {
         prev_index: SerializedDepNodeIndex,
         frame: &MarkFrame<'_>,
     ) -> bool {
+        if dep_node.is_from_removed_crate(self) {
+            return false;
+        }
         if let Some(force_fn) = self.dep_kind_vtable(dep_node.kind).force_from_dep_node_fn {
             match panic::catch_unwind(panic::AssertUnwindSafe(|| {
                 force_fn(self, dep_node, prev_index)

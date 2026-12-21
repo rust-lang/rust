@@ -42,6 +42,7 @@
 use std::cell::RefCell;
 use std::cmp::max;
 use std::hash::{BuildHasher, BuildHasherDefault};
+use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock};
 use std::{iter, mem};
@@ -50,7 +51,7 @@ use std::{iter, mem};
 mod tests;
 
 use rustc_data_structures::fingerprint::{Fingerprint, PackedFingerprint};
-use rustc_data_structures::fx::FxHashMap;
+use rustc_data_structures::fx::{FxHashMap, FxHashSet};
 use rustc_data_structures::hash_table::{Entry, HashTable};
 use rustc_data_structures::outline;
 use rustc_data_structures::profiling::SelfProfilerRef;
@@ -63,8 +64,11 @@ use rustc_serialize::{Decodable, Decoder, Encodable, Encoder};
 use rustc_session::Session;
 use tracing::{debug, instrument};
 
-use super::graph::{CurrentDepGraph, DepNodeColorMap, DesiredColor, TrySetColorResult};
+use super::graph::{
+    CurrentDepGraph, DepNodeColorMap, DesiredColor, TrySetColorResult, push_dg_enabled,
+};
 use super::retained::RetainedDepGraph;
+use super::store::{self, DepGraphStore, StoreConfig};
 use super::{DepKind, DepNode, DepNodeIndex};
 
 // The maximum value of `SerializedDepNodeIndex` leaves the upper two bits
@@ -102,21 +106,21 @@ const DEP_NODE_WIDTH_BITS: usize = DEP_NODE_SIZE / 2;
 #[derive(Default)]
 pub struct SerializedDepGraph {
     /// The set of all DepNodes in the graph
-    nodes: IndexVec<SerializedDepNodeIndex, DepNode>,
+    pub(super) nodes: &'static IndexSlice<SerializedDepNodeIndex, DepNode>,
     /// A value fingerprint associated with each [`DepNode`] in [`Self::nodes`],
     /// typically a hash of the value returned by the node's query in the
     /// previous incremental-compilation session.
     ///
     /// Some nodes don't have a meaningful value hash (e.g. queries with `no_hash`),
     /// so they store a dummy value here instead (e.g. [`Fingerprint::ZERO`]).
-    value_fingerprints: IndexVec<SerializedDepNodeIndex, Fingerprint>,
+    pub(super) value_fingerprints: &'static IndexSlice<SerializedDepNodeIndex, Fingerprint>,
     /// For each DepNode, stores the list of edges originating from that
     /// DepNode. Encoded as a [start, end) pair indexing into edge_list_data,
     /// which holds the actual DepNodeIndices of the target nodes.
-    edge_list_indices: IndexVec<SerializedDepNodeIndex, EdgeHeader>,
+    pub(super) edge_list_indices: &'static IndexSlice<SerializedDepNodeIndex, EdgeHeader>,
     /// A flattened list of all edge targets in the graph, stored in the same
     /// varint encoding that we use on disk. Edge sources are implicit in edge_list_indices.
-    edge_list_data: Vec<u8>,
+    pub(super) edge_list_data: &'static [u8],
     /// The lazily-built inverse of `nodes`: maps a [`DepNode`] back to its
     /// [`SerializedDepNodeIndex`] via the node's key fingerprint. See
     /// [`LazyNodeIndex`].
@@ -130,6 +134,8 @@ pub struct SerializedDepGraph {
     /// Used to time the lazy per-`DepKind` reverse-index build. `None` only for
     /// the empty default graph, which is never looked up.
     profiler: Option<SelfProfilerRef>,
+    /// Present if this graph was loaded from a base file and a delta.
+    pub(super) store: Option<DepGraphStore>,
 }
 
 // `SelfProfilerRef` is not `Debug`, so we can't derive this.
@@ -157,7 +163,7 @@ struct LazyNodeIndex {
     /// ranges described by `kinds`. For any non-`Null` `DepKind` `k`, all values in
     /// `nodes_by_kind[kinds[k].start..][..kinds[k].len]`
     /// must be `Some` and have kind `k`.
-    nodes_by_kind: Vec<Option<SerializedDepNodeIndex>>,
+    nodes_by_kind: &'static [Option<SerializedDepNodeIndex>],
     /// For each `DepKind`, the range of `nodes_by_kind` holding its node indices
     /// and the lazily-built fingerprint map over that range.
     kinds: Vec<LazyKindIndex>,
@@ -176,7 +182,7 @@ struct LazyKindIndex {
 }
 
 #[inline]
-fn fingerprint_hash(fingerprint: PackedFingerprint) -> u64 {
+pub(super) fn fingerprint_hash(fingerprint: PackedFingerprint) -> u64 {
     BuildHasherDefault::<Unhasher>::default().hash_one(fingerprint)
 }
 
@@ -186,18 +192,27 @@ impl LazyKindIndex {
         &self,
         kind: DepKind,
         nodes: &IndexSlice<SerializedDepNodeIndex, DepNode>,
-        nodes_by_kind: &[Option<SerializedDepNodeIndex>],
+        nodes_by_kind: Option<&[Option<SerializedDepNodeIndex>]>,
+        extra: &[SerializedDepNodeIndex],
         profiler: &Option<SelfProfilerRef>,
     ) -> &HashTable<SerializedDepNodeIndex> {
         self.map.get_or_init(|| {
             let _prof_timer = profiler
                 .as_ref()
                 .map(|p| p.generic_activity("incr_comp_load_dep_graph_reverse_index"));
-            let range = (self.start as usize)..(self.start as usize + self.len as usize);
-            let mut map = HashTable::<SerializedDepNodeIndex>::with_capacity(self.len as usize);
-            for &idx in &nodes_by_kind[range] {
-                let idx = idx.expect("counting sort fills every slot of a kind's range");
+            let base = nodes_by_kind
+                .map_or(&[][..], |nodes| &nodes[self.start as usize..][..self.len as usize]);
+            let mut map =
+                HashTable::<SerializedDepNodeIndex>::with_capacity(base.len() + extra.len());
+            let base = base
+                .iter()
+                .map(|idx| idx.expect("counting sort fills every slot of a kind's range"));
+            for idx in base.chain(extra.iter().copied()) {
                 let node = nodes[idx];
+                if node.kind == DepKind::Null {
+                    // Dropped by the delta.
+                    continue;
+                }
                 debug_assert_eq!(node.kind, kind);
                 let entry = map.entry(
                     fingerprint_hash(node.key_fingerprint),
@@ -254,12 +269,20 @@ impl SerializedDepGraph {
     #[inline]
     pub fn node_to_index_opt(&self, dep_node: &DepNode) -> Option<SerializedDepNodeIndex> {
         let kind = self.reverse_index.kinds.get(dep_node.kind.as_usize())?;
-        let map = kind.fingerprint_map(
-            dep_node.kind,
-            &self.nodes,
-            &self.reverse_index.nodes_by_kind,
-            &self.profiler,
-        );
+        let (nodes_by_kind, extra) = match &self.store {
+            Some(store) => {
+                // The base has hash tables, so a map is only needed for what the delta added.
+                let extra = &store.extra_by_kind[dep_node.kind.as_usize()][..];
+                let index = store.find(self.nodes, dep_node);
+                if index.is_some() || extra.is_empty() {
+                    return index;
+                }
+                (None, extra)
+            }
+            None => (Some(self.reverse_index.nodes_by_kind), &[][..]),
+        };
+        let map =
+            kind.fingerprint_map(dep_node.kind, self.nodes, nodes_by_kind, extra, &self.profiler);
         map.find(fingerprint_hash(dep_node.key_fingerprint), |&index| {
             self.nodes[index].key_fingerprint == dep_node.key_fingerprint
         })
@@ -285,6 +308,29 @@ impl SerializedDepGraph {
         self.live_node_count
     }
 
+    /// All nodes of the given kind.
+    pub(super) fn nodes_of_kind(
+        &self,
+        kind: DepKind,
+    ) -> impl Iterator<Item = SerializedDepNodeIndex> {
+        let base: &[Option<SerializedDepNodeIndex>] =
+            self.reverse_index.kinds.get(kind.as_usize()).map_or(&[], |k| {
+                &self.reverse_index.nodes_by_kind[k.start as usize..][..k.len as usize]
+            });
+        let extra: &[SerializedDepNodeIndex] =
+            self.store.as_ref().map_or(&[], |s| &s.extra_by_kind[kind.as_usize()]);
+        base.iter()
+            .map(|i| i.unwrap())
+            .chain(extra.iter().copied())
+            .filter(|&i| self.nodes[i].kind != DepKind::Null)
+    }
+
+    /// The nodes sorted by kind, and the start and length of each kind.
+    pub(super) fn kind_index(&self) -> (&'static [Option<SerializedDepNodeIndex>], Vec<[u32; 2]>) {
+        let index = &self.reverse_index;
+        (index.nodes_by_kind, index.kinds.iter().map(|k| [k.start, k.len]).collect())
+    }
+
     #[inline]
     pub fn session_count(&self) -> u64 {
         self.session_count
@@ -296,20 +342,22 @@ impl SerializedDepGraph {
 /// This is packed by stealing 2 bits from the start index, which means we only accommodate edge
 /// data arrays up to a quarter of our address space. Which seems fine.
 #[derive(Debug, Clone, Copy)]
-struct EdgeHeader {
-    repr: usize,
+#[repr(C)]
+pub(super) struct EdgeHeader {
+    repr: u64,
     num_edges: u32,
+    _pad: u32,
 }
 
 impl EdgeHeader {
     #[inline]
     fn start(self) -> usize {
-        self.repr >> DEP_NODE_WIDTH_BITS
+        (self.repr >> DEP_NODE_WIDTH_BITS) as usize
     }
 
     #[inline]
     fn bytes_per_index(self) -> usize {
-        (self.repr & mask(DEP_NODE_WIDTH_BITS)) + 1
+        (self.repr as usize & mask(DEP_NODE_WIDTH_BITS)) + 1
     }
 
     #[inline]
@@ -354,7 +402,7 @@ impl SerializedDepGraph {
         );
         let mut value_fingerprints = IndexVec::from_elem_n(Fingerprint::ZERO, node_max);
         let mut edge_list_indices =
-            IndexVec::from_elem_n(EdgeHeader { repr: 0, num_edges: 0 }, node_max);
+            IndexVec::from_elem_n(EdgeHeader { repr: 0, num_edges: 0, _pad: 0 }, node_max);
 
         // This estimation assumes that all of the encoded bytes are for the edge lists or for the
         // fixed-size node headers. But that's not necessarily true; if any edge list has a length
@@ -392,7 +440,7 @@ impl SerializedDepGraph {
             let edges_len_bytes = node_header.bytes_per_index() * (num_edges as usize);
             // The in-memory structure for the edges list stores the byte width of the edges on
             // this node with the offset into the global edge data array.
-            let edges_header = node_header.edges_header(&edge_list_data, num_edges);
+            let edges_header = node_header.edges_header(edge_list_data.len(), num_edges);
 
             edge_list_data.extend(d.read_raw_bytes(edges_len_bytes));
 
@@ -435,18 +483,123 @@ impl SerializedDepGraph {
         }
         // Each kind's range was filled exactly to its end.
         debug_assert!(kinds.iter().zip(&fill).all(|(k, &f)| f == k.start + k.len));
-        let reverse_index = LazyNodeIndex { nodes_by_kind, kinds };
+        let reverse_index = LazyNodeIndex { nodes_by_kind: nodes_by_kind.leak(), kinds };
 
         Arc::new(SerializedDepGraph {
-            nodes,
-            value_fingerprints,
-            edge_list_indices,
-            edge_list_data,
+            nodes: IndexSlice::from_raw(nodes.raw.leak()),
+            value_fingerprints: IndexSlice::from_raw(value_fingerprints.raw.leak()),
+            edge_list_indices: IndexSlice::from_raw(edge_list_indices.raw.leak()),
+            edge_list_data: edge_list_data.leak(),
             reverse_index,
+            store: None,
             live_node_count: node_count,
             session_count,
             profiler: Some(profiler.clone()),
         })
+    }
+}
+
+impl SerializedDepGraph {
+    /// Loads a graph that is stored as a base file plus the delta in `d`.
+    pub fn decode_delta(
+        d: &mut MemDecoder<'_>,
+        base_path: &Path,
+        base_id: u64,
+        profiler: &SelfProfilerRef,
+    ) -> std::io::Result<Arc<SerializedDepGraph>> {
+        let (mut store, base) = store::map_base(base_path, base_id)?;
+        let (node_max, record_count) =
+            d.with_position(d.len() - 3 * IntEncodedWithFixedSize::ENCODED_SIZE, |d| {
+                let node_max = IntEncodedWithFixedSize::decode(d).0 as usize;
+                let record_count = IntEncodedWithFixedSize::decode(d).0 as usize;
+                (node_max, record_count)
+            });
+        if node_max > base.nodes.len() {
+            return Err(std::io::Error::other("dep graph delta is too large"));
+        }
+
+        let mut data_len = base.edge_data_len;
+        let records_start = d.position();
+        let mut records = Vec::with_capacity(record_count);
+        let (mut old, mut new) = (Vec::new(), Vec::new());
+        let read_edges = |data: &[u8], header: EdgeHeader, out: &mut Vec<u32>| {
+            out.clear();
+            let (width, mask) = (header.bytes_per_index(), header.mask());
+            for i in 0..header.num_edges as usize {
+                let at = header.start() + i * width;
+                let raw = u32::from_le_bytes(data[at..at + DEP_NODE_SIZE].try_into().unwrap());
+                out.push(raw & mask);
+            }
+        };
+        // There is at most one record per node, so their order does not matter.
+        for _ in 0..record_count {
+            let record_start = d.position();
+            let node_header = SerializedNodeHeader { bytes: d.read_array() };
+            let index = node_header.index();
+            let i = index.as_usize();
+            let num_edges = node_header.len().unwrap_or_else(|| d.read_u32());
+            let bytes = d.read_raw_bytes(node_header.bytes_per_index() * num_edges as usize);
+
+            let header = node_header.edges_header(data_len, num_edges);
+            base.edge_data[data_len..][..bytes.len()].copy_from_slice(bytes);
+            data_len += bytes.len();
+            let record_end = d.position();
+            records
+                .push((index.as_u32(), record_start - records_start..record_end - records_start));
+
+            if base.nodes[i].kind == DepKind::Null {
+                old.clear();
+                store.extra_by_kind[node_header.node().kind.as_usize()].push(index);
+            } else {
+                read_edges(base.edge_data, base.edge_headers[i], &mut old);
+            }
+            read_edges(base.edge_data, header, &mut new);
+            store.replace_edges(index.as_u32(), &mut old, &mut new);
+
+            base.nodes[i] = node_header.node();
+            base.value_fingerprints[i] = node_header.value_fingerprint();
+            base.edge_headers[i] = header;
+        }
+        let records_end = d.position();
+        store.delta_records = d.with_position(records_start, |d| {
+            d.read_raw_bytes(records_end - records_start).to_vec()
+        });
+        store.records = records;
+
+        let dropped = d.read_u32();
+        for _ in 0..dropped {
+            let i = d.read_u32();
+            read_edges(base.edge_data, base.edge_headers[i as usize], &mut old);
+            store.replace_edges(i, &mut old, &mut []);
+            base.nodes[i as usize].kind = DepKind::Null;
+            store.dropped.push(i);
+        }
+        let session_count = d.read_u64();
+        store.compute_extra_roots(node_max, |i| base.nodes[i as usize].kind != DepKind::Null);
+
+        let kinds = base
+            .kinds
+            .iter()
+            .map(|&[start, len]| LazyKindIndex { start, len, map: OnceLock::new() })
+            .collect();
+        Ok(Arc::new(SerializedDepGraph {
+            nodes: IndexSlice::from_raw(&base.nodes[..node_max]),
+            value_fingerprints: IndexSlice::from_raw(&base.value_fingerprints[..node_max]),
+            edge_list_indices: IndexSlice::from_raw(&base.edge_headers[..node_max]),
+            edge_list_data: base.edge_data,
+            reverse_index: LazyNodeIndex { nodes_by_kind: base.nodes_by_kind, kinds },
+            live_node_count: base.node_count,
+            session_count,
+            profiler: Some(profiler.clone()),
+            store: Some(store),
+        }))
+    }
+
+    /// The base this graph was loaded from, if this session should only write a delta to it.
+    pub fn delta_base_id(&self) -> Option<u64> {
+        let store = self.store.as_ref()?;
+        (store::delta_enabled() && !store.needs_compaction(self.index_space_len()))
+            .then_some(store.base_id)
     }
 }
 
@@ -582,10 +735,12 @@ impl SerializedNodeHeader {
     }
 
     #[inline]
-    fn edges_header(&self, edge_list_data: &[u8], num_edges: u32) -> EdgeHeader {
+    fn edges_header(&self, edge_list_len: usize, num_edges: u32) -> EdgeHeader {
         EdgeHeader {
-            repr: (edge_list_data.len() << DEP_NODE_WIDTH_BITS) | (self.bytes_per_index() - 1),
+            repr: ((edge_list_len as u64) << DEP_NODE_WIDTH_BITS)
+                | (self.bytes_per_index() - 1) as u64,
             num_edges,
+            _pad: 0,
         }
     }
 }
@@ -647,19 +802,68 @@ struct LocalEncoderResult {
     kind_stats: Vec<u32>,
 }
 
+#[derive(Default)]
+pub(super) struct Changes {
+    /// Index and number of edges.
+    pub(super) nodes: Vec<(u32, u32)>,
+    pub(super) edges: Vec<u32>,
+}
+
 struct EncoderState {
     next_node_index: AtomicU64,
+    /// Experimental push mode (`-Zincremental-push-dep-graph`): nodes from the previous session
+    /// keep their index, so new nodes are allocated from the end of the previous index space. Zero
+    /// when disabled.
+    identity_base: u32,
+    /// Push mode: which previous-session indices have already been encoded in this session
+    /// (re-executed nodes, reserved nodes, replayed side effects). Everything else that is
+    /// live is carried over at the end of the session.
+    encoded_prev: IndexVec<SerializedDepNodeIndex, std::sync::atomic::AtomicBool>,
     previous: Arc<SerializedDepGraph>,
+    /// Only added and changed nodes are written, as a delta to the base of `previous`.
+    delta: bool,
+    store_config: Option<StoreConfig>,
+    /// Delta mode: the nodes written in this session with their edges, flattened.
+    changes: Lock<Changes>,
+    /// Delta mode: the previous-session nodes that were written in this session. A node that was
+    /// executed again with the same result and edges is not.
+    rewritten: Lock<FxHashSet<u32>>,
+    /// Push mode: previous-session nodes that were colored red.
+    red_log: Lock<Vec<u32>>,
+    /// Delta mode: the nodes dropped in this session.
+    drops: Lock<Vec<u32>>,
     file: Lock<Option<FileEncoder>>,
     local: WorkerLocal<RefCell<LocalEncoderState>>,
     stats: Option<Lock<FxHashMap<DepKind, Stat>>>,
 }
 
 impl EncoderState {
-    fn new(encoder: FileEncoder, record_stats: bool, previous: Arc<SerializedDepGraph>) -> Self {
+    fn new(
+        encoder: FileEncoder,
+        record_stats: bool,
+        previous: Arc<SerializedDepGraph>,
+        identity: bool,
+        store_config: Option<StoreConfig>,
+    ) -> Self {
+        let identity_base = if identity { previous.index_space_len() as u32 } else { 0 };
+        let encoded_prev = if identity {
+            (0..previous.index_space_len())
+                .map(|_| std::sync::atomic::AtomicBool::new(false))
+                .collect()
+        } else {
+            IndexVec::new()
+        };
         Self {
+            delta: identity && previous.delta_base_id().is_some(),
+            store_config,
+            changes: Default::default(),
+            rewritten: Default::default(),
+            red_log: Default::default(),
+            drops: Default::default(),
             previous,
-            next_node_index: AtomicU64::new(0),
+            identity_base,
+            encoded_prev,
+            next_node_index: AtomicU64::new(identity_base as u64),
             stats: record_stats.then(|| Lock::new(FxHashMap::default())),
             file: Lock::new(Some(encoder)),
             local: WorkerLocal::new(|_| {
@@ -751,6 +955,16 @@ impl EncoderState {
         }
     }
 
+    /// Delta mode: remembers the edges of a node that is written to the delta.
+    fn log_change(&self, index: DepNodeIndex, edges: &[DepNodeIndex]) {
+        if index.as_u32() < self.identity_base {
+            self.rewritten.lock().insert(index.as_u32());
+        }
+        let mut changes = self.changes.lock();
+        changes.nodes.push((index.as_u32(), edges.len() as u32));
+        changes.edges.extend(edges.iter().map(|e| e.as_u32()));
+    }
+
     /// Encodes a node to the current graph.
     fn encode_node(
         &self,
@@ -761,6 +975,7 @@ impl EncoderState {
     ) {
         node.encode(&mut local.encoder, index);
         self.flush_mem_encoder(&mut *local);
+
         self.record(&node.node, index, node.edges.len(), node.edges, retained_graph, &mut *local);
     }
 
@@ -809,7 +1024,7 @@ impl EncoderState {
 
         let mut kind_stats: Vec<u32> = iter::repeat_n(0, DepKind::NUM_VARIANTS).collect();
 
-        let mut node_max = 0;
+        let mut node_max = self.identity_base;
         let mut node_count = 0;
         let mut edge_count = 0;
 
@@ -822,9 +1037,34 @@ impl EncoderState {
             }
         }
 
-        // Encode the number of each dep kind encountered
-        for count in kind_stats.iter() {
-            count.encode(&mut encoder);
+        if self.delta {
+            let store = self.previous.store.as_ref().unwrap();
+            let drops = self.drops.lock();
+            // The records of the previous delta that are still valid. Those of nodes that were
+            // written again or that do not exist anymore would otherwise pile up.
+            let rewritten = self.rewritten.lock();
+            let is_kept = |i: u32| !rewritten.contains(&i) && drops.binary_search(&i).is_err();
+            for (_, range) in store.records.iter().filter(|(i, _)| is_kept(*i)) {
+                encoder.emit_raw_bytes(&store.delta_records[range.clone()]);
+                node_count += 1;
+            }
+            // A node that was added by a delta is gone without its record.
+            let dropped: Vec<u32> = store
+                .dropped
+                .iter()
+                .chain(drops.iter())
+                .copied()
+                .filter(|&i| store.is_in_base(i))
+                .collect();
+            (dropped.len() as u32).encode(&mut encoder);
+            for i in dropped {
+                i.encode(&mut encoder);
+            }
+        } else {
+            // Encode the number of each dep kind encountered
+            for count in kind_stats.iter() {
+                count.encode(&mut encoder);
+            }
         }
 
         self.previous.session_count.checked_add(1).unwrap().encode(&mut encoder);
@@ -845,7 +1085,50 @@ impl EncoderState {
 
         self.print_incremental_info(current, node_count, edge_count);
 
+        if !self.delta
+            && store::delta_enabled()
+            && result.is_ok()
+            && let Some(config) = &self.store_config
+            && config.dep_graph_path.exists()
+        {
+            self.convert_to_base(config, profiler);
+        }
+
         result
+    }
+
+    /// Turns the complete graph that was just written into a new base with an empty delta.
+    #[inline(never)]
+    fn convert_to_base(&self, config: &StoreConfig, profiler: &SelfProfilerRef) {
+        let start = std::time::Instant::now();
+        let convert = || -> std::io::Result<u64> {
+            let bytes = std::fs::read(&config.dep_graph_path)?;
+            let mut decoder = MemDecoder::new(&bytes, config.header_len + 8)
+                .map_err(|()| std::io::Error::other("corrupt dep graph"))?;
+            let graph = SerializedDepGraph::decode(&mut decoder, profiler);
+            // Any value that differs between bases of the same crate will do; 0 means "no base".
+            let base_id = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(1, |d| d.as_nanos() as u64 | 1);
+            let _ = std::fs::remove_file(&config.base_path);
+            let size = store::write_base(&graph, &config.base_path, base_id)?;
+
+            std::fs::remove_file(&config.dep_graph_path)?;
+            let mut encoder = FileEncoder::new(&config.dep_graph_path)?;
+            encoder.emit_raw_bytes(&bytes[..config.header_len]);
+            encoder.emit_raw_bytes(&base_id.to_le_bytes());
+            0u32.encode(&mut encoder);
+            graph.session_count.encode(&mut encoder);
+            IntEncodedWithFixedSize(graph.index_space_len() as u64).encode(&mut encoder);
+            IntEncodedWithFixedSize(0).encode(&mut encoder);
+            IntEncodedWithFixedSize(0).encode(&mut encoder);
+            encoder.finish().map_err(|(_, e)| e)?;
+            Ok(size)
+        };
+        let size = convert().unwrap_or_else(|e| panic!("writing the dep graph base failed: {e}"));
+        if rustc_data_structures::incr_experiments::stats() {
+            eprintln!("DG-DELTA wrote base: {} MB in {:?}", size >> 20, start.elapsed());
+        }
     }
 
     fn print_incremental_info(
@@ -920,13 +1203,26 @@ impl GraphEncoder {
         encoder: FileEncoder,
         prev_index_space_len: usize,
         previous: Arc<SerializedDepGraph>,
+        store_config: Option<StoreConfig>,
     ) -> Self {
         let retained_graph = sess
             .opts
             .unstable_opts
             .query_dep_graph
             .then(|| Lock::new(RetainedDepGraph::new(prev_index_space_len)));
-        let status = EncoderState::new(encoder, sess.opts.unstable_opts.incremental_info, previous);
+        // The two reserved nodes must sit at the start of the previous graph, as they always do.
+        let identity = push_dg_enabled()
+            && prev_index_space_len > 2
+            && previous.index_to_node(SerializedDepNodeIndex::from_u32(0)).kind
+                == DepKind::AnonZeroDeps
+            && previous.index_to_node(SerializedDepNodeIndex::from_u32(1)).kind == DepKind::Red;
+        let status = EncoderState::new(
+            encoder,
+            sess.opts.unstable_opts.incremental_info,
+            previous,
+            identity,
+            store_config,
+        );
         GraphEncoder { status, retained_graph, profiler: sess.prof.clone() }
     }
 
@@ -947,6 +1243,9 @@ impl GraphEncoder {
         let index = self.status.next_index(&mut *local);
         self.status.bump_index(&mut *local);
         self.status.encode_node(index, &node, &self.retained_graph, &mut *local);
+        if self.status.delta {
+            self.status.log_change(index, edges);
+        }
         index
     }
 
@@ -966,6 +1265,41 @@ impl GraphEncoder {
         let node = NodeInfo { node, value_fingerprint, edges };
 
         let mut local = self.status.local.borrow_mut();
+
+        if self.identity() {
+            // Push mode: a previous-session node keeps its index.
+            let index = DepNodeIndex::from_u32(prev_index.as_u32());
+            let color = if is_green { DesiredColor::Green { index } } else { DesiredColor::Red };
+            match colors.try_set_color(prev_index, color) {
+                TrySetColorResult::Success => {}
+                TrySetColorResult::AlreadyRed => {
+                    panic!("dep node {prev_index:?} is unexpectedly red")
+                }
+                TrySetColorResult::AlreadyGreen { index } => return index,
+            }
+            self.status.encoded_prev[prev_index].store(true, Ordering::Relaxed);
+            if !is_green {
+                self.status.red_log.lock().push(prev_index.as_u32());
+            }
+            if self.status.delta {
+                let previous = &self.status.previous;
+                let header = previous.edge_list_indices[prev_index];
+                if header.num_edges as usize == edges.len()
+                    && previous.value_fingerprint_for_index(prev_index) == value_fingerprint
+                    && previous
+                        .edge_targets_from(prev_index)
+                        .zip(edges)
+                        .all(|(a, b)| a.as_u32() == b.as_u32())
+                {
+                    // Same record as in the previous session.
+                    return index;
+                }
+                self.status.log_change(index, edges);
+            }
+            local.node_count += 1;
+            self.status.encode_node(index, &node, &self.retained_graph, &mut *local);
+            return index;
+        }
 
         let index = self.status.next_index(&mut *local);
         let color = if is_green { DesiredColor::Green { index } } else { DesiredColor::Red };
@@ -998,6 +1332,24 @@ impl GraphEncoder {
     ) -> Option<DepNodeIndex> {
         let _prof_timer = self.profiler.generic_activity("incr_comp_encode_dep_graph");
 
+        if self.identity() {
+            // Push mode: only color the node; it is encoded with its previous edges (which are
+            // exactly `edges`, as indices do not change) when it is carried over at the end.
+            let index = DepNodeIndex::from_u32(prev_index.as_u32());
+            debug_assert!(
+                edges.iter().copied().eq(self
+                    .status
+                    .previous
+                    .edge_targets_from(prev_index)
+                    .map(|e| DepNodeIndex::from_u32(e.as_u32())))
+            );
+            return match colors.try_set_color(prev_index, DesiredColor::Green { index }) {
+                TrySetColorResult::Success => Some(index),
+                TrySetColorResult::AlreadyRed => None,
+                TrySetColorResult::AlreadyGreen { index } => Some(index),
+            };
+        }
+
         let mut local = self.status.local.borrow_mut();
         let index = self.status.next_index(&mut *local);
 
@@ -1018,6 +1370,80 @@ impl GraphEncoder {
             TrySetColorResult::AlreadyRed => None,
             TrySetColorResult::AlreadyGreen { index } => Some(index),
         }
+    }
+
+    /// Push mode is active: previous-session nodes keep their index.
+    #[inline]
+    pub(crate) fn identity(&self) -> bool {
+        self.status.identity_base > 0
+    }
+
+    /// Only a delta to the previous graph is written.
+    #[inline]
+    pub(crate) fn delta(&self) -> bool {
+        self.status.delta
+    }
+
+    pub(super) fn take_red_log(&self) -> Vec<u32> {
+        mem::take(&mut *self.status.red_log.lock())
+    }
+
+    pub(super) fn take_changes(&self) -> Changes {
+        mem::take(&mut *self.status.changes.lock())
+    }
+
+    pub(super) fn set_drops(&self, drops: Vec<u32>) {
+        *self.status.drops.lock() = drops;
+    }
+
+    /// Push mode: encodes a node at a fixed index (the reserved singleton nodes).
+    pub(crate) fn send_new_at(
+        &self,
+        index: DepNodeIndex,
+        node: DepNode,
+        value_fingerprint: Fingerprint,
+        edges: &[DepNodeIndex],
+    ) {
+        if self.status.delta {
+            return;
+        }
+        let node = NodeInfo { node, value_fingerprint, edges };
+        let mut local = self.status.local.borrow_mut();
+        self.status.encoded_prev[SerializedDepNodeIndex::from_u32(index.as_u32())]
+            .store(true, Ordering::Relaxed);
+        local.node_count += 1;
+        self.status.encode_node(index, &node, &self.retained_graph, &mut *local);
+    }
+
+    /// Push mode: was this previous-session node already encoded in this session?
+    #[inline]
+    pub(crate) fn is_prev_encoded(&self, prev_index: SerializedDepNodeIndex) -> bool {
+        self.status.encoded_prev[prev_index].load(Ordering::Relaxed)
+    }
+
+    /// Push mode: encodes a previous-session node unchanged (same index, same edges).
+    pub(crate) fn send_carried(
+        &self,
+        prev_index: SerializedDepNodeIndex,
+        edge_buf: &mut Vec<DepNodeIndex>,
+    ) {
+        edge_buf.clear();
+        edge_buf.extend(
+            self.status
+                .previous
+                .edge_targets_from(prev_index)
+                .map(|e| DepNodeIndex::from_u32(e.as_u32())),
+        );
+        let mut local = self.status.local.borrow_mut();
+        local.node_count += 1;
+        self.status.encoded_prev[prev_index].store(true, Ordering::Relaxed);
+        self.status.encode_promoted_node(
+            DepNodeIndex::from_u32(prev_index.as_u32()),
+            prev_index,
+            &self.retained_graph,
+            &mut *local,
+            edge_buf,
+        );
     }
 
     pub(crate) fn finish(&self, current: &CurrentDepGraph) -> FileEncodeResult {

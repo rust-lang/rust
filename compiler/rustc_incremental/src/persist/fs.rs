@@ -119,6 +119,7 @@ mod tests;
 
 const LOCK_FILE_EXT: &str = ".lock";
 const DEP_GRAPH_FILENAME: &str = "dep-graph.bin";
+const DEP_GRAPH_BASE_FILENAME: &str = "dep-graph.base";
 const STAGING_DEP_GRAPH_FILENAME: &str = "dep-graph.part.bin";
 const WORK_PRODUCTS_FILENAME: &str = "work-products.bin";
 const QUERY_CACHE_FILENAME: &str = "query-cache.bin";
@@ -137,6 +138,14 @@ pub(crate) fn old_dep_graph_path(incr_comp_session: &IncrCompSession) -> Option<
 /// Returns the path to a session's dependency graph.
 pub(crate) fn dep_graph_path(incr_comp_session: &IncrCompSession) -> PathBuf {
     in_incr_comp_dir_sess(incr_comp_session, DEP_GRAPH_FILENAME)
+}
+
+pub(crate) fn old_dep_graph_base_path(incr_comp_session: &IncrCompSession) -> Option<PathBuf> {
+    in_old_incr_comp_dir_sess(incr_comp_session, DEP_GRAPH_BASE_FILENAME)
+}
+
+pub(crate) fn dep_graph_base_path(incr_comp_session: &IncrCompSession) -> PathBuf {
+    in_incr_comp_dir_sess(incr_comp_session, DEP_GRAPH_BASE_FILENAME)
 }
 
 /// Returns the path to a session's staging dependency graph.

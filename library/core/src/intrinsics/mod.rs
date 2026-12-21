@@ -800,6 +800,34 @@ pub const fn assert_mem_uninitialized_valid<T>();
 #[rustc_intrinsic]
 pub const fn caller_location() -> &'static crate::panic::Location<'static>;
 
+/// The line of the outermost macro call that expands to this call, as `line!()` returns it.
+///
+/// `line!()` expands to this instead of a literal, and the value is filled in before the MIR is
+/// optimized or evaluated. Then the HIR, THIR and the MIR before that do not change when the code
+/// moves.
+#[unstable(feature = "core_intrinsics", issue = "none")]
+#[rustc_intrinsic_const_stable_indirect]
+#[rustc_nounwind]
+#[rustc_intrinsic]
+pub const fn source_line() -> u32;
+
+/// The column of the outermost macro call that expands to this call, as `column!()` returns it.
+/// See [`source_line`].
+#[unstable(feature = "core_intrinsics", issue = "none")]
+#[rustc_intrinsic_const_stable_indirect]
+#[rustc_nounwind]
+#[rustc_intrinsic]
+pub const fn source_column() -> u32;
+
+/// `concat!` with `line!()` or `column!()` among its arguments: the template with the line of the
+/// outermost macro call in place of `\0L`, its column in place of `\0C`, and a NUL character in
+/// place of `\0\0`. See [`source_line`].
+#[unstable(feature = "core_intrinsics", issue = "none")]
+#[rustc_intrinsic_const_stable_indirect]
+#[rustc_nounwind]
+#[rustc_intrinsic]
+pub const fn source_concat(template: &'static str) -> &'static str;
+
 /// Moves a value out of scope without running drop glue.
 ///
 /// This exists solely for [`crate::mem::forget_unsized`]; normal `forget` uses

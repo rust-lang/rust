@@ -1,7 +1,9 @@
 use rustc_hir::def::CtorOf;
 use rustc_index::Idx;
+use rustc_serialize::Encoder as _;
 
 use crate::rmeta::decoder::MetaBlob;
+use crate::rmeta::link::{CellKind, OldTables};
 use crate::rmeta::remapped_def_id::RemappedRawDefId;
 use crate::rmeta::*;
 
@@ -59,11 +61,15 @@ pub(super) trait FixedSizeEncoding: IsDefault {
     /// Cannot use an associated `const BYTE_LEN: usize` instead due to const eval limitations.
     type ByteArray;
 
+    /// How the bytes have to be treated when they are moved to another metadata file.
+    const KIND: CellKind = CellKind::Byte;
+
     fn from_bytes(b: &Self::ByteArray) -> Self;
     fn write_to_bytes(self, b: &mut Self::ByteArray);
 }
 
 impl FixedSizeEncoding for u64 {
+    const KIND: CellKind = CellKind::U64;
     type ByteArray = [u8; 8];
 
     #[inline]
@@ -258,6 +264,7 @@ fixed_size_enum! {
 
 // We directly encode RawDefId because using a `LazyValue` would incur a 50% overhead in the worst case.
 impl FixedSizeEncoding for Option<RemappedRawDefId> {
+    const KIND: CellKind = CellKind::RawDefId;
     type ByteArray = [u8; 8];
 
     #[inline]
@@ -325,6 +332,7 @@ impl FixedSizeEncoding for bool {
 // generic `LazyValue<T>` impl, but in the general case we might not need / want
 // to fit every `usize` in `u32`.
 impl<T> FixedSizeEncoding for Option<LazyValue<T>> {
+    const KIND: CellKind = CellKind::Position;
     type ByteArray = [u8; 8];
 
     #[inline]
@@ -349,7 +357,10 @@ impl<T> FixedSizeEncoding for Option<LazyValue<T>> {
 impl<T> LazyArray<T> {
     #[inline]
     fn write_to_bytes_impl(self, dest: &mut [u8; 16]) {
-        let position = (self.position.get() as u64).to_le_bytes();
+        // The position of an empty array does not matter, and it can be at the end of the block it
+        // belongs to, which would make it look like a position in the next one.
+        let position = if self.num_elems == 0 { 1 } else { self.position.get() as u64 };
+        let position = position.to_le_bytes();
         let len = (self.num_elems as u64).to_le_bytes();
 
         encode_interleaved(position, len, dest)
@@ -393,6 +404,7 @@ fn encode_interleaved<const N: usize, const M: usize>(a: [u8; M], b: [u8; M], de
 }
 
 impl<T> FixedSizeEncoding for LazyArray<T> {
+    const KIND: CellKind = CellKind::PositionAndLen;
     type ByteArray = [u8; 16];
 
     #[inline]
@@ -413,6 +425,7 @@ impl<T> FixedSizeEncoding for LazyArray<T> {
 }
 
 impl<T> FixedSizeEncoding for Option<LazyArray<T>> {
+    const KIND: CellKind = CellKind::PositionAndLen;
     type ByteArray = [u8; 16];
 
     #[inline]
@@ -435,12 +448,22 @@ impl<T> FixedSizeEncoding for Option<LazyArray<T>> {
 pub(super) struct TableBuilder<IdxEncode: Idx, IdxDecode: Idx, T: FixedSizeEncoding> {
     width: usize,
     blocks: IndexVec<IdxEncode, T::ByteArray>,
+    /// The cells that were set, if the rest comes from the previous session.
+    changes: Option<Vec<(u32, T::ByteArray)>>,
+    /// The finished table: its bytes, `width_and_sparse` and length.
+    ready: Option<(Vec<u8>, usize, usize)>,
     _marker: PhantomData<(IdxDecode, T)>,
 }
 
 impl<Ie: Idx, Id: Idx, T: FixedSizeEncoding> Default for TableBuilder<Ie, Id, T> {
     fn default() -> Self {
-        TableBuilder { width: 0, blocks: Default::default(), _marker: PhantomData }
+        TableBuilder {
+            width: 0,
+            blocks: Default::default(),
+            changes: None,
+            ready: None,
+            _marker: PhantomData,
+        }
     }
 }
 
@@ -470,6 +493,13 @@ impl<Ie: Idx, Id: Idx, const N: usize, T: FixedSizeEncoding<ByteArray = [u8; N]>
             );
         }
         if !value.is_default() {
+            assert!(self.ready.is_none(), "a table cell was set too late");
+            if let Some(changes) = &mut self.changes {
+                let mut block = [0; N];
+                value.write_to_bytes(&mut block);
+                changes.push((i.index() as u32, block));
+                return;
+            }
             let block = self.blocks.ensure_contains_elem(i, || [0; N]);
             value.write_to_bytes(block);
             if self.width != N {
@@ -479,22 +509,300 @@ impl<Ie: Idx, Id: Idx, const N: usize, T: FixedSizeEncoding<ByteArray = [u8; N]>
         }
     }
 
-    pub(crate) fn encode(&self, buf: &mut FileEncoder) -> LazyTable<Ie, Id, T> {
-        let pos = buf.position();
+    /// Must be called before any cell is set if [`Self::reuse`] is going to be called.
+    pub(super) fn expect_reuse(&mut self) {
+        self.changes = Some(Vec::new());
+    }
 
-        let width = self.width;
-        let len = self.blocks.len();
-        let index_bytes = len.div_ceil(SPARSE_BLOCK_LEN) * SPARSE_INDEX_BYTES;
-        let non_defaults = if index_bytes < len * width {
-            self.blocks.iter().filter(|block| **block != [0; N]).count()
+    /// The fast path of [`Self::reuse`]: the bytes of the new table if it has the same layout as
+    /// the old one, which is the case if the same cells are set.
+    fn patch_old(
+        changes: &[(u32, [u8; N])],
+        table: u8,
+        old: &OldTables<'_>,
+    ) -> Option<(Vec<u8>, usize, usize)> {
+        let [position, width_and_sparse, len] = old.place(table);
+        let (width, sparse) = (width_and_sparse >> 1, width_and_sparse & 1 != 0);
+        if width == 0 && changes.is_empty() {
+            return Some((Vec::new(), width_and_sparse, len));
+        }
+        if !old.same_defs || width == 0 || width > 8 {
+            return None;
+        }
+        // See `encode` for the format.
+        let index_bytes =
+            if sparse { len.div_ceil(SPARSE_BLOCK_LEN) * SPARSE_INDEX_BYTES } else { 0 };
+        let index = &old.data[position..][..index_bytes];
+        let bitmap_and_base = |block: usize| {
+            let entry = &index[block * SPARSE_INDEX_BYTES..][..SPARSE_INDEX_BYTES];
+            let bitmap = u64::from_le_bytes(entry[..8].try_into().unwrap());
+            (bitmap, u32::from_le_bytes(entry[8..].try_into().unwrap()) as usize)
+        };
+        let cell_count = if sparse {
+            let (bitmap, base) = bitmap_and_base(len.div_ceil(SPARSE_BLOCK_LEN) - 1);
+            base + bitmap.count_ones() as usize
         } else {
             len
         };
+        let size = index_bytes + cell_count * width;
+        // With padding, so that cells can be accessed as a `u64`.
+        let mut bytes = Vec::with_capacity(size + 8);
+        bytes.extend_from_slice(&old.data[position..][..size]);
+        bytes.extend_from_slice(&[0; 8]);
+
+        // Where a cell is, if it is set.
+        let find = |bytes: &[u8], i: u32| {
+            let i = i as usize;
+            if i >= len {
+                return None;
+            }
+            if !sparse {
+                let start = i * width;
+                return bytes[start..start + width].iter().any(|&b| b != 0).then_some(start);
+            }
+            let (bitmap, base) = bitmap_and_base(i / SPARSE_BLOCK_LEN);
+            let bit = 1u64 << (i % SPARSE_BLOCK_LEN);
+            let before = base + (bitmap & (bit - 1)).count_ones() as usize;
+            (bitmap & bit != 0).then_some(index_bytes + before * width)
+        };
+        let mut places = Vec::with_capacity(changes.len());
+        for (i, value) in changes {
+            if value[width..].iter().any(|&b| b != 0) {
+                return None;
+            }
+            places.push(find(&bytes, *i)?);
+        }
+        let mut excluded = Vec::new();
+        for &i in old.excluded(table) {
+            if let Some(start) = find(&bytes, i) {
+                changes.binary_search_by_key(&i, |change| change.0).ok()?;
+                excluded.push(start);
+            }
+        }
+        // The data that these refer to does not exist any more.
+        for start in excluded {
+            bytes[start..start + width].fill(0);
+        }
+
+        let mask = u64::MAX >> (64 - 8 * width);
+        let get = |bytes: &[u8], start: usize| {
+            u64::from_le_bytes(bytes[start..start + 8].try_into().unwrap())
+        };
+        match T::KIND {
+            // The definitions have the same numbers.
+            CellKind::Byte | CellKind::U64 | CellKind::RawDefId => {}
+            CellKind::Position => {
+                for start in (index_bytes..size).step_by(width) {
+                    let cell = get(&bytes, start);
+                    let position = cell & mask;
+                    if position != 0 {
+                        let new = old.position(position);
+                        if new > mask {
+                            return None;
+                        }
+                        let cell = cell & !mask | new;
+                        bytes[start..start + 8].copy_from_slice(&cell.to_le_bytes());
+                    }
+                }
+            }
+            CellKind::PositionAndLen => {
+                // The bytes of the position and of the length alternate.
+                const POSITION: u64 = 0x00ff_00ff_00ff_00ff;
+                let max = u64::MAX >> (64 - 8 * width.div_ceil(2));
+                for start in (index_bytes..size).step_by(width) {
+                    let cell = get(&bytes, start);
+                    // Empty arrays have no real position.
+                    if cell & mask & !POSITION != 0 {
+                        let mut position = cell & mask & POSITION;
+                        position = (position | position >> 8) & 0x0000_ffff_0000_ffff;
+                        position = (position | position >> 16) & 0xffff_ffff;
+                        let mut new = old.position(position);
+                        if new > max {
+                            return None;
+                        }
+                        new = (new | new << 16) & 0x0000_ffff_0000_ffff;
+                        new = (new | new << 8) & POSITION;
+                        let cell = cell & !(mask & POSITION) | new;
+                        bytes[start..start + 8].copy_from_slice(&cell.to_le_bytes());
+                    }
+                }
+            }
+        }
+        for ((_, value), start) in changes.iter().zip(places) {
+            bytes[start..start + width].copy_from_slice(&value[..width]);
+        }
+        bytes.truncate(size);
+        // The table could be narrower now.
+        let mut cells = bytes[index_bytes..].chunks_exact(width);
+        cells.any(|cell| cell[width - 1] != 0).then_some((bytes, width_and_sparse, len))
+    }
+
+    /// Adds the cells of the previous session that are still valid to those that were set in this
+    /// session. The result is the same as if all of them had been set in this session.
+    pub(super) fn reuse(&mut self, table: u8, old: &OldTables<'_>) {
+        let mut changes = self.changes.take().expect("`expect_reuse` was not called");
+        // The last one counts if a cell was set more than once.
+        changes.reverse();
+        changes.sort_by_key(|change| change.0);
+        changes.dedup_by_key(|change| change.0);
+        self.ready = Some(
+            Self::patch_old(&changes, table, old)
+                .unwrap_or_else(|| Self::finish(&Self::merge_old(changes, table, old))),
+        );
+    }
+
+    /// All cells of the new table that are set, in order.
+    fn merge_old(
+        mut cells: Vec<(u32, [u8; N])>,
+        table: u8,
+        old: &OldTables<'_>,
+    ) -> Vec<(u32, [u8; N])> {
+        let [position, width_and_sparse, len] = old.place(table);
+        let width = width_and_sparse >> 1;
+        let mut excluded = old.excluded(table).to_vec();
+        excluded.sort_unstable();
+        let mut excluded = excluded.into_iter().peekable();
+
+        // `RawDefId`, and positions with a length, alternate between the bytes of two numbers.
+        let first = |block: &[u8; N]| {
+            (0..N / 2).fold(0, |value, i| value | u64::from(block[2 * i]) << (8 * i))
+        };
+        let set_first = |block: &mut [u8; N], value: u64| {
+            for i in 0..N / 2 {
+                block[2 * i] = (value >> (8 * i)) as u8;
+            }
+        };
+        let mut load = |i: usize, start: usize| {
+            let i = i as u32;
+            while excluded.next_if(|&e| e < i).is_some() {}
+            if excluded.peek() == Some(&i) {
+                return;
+            }
+            let Some(new) = old.def(i as usize) else { return };
+            let mut block = [0; N];
+            block[..width].copy_from_slice(&old.data[start..start + width]);
+            if block == [0; N] {
+                return;
+            }
+            match T::KIND {
+                CellKind::Byte | CellKind::U64 => {}
+                CellKind::Position => {
+                    let value = u64::from_le_bytes(block[..].try_into().unwrap());
+                    block.copy_from_slice(&old.position(value).to_le_bytes());
+                }
+                // Empty arrays have no real position.
+                CellKind::PositionAndLen if (0..N / 2).all(|i| block[2 * i + 1] == 0) => {}
+                CellKind::PositionAndLen => {
+                    let position = old.position(first(&block));
+                    set_first(&mut block, position);
+                }
+                CellKind::RawDefId => {
+                    let krate = (0..N / 2)
+                        .fold(0, |value, i| value | u32::from(block[2 * i + 1]) << (8 * i));
+                    // The crate number is stored plus one.
+                    if krate == LOCAL_CRATE.as_u32() + 1 {
+                        let def = old.def(first(&block) as usize);
+                        let def = def.expect("a table refers to a definition that is gone");
+                        set_first(&mut block, def as u64);
+                    }
+                }
+            }
+            cells.push((new as u32, block));
+        };
+        if width_and_sparse & 1 != 0 {
+            // See `encode` for the format.
+            let mut start = position + len.div_ceil(SPARSE_BLOCK_LEN) * SPARSE_INDEX_BYTES;
+            let index = &old.data[position..start];
+            for (block, entry) in index.chunks_exact(SPARSE_INDEX_BYTES).enumerate() {
+                let mut bitmap = u64::from_le_bytes(entry[..8].try_into().unwrap());
+                while bitmap != 0 {
+                    load(block * SPARSE_BLOCK_LEN + bitmap.trailing_zeros() as usize, start);
+                    start += width;
+                    bitmap &= bitmap - 1;
+                }
+            }
+        } else {
+            for i in 0..len {
+                load(i, position + i * width);
+            }
+        }
+        // Stable, because it is fast if there are long runs that are sorted already. New cells
+        // come first.
+        cells.sort_by_key(|cell| cell.0);
+        cells.dedup_by_key(|cell| cell.0);
+        cells
+    }
+
+    /// The same as `encode`, for a table of which only the cells that are set are known.
+    fn finish(cells: &[(u32, [u8; N])]) -> (Vec<u8>, usize, usize) {
+        let len = cells.last().map_or(0, |cell| cell.0 as usize + 1);
+        let mut all = [0; N];
+        for (_, block) in cells {
+            for i in 0..N {
+                all[i] |= block[i];
+            }
+        }
+        let width = N - trailing_zeros(&all);
+        let index_bytes = len.div_ceil(SPARSE_BLOCK_LEN) * SPARSE_INDEX_BYTES;
+        let sparse = Self::is_sparse(len, width, || cells.len());
+        let mut bytes = Vec::new();
+        if sparse {
+            bytes.reserve_exact(index_bytes + cells.len() * width);
+            let mut base = 0u32;
+            for block in 0..len.div_ceil(SPARSE_BLOCK_LEN) {
+                let mut bitmap = 0u64;
+                let mut next = base as usize;
+                while let Some((i, _)) = cells.get(next)
+                    && *i as usize / SPARSE_BLOCK_LEN == block
+                {
+                    bitmap |= 1 << (*i as usize % SPARSE_BLOCK_LEN);
+                    next += 1;
+                }
+                bytes.extend_from_slice(&bitmap.to_le_bytes());
+                bytes.extend_from_slice(&base.to_le_bytes());
+                base = next as u32;
+            }
+            for (_, block) in cells {
+                bytes.extend_from_slice(&block[..width]);
+            }
+        } else {
+            bytes.resize(len * width, 0);
+            for (i, block) in cells {
+                bytes[*i as usize * width..][..width].copy_from_slice(&block[..width]);
+            }
+        }
+        (bytes, (width << 1) | usize::from(sparse), len)
+    }
+
+    fn is_sparse(len: usize, width: usize, non_defaults: impl FnOnce() -> usize) -> bool {
+        let index_bytes = len.div_ceil(SPARSE_BLOCK_LEN) * SPARSE_INDEX_BYTES;
+        if index_bytes >= len * width {
+            return false;
+        }
+        let non_defaults = non_defaults();
         // Use dense encoding when at least 75% of the entries are non-default.
         // This avoids sparse lookup overhead for tables with few default entries.
-        let sparse = len - non_defaults > len / 4
+        len - non_defaults > len / 4
             && u32::try_from(non_defaults).is_ok()
-            && index_bytes + non_defaults * width < len * width;
+            && index_bytes + non_defaults * width < len * width
+    }
+
+    pub(crate) fn encode(&self, buf: &mut FileEncoder) -> LazyTable<Ie, Id, T> {
+        let pos = buf.position();
+        if let Some((bytes, width_and_sparse, len)) = &self.ready {
+            buf.emit_raw_bytes(bytes);
+            return LazyTable::from_position_and_encoded_size(
+                NonZero::new(pos).unwrap(),
+                *width_and_sparse,
+                *len,
+            );
+        }
+
+        let width = self.width;
+        let len = self.blocks.len();
+        let sparse = Self::is_sparse(len, width, || {
+            self.blocks.iter().filter(|block| **block != [0; N]).count()
+        });
 
         // Sparse tables store one block index per 64 table entries, followed by the
         // non-default values in table order:

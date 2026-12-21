@@ -60,6 +60,28 @@ fn reachable_non_generics_provider(tcx: TyCtxt<'_>, _: LocalCrate) -> DefIdMap<S
     reachable_non_generics_helper(tcx)
 }
 
+fn is_non_generic_export(tcx: TyCtxt<'_>, def_id: LocalDefId) -> bool {
+    if tcx.generics_of(def_id).requires_monomorphization(tcx) {
+        return false;
+    }
+
+    let instance = Instance::mono(tcx, def_id.into());
+
+    if instance.def.requires_inline(tcx) {
+        return false;
+    }
+
+    if tcx.cross_crate_inlinable(def_id) {
+        return false;
+    }
+
+    if tcx.instantiate_and_check_impossible_clauses((instance.def_id(), instance.args)) {
+        return false;
+    }
+
+    true
+}
+
 /// Exposed separately *without* the "should codegen" check so Miri can access it.
 pub fn reachable_non_generics_helper(tcx: TyCtxt<'_>) -> DefIdMap<SymbolExportInfo> {
     let is_compiler_builtins = tcx.is_compiler_builtins(LOCAL_CRATE);
@@ -100,22 +122,7 @@ pub fn reachable_non_generics_helper(tcx: TyCtxt<'_>) -> DefIdMap<SymbolExportIn
                 _ => return None,
             };
 
-            let generics = tcx.generics_of(def_id);
-            if generics.requires_monomorphization(tcx) {
-                return None;
-            }
-
-            let instance = Instance::mono(tcx, def_id.into());
-
-            if instance.def.requires_inline(tcx) {
-                return None;
-            }
-
-            if tcx.cross_crate_inlinable(def_id) {
-                return None;
-            }
-
-            if tcx.instantiate_and_check_impossible_clauses((instance.def_id(), instance.args)) {
+            if !tcx.is_non_generic_export(def_id) {
                 return None;
             }
 
@@ -315,6 +322,7 @@ fn exported_generic_symbols_provider_local<'tcx>(
     }
 
     let mut symbols: Vec<_> = vec![];
+    let mut symbol_hashes: Vec<u64> = vec![];
 
     let export_generics = tcx.local_crate_exports_generics();
     let is_device_offload = tcx
@@ -337,7 +345,7 @@ fn exported_generic_symbols_provider_local<'tcx>(
         // external linkage is enough for monomorphization to be linked to.
         let need_visibility = tcx.sess.target.dynamic_linking && !tcx.sess.target.only_cdylib;
 
-        let cgus = tcx.collect_and_partition_mono_items(()).codegen_units;
+        let cgus = tcx.mono_item_partitions().codegen_units;
 
         // Do not export symbols that cannot be instantiated by downstream crates.
         let reachable_set = tcx.reachable_set(());
@@ -379,19 +387,20 @@ fn exported_generic_symbols_provider_local<'tcx>(
 
         // The symbols created in this loop are sorted below it
         #[allow(rustc::potential_query_instability)]
-        for (mono_item, data) in cgus.iter().flat_map(|cgu| cgu.items().iter()) {
-            if data.linkage != Linkage::External {
-                // We can only re-use things with external linkage, otherwise
-                // we'll get a linker error
-                continue;
-            }
-
-            if need_visibility && data.visibility == Visibility::Hidden {
-                // If we potentially share things from Rust dylibs, they must
-                // not be hidden
-                continue;
-            }
-
+        let mut items = Vec::new();
+        for cgu in cgus {
+            cgu.for_each_item(
+                |data| {
+                    // We can only re-use things with external linkage, otherwise we'll get a linker
+                    // error. If we potentially share things from Rust dylibs, they must not be
+                    // hidden.
+                    data.linkage == Linkage::External
+                        && !(need_visibility && data.visibility == Visibility::Hidden)
+                },
+                |item, data| items.push((item, data)),
+            );
+        }
+        for (mono_item, data) in &items {
             let item_is_offload = is_offload_instance(mono_item);
 
             if !item_is_offload && !tcx.sess.opts.share_generics() {
@@ -492,10 +501,19 @@ fn exported_generic_symbols_provider_local<'tcx>(
                     // Any other symbols don't qualify for sharing
                 }
             }
+            if symbols.len() > symbol_hashes.len() {
+                symbol_hashes.push(data.symbol_hash);
+            }
         }
     }
 
     // Sort so we get a stable incr. comp. hash.
+    if symbol_hashes.len() == symbols.len() && symbol_hashes.iter().all(|&h| h != 0) {
+        // Incremental collection checked that the hashes are distinct.
+        let mut order: Vec<_> = symbol_hashes.into_iter().zip(symbols).collect();
+        order.sort_unstable_by_key(|s| s.0);
+        return tcx.arena.alloc_from_iter(order.into_iter().map(|s| s.1));
+    }
     symbols.sort_by_cached_key(|s| s.0.symbol_name_for_local_instance(tcx));
 
     tcx.arena.alloc_from_iter(symbols)
@@ -574,6 +592,13 @@ fn upstream_monomorphizations_for_provider(
     tcx.upstream_monomorphizations(()).get(&def_id)
 }
 
+fn upstream_monomorphization_of_provider<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    (def_id, args): (DefId, GenericArgs<'tcx>),
+) -> Option<CrateNum> {
+    tcx.upstream_monomorphizations_for(def_id)?.get(&args).copied()
+}
+
 fn upstream_drop_glue_for_provider<'tcx>(
     tcx: TyCtxt<'tcx>,
     args: GenericArgs<'tcx>,
@@ -596,6 +621,8 @@ fn is_unreachable_local_definition_provider(tcx: TyCtxt<'_>, def_id: LocalDefId)
 
 pub(crate) fn provide(providers: &mut Providers) {
     providers.queries.reachable_non_generics = reachable_non_generics_provider;
+    providers.queries.is_non_generic_export = is_non_generic_export;
+    providers.queries.upstream_monomorphization_of = upstream_monomorphization_of_provider;
     providers.queries.is_reachable_non_generic = is_reachable_non_generic_provider_local;
     providers.queries.exported_non_generic_symbols = exported_non_generic_symbols_provider_local;
     providers.queries.exported_generic_symbols = exported_generic_symbols_provider_local;
