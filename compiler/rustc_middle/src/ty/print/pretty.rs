@@ -3485,14 +3485,6 @@ define_print_and_forward_display! {
       }
     }
 
-    ty::Predicate<'tcx> {
-        self.kind().print(p)?;
-    }
-
-    ty::Clause<'tcx> {
-        self.kind().print(p)?;
-    }
-
     ty::UserTypeKind<'tcx> {
         match *self {
             Self::Ty(ty) => {
@@ -3522,6 +3514,18 @@ define_print_and_forward_display! {
             GenericArgKind::Type(ty) => ty.print(p)?,
             GenericArgKind::Const(ct) => ct.print(p)?,
         }
+    }
+}
+
+define_print! {
+    (self, p):
+
+    ty::Predicate<'tcx> {
+        self.kind().print(p)?;
+    }
+
+    ty::Clause<'tcx> {
+        self.kind().print(p)?;
     }
 }
 

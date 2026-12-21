@@ -491,7 +491,7 @@ where
     value
 }
 
-impl<'a, 'tcx> TyDecoder<'tcx> for CacheDecoder<'a, 'tcx> {
+impl<'a, 'tcx> TyDecoder for CacheDecoder<'a, 'tcx> {
     const CLEAR_CROSS_CRATE: bool = false;
 
     fn cached_ty_for_shorthand<F>(&mut self, shorthand: usize, or_insert_with: F) -> Ty<'tcx>
@@ -947,7 +947,9 @@ impl<'tcx> SpanEncoder for CacheEncoder<'tcx> {
     }
 }
 
-impl<'tcx> TyEncoder<'tcx> for CacheEncoder<'tcx> {
+impl<'tcx> TyEncoder for CacheEncoder<'tcx> {
+    type Interner = TyCtxt<'tcx>;
+
     const CLEAR_CROSS_CRATE: bool = false;
 
     #[inline]
