@@ -381,8 +381,6 @@ generate! {
     into_ok,
     into_owned,
     into_raw,
-    intrinsics_unaligned_volatile_load,
-    intrinsics_unaligned_volatile_store,
     io,
     io_error_new,
     io_errorkind,

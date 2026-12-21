@@ -227,7 +227,8 @@ where
         | ty::Adt(_, _)
         | ty::Alias(ty::IsRigid::Yes, _)
         | ty::Param(_)
-        | ty::Placeholder(..) => Err(NoSolution),
+        | ty::Placeholder(..)
+        | ty::View(_, _, _) => Err(NoSolution),
 
         // impl Copy/Clone for (T1, T2, .., Tn) where T1: Copy/Clone, T2: Copy/Clone, .. Tn: Copy/Clone
         ty::Tuple(tys) => Ok(ty::Binder::dummy(tys.to_vec())),
@@ -271,9 +272,6 @@ where
         | ty::Bound(..) => {
             panic!("unexpected type `{ty:?}`")
         }
-
-        // FIXME(scrabsha)
-        ty::View(..) => unimplemented!(),
     }
 }
 

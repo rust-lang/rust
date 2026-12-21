@@ -314,7 +314,7 @@ pub enum TyKind<I: Interner> {
     ///
     /// The fields that can be accessed are encoded as a tuple of `FieldRepresentingType`.
     /// For instance, `view_type!(MyStruct.{ field1, field2 })` is represented as
-    /// `View(MyStruct, [], (field_of!(MyStruct.field1), field_of!(FieldInfo.field2)))`.
+    /// `View(MyStruct, [], (field_of!(MyStruct.field1), field_of!(MyStruct.field2)))`.
     ///
     /// Refer to the [View types experiment][1] project goal for more infos.
     ///
