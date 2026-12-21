@@ -80,5 +80,8 @@ pub fn llvm_components_contain(component: &str) -> bool {
 #[track_caller]
 #[must_use]
 pub fn uname() -> String {
-    Command::new("uname").run().stdout_utf8()
+    let mut output = Command::new("uname").run().stdout_utf8();
+    let trimmed_len = output.trim_end_matches('\n').len();
+    output.truncate(trimmed_len);
+    output
 }
