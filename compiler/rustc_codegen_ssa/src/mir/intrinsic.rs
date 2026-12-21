@@ -634,6 +634,10 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                         break 'blk;
                     }
 
+                    if result_layout.complex_float(bx).is_some() {
+                        break 'blk;
+                    }
+
                     let BackendRepr::Scalar(scalar) = result_layout.backend_repr else {
                         bug!("the va_arg intrinsic does not support non-scalar types")
                     };
