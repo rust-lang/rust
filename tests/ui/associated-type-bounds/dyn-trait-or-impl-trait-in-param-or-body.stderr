@@ -1,5 +1,5 @@
 error: generic arguments must come before the first constraint
-  --> $DIR/dyn-trait-in-param-or-body.rs:27:28
+  --> $DIR/dyn-trait-or-impl-trait-in-param-or-body.rs:27:28
    |
 LL |     fn f(_: impl C<T = (), bool>) {}
    |                    ------  ^^^^ generic argument
@@ -13,7 +13,7 @@ LL +     fn f(_: impl C<bool, T = ()>) {}
    |
 
 error: generic arguments must come before the first constraint
-  --> $DIR/dyn-trait-in-param-or-body.rs:37:20
+  --> $DIR/dyn-trait-or-impl-trait-in-param-or-body.rs:37:20
    |
 LL |     fn f(_: impl C<bool, T = (), bool>) {}
    |                    ^^^^  ------  ^^^^ generic arguments
@@ -27,7 +27,7 @@ LL +     fn f(_: impl C<bool, bool, T = ()>) {}
    |
 
 error: generic arguments must come before the first constraint
-  --> $DIR/dyn-trait-in-param-or-body.rs:46:20
+  --> $DIR/dyn-trait-or-impl-trait-in-param-or-body.rs:46:20
    |
 LL |     fn f(_: impl C<bool, T = (), bool, K = ()>) {}
    |                    ^^^^  ------  ^^^^  ------
@@ -42,7 +42,7 @@ LL +     fn f(_: impl C<bool, bool, T = (), K = ()>) {}
    |
 
 error[E0222]: ambiguous associated type `Assoc` in bounds of `Trait`
-  --> $DIR/dyn-trait-in-param-or-body.rs:7:24
+  --> $DIR/dyn-trait-or-impl-trait-in-param-or-body.rs:7:24
    |
 LL | trait Super<T> {
 LL |     type Assoc;
@@ -63,7 +63,7 @@ LL +         U: Super<u32, Assoc = u32>
    |
 
 error[E0222]: ambiguous associated type `T` in bounds of `with_args_before::C`
-  --> $DIR/dyn-trait-in-param-or-body.rs:18:26
+  --> $DIR/dyn-trait-or-impl-trait-in-param-or-body.rs:18:26
    |
 LL |     mod module { pub trait A<X> { type T; } }
    |                                   ------ ambiguous `T` from `with_args_before::module::A<((bool,),)>`
@@ -80,7 +80,7 @@ LL +     fn f(_: impl C<bool> + with_args_before::B<(bool,), T = ()> + with_args
    |
 
 error[E0222]: ambiguous associated type `T` in bounds of `with_args_after::C`
-  --> $DIR/dyn-trait-in-param-or-body.rs:27:20
+  --> $DIR/dyn-trait-or-impl-trait-in-param-or-body.rs:27:20
    |
 LL |     mod module { pub trait A<X> { type T; } }
    |                                   ------ ambiguous `T` from `with_args_after::module::A<((bool,),)>`
@@ -97,7 +97,7 @@ LL +     fn f(_: impl C<bool> + with_args_after::B<(bool,), T = ()> + with_args_
    |
 
 error[E0222]: ambiguous associated type `T` in bounds of `with_args_mixed::C`
-  --> $DIR/dyn-trait-in-param-or-body.rs:37:26
+  --> $DIR/dyn-trait-or-impl-trait-in-param-or-body.rs:37:26
    |
 LL |     mod module { pub trait A<X> { type T; } }
    |                                   ------ ambiguous `T` from `with_args_mixed::module::A<((bool,),)>`
@@ -114,7 +114,7 @@ LL +     fn f(_: impl C<bool, bool> + with_args_mixed::B<(bool,), T = ()> + with
    |
 
 error[E0222]: ambiguous associated type `T` in bounds of `with_args_mingled::C`
-  --> $DIR/dyn-trait-in-param-or-body.rs:46:26
+  --> $DIR/dyn-trait-or-impl-trait-in-param-or-body.rs:46:26
    |
 LL |     mod module { pub trait A<X> { type T; type K;} }
    |                                   ------ ambiguous `T` from `with_args_mingled::module::A<((bool,),)>`
@@ -131,7 +131,7 @@ LL +     fn f(_: impl C<bool, bool, K = ()> + with_args_mingled::B<(bool,), T = 
    |
 
 error[E0222]: ambiguous associated type `K` in bounds of `with_args_mingled::C`
-  --> $DIR/dyn-trait-in-param-or-body.rs:46:40
+  --> $DIR/dyn-trait-or-impl-trait-in-param-or-body.rs:46:40
    |
 LL |     mod module { pub trait A<X> { type T; type K;} }
    |                                           ------ ambiguous `K` from `with_args_mingled::module::A<((bool,),)>`
@@ -148,7 +148,7 @@ LL +     fn f(_: impl C<bool, T = (), bool> + with_args_mingled::B<(bool,), K = 
    |
 
 error[E0222]: ambiguous associated type `T` in bounds of `without_args_and_padded_first::C`
-  --> $DIR/dyn-trait-in-param-or-body.rs:56:20
+  --> $DIR/dyn-trait-or-impl-trait-in-param-or-body.rs:56:20
    |
 LL |     trait A { type T; }
    |               ------ ambiguous `T` from `without_args_and_padded_first::A`
@@ -165,7 +165,7 @@ LL +     fn f(_: impl C<PadLeft = (), PadRight = ()> + without_args_and_padded_f
    |
 
 error[E0222]: ambiguous associated type `T` in bounds of `without_args_and_padded_middle::C`
-  --> $DIR/dyn-trait-in-param-or-body.rs:65:34
+  --> $DIR/dyn-trait-or-impl-trait-in-param-or-body.rs:65:34
    |
 LL |     trait A { type T; }
    |               ------ ambiguous `T` from `without_args_and_padded_middle::A`
@@ -182,7 +182,7 @@ LL +     fn f(_: impl C<PadLeft = (), PadRight = ()> + without_args_and_padded_m
    |
 
 error[E0222]: ambiguous associated type `T` in bounds of `without_args_and_padded_last::C`
-  --> $DIR/dyn-trait-in-param-or-body.rs:74:49
+  --> $DIR/dyn-trait-or-impl-trait-in-param-or-body.rs:74:49
    |
 LL |     trait A { type T; }
    |               ------ ambiguous `T` from `without_args_and_padded_last::A`
@@ -199,7 +199,7 @@ LL +     fn f(_: impl C<PadLeft = (), PadRight = ()> + without_args_and_padded_l
    |
 
 error[E0222]: ambiguous associated type `T` in bounds of `gat::C`
-  --> $DIR/dyn-trait-in-param-or-body.rs:85:20
+  --> $DIR/dyn-trait-or-impl-trait-in-param-or-body.rs:85:20
    |
 LL |     trait A { type T<Q, K>; }
    |               ------------ ambiguous `T` from `gat::A`
@@ -216,7 +216,7 @@ LL +     fn f(_: impl C + gat::B<T<i32> = ()> + gat::A<T<i32> = ()>) {}
    |
 
 error[E0222]: ambiguous associated type `T` in bounds of `super_with_projs::B`
-  --> $DIR/dyn-trait-in-param-or-body.rs:98:20
+  --> $DIR/dyn-trait-or-impl-trait-in-param-or-body.rs:98:20
    |
 LL |     trait A { type T; type Unrelated; }
    |               ------ ambiguous `T` from `super_with_projs::A`
@@ -233,7 +233,7 @@ LL +     fn f(_: impl B + K<T = ()> + super_with_projs::A<T = ()>) {}
    |
 
 error[E0222]: ambiguous associated type `T` in bounds of `super_with_exhaustive_projs::B`
-  --> $DIR/dyn-trait-in-param-or-body.rs:116:20
+  --> $DIR/dyn-trait-or-impl-trait-in-param-or-body.rs:116:20
    |
 LL |     trait A0 { type T; }
    |                ------ ambiguous `T` from `A0`
@@ -250,7 +250,7 @@ LL +     fn f(_: impl B + A1<T = ()> + A0<T = ()>) {}
    |
 
 error[E0222]: ambiguous associated type `Output` in bounds of `paren_sugar::B`
-  --> $DIR/dyn-trait-in-param-or-body.rs:126:20
+  --> $DIR/dyn-trait-or-impl-trait-in-param-or-body.rs:126:20
    |
 LL |     trait A { type Output; }
    |               ----------- ambiguous `Output` from `paren_sugar::A`
@@ -268,7 +268,7 @@ LL +     fn f(_: impl B + FnOnce<(), Output = ()> + paren_sugar::A<Output = ()>)
    |
 
 error[E0222]: ambiguous associated type `T` in bounds of `higher_rank::C`
-  --> $DIR/dyn-trait-in-param-or-body.rs:136:20
+  --> $DIR/dyn-trait-or-impl-trait-in-param-or-body.rs:136:20
    |
 LL |     trait A<'a> {type T;}
    |                  ------ ambiguous `T` from `for<'a> higher_rank::A<'a>`
@@ -285,7 +285,7 @@ LL +     fn f(_: impl C + for<'r> higher_rank::B<'r, T = ()> + for<'a> higher_ra
    |
 
 error[E0221]: ambiguous associated type `T` in bounds of `atb::C`
-  --> $DIR/dyn-trait-in-param-or-body.rs:145:20
+  --> $DIR/dyn-trait-or-impl-trait-in-param-or-body.rs:145:20
    |
 LL |     trait A { type T; }
    |               ------ ambiguous `T` from `atb::A`
@@ -302,7 +302,7 @@ LL +     fn f(_: impl C + atb::B<T: Copy> + atb::A<T: Copy>) {}
    |
 
 error[E0222]: ambiguous associated type `Assoc` in bounds of `Trait`
-  --> $DIR/dyn-trait-in-param-or-body.rs:10:22
+  --> $DIR/dyn-trait-or-impl-trait-in-param-or-body.rs:10:22
    |
 LL | trait Super<T> {
 LL |     type Assoc;
