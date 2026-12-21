@@ -1,10 +1,11 @@
 use rustc_abi::{BackendRepr, FieldIdx, VariantIdx};
+use rustc_attr_ir::LangItem;
 use rustc_data_structures::fx::{FxHashMap, FxHashSet};
 use rustc_middle::mir;
 use rustc_middle::mir::interpret::{EvalToValTreeResult, GlobalId, ValTreeCreationError};
 use rustc_middle::traits::ObligationCause;
 use rustc_middle::ty::layout::{LayoutCx, TyAndLayout};
-use rustc_middle::ty::{self, Ty, TyCtxt};
+use rustc_middle::ty::{self, Ty, TyCtxt, ValTree};
 use rustc_span::{DUMMY_SP, bug};
 use tracing::{debug, instrument, trace};
 
@@ -13,8 +14,8 @@ use super::eval_queries::{mk_eval_cx_to_read_const_val, op_to_const};
 use super::machine::CompileTimeInterpCx;
 use crate::const_eval::CanAccessMutGlobal;
 use crate::interpret::{
-    ImmTy, Immediate, InternKind, MPlaceTy, MemPlaceMeta, MemoryKind, PlaceTy, Projectable, Scalar,
-    intern_const_alloc_recursive,
+    ImmTy, Immediate, InternKind, MPlaceTy, MemPlaceMeta, MemoryKind, OpTy, PlaceTy, Projectable,
+    Scalar, intern_const_alloc_recursive,
 };
 
 #[instrument(skip(ecx, visited, settled), level = "debug")]
@@ -168,6 +169,12 @@ fn const_to_valtree_inner<'tcx>(
 
         ty::Tuple(elem_tys) => {
             branches(ecx, place, elem_tys.len(), None, num_nodes, visited, settled)
+        }
+
+        ty::Adt(def, _) if tcx.is_lang_item(def.did(), LangItem::TypeId) => {
+            let type_id = ecx.read_type_id(&OpTy::from(place.clone())).report_err()?;
+            tracing::info!("found {type_id:?}");
+            Ok(ValTree::from_type_id(tcx, type_id))
         }
 
         ty::Adt(def, _) => {
@@ -431,6 +438,9 @@ fn valtree_into_mplace<'tcx>(
             let imm = valtree_to_ref(ecx, valtree, inner_ty);
             debug!(?imm);
             ecx.write_immediate(imm, place).unwrap();
+        }
+        ty::Adt(def, _) if ecx.tcx.is_lang_item(def.did(), LangItem::TypeId) => {
+            ecx.write_type_id(valtree.to_type(), place).unwrap();
         }
         ty::Adt(_, _) | ty::Tuple(_) | ty::Array(_, _) | ty::Str | ty::Slice(_) => {
             let branches = valtree.to_branch();
