@@ -1170,7 +1170,7 @@ pub const DEFAULT_LINTS: &[Lint] = &[
     Lint {
         label: "repr_c_enums_larger_than_int",
         description: r##"repr(C) enums with discriminant values that do not fit into a C int"##,
-        default_severity: Severity::Warning,
+        default_severity: Severity::Error,
         warn_since: None,
         deny_since: None,
     },
@@ -4273,6 +4273,22 @@ The tracking issue for this feature is: [#80437]
         deny_since: None,
     },
     Lint {
+        label: "box_into_inner_with_allocator",
+        description: r##"# `box_into_inner_with_allocator`
+
+
+
+The tracking issue for this feature is: [#166276]
+
+[#166276]: https://github.com/rust-lang/rust/issues/166276
+
+------------------------
+"##,
+        default_severity: Severity::Allow,
+        warn_since: None,
+        deny_since: None,
+    },
+    Lint {
         label: "bpf_target_feature",
         description: r##"# `bpf_target_feature`
 
@@ -4622,7 +4638,7 @@ The tracking issue for this feature is: [#64797]
         label: "cfg_c_types",
         description: r##"# `cfg_c_types`
 
-Allows `cfg(target_c_int = "...")`.
+Allows `cfg(target_c_char = "...")`, `cfg(target_c_int = "...")`, etc.
 
 This feature has no tracking issue, and is therefore likely internal to the compiler, not being intended for general use.
 
@@ -8499,6 +8515,22 @@ The tracking issue for this feature is: [#97100]
         deny_since: None,
     },
     Lint {
+        label: "exitstatus_to_exitcode",
+        description: r##"# `exitstatus_to_exitcode`
+
+
+
+The tracking issue for this feature is: [#152049]
+
+[#152049]: https://github.com/rust-lang/rust/issues/152049
+
+------------------------
+"##,
+        default_severity: Severity::Allow,
+        warn_since: None,
+        deny_since: None,
+    },
+    Lint {
         label: "explicit_extern_abis",
         description: r##"# `explicit_extern_abis`
 
@@ -8743,6 +8775,22 @@ This feature is internal to the Rust compiler and is not intended for general us
 The tracking issue for this feature is: [#160402]
 
 [#160402]: https://github.com/rust-lang/rust/issues/160402
+
+------------------------
+"##,
+        default_severity: Severity::Allow,
+        warn_since: None,
+        deny_since: None,
+    },
+    Lint {
+        label: "feature_detection_boolean_syntax",
+        description: r##"# `feature_detection_boolean_syntax`
+
+
+
+The tracking issue for this feature is: [#164651]
+
+[#164651]: https://github.com/rust-lang/rust/issues/164651
 
 ------------------------
 "##,
@@ -13134,9 +13182,9 @@ This feature has no tracking issue, and is therefore likely internal to the comp
 
 Target features on nvptx.
 
-The tracking issue for this feature is: [#150254]
+The tracking issue for this feature is: [#141468]
 
-[#150254]: https://github.com/rust-lang/rust/issues/150254
+[#141468]: https://github.com/rust-lang/rust/issues/141468
 
 ------------------------
 "##,
@@ -18435,6 +18483,20 @@ Target features on wasm.
 The tracking issue for this feature is: [#150260]
 
 [#150260]: https://github.com/rust-lang/rust/issues/150260
+
+------------------------
+"##,
+        default_severity: Severity::Allow,
+        warn_since: None,
+        deny_since: None,
+    },
+    Lint {
+        label: "webp2",
+        description: r##"# `webp2`
+
+
+
+This feature has no tracking issue, and is therefore likely internal to the compiler, not being intended for general use.
 
 ------------------------
 "##,

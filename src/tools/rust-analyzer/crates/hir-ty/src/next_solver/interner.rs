@@ -31,7 +31,10 @@ use rustc_type_ir::{
     TypeFlags, TypeVisitableExt, Variance, VisitorResult,
     error::TypeError,
     fast_reject,
-    inherent::{self, Const as _, GenericsOf, IntoKind, SliceLike as _, Span as _, Ty as _},
+    inherent::{
+        self, Const as _, GenericArgs as _, GenericsOf, IntoKind, SliceLike as _, Span as _,
+        Ty as _,
+    },
     lang_items::{SolverAdtLangItem, SolverProjectionLangItem, SolverTraitLangItem},
     solve::{AdtDestructorKind, SizedTraitKind},
     try_visit,
@@ -50,7 +53,7 @@ use crate::{
         ImplOrTraitAssocTyId, InherentAssocConstId, InherentAssocTermId, InherentAssocTyId,
         LateParamRegion, OpaqueTyIdWrapper, OpaqueTypeKey, RegionAssumptions, ScalarInt,
         SimplifiedType, SolverContext, SolverDefIds, TermId, TraitAssocConstId, TraitAssocTermId,
-        TraitAssocTyId, TraitIdWrapper, TypeAliasIdWrapper, UnevaluatedConst,
+        TraitAssocTyId, TraitIdWrapper, TypeAliasIdWrapper, UnevaluatedConst, UnevaluatedConstKind,
         util::{ItemBounds, impl_super_outlives},
     },
 };
@@ -1116,16 +1119,22 @@ impl<'db> Interner for DbInterner<'db> {
                 }
                 _ => AliasTermKind::FreeTy { def_id: type_alias.into() },
             },
-            // rustc creates an `AnonConst` for consts, and evaluates them with CTFE (normalizing projections
-            // via selection, similar to ours `find_matching_impl()`, and not with the trait solver), so mimic it.
-            SolverDefId::ConstId(def_id) => {
-                AliasTermKind::UnevaluatedConst { def_id: GeneralConstIdWrapper(def_id.into()) }
-            }
+            SolverDefId::ConstId(def_id) => match def_id.loc(self.db).container {
+                ItemContainerId::ImplId(impl_)
+                    if ImplSignature::of(self.db, impl_).target_trait.is_none() =>
+                {
+                    AliasTermKind::InherentConst { def_id: def_id.into() }
+                }
+                ItemContainerId::TraitId(_) | ItemContainerId::ImplId(_) => {
+                    AliasTermKind::ProjectionConst { def_id: def_id.into() }
+                }
+                _ => AliasTermKind::FreeConst { def_id: def_id.into() },
+            },
             SolverDefId::StaticId(def_id) => {
-                AliasTermKind::UnevaluatedConst { def_id: GeneralConstIdWrapper(def_id.into()) }
+                AliasTermKind::AnonConst { def_id: GeneralConstIdWrapper(def_id.into()) }
             }
             SolverDefId::AnonConstId(def_id) => {
-                AliasTermKind::UnevaluatedConst { def_id: GeneralConstIdWrapper(def_id.into()) }
+                AliasTermKind::AnonConst { def_id: GeneralConstIdWrapper(def_id.into()) }
             }
             _ => unimplemented!("Unexpected alias: {:?}", def_id),
         }
@@ -1994,14 +2003,13 @@ impl<'db> Interner for DbInterner<'db> {
     }
 
     fn const_of_item(self, def_id: Self::DefId) -> rustc_type_ir::EarlyBinder<Self, Self::Const> {
-        let id = match def_id {
-            SolverDefId::StaticId(id) => id.into(),
-            SolverDefId::ConstId(id) => id.into(),
-            _ => unreachable!(),
-        };
         EarlyBinder::bind(Const::new_unevaluated(
             self,
-            UnevaluatedConst { def: GeneralConstIdWrapper(id), args: GenericArgs::empty() },
+            UnevaluatedConst::new(
+                self,
+                self.unevaluated_const_kind_from_def_id(def_id),
+                GenericArgs::identity_for_item(self, def_id),
+            ),
         ))
     }
 
@@ -2025,6 +2033,29 @@ impl<'db> Interner for DbInterner<'db> {
                 AliasTyKind::Opaque { def_id: def_id.into() }
             }
             _ => unreachable!(),
+        }
+    }
+
+    fn unevaluated_const_kind_from_def_id(self, def_id: Self::DefId) -> UnevaluatedConstKind<'db> {
+        match def_id {
+            SolverDefId::ConstId(def_id) => match def_id.loc(self.db).container {
+                ItemContainerId::ImplId(impl_)
+                    if ImplSignature::of(self.db, impl_).target_trait.is_none() =>
+                {
+                    UnevaluatedConstKind::Inherent { def_id: def_id.into() }
+                }
+                ItemContainerId::TraitId(_) | ItemContainerId::ImplId(_) => {
+                    UnevaluatedConstKind::Projection { def_id: def_id.into() }
+                }
+                _ => UnevaluatedConstKind::Free { def_id: def_id.into() },
+            },
+            SolverDefId::StaticId(def_id) => {
+                UnevaluatedConstKind::Anon { def_id: GeneralConstIdWrapper(def_id.into()) }
+            }
+            SolverDefId::AnonConstId(def_id) => {
+                UnevaluatedConstKind::Anon { def_id: GeneralConstIdWrapper(def_id.into()) }
+            }
+            kind => panic!("unexpected SolverDefId in UnevaluatedConst: {kind:?}"),
         }
     }
 

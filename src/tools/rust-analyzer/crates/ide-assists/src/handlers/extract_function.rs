@@ -1707,9 +1707,9 @@ impl<'db> Function<'db> {
             && let Some(self_param) = &self.self_param
         {
             Some(move |make: &SyntaxFactory| {
-                let bounds = make.type_bound_list([make.type_bound(name)]);
+                let bounds = make.type_bound_list([make.type_bound(name)]).unwrap();
                 let pat = make.path_pat(make.ident_path("this"));
-                let mut ty = make.impl_trait_type(bounds.unwrap()).into();
+                let mut ty = make.impl_trait_type(bounds).into();
                 if self_param.amp_token().is_some() {
                     ty = make.ty_ref(ty, self_param.mut_token().is_some());
                 }
