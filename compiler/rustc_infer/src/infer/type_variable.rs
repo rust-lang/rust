@@ -317,9 +317,9 @@ impl<'tcx> TypeVariableTable<'_, 'tcx> {
 
 ///////////////////////////////////////////////////////////////////////////
 
-/// These structs (a newtyped TyVid) are used as the unification key
-/// for the `eq_relations`; they carry a `TypeVariableValue` along
-/// with them.
+/// A newtyped [`ty::TyVid`] that is used as the unification key
+/// for [`TypeVariableStorage::eq_relations`];
+/// it carries a [`TypeVariableValue`] along with it.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) struct TyVidEqKey<'tcx> {
     vid: ty::TyVid,
@@ -353,6 +353,8 @@ impl<'tcx> ut::UnifyKey for TyVidEqKey<'tcx> {
     }
 }
 
+/// A newtyped [`ty::TyVid`] that is used as the unification key
+/// for [`TypeVariableStorage::sub_unification_table`].
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) struct TyVidSubKey {
     vid: ty::TyVid,

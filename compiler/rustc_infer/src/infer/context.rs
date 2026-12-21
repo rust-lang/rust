@@ -11,7 +11,6 @@ use rustc_span::{DUMMY_SP, ErrorGuaranteed, Span};
 use rustc_type_ir::solve::TyOrConstInferVar;
 use rustc_type_ir::{TypeSuperFoldable, TypeVisitableExt};
 
-use super::type_variable::TypeVariableValue;
 use super::{
     BoundRegionConversionTime, ConstVariableValue, InferCtxt, OpaqueTypeStorageEntries,
     RegionVariableOrigin, SubregionOrigin,
@@ -460,21 +459,18 @@ impl<'a, 'tcx> ty::TypeFolder<TyCtxt<'tcx>> for LowerUniverseFolder<'a, 'tcx> {
         let folded = match t.kind() {
             ty::Infer(ty::TyVar(vid)) => {
                 let vid = self.infcx.root_var(vid);
-                let probe = self.infcx.inner.borrow_mut().type_variables().probe(vid);
-                match probe {
-                    TypeVariableValue::Known { value: u } => u.super_fold_with(self),
-                    TypeVariableValue::Unknown { universe } => {
-                        if self.for_universe.can_name(universe) {
-                            t
-                        } else {
-                            let mut inner = self.infcx.inner.borrow_mut();
-                            let origin = inner.type_variables().var_origin(vid);
-                            let new_var_id =
-                                inner.type_variables().new_var(self.for_universe, origin);
-                            inner.type_variables().equate(vid, new_var_id);
-                            Ty::new_var(self.cx(), new_var_id)
-                        }
-                    }
+                let universe = match self.infcx.try_resolve_ty_var(vid) {
+                    Ok(value) => return value.super_fold_with(self),
+                    Err(universe) => universe,
+                };
+                if self.for_universe.can_name(universe) {
+                    t
+                } else {
+                    let mut inner = self.infcx.inner.borrow_mut();
+                    let origin = inner.type_variables().var_origin(vid);
+                    let new_var_id = inner.type_variables().new_var(self.for_universe, origin);
+                    inner.type_variables().equate(vid, new_var_id);
+                    Ty::new_var(self.cx(), new_var_id)
                 }
             }
             _ => t.super_fold_with(self),

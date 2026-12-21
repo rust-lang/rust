@@ -1058,22 +1058,20 @@ impl<'tcx> InferCtxt<'tcx> {
                 // used in a path such as `Foo::<T, U>::new()` will
                 // use an inference variable for `C` with `[T, U]`
                 // as the generic parameters for the default, `(T, U)`.
-                let ty_var_id = self.inner.borrow_mut().type_variables().new_var(
-                    self.universe(),
-                    TypeVariableOrigin { param_def_id: Some(param.def_id), span },
-                );
-
-                Ty::new_var(self.tcx, ty_var_id).into()
+                self.next_ty_var_with_origin(TypeVariableOrigin {
+                    param_def_id: Some(param.def_id),
+                    span,
+                })
+                .into()
             }
             GenericParamDefKind::Const { .. } => {
-                let origin = ConstVariableOrigin { param_def_id: Some(param.def_id), span };
-                let const_var_id = self
-                    .inner
-                    .borrow_mut()
-                    .const_unification_table()
-                    .new_key(ConstVariableValue::Unknown { origin, universe: self.universe() })
-                    .vid;
-                ty::Const::new_var(self.tcx, const_var_id).into()
+                // Create a const inference variable for the given
+                // const parameter definition.
+                self.next_const_var_with_origin(ConstVariableOrigin {
+                    param_def_id: Some(param.def_id),
+                    span,
+                })
+                .into()
             }
         }
     }
