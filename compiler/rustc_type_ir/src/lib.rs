@@ -19,6 +19,8 @@
 //! There are more details available in a [dedicated dev-guide
 //! chapter](https://rustc-dev-guide.rust-lang.org/solve/sharing-crates-with-rust-analyzer.html).
 
+#![cfg_attr(feature = "nightly", feature(discriminant_kind))]
+#![cfg_attr(feature = "nightly", feature(core_intrinsics))]
 #![cfg_attr(feature = "nightly", rustc_diagnostic_item = "type_ir")]
 // tidy-alphabetical-start
 #![allow(rustc::direct_use_of_rustc_type_ir)]
