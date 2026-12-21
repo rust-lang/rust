@@ -120,6 +120,7 @@ fn main() {
             target_arch = "riscv64",
             target_arch = "loongarch32",
             target_arch = "loongarch64",
+            target_arch = "arm",
         ))]
         {
             use std::num::Complex;
