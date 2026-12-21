@@ -1179,7 +1179,8 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
                 constraint.span,
                 predicate_filter,
                 span,
-            ) {
+            ) && arg_count.correct.is_ok()
+            {
                 arg_count.correct = Err(GenericArgCountMismatch { reported, invalid_args: vec![] });
             }
         }
