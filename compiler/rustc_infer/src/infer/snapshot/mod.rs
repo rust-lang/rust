@@ -33,7 +33,7 @@ impl<'tcx> InferCtxt<'tcx> {
             type_var_len: inner.type_variables().num_vars(),
             int_var_len: inner.int_unification_table().len(),
             float_var_len: inner.float_unification_table().len(),
-            const_var_len: inner.const_unification_table().len(),
+            const_var_len: inner.const_variables().num_vars(),
         }
     }
 

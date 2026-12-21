@@ -12,8 +12,8 @@ use rustc_type_ir::solve::TyOrConstInferVar;
 use rustc_type_ir::{TypeSuperFoldable, TypeVisitableExt};
 
 use super::{
-    BoundRegionConversionTime, ConstVariableValue, InferCtxt, OpaqueTypeStorageEntries,
-    RegionVariableOrigin, SubregionOrigin,
+    BoundRegionConversionTime, InferCtxt, OpaqueTypeStorageEntries, RegionVariableOrigin,
+    SubregionOrigin,
 };
 
 impl<'tcx> rustc_type_ir::InferCtxtLike for InferCtxt<'tcx> {
@@ -219,7 +219,7 @@ impl<'tcx> rustc_type_ir::InferCtxtLike for InferCtxt<'tcx> {
     }
 
     fn equate_const_vids_raw(&self, a: ty::ConstVid, b: ty::ConstVid) {
-        self.inner.borrow_mut().const_unification_table().union(a, b);
+        self.inner.borrow_mut().const_variables().equate(a, b);
     }
 
     fn instantiate_ty_var_raw(&self, vid: ty::TyVid, ty: Ty<'tcx>) {
@@ -231,10 +231,7 @@ impl<'tcx> rustc_type_ir::InferCtxtLike for InferCtxt<'tcx> {
     fn instantiate_const_var_raw(&self, vid: ty::ConstVid, ct: ty::Const<'tcx>) {
         let ct = lower_universe(self, self.try_resolve_const_var(vid).unwrap_err(), ct);
 
-        self.inner
-            .borrow_mut()
-            .const_unification_table()
-            .union_value(vid, ConstVariableValue::Known { value: ct });
+        self.inner.borrow_mut().const_variables().instantiate(vid, ct);
     }
 
     fn instantiate_ty_var<R: PredicateEmittingRelation<Self>>(
@@ -495,20 +492,10 @@ impl<'a, 'tcx> ty::TypeFolder<TyCtxt<'tcx>> for LowerUniverseFolder<'a, 'tcx> {
                 if self.for_universe.can_name(universe) {
                     c
                 } else {
-                    let origin = self.infcx.const_var_origin(vid).unwrap();
-                    let new_var_id = self
-                        .infcx
-                        .inner
-                        .borrow_mut()
-                        .const_unification_table()
-                        .new_key(ConstVariableValue::Unknown {
-                            origin,
-                            universe: self.for_universe,
-                        })
-                        .vid;
-
-                    self.infcx.inner.borrow_mut().const_unification_table().union(vid, new_var_id);
-
+                    let mut inner = self.infcx.inner.borrow_mut();
+                    let origin = inner.const_variables().var_origin(vid);
+                    let new_var_id = inner.const_variables().new_var(self.for_universe, origin);
+                    inner.const_variables().equate(vid, new_var_id);
                     ty::Const::new_var(self.cx(), new_var_id)
                 }
             }

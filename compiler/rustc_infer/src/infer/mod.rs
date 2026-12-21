@@ -41,9 +41,9 @@ use tracing::{debug, instrument};
 use ty::solve::TyOrConstInferVar;
 use type_variable::TypeVariableOrigin;
 
+use crate::infer::const_variable::{ConstVariableOrigin, ConstVariableValue};
 use crate::infer::snapshot::undo_log::UndoLog;
 use crate::infer::type_variable::{FloatVariableOrigin, TypeVariableValue};
-use crate::infer::unify_key::{ConstVariableOrigin, ConstVariableValue, ConstVidKey};
 use crate::traits::{
     self, ObligationCause, ObligationInspector, PredicateObligation, PredicateObligations,
     TraitEngine,
@@ -51,6 +51,7 @@ use crate::traits::{
 
 pub mod at;
 pub mod canonical;
+mod const_variable;
 mod context;
 mod free_regions;
 mod freshen;
@@ -111,7 +112,7 @@ pub struct InferCtxtInner<'tcx> {
     type_variable_storage: type_variable::TypeVariableStorage<'tcx>,
 
     /// Map from const parameter variable to the kind of const it represents.
-    const_unification_storage: ut::UnificationTableStorage<ConstVidKey<'tcx>>,
+    const_variable_storage: const_variable::ConstVariableStorage<'tcx>,
 
     /// Map from integral variable to the kind of integer it represents.
     int_unification_storage: ut::UnificationTableStorage<ty::IntVid>,
@@ -174,7 +175,7 @@ impl<'tcx> InferCtxtInner<'tcx> {
 
             projection_cache: Default::default(),
             type_variable_storage: Default::default(),
-            const_unification_storage: Default::default(),
+            const_variable_storage: Default::default(),
             int_unification_storage: Default::default(),
             float_unification_storage: Default::default(),
             float_origin_storage: Default::default(),
@@ -229,8 +230,18 @@ impl<'tcx> InferCtxtInner<'tcx> {
     }
 
     #[inline]
-    fn const_unification_table(&mut self) -> UnificationTable<'_, 'tcx, ConstVidKey<'tcx>> {
-        self.const_unification_storage.with_log(&mut self.undo_log)
+    fn try_const_variables_probe_ref(
+        &self,
+        vid: ty::ConstVid,
+    ) -> Option<&ConstVariableValue<'tcx>> {
+        // Uses a read-only view of the unification table, this way we don't
+        // need an undo log.
+        self.const_variable_storage.unification_table_ref().try_probe_value(vid)
+    }
+
+    #[inline]
+    fn const_variables(&mut self) -> const_variable::ConstVariableTable<'_, 'tcx> {
+        self.const_variable_storage.with_log(&mut self.undo_log)
     }
 
     #[inline]
@@ -781,10 +792,7 @@ impl<'tcx> InferCtxt<'tcx> {
     // FIXME: We should store origins separately from the unification table
     // so this doesn't need to be optional.
     pub fn const_var_origin(&self, vid: ConstVid) -> Option<ConstVariableOrigin> {
-        match self.inner.borrow_mut().const_unification_table().probe_value(vid) {
-            ConstVariableValue::Known { .. } => None,
-            ConstVariableValue::Unknown { origin, .. } => Some(origin),
-        }
+        Some(self.inner.borrow_mut().const_variables().var_origin(vid))
     }
 
     pub fn unresolved_root_variables(&self) -> (Vec<TyVid>, Vec<ty::IntVid>, Vec<ty::FloatVid>) {
@@ -931,12 +939,7 @@ impl<'tcx> InferCtxt<'tcx> {
     }
 
     pub fn next_const_var_with_origin(&self, origin: ConstVariableOrigin) -> ty::Const<'tcx> {
-        let vid = self
-            .inner
-            .borrow_mut()
-            .const_unification_table()
-            .new_key(ConstVariableValue::Unknown { origin, universe: self.universe() })
-            .vid;
+        let vid = self.inner.borrow_mut().const_variables().new_var(self.universe(), origin);
         ty::Const::new_var(self.tcx, vid)
     }
 
@@ -946,12 +949,7 @@ impl<'tcx> InferCtxt<'tcx> {
         universe: ty::UniverseIndex,
     ) -> ty::Const<'tcx> {
         let origin = ConstVariableOrigin { span, param_def_id: None };
-        let vid = self
-            .inner
-            .borrow_mut()
-            .const_unification_table()
-            .new_key(ConstVariableValue::Unknown { origin, universe })
-            .vid;
+        let vid = self.inner.borrow_mut().const_variables().new_var(universe, origin);
         ty::Const::new_var(self.tcx, vid)
     }
 
@@ -1338,13 +1336,10 @@ impl<'tcx> InferCtxt<'tcx> {
         match ct.kind() {
             ty::ConstKind::Infer(infer_ct) => match infer_ct {
                 InferConst::Var(vid) => {
-                    let (root, value) = self
-                        .inner
-                        .borrow_mut()
-                        .const_unification_table()
-                        .inlined_probe_key_value(vid);
+                    let (root_vid, value) =
+                        self.inner.borrow_mut().const_variables().probe_with_root_vid(vid);
                     value.known().unwrap_or_else(|| {
-                        if root.vid == vid { ct } else { ty::Const::new_var(self.tcx, root.vid) }
+                        if root_vid == vid { ct } else { ty::Const::new_var(self.tcx, root_vid) }
                     })
                 }
                 InferConst::Fresh(_) => ct,
@@ -1393,7 +1388,7 @@ impl<'tcx> InferCtxt<'tcx> {
     }
 
     pub fn root_const_var(&self, var: ty::ConstVid) -> ty::ConstVid {
-        self.inner.borrow_mut().const_unification_table().find(var).vid
+        self.inner.borrow_mut().const_variables().root_var(var)
     }
 
     /// Resolves a const var to a rigid const, if it was constrained to one,
@@ -1490,7 +1485,7 @@ impl<'tcx> InferCtxt<'tcx> {
         &self,
         vid: ty::ConstVid,
     ) -> Result<ty::Const<'tcx>, ty::UniverseIndex> {
-        match self.inner.borrow_mut().const_unification_table().probe_value(vid) {
+        match self.inner.borrow_mut().const_variables().probe(vid) {
             ConstVariableValue::Known { value } => Ok(value),
             ConstVariableValue::Unknown { origin: _, universe } => Err(universe),
         }
@@ -1759,7 +1754,7 @@ impl<'tcx> InferCtxt<'tcx> {
                 Some(ty::FloatVarValue::Unknown)
             ),
             TyOrConstInferVar::Const(vid) => !matches!(
-                self.inner.borrow().const_unification_storage.try_probe_value(vid),
+                self.inner.borrow().try_const_variables_probe_ref(vid),
                 Some(ConstVariableValue::Unknown { .. })
             ),
         }
