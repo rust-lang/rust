@@ -1,0 +1,49 @@
+error[E0605]: non-primitive cast: `Option<u16>` as `u8`
+  --> $DIR/cast-option.rs:21:10
+   |
+LL |     Some(o as u8)
+   |          ^^^^^^^ an `as` expression can be used to convert enum types to numeric types only if the enum type is unit-only or field-less
+   |
+   = note: see https://doc.rust-lang.org/reference/items/enumerations.html#casting for more information
+help: consider using the `?` operator to propagate the `None` value
+   |
+LL |     Some(o? as u8)
+   |           +
+
+error[E0605]: non-primitive cast: `Option<u8>` as `char`
+  --> $DIR/cast-option.rs:7:40
+   |
+LL |     let closure = |o: Option<u8>| Some(o as char);
+   |                                        ^^^^^^^^^ an `as` expression can only be used to convert between primitive types or to coerce to a specific trait object
+   |
+help: consider using the `?` operator to propagate the `None` value
+   |
+LL |     let closure = |o: Option<u8>| Some(o? as char);
+   |                                         +
+
+error[E0605]: non-primitive cast: `Option<u16>` as `u8`
+  --> $DIR/cast-option.rs:14:10
+   |
+LL |     Some(o as u8)
+   |          ^^^^^^^ an `as` expression can be used to convert enum types to numeric types only if the enum type is unit-only or field-less
+   |
+   = note: see https://doc.rust-lang.org/reference/items/enumerations.html#casting for more information
+help: consider using the `?` operator to propagate the `None` value
+   |
+LL |     Some(o? as u8)
+   |           +
+
+error[E0605]: non-primitive cast: `Option<usize>` as `*const u8`
+  --> $DIR/cast-option.rs:31:14
+   |
+LL |         Some(o as *const u8)
+   |              ^^^^^^^^^^^^^^ an `as` expression can only be used to convert between primitive types or to coerce to a specific trait object
+   |
+help: consider using the `?` operator to propagate the `None` value
+   |
+LL |         Some(o? as *const u8)
+   |               +
+
+error: aborting due to 4 previous errors
+
+For more information about this error, try `rustc --explain E0605`.
