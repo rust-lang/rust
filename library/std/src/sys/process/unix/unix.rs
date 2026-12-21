@@ -442,7 +442,9 @@ impl Command {
     }
 
     // Only support platforms for which posix_spawn() can return ENOENT
-    // directly.
+    // directly. On other platforms, failures in the exec part are
+    // not always communicated back to the parent, so we cannot use
+    // their posix_spawn(). Also see <https://github.com/rust-lang/rust/issues/48681>.
     #[cfg(any(
         target_os = "freebsd",
         target_os = "illumos",
