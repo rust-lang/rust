@@ -102,34 +102,36 @@ fn stable_hash_discriminant(s: &mut synstructure::Structure<'_>) -> proc_macro2:
             // This helps to keep stable hashes consistent between stage1 and stage2.
             let n_variants = s.variants().len();
 
-            // If this enum has no variants (and is therefore uninhabited),
-            // matching on `self` will cause the compiler to realise that all
-            // subsequent code is unreachable, triggering unhelpful warnings.
-
-            let discr_ty = match n_variants {
+            // Since we know that we're hashing plain integers, bypass `StableHash` and
+            // call into `Hasher` directly, creating a little less work for the compiler.
+            let write_discr = match n_variants {
+                // If this enum has no variants (and is therefore uninhabited),
+                // matching on `self` will cause the compiler to realise that all
+                // subsequent code is unreachable, triggering unhelpful warnings.
                 0 => return quote! {},
-                ..=256 => "u8",
-                ..=65536 => "u16",
+                ..=256 => quote! { write_u8 },
+                ..=65536 => quote! { write_u16 },
                 _ => panic!(
                     "deriving StableHash for an enum with more than 65536 variants is unsupported (was: {n_variants})"
                 ),
             };
 
-            let discr_ty = proc_macro2::Ident::new(discr_ty, proc_macro2::Span::mixed_site());
-
             let mut match_arms = proc_macro2::TokenStream::new();
             for (discriminant, variant) in s.variants().iter().enumerate() {
+                // Emit the discriminant as an unsuffixed literal (e.g. `0` not `0usize`),
+                // so that type inference will see it as a u8 or u16 (depending on `write_discr`).
                 let discriminant = proc_macro2::Literal::usize_unsuffixed(discriminant);
                 let pat = variant.pat();
-                quote! { #pat => #discriminant, }.to_tokens(&mut match_arms);
+                // Emitting a separate hash call for each arm seems to give better codegen.
+                quote! { #pat => ::std::hash::Hasher::#write_discr(__hasher, #discriminant), }
+                    .to_tokens(&mut match_arms);
             }
 
-            quote! {{
-                let discr: #discr_ty = match *self {
+            quote! {
+                match *self {
                     #match_arms
-                };
-                discr.stable_hash(__hcx, __hasher)
-            }}
+                }
+            }
         }
         syn::Data::Struct(_) => quote! {},
         syn::Data::Union(_) => panic!("cannot derive on union"),
