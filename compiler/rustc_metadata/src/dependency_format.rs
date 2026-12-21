@@ -84,7 +84,12 @@ pub(crate) fn calculate(tcx: TyCtxt<'_>) -> Dependencies {
 fn calculate_type(tcx: TyCtxt<'_>, ty: CrateType) -> DependencyList {
     let sess = &tcx.sess;
 
-    if !sess.opts.output_types.should_link() {
+    // Normally we early exit if this build doesn't need to link, but for whole-program collection,
+    // we need to explicitly collect from upstream crates. This is required to make --emit=llvm-ir
+    // work with whole-program collection.
+    let needed_for_codegen =
+        sess.opts.unstable_opts.whole_program_collection && sess.opts.output_types.should_codegen();
+    if !sess.opts.output_types.should_link() && !needed_for_codegen {
         return IndexVec::new();
     }
 

@@ -436,10 +436,14 @@ impl TestProps {
         if add_minicore {
             if !matches!(
                 config.mode,
-                TestMode::Ui | TestMode::Codegen | TestMode::Assembly | TestMode::MirOpt
+                TestMode::Ui
+                    | TestMode::Codegen
+                    | TestMode::CodegenUnits
+                    | TestMode::Assembly
+                    | TestMode::MirOpt
             ) {
                 panic!(
-                    "`add-minicore` is currently only supported for ui, codegen, assembly and mir-opt test modes"
+                    "`add-minicore` is currently only supported for ui, codegen, codegen-units, assembly and mir-opt test modes"
                 );
             }
 
