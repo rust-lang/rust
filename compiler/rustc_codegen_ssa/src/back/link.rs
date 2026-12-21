@@ -3217,7 +3217,7 @@ fn linker_with_args(
         crate_type,
         crate_info,
         out_filename,
-        tmpdir,
+        linker_inputs,
     );
 
     // Can be used for arbitrary order-independent options.
@@ -3293,7 +3293,7 @@ fn add_order_independent_options(
     crate_type: CrateType,
     crate_info: &CrateInfo,
     out_filename: &Path,
-    tmpdir: &Path,
+    linker_inputs: &mut LinkerInputs<'_>,
 ) {
     // Take care of the flavors and CLI options requesting the `lld` linker.
     add_lld_args(cmd, sess, flavor, self_contained_components);
@@ -3380,13 +3380,8 @@ fn add_order_independent_options(
     // Pass optimization flags down to the linker.
     cmd.optimize();
 
-    // Gather the set of NatVis files, if any, and write them out to a temp directory.
-    let natvis_visualizers = collect_natvis_visualizers(
-        tmpdir,
-        sess,
-        &crate_info.local_crate_name,
-        &crate_info.natvis_debugger_visualizers,
-    );
+    let natvis_visualizers =
+        collect_natvis_visualizers(linker_inputs, &crate_info.natvis_debugger_visualizers);
 
     // Pass debuginfo, NatVis debugger visualizers and strip flags down to the linker.
     cmd.debuginfo(sess.opts.cg.strip, &natvis_visualizers);
@@ -3417,29 +3412,47 @@ fn add_order_independent_options(
     add_rpath_args(cmd, sess, crate_info, out_filename);
 }
 
-// Write the NatVis debugger visualizer files for each crate to the temp directory and gather the file paths.
+// The linker records NatVis paths in the PDB, so use deterministic
+// filenames following the same convention as other linker inputs.
 fn collect_natvis_visualizers(
-    tmpdir: &Path,
-    sess: &Session,
-    crate_name: &Symbol,
+    inputs: &mut LinkerInputs<'_>,
     natvis_debugger_visualizers: &BTreeSet<DebuggerVisualizerFile>,
 ) -> Vec<PathBuf> {
+    use std::hash::Hash;
+
+    use rustc_data_structures::stable_hash::StableHasher;
+    use rustc_hashes::Hash128;
+
+    let dcx = inputs.sess.dcx();
     let mut visualizer_paths = Vec::with_capacity(natvis_debugger_visualizers.len());
 
-    for (index, visualizer) in natvis_debugger_visualizers.iter().enumerate() {
-        let visualizer_out_file = tmpdir.join(format!("{}-{}.natvis", crate_name.as_str(), index));
+    for visualizer in natvis_debugger_visualizers {
+        // An index alone can collide with a different visualizer left behind
+        // by an earlier -Csave-temps build.
+        let mut hasher = StableHasher::new();
+        visualizer.src.hash(&mut hasher);
+        let hash: Hash128 = hasher.finish();
+        let name = format!("rustc_natvis_{:032x}", hash.as_u128());
+        let path = inputs.outputs.temp_path_ext_for_cgu("natvis", &name);
 
-        match fs::write(&visualizer_out_file, &visualizer.src) {
-            Ok(()) => {
-                visualizer_paths.push(visualizer_out_file);
+        let result = File::create_new(&path).and_then(|mut file| {
+            inputs.track(&path)?;
+            file.write_all(&visualizer.src)
+        });
+
+        match result {
+            Ok(()) => visualizer_paths.push(path),
+            Err(error)
+                if error.kind() == io::ErrorKind::AlreadyExists
+                    && path.symlink_metadata().is_ok_and(|m| m.is_file())
+                    && fs::read(&path).is_ok_and(|data| data == visualizer.src.as_ref()) =>
+            {
+                visualizer_paths.push(path);
             }
             Err(error) => {
-                sess.dcx().emit_warn(diagnostics::UnableToWriteDebuggerVisualizer {
-                    path: visualizer_out_file,
-                    error,
-                });
+                dcx.emit_warn(diagnostics::UnableToWriteDebuggerVisualizer { path, error });
             }
-        };
+        }
     }
     visualizer_paths
 }
