@@ -1,4 +1,7 @@
 //@ edition: 2015..2021
+//@ revisions: current next
+//@ ignore-compare-mode-next-solver (explicit revisions)
+//@[next] compile-flags: -Znext-solver
 #![warn(rust_2021_incompatible_closure_captures)]
 trait Owner { type Ty<T: FnMut()>; }
 impl Owner for () { type Ty<T: FnMut()> = T; }
@@ -13,5 +16,6 @@ pub fn test<T>(w: Warns<T>) {
     //~^ ERROR expected `FnMut()` signature, found `T`
     //~| ERROR expected `FnMut()` signature, found `T`
     //~| WARN: changes to closure capture in Rust 2021 will affect drop order
+    //[next]~| WARN: changes to closure capture in Rust 2021 will affect drop order
 }
 fn main() {}
