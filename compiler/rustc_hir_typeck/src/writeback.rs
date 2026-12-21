@@ -837,6 +837,12 @@ impl<'cx, 'tcx> WritebackCx<'cx, 'tcx> {
 
     fn visit_potentially_region_dependent_goals(&mut self) {
         let obligations = self.fcx.take_hir_typeck_potentially_region_dependent_goals();
+
+        if !self.fcx.infcx.collect_potentially_region_dependent_goals {
+            assert!(obligations.is_empty());
+            return;
+        }
+
         if self.fcx.tainted_by_errors().is_none() {
             for obligation in obligations {
                 let (predicate, mut cause) = self

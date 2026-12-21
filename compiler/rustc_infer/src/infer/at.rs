@@ -71,7 +71,8 @@ impl<'tcx> InferCtxt<'tcx> {
             tcx: self.tcx,
             typing_mode: self.typing_mode,
             considering_regions: self.considering_regions,
-            in_hir_typeck: self.in_hir_typeck,
+            collect_potentially_region_dependent_goals: self
+                .collect_potentially_region_dependent_goals,
             skip_leak_check: self.skip_leak_check,
             inner: self.inner.clone(),
             lexical_region_resolutions: self.lexical_region_resolutions.clone(),
@@ -101,7 +102,8 @@ impl<'tcx> InferCtxt<'tcx> {
             tcx: self.tcx,
             typing_mode,
             considering_regions: self.considering_regions,
-            in_hir_typeck: self.in_hir_typeck,
+            collect_potentially_region_dependent_goals: self
+                .collect_potentially_region_dependent_goals,
             skip_leak_check: self.skip_leak_check,
             inner: self.inner.clone(),
             lexical_region_resolutions: self.lexical_region_resolutions.clone(),
