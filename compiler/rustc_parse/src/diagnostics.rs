@@ -1654,10 +1654,10 @@ pub(crate) enum ExpectedSemiSugg {
         "change this to `;`",
         code = ";",
         applicability = "machine-applicable",
-        style = "short"
+        style = "label"
     )]
     ChangeToSemi(#[primary_span] Span),
-    #[suggestion("add `;` here", code = ";", style = "short")]
+    #[suggestion("add `;` here", code = ";", style = "label")]
     AddSemi(#[primary_span] Span, #[applicability] Applicability),
 }
 
@@ -2001,7 +2001,7 @@ pub(crate) struct FnTraitMissingParen {
 impl Subdiagnostic for FnTraitMissingParen {
     fn add_to_diag(self, diag: &mut Diag<'_>) {
         diag.span_label(self.span, msg!("`Fn` bounds require arguments in parentheses"));
-        diag.span_suggestion_short(
+        diag.span_suggestion_label(
             self.span.shrink_to_hi(),
             msg!("try adding parentheses"),
             "()",
@@ -2369,7 +2369,7 @@ pub(crate) struct ExtraImplKeywordInTraitImpl {
         "remove the extra `impl`",
         code = "",
         applicability = "maybe-incorrect",
-        style = "short"
+        style = "label"
     )]
     pub extra_impl_kw: Span,
     #[note("this is parsed as an `impl Trait` type, but a trait is expected at this position")]
@@ -3897,7 +3897,7 @@ pub(crate) struct MacroNameRemoveBang {
         "remove the `!`",
         code = "",
         applicability = "machine-applicable",
-        style = "short"
+        style = "label"
     )]
     pub span: Span,
 }

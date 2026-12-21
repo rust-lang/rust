@@ -5,7 +5,7 @@ LL |     let f = Foo { a: make_a(); b: 2 };
    |             ---              ^
    |             |                |
    |             |                expected one of `,`, `.`, `?`, `}`, or an operator
-   |             |                help: try adding a comma: `,`
+   |             |                help: use a comma instead: `,`
    |             while parsing this struct
 
 error: expected one of `,`, `.`, `?`, `}`, or an operator, found `b`
@@ -77,7 +77,7 @@ LL |     let e = Bar::Baz { a: make_a(); b: 2 };
    |             --------              ^
    |             |                     |
    |             |                     expected one of `,`, `.`, `?`, `}`, or an operator
-   |             |                     help: try adding a comma: `,`
+   |             |                     help: use a comma instead: `,`
    |             while parsing this struct
 
 error: expected one of `,`, `.`, `?`, `}`, or an operator, found `b`

@@ -984,7 +984,7 @@ impl<'ast, 'ra, 'tcx> LateResolutionVisitor<'_, 'ast, 'ra, 'tcx> {
         let item_str = path_last_segment.ident;
         // Emit help message for fake-self from other languages (e.g., `this` in JavaScript).
         if ["this", "my"].contains(&item_str.as_str()) {
-            err.span_suggestion_short(
+            err.span_suggestion_label(
                 span,
                 "you might have meant to use `self` here instead",
                 "self",

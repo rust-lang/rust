@@ -1379,7 +1379,7 @@ pub(crate) enum SuggestRemoveSemiOrReturnBinding {
     },
     #[suggestion(
         "consider removing this semicolon",
-        style = "short",
+        style = "label",
         code = "",
         applicability = "machine-applicable"
     )]
