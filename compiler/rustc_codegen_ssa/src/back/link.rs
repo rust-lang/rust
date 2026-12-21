@@ -49,7 +49,7 @@ use rustc_target::spec::{
     LinkSelfContainedDefault, LinkerFeatures, LinkerFlavor, LinkerFlavorCli, Lld, Os, RelocModel,
     RelroLevel, SanitizerSet, SplitDebuginfo,
 };
-use tempfile::TempDir;
+use tempfile::{TempDir, TempPath};
 use tracing::{debug, info, warn};
 
 use super::archive::{
@@ -1223,6 +1223,34 @@ fn report_linker_output(
     }
 }
 
+/// Tracks linker inputs created by this invocation, including when linking fails.
+struct LinkerInputs<'a> {
+    sess: &'a Session,
+    outputs: &'a OutputFilenames,
+    paths: Vec<TempPath>,
+}
+
+impl LinkerInputs<'_> {
+    fn track(&mut self, path: &Path) -> io::Result<()> {
+        let mut temp = TempPath::try_from_path(path)?;
+        temp.disable_cleanup(self.sess.opts.cg.save_temps);
+        self.paths.push(temp);
+        Ok(())
+    }
+
+    fn write_object(&mut self, name: &str, data: &[u8]) -> PathBuf {
+        let path = self.outputs.temp_path_for_cgu(OutputType::Object, name);
+        let result = File::create(&path).and_then(|mut file| {
+            self.track(&path)?;
+            file.write_all(data)
+        });
+        if let Err(error) = result {
+            self.sess.dcx().emit_fatal(diagnostics::FailedToWrite { path, error });
+        }
+        path
+    }
+}
+
 /// Create a dynamic library or executable.
 ///
 /// This will invoke the system linker/cc to create the resulting file. This links to all upstream
@@ -1253,17 +1281,7 @@ fn link_natively(
         should_archive.then(|| tmpdir.join(out_filename.file_name().unwrap()).with_extension("so"));
     let temp_filename = archive_member.as_deref().unwrap_or(out_filename);
 
-    // Follow the same naming convention as regular codegen objects.
-    let metadata_object = outputs.temp_path_for_cgu(OutputType::Object, "rustc_link_metadata");
-    let symbols_object = outputs.temp_path_for_cgu(OutputType::Object, "rustc_link_symbols");
-
-    // Clean up the generated linker inputs even if linking fails.
-    let _cleanup = rustc_data_structures::defer(|| {
-        if !sess.opts.cg.save_temps {
-            ensure_removed(sess.dcx(), &metadata_object);
-            ensure_removed(sess.dcx(), &symbols_object);
-        }
-    });
+    let mut linker_inputs = LinkerInputs { sess, outputs, paths: Vec::new() };
 
     let (mut cmd, jobserver_tokens) = linker_with_args(
         &linker_path,
@@ -1273,8 +1291,7 @@ fn link_natively(
         rmeta_link_cache,
         crate_type,
         tmpdir,
-        &metadata_object,
-        &symbols_object,
+        &mut linker_inputs,
         temp_filename,
         compiled_modules,
         crate_info,
@@ -2578,7 +2595,7 @@ fn add_post_link_args(cmd: &mut dyn Linker, sess: &Session, flavor: LinkerFlavor
 fn add_linked_symbol_object(
     cmd: &mut dyn Linker,
     sess: &Session,
-    symbols_path: &Path,
+    linker_inputs: &mut LinkerInputs<'_>,
     crate_type: CrateType,
     linked_symbols: &[(String, SymbolExportKind)],
     exported_symbols: &[SymbolExport],
@@ -2713,11 +2730,8 @@ fn add_linked_symbol_object(
         file.append_section_data(section, drectve.as_bytes(), 1);
     }
 
-    fs::write(symbols_path, file.write().unwrap()).unwrap_or_else(|error| {
-        sess.dcx()
-            .emit_fatal(diagnostics::FailedToWrite { path: symbols_path.to_path_buf(), error })
-    });
-    cmd.add_object(symbols_path);
+    let symbols_path = linker_inputs.write_object("rustc_link_symbols", &file.write().unwrap());
+    cmd.add_object(&symbols_path);
 }
 
 /// Add object files containing code from the current crate.
@@ -2748,33 +2762,6 @@ fn add_local_crate_allocator_objects(
         if let Some(obj) = &m.global_asm_object {
             cmd.add_object(obj);
         }
-    }
-}
-
-/// Add object files containing metadata for the current crate.
-fn add_local_crate_metadata_objects(
-    cmd: &mut dyn Linker,
-    sess: &Session,
-    archive_builder_builder: &dyn ArchiveBuilderBuilder,
-    crate_type: CrateType,
-    metadata_path: &Path,
-    crate_info: &CrateInfo,
-    metadata: &EncodedMetadata,
-) {
-    // When linking a dynamic library, we put the metadata into a section of the
-    // executable. This metadata is in a separate object file from the main
-    // object file, so we create and link it in here.
-    if matches!(crate_type, CrateType::Dylib | CrateType::ProcMacro) {
-        let data = archive_builder_builder.create_dylib_metadata_wrapper(
-            sess,
-            &metadata,
-            &crate_info.metadata_symbol,
-        );
-        fs::write(metadata_path, data).unwrap_or_else(|error| {
-            sess.dcx()
-                .emit_fatal(diagnostics::FailedToWrite { path: metadata_path.to_path_buf(), error })
-        });
-        cmd.add_object(metadata_path);
     }
 }
 
@@ -2957,8 +2944,7 @@ fn linker_with_args(
     rmeta_link_cache: &mut RmetaLinkCache,
     crate_type: CrateType,
     tmpdir: &Path,
-    metadata_object: &Path,
-    symbols_object: &Path,
+    linker_inputs: &mut LinkerInputs<'_>,
     out_filename: &Path,
     compiled_modules: &CompiledModules,
     crate_info: &CrateInfo,
@@ -3019,7 +3005,7 @@ fn linker_with_args(
     add_linked_symbol_object(
         cmd,
         sess,
-        symbols_object,
+        linker_inputs,
         crate_type,
         &crate_info.linked_symbols[&crate_type],
         &export_symbols,
@@ -3056,15 +3042,20 @@ fn linker_with_args(
     // in this DAG so far because they can only depend on other native libraries
     // and such dependencies are also required to be specified.
     add_local_crate_regular_objects(cmd, compiled_modules);
-    add_local_crate_metadata_objects(
-        cmd,
-        sess,
-        archive_builder_builder,
-        crate_type,
-        metadata_object,
-        crate_info,
-        metadata,
-    );
+
+    // When linking a dynamic library, we put the metadata into a section of the
+    // executable. This metadata is in a separate object file from the main
+    // object file, so we create and link it in here.
+    if matches!(crate_type, CrateType::Dylib | CrateType::ProcMacro) {
+        let data = archive_builder_builder.create_dylib_metadata_wrapper(
+            sess,
+            &metadata,
+            &crate_info.metadata_symbol,
+        );
+        let metadata_path = linker_inputs.write_object("rustc_link_metadata", &data);
+        cmd.add_object(&metadata_path);
+    }
+
     add_local_crate_allocator_objects(cmd, compiled_modules, crate_info, crate_type);
 
     // Avoid linking to dynamic libraries unless they satisfy some undefined symbols
