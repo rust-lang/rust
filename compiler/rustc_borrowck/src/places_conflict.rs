@@ -533,10 +533,29 @@ fn place_projection_conflict<'tcx>(
             debug!("place_element_conflict: DISJOINT-OR-EQ-SLICE-SUBSLICES");
             Overlap::EqualOrDisjoint
         }
-        (ProjectionElem::View(_), ProjectionElem::View(_)) => {
-            debug!("place_element_conflict: DISJOINT-OR-EQ-VIEW-VIEW");
-            // FIXME(scrabsha): this is not correct. see `tests/ui/view-types/borrows.rs`.
-            Overlap::Arbitrary
+        (ProjectionElem::View(fa), ProjectionElem::View(fb)) => {
+            // PERF: this is quadric but generally ok as both `fa` and `fb`
+            // should have very few elements. In the future `fa` and `fb` will
+            // be sorted and we could make this check linear.
+            if fa.iter().any(|f| fb.contains(&f)) {
+                debug!("place_element_conflict: DISJOINT-OR-EQ-VIEW-VIEW");
+                Overlap::EqualOrDisjoint
+            } else {
+                debug!("place_element_conflict: DISJOINT-VIEW-VIEW");
+                Overlap::Disjoint
+            }
+        }
+        (ProjectionElem::View(fs), ProjectionElem::Field(f, _))
+        | (ProjectionElem::Field(f, _), ProjectionElem::View(fs)) => {
+            // PERF: in the future `fs` will be sorted and we could use this
+            // property to stop searching `fs` earlier in the happy path.
+            if fs.contains(&f) {
+                debug!("place_element_conflict: DISJOINT-OR-EQ-VIEW-FIELD");
+                Overlap::EqualOrDisjoint
+            } else {
+                debug!("place_element_conflict: DISJOINT-VIEW-FIELD");
+                Overlap::Disjoint
+            }
         }
         (
             ProjectionElem::Deref
