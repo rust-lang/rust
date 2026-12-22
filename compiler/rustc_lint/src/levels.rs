@@ -4,7 +4,7 @@ use rustc_ast as ast;
 use rustc_ast::CRATE_NODE_ID;
 use rustc_attr_ir::lint::{LintCheck, LintCheckKind};
 use rustc_attr_ir::target::{AstTarget, Target};
-use rustc_attr_ir::{Attribute, DocAttribute, find_attr};
+use rustc_attr_ir::{AttributesList, DocAttribute, find_attr};
 use rustc_attr_parsing::{
     AttributeParser, NoEmitBug, RenamedLintSuggestion, ShouldEmit, UnknownLintSuggestion,
 };
@@ -697,13 +697,11 @@ where
             None,
             Some(self.registered_lint_tools),
         );
-        self.add_hir_inner(&parsed)
+        self.add_hir_inner(&parsed.attrs())
     }
 
-    fn add_hir(&mut self, attrs: &[Attribute]) {
-        if attrs.is_empty() {
-            return;
-        }
+    fn add_hir(&mut self, attrs: Option<&AttributesList<'_>>) {
+        let Some(attrs) = attrs else { return };
         // `MISSING_DOCS` is a HIR lint so we only insert this here
         if find_attr!(attrs, Doc(DocAttribute { hidden: Some(_), .. })) {
             self.provider.insert(
@@ -714,7 +712,7 @@ where
         self.add_hir_inner(attrs)
     }
 
-    fn add_hir_inner(&mut self, attrs: &[Attribute]) {
+    fn add_hir_inner(&mut self, attrs: &AttributesList<'_>) {
         let Some(lint_checks) = find_attr!(attrs, LintCheck(lints) => lints.clone()) else {
             return;
         };

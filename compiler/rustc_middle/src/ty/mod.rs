@@ -2085,7 +2085,7 @@ impl<'tcx> TyCtxt<'tcx> {
         name: &[Symbol],
     ) -> impl Iterator<Item = &'tcx rustc_attr_ir::AttrItem> {
         #[expect(deprecated)]
-        self.get_all_attrs(did).iter().filter_map(|attr| {
+        self.get_all_attrs(did).into_flat_iter().filter_map(|attr| {
             if let rustc_attr_ir::Attribute::Tool { item: t, .. } = attr
                 && *t.path.segments == *name
             {
@@ -2106,7 +2106,10 @@ impl<'tcx> TyCtxt<'tcx> {
     /// </div>
     ///
     #[deprecated = "Though there are valid usecases for this method, usually you want to use `rustc_attr_ir::find_attr!` or `tool_attrs` instead."]
-    pub fn get_all_attrs(self, did: impl Into<DefId>) -> &'tcx [rustc_attr_ir::Attribute] {
+    pub fn get_all_attrs(
+        self,
+        did: impl Into<DefId>,
+    ) -> Option<&'tcx rustc_attr_ir::AttributesList<'tcx>> {
         let did: DefId = did.into();
         if let Some(did) = did.as_local() {
             self.hir_attrs(self.local_def_id_to_hir_id(did))
@@ -2552,7 +2555,7 @@ impl<'tcx> TyCtxt<'tcx> {
 // `HasAttrs` impls: allow `find_attr!(tcx, id, ...)` to work with both DefId-like types and HirId.
 
 impl<'tcx> rustc_attr_ir::HasAttrs<'tcx, TyCtxt<'tcx>> for DefId {
-    fn get_attrs(self, tcx: &TyCtxt<'tcx>) -> &'tcx [rustc_attr_ir::Attribute] {
+    fn get_attrs(self, tcx: &TyCtxt<'tcx>) -> Option<&'tcx rustc_attr_ir::AttributesList<'tcx>> {
         if let Some(did) = self.as_local() {
             tcx.hir_attrs(tcx.local_def_id_to_hir_id(did))
         } else {
@@ -2562,19 +2565,19 @@ impl<'tcx> rustc_attr_ir::HasAttrs<'tcx, TyCtxt<'tcx>> for DefId {
 }
 
 impl<'tcx> rustc_attr_ir::HasAttrs<'tcx, TyCtxt<'tcx>> for LocalDefId {
-    fn get_attrs(self, tcx: &TyCtxt<'tcx>) -> &'tcx [rustc_attr_ir::Attribute] {
+    fn get_attrs(self, tcx: &TyCtxt<'tcx>) -> Option<&'tcx rustc_attr_ir::AttributesList<'tcx>> {
         tcx.hir_attrs(tcx.local_def_id_to_hir_id(self))
     }
 }
 
 impl<'tcx> rustc_attr_ir::HasAttrs<'tcx, TyCtxt<'tcx>> for hir::OwnerId {
-    fn get_attrs(self, tcx: &TyCtxt<'tcx>) -> &'tcx [rustc_attr_ir::Attribute] {
+    fn get_attrs(self, tcx: &TyCtxt<'tcx>) -> Option<&'tcx rustc_attr_ir::AttributesList<'tcx>> {
         rustc_attr_ir::HasAttrs::get_attrs(self.def_id, tcx)
     }
 }
 
 impl<'tcx> rustc_attr_ir::HasAttrs<'tcx, TyCtxt<'tcx>> for hir::HirId {
-    fn get_attrs(self, tcx: &TyCtxt<'tcx>) -> &'tcx [rustc_attr_ir::Attribute] {
+    fn get_attrs(self, tcx: &TyCtxt<'tcx>) -> Option<&'tcx rustc_attr_ir::AttributesList<'tcx>> {
         tcx.hir_attrs(self)
     }
 }

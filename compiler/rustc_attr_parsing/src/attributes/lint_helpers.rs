@@ -75,7 +75,7 @@ impl NoArgsAttributeParser for RustcPubTransparentParser {
     fn finalize_check(cx: &mut FinalizeCheckContext<'_, '_>, attr_span: Span) {
         // `#[rustc_pub_transparent]` may only be applied to `#[repr(transparent)]` types.
         let is_transparent = find_attr!(
-            cx.parsed_attrs,
+            cx.parsed_attrs(),
             Repr { reprs, .. } if reprs.iter().any(|(r, _)| r == &ReprAttr::ReprTransparent)
         );
         if !is_transparent {

@@ -1708,7 +1708,7 @@ pub fn in_automatically_derived(tcx: TyCtxt<'_>, id: HirId) -> bool {
 }
 
 /// Functions marked with these attributes must have an exact signature.
-pub fn requires_exact_signature(attrs: &[rustc_attr_ir::Attribute]) -> bool {
+pub fn requires_exact_signature(attrs: Option<&rustc_attr_ir::AttributesList<'_>>) -> bool {
     find_attr!(attrs, ProcMacro | ProcMacroAttribute | ProcMacroDerive { .. })
 }
 
@@ -2464,11 +2464,9 @@ fn is_in_integration_test_file(tcx: TyCtxt<'_>) -> bool {
 /// Checks if the item of any of its parents has `#[cfg(...)]` attribute applied.
 pub fn inherits_cfg(tcx: TyCtxt<'_>, def_id: LocalDefId) -> bool {
     find_attr!(tcx, def_id, CfgTrace(..))
-        || find_attr!(
-            tcx.hir_parent_id_iter(tcx.local_def_id_to_hir_id(def_id))
-                .flat_map(|parent_id| tcx.hir_attrs(parent_id)),
-            CfgTrace(..)
-        )
+        || tcx
+            .hir_parent_id_iter(tcx.local_def_id_to_hir_id(def_id))
+            .any(|parent_id| find_attr!(tcx, parent_id, CfgTrace(..)))
 }
 
 /// A type definition as it would be viewed from within a function.

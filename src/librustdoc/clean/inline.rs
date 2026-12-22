@@ -3,7 +3,7 @@
 use std::iter::once;
 use std::sync::Arc;
 
-use rustc_attr_ir::{AttributeKind, DocInline, find_attr};
+use rustc_attr_ir::{AttributeKind, DocInline};
 use rustc_data_structures::fx::FxHashSet;
 use rustc_data_structures::thin_vec::{ThinVec, thin_vec};
 use rustc_hir::def::{DefKind, MacroKinds, Res};
@@ -26,6 +26,7 @@ use crate::clean::{
     clean_ty_generics, clean_variant_def, utils,
 };
 use crate::core::DocContext;
+use crate::find_attr;
 use crate::formats::item_type::ItemType;
 
 /// Attempt to inline a definition into this AST.
@@ -218,7 +219,11 @@ pub(crate) fn try_inline_glob(
                 .filter_map(|child| child.res.opt_def_id())
                 .filter(|&def_id| !cx.tcx.is_doc_hidden(def_id))
                 .collect();
-            let attrs = cx.tcx.hir_attrs(import_hir_id);
+            let attrs = cx
+                .tcx
+                .hir_attrs(import_hir_id)
+                .unwrap_or(rustc_attr_ir::AttributesList::EMPTY)
+                .attributes();
             let mut items = build_module_items(
                 cx,
                 did,
@@ -247,7 +252,7 @@ pub(crate) fn try_inline_glob(
 pub(crate) fn load_attrs<'hir>(tcx: TyCtxt<'hir>, did: DefId) -> &'hir [rustc_attr_ir::Attribute] {
     // FIXME: all uses should use `find_attr`!
     #[allow(deprecated)]
-    tcx.get_all_attrs(did)
+    tcx.get_all_attrs(did).unwrap_or(rustc_attr_ir::AttributesList::EMPTY).attributes()
 }
 
 pub(crate) fn item_relative_path(tcx: TyCtxt<'_>, def_id: DefId) -> Vec<Symbol> {

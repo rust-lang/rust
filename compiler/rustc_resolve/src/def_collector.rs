@@ -183,7 +183,7 @@ impl<'a, 'ra, 'tcx> visit::Visitor<'a> for DefCollector<'a, 'ra, 'tcx> {
                     Some(self.r.tcx().registered_lint_tools(())),
                 );
 
-                let ext = self.r.compile_macro(def, *ident, &attrs, i.span, i.id, edition);
+                let ext = self.r.compile_macro(def, *ident, &attrs.attrs(), i.span, i.id, edition);
                 let macro_kinds = ext.macro_kinds();
                 opt_syn_ext = Some(ext);
                 DefKind::Macro(macro_kinds)

@@ -1467,7 +1467,7 @@ impl<'tcx> EncodeContext<'tcx> {
         };
         let attr_iter = tcx
             .hir_attrs(tcx.local_def_id_to_hir_id(def_id))
-            .iter()
+            .into_flat_iter()
             .filter(|attr| analyze_attr(*attr, &mut state));
 
         self.table_writer().attributes(def_id, attr_iter);

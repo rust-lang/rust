@@ -95,7 +95,7 @@ pub enum LoadedMacro {
     MacroDef {
         def: MacroDef,
         ident: Ident,
-        attrs: Vec<rustc_attr_ir::Attribute>,
+        attrs: rustc_attr_ir::AttributesListBuilder,
         span: Span,
         edition: Edition,
     },

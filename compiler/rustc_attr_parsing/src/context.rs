@@ -10,7 +10,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use rustc_ast::{AttrStyle, MetaItemLit, Safety};
 use rustc_attr_ir::target::{AstTarget, Target};
-use rustc_attr_ir::{AttrErrorGuaranteed, AttrPath, Attribute, AttributeKind, HashIgnoredAttrId};
+use rustc_attr_ir::{
+    AttrErrorGuaranteed, AttrPath, AttributeKind, AttributesList, HashIgnoredAttrId,
+};
 use rustc_data_structures::fx::FxHashSet;
 use rustc_data_structures::sync::{DynSend, DynSync};
 use rustc_errors::{Diag, DiagCtxtHandle, DiagLocation, Diagnostic, Level, MultiSpan};
@@ -868,7 +870,13 @@ pub(crate) struct FinalizeCheckContext<'p, 'sess> {
     /// All attributes that have been parsed on this syntax node.
     ///
     /// Unlike [`all_attrs`](Self::all_attrs), this contains the fully parsed attributes.
-    pub(crate) parsed_attrs: &'p [Attribute],
+    pub(crate) parsed_attrs: AttributesList<'p>,
+}
+
+impl<'p> FinalizeCheckContext<'p, '_> {
+    pub(crate) fn parsed_attrs(&self) -> Option<&AttributesList<'p>> {
+        Some(&self.parsed_attrs)
+    }
 }
 
 impl<'p, 'sess: 'p> Deref for FinalizeCheckContext<'p, 'sess> {

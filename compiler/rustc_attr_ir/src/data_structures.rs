@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 use std::fmt;
+use std::ops::Deref;
 use std::path::PathBuf;
 
 pub use ReprAttr::*;
@@ -14,7 +15,8 @@ use rustc_data_structures::fx::FxIndexMap;
 use rustc_error_messages::{DiagArgValue, IntoDiagArg};
 use rustc_lint_defs::ToolOptions;
 use rustc_macros::{
-    Decodable, Decodable_NoContext, Encodable, Encodable_NoContext, PrintAttribute, StableHash,
+    AttributeFlag, Decodable, Decodable_NoContext, Encodable, Encodable_NoContext, PrintAttribute,
+    StableHash,
 };
 use rustc_span::def_id::DefId;
 use rustc_span::hygiene::Transparency;
@@ -22,6 +24,7 @@ use rustc_span::{ErrorGuaranteed, Ident, Span, Symbol};
 use rustc_structures::{CollapseMacroDebuginfo, CrateType, Limit, NativeLibKind, SanitizerSet};
 use thin_vec::ThinVec;
 
+use crate::Attribute;
 pub use crate::canonical_symbols::{CanonicalSymbol, CanonicalSymbols};
 use crate::diagnostic::*;
 use crate::lang_items::LangItem;
@@ -825,7 +828,7 @@ pub struct UnstableRemovedFeature {
 /// [`rustc_parse`]: https://doc.rust-lang.org/nightly/nightly-rustc/rustc_parse/index.html
 /// [`rustc_codegen_ssa`]: https://doc.rust-lang.org/nightly/nightly-rustc/rustc_codegen_ssa/index.html
 /// [`rustc_attr_parsing`]: https://doc.rust-lang.org/nightly/nightly-rustc/rustc_attr_parsing/index.html
-#[derive(Clone, Debug, StableHash, Encodable, Decodable, PrintAttribute)]
+#[derive(Clone, Debug, StableHash, Encodable, Decodable, PrintAttribute, AttributeFlag)]
 pub enum AttributeKind {
     // tidy-alphabetical-start
     /// Represents `#[allow_internal_unsafe]`.
@@ -1615,4 +1618,256 @@ pub enum AttributeKind {
     /// Represents `#[windows_subsystem]`.
     WindowsSubsystem(WindowsSubsystemKind),
     // tidy-alphabetical-end
+}
+
+const ATTR_FLAGS_BYTES: usize =
+    std::mem::variant_count::<AttributeKind>().div_ceil(usize::BITS as usize);
+
+#[derive(Default, Clone, Copy)]
+struct AttrFlags([usize; ATTR_FLAGS_BYTES]);
+
+impl AttrFlags {
+    #[inline]
+    fn index_and_bit(flag: AttrBitFlag) -> (usize, usize) {
+        let flag = flag as usize;
+        let bits = usize::BITS as usize;
+        (flag / bits, flag % bits)
+    }
+
+    #[inline]
+    fn is_set(&self, flag: AttrBitFlag) -> bool {
+        let (index, bit) = Self::index_and_bit(flag);
+        (self.0[index] & (1 << bit)) != 0
+    }
+
+    #[inline]
+    fn insert(&mut self, flag: AttrBitFlag) {
+        let (index, bit) = Self::index_and_bit(flag);
+        self.0[index] |= 1 << bit;
+    }
+
+    #[inline]
+    fn extend(&mut self, other: &Self) {
+        for (self_word, &other_word) in std::iter::zip(&mut self.0, &other.0) {
+            *self_word |= other_word;
+        }
+    }
+}
+
+#[derive(Default, Clone)]
+pub struct AttributesListBuilder {
+    flags: AttrFlags,
+    attributes: Vec<Attribute>,
+}
+
+impl AttributesListBuilder {
+    #[inline]
+    pub fn push(&mut self, attr: Attribute) {
+        if let Attribute::Parsed(kind) = &attr {
+            self.flags.insert(AttrBitFlag::from_attr(kind));
+        }
+        self.attributes.push(attr);
+    }
+
+    #[inline]
+    pub fn extend<'a, 'b: 'a>(&mut self, other: impl Into<Option<&'a AttributesList<'b>>>) {
+        let Some(other) = other.into() else { return };
+        self.flags.extend(&other.flags);
+        self.attributes.extend(other.attributes.iter().cloned());
+    }
+
+    #[inline]
+    pub fn from_single(attr: Attribute) -> Self {
+        let mut flags = AttrFlags::default();
+        if let Attribute::Parsed(kind) = &attr {
+            flags.insert(AttrBitFlag::from_attr(kind));
+        }
+        let attributes = vec![attr];
+        Self { flags, attributes }
+    }
+
+    #[inline]
+    pub fn attrs(&self) -> AttributesList<'_> {
+        AttributesList { flags: self.flags, attributes: &self.attributes }
+    }
+
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.attributes.is_empty()
+    }
+
+    #[inline]
+    pub fn alloc<'tcx>(
+        self,
+        alloc_slice: impl FnOnce(Vec<Attribute>) -> &'tcx [Attribute],
+    ) -> Option<AttributesList<'tcx>> {
+        if self.attributes.is_empty() {
+            None
+        } else {
+            Some(AttributesList { flags: self.flags, attributes: alloc_slice(self.attributes) })
+        }
+    }
+
+    #[inline]
+    pub fn alloc_prepend<'tcx>(
+        mut self,
+        other: Option<&AttributesList<'tcx>>,
+        alloc_slice: impl FnOnce(
+            std::iter::Chain<
+                std::iter::Cloned<std::slice::Iter<'tcx, Attribute>>,
+                std::vec::IntoIter<Attribute>,
+            >,
+        ) -> &'tcx [Attribute],
+    ) -> Option<AttributesList<'tcx>> {
+        if self.attributes.is_empty() {
+            other.copied()
+        } else {
+            let other_attrs = if let Some(other) = other {
+                self.flags.extend(&other.flags);
+                other.attributes
+            } else {
+                &[]
+            };
+            Some(AttributesList {
+                flags: self.flags,
+                attributes: alloc_slice(other_attrs.iter().cloned().chain(self.attributes)),
+            })
+        }
+    }
+
+    #[inline]
+    pub fn assert_at_most_one(self) -> Option<Attribute> {
+        let mut attrs = self.attributes.into_iter();
+        let (single, None) = (attrs.next(), attrs.next()) else {
+            panic!("expected at most one attribute");
+        };
+        single
+    }
+
+    #[inline]
+    pub fn iter(&self) -> std::slice::Iter<'_, Attribute> {
+        self.attributes.iter()
+    }
+}
+
+impl FromIterator<Attribute> for AttributesListBuilder {
+    fn from_iter<I: IntoIterator<Item = Attribute>>(iter: I) -> Self {
+        let mut flags = AttrFlags::default();
+        let attributes = iter
+            .into_iter()
+            .inspect(|item| {
+                if let Attribute::Parsed(kind) = item {
+                    flags.insert(AttrBitFlag::from_attr(kind))
+                }
+            })
+            .collect();
+        Self { flags, attributes }
+    }
+}
+
+#[derive(Clone, Copy, StableHash)]
+pub struct AttributesList<'tcx> {
+    #[stable_hash(ignore)]
+    flags: AttrFlags,
+    attributes: &'tcx [Attribute],
+}
+
+impl<'tcx> AttributesList<'tcx> {
+    pub const EMPTY: &AttributesList<'_> =
+        &AttributesList { flags: AttrFlags([0; _]), attributes: &[] };
+
+    #[inline]
+    pub fn from_single(attr: &'tcx Attribute) -> Self {
+        let mut flags = AttrFlags::default();
+        if let Attribute::Parsed(kind) = attr {
+            flags.insert(AttrBitFlag::from_attr(kind));
+        }
+        let attributes = std::slice::from_ref(attr);
+        Self { flags, attributes }
+    }
+
+    #[inline]
+    pub fn is_set(&self, flag: AttrBitFlag) -> bool {
+        self.flags.is_set(flag)
+    }
+
+    #[cold]
+    pub fn find_without_flag<R>(
+        &self,
+        mut callback: impl FnMut(&'tcx AttributeKind) -> Option<R>,
+    ) -> Option<R> {
+        self.attributes.iter().find_map(|attr| match attr {
+            Attribute::Parsed(kind) => callback(kind),
+            Attribute::DeriveHelper(_) | Attribute::Tool { .. } => None,
+        })
+    }
+
+    #[inline]
+    pub fn attributes(&self) -> &'tcx [Attribute] {
+        self.attributes
+    }
+
+    #[inline]
+    pub fn iter(&self) -> std::slice::Iter<'tcx, Attribute> {
+        self.attributes.iter()
+    }
+}
+
+impl fmt::Debug for AttributesListBuilder {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.attributes.fmt(f)
+    }
+}
+
+impl fmt::Debug for AttributesList<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AttributesList")
+            .field(
+                "flags",
+                &std::fmt::from_fn(|f| {
+                    f.debug_list()
+                        .entries(
+                            self.flags
+                                .0
+                                .iter()
+                                .map(|&flag| std::fmt::from_fn(move |f| write!(f, "{flag:064b}"))),
+                        )
+                        .finish()
+                }),
+            )
+            .field("attributes", &self.attributes)
+            .finish()
+        // self.attributes.fmt(f)
+    }
+}
+
+impl<'tcx> Deref for AttributesList<'tcx> {
+    type Target = [Attribute];
+
+    #[inline]
+    fn deref(&self) -> &Self::Target {
+        self.attributes
+    }
+}
+
+impl<'tcx> IntoIterator for &'tcx AttributesList<'tcx> {
+    type Item = &'tcx Attribute;
+
+    type IntoIter = std::slice::Iter<'tcx, Attribute>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.attributes.iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a AttributesListBuilder {
+    type Item = &'a Attribute;
+
+    type IntoIter = std::slice::Iter<'a, Attribute>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.attributes.iter()
+    }
 }

@@ -7,8 +7,8 @@ use std::{io, mem};
 
 pub(super) use cstore_impl::provide;
 use rustc_ast as ast;
-use rustc_attr_ir::CanonicalSymbols;
 use rustc_attr_ir::diagnostic_items::DiagnosticItems;
+use rustc_attr_ir::{AttributesListBuilder, CanonicalSymbols};
 use rustc_crate_store::{CrateSource, ExternCrate};
 use rustc_data_structures::fingerprint::Fingerprint;
 use rustc_data_structures::fx::FxIndexMap;
@@ -1132,7 +1132,7 @@ impl CrateMetadata {
         };
 
         let sess = tcx.sess;
-        let attrs: Vec<_> = self.get_item_attrs(tcx, id).collect();
+        let attrs: AttributesListBuilder = self.get_item_attrs(tcx, id).collect();
         SyntaxExtension::new(
             sess,
             kind,
@@ -1140,7 +1140,7 @@ impl CrateMetadata {
             helper_attrs,
             self.root.edition,
             Symbol::intern(&name),
-            &attrs,
+            &attrs.attrs(),
             false,
         )
     }

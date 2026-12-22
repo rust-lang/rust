@@ -4,7 +4,7 @@ mod intrinsics;
 use rustc_abi::{ExternAbi, FieldIdx};
 use rustc_attr_ir::Attribute::Tool;
 use rustc_attr_ir::lang_items::LangItem;
-use rustc_attr_ir::{AttrItem, Attribute, AttributeKind, HasAttrs};
+use rustc_attr_ir::{AttrItem, Attribute, AttributeKind, HasAttrs, find_attr};
 use rustc_hir::intravisit::HirTyCtxt;
 use rustc_lint_defs::{Reflectiveness, ToolOptions};
 use rustc_middle::ty::layout::HasTyCtxt;
@@ -229,10 +229,10 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
     pub(crate) fn write_reflect_attributes(
         &mut self,
         place: &impl Writeable<'tcx, CtfeProvenance>,
-        attrs: &'tcx [rustc_attr_ir::Attribute],
+        attrs: Option<&rustc_attr_ir::AttributesList<'tcx>>,
     ) -> InterpResult<'tcx> {
         let attrs: Vec<_> = attrs
-            .iter()
+            .into_flat_iter()
             .filter_map(|attr| {
                 if let Tool {
                     item: a_itm @ AttrItem { .. },
@@ -277,16 +277,20 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
             }) {
             d.get_attrs(&self.tcx)
         } else {
-            &[]
+            None
         };
 
-        let docs = attrs
-            .iter()
-            .filter_map(|x| match x {
-                Attribute::Parsed(AttributeKind::DocComment { comment, .. }) => Some(*comment),
-                _ => None,
-            })
-            .collect::<Vec<Symbol>>();
+        let docs = if find_attr!(attrs, DocComment { .. }) {
+            attrs
+                .into_flat_iter()
+                .filter_map(|x| match x {
+                    Attribute::Parsed(AttributeKind::DocComment { comment, .. }) => Some(*comment),
+                    _ => None,
+                })
+                .collect::<Vec<Symbol>>()
+        } else {
+            Vec::new()
+        };
 
         self.allocate_fill_and_write_slice_ptr(place, docs.len() as _, |this, i, place| {
             let doc = docs[i as usize];

@@ -204,9 +204,15 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             None => self.extern_macro_map.borrow_mut().entry(def_id).or_insert_with(|| {
                 let loaded_macro = self.cstore().load_macro_untracked(self.tcx, def_id);
                 let ext = match loaded_macro {
-                    LoadedMacro::MacroDef { def, ident, attrs, span, edition } => {
-                        self.compile_macro(&def, ident, &attrs, span, ast::DUMMY_NODE_ID, edition)
-                    }
+                    LoadedMacro::MacroDef { def, ident, attrs, span, edition } => self
+                        .compile_macro(
+                            &def,
+                            ident,
+                            &attrs.attrs(),
+                            span,
+                            ast::DUMMY_NODE_ID,
+                            edition,
+                        ),
                     LoadedMacro::ProcMacro(ext) => ext,
                 };
 

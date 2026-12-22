@@ -6,7 +6,7 @@ use clippy_config::types::{
 };
 use clippy_utils::diagnostics::span_lint_and_note;
 use clippy_utils::is_cfg_test;
-use rustc_attr_ir::{Attribute, AttributeKind};
+use rustc_attr_ir::find_attr;
 use rustc_hir::{
     FieldDef, ImplItemId, IsAuto, Item, ItemKind, Mod, OwnerId, QPath, TraitItemId, TyKind, Variant, VariantData,
 };
@@ -394,12 +394,7 @@ impl ArbitrarySourceItemOrdering {
 
 impl<'tcx> LateLintPass<'tcx> for ArbitrarySourceItemOrdering {
     fn check_item(&mut self, cx: &LateContext<'tcx>, item: &'tcx Item<'tcx>) {
-        if cx
-            .tcx
-            .hir_attrs(item.hir_id())
-            .iter()
-            .any(|attr| matches!(attr, Attribute::Parsed(AttributeKind::Repr { .. })))
-        {
+        if find_attr!(cx.tcx.hir_attrs(item.hir_id()), Repr { .. }) {
             // Do not lint items with a `#[repr]` attribute as their layout may be imposed by an external API.
             return;
         }

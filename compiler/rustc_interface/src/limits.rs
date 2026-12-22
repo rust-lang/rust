@@ -10,7 +10,7 @@
 
 use rustc_ast::{self as ast, DUMMY_NODE_ID};
 use rustc_attr_ir::target::{AstTarget, Target};
-use rustc_attr_ir::{Attribute, find_attr};
+use rustc_attr_ir::{AttributesList, find_attr};
 use rustc_attr_parsing::{AttributeParser, ShouldEmit};
 use rustc_feature::Features;
 use rustc_session::{Limits, Session};
@@ -41,7 +41,7 @@ pub fn get_limits(krate_attrs: &[ast::Attribute], sess: &Session, features: &Fea
         None,
         None,
     );
-    let attrs = &attrs;
+    let attrs = &attrs.attrs();
     Limits {
         recursion_limit: get_recursion_limit(attrs, sess),
         move_size_limit: find_attr!(attrs, MoveSizeLimit { limit } => *limit)
@@ -53,7 +53,7 @@ pub fn get_limits(krate_attrs: &[ast::Attribute], sess: &Session, features: &Fea
     }
 }
 
-fn get_recursion_limit(attrs: &[Attribute], sess: &Session) -> Limit {
+fn get_recursion_limit(attrs: &AttributesList<'_>, sess: &Session) -> Limit {
     let limit_from_crate = find_attr!(attrs, RecursionLimit { limit } => limit.0).unwrap_or(128);
     Limit::new(
         sess.opts

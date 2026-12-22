@@ -35,6 +35,7 @@
 #![feature(const_trait_impl)]
 #![feature(default_field_values)]
 #![feature(deref_patterns)]
+#![feature(option_into_flat_iter)]
 #![recursion_limit = "256"]
 // tidy-alphabetical-end
 
@@ -45,9 +46,9 @@ use rustc_ast::mut_visit::{self, MutVisitor};
 use rustc_ast::node_id::NodeMap;
 use rustc_ast::visit::{self, Visitor};
 use rustc_ast::{self as ast, *};
-use rustc_attr_ir::find_attr;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_attr_ir::target::AstTarget;
+use rustc_attr_ir::{AttributesList, find_attr};
 use rustc_attr_parsing::{AttributeParser, Recovery, ShouldEmit};
 use rustc_data_structures::fx::FxIndexMap;
 use rustc_data_structures::sorted_map::SortedMap;
@@ -169,7 +170,7 @@ struct PerOwnerLoweringState<'a, 'hir> {
 
     // -- Accumulated outputs --
     /// Attributes inside the owner being lowered.
-    attrs: SortedMap<hir::ItemLocalId, &'hir [rustc_attr_ir::Attribute]>,
+    attrs: SortedMap<hir::ItemLocalId, rustc_attr_ir::AttributesList<'hir>>,
     /// Bodies inside the owner being lowered.
     bodies: Vec<(hir::ItemLocalId, &'hir hir::Body<'hir>)>,
     /// `#[define_opaque]` attributes
@@ -1187,8 +1188,8 @@ impl<'hir> LoweringContext<'_, 'hir> {
         attrs: &[Attribute],
         target_span: Span,
         ast_target: AstTarget<'_>,
-    ) -> &'hir [rustc_attr_ir::Attribute] {
-        self.lower_attrs_with_extra(id, attrs, target_span, ast_target, &[])
+    ) -> Option<rustc_attr_ir::AttributesList<'hir>> {
+        self.lower_attrs_with_extra(id, attrs, target_span, ast_target, AttributesList::EMPTY)
     }
 
     fn lower_attrs_with_extra(
@@ -1197,17 +1198,17 @@ impl<'hir> LoweringContext<'_, 'hir> {
         attrs: &[Attribute],
         target_span: Span,
         ast_target: AstTarget<'_>,
-        extra_hir_attributes: &[rustc_attr_ir::Attribute],
-    ) -> &'hir [rustc_attr_ir::Attribute] {
+        extra_hir_attributes: &rustc_attr_ir::AttributesList<'_>,
+    ) -> Option<rustc_attr_ir::AttributesList<'hir>> {
         if attrs.is_empty() && extra_hir_attributes.is_empty() {
-            &[]
+            None
         } else {
             let mut lowered_attrs =
                 self.lower_attrs_vec(attrs, self.lower_span(target_span), id, ast_target);
-            lowered_attrs.extend(extra_hir_attributes.iter().cloned());
+            lowered_attrs.extend(extra_hir_attributes);
 
             assert_eq!(id.owner, self.curr_owner.owner_id());
-            let ret = self.arena.alloc_from_iter(lowered_attrs);
+            let ret = lowered_attrs.alloc(|slice| self.arena.alloc_from_iter(slice));
 
             // this is possible if an item contained syntactical attribute,
             // but none of them parse successfully or all of them were ignored
@@ -1215,12 +1216,10 @@ impl<'hir> LoweringContext<'_, 'hir> {
             // unexpanded attributes used as markers in proc-macro derives for example.
             // This will have emitted some diagnostics for the misparse, but will then
             // not emit the attribute making the list empty.
-            if ret.is_empty() {
-                &[]
-            } else {
+            if let Some(ret) = ret {
                 self.curr_owner.attrs.insert(id.local_id, ret);
-                ret
             }
+            ret
         }
     }
 
@@ -1230,7 +1229,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
         target_span: Span,
         target_hir_id: HirId,
         ast_target: AstTarget<'_>,
-    ) -> Vec<rustc_attr_ir::Attribute> {
+    ) -> rustc_attr_ir::AttributesListBuilder {
         let l = self.span_lowerer();
         self.attribute_parser.parse_attribute_list(
             attrs,
@@ -3199,7 +3198,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
 
     fn stmt_let_pat(
         &mut self,
-        attrs: Option<&'hir [rustc_attr_ir::Attribute]>,
+        attrs: Option<rustc_attr_ir::AttributesList<'hir>>,
         span: Span,
         init: Option<&'hir hir::Expr<'hir>>,
         pat: &'hir hir::Pat<'hir>,

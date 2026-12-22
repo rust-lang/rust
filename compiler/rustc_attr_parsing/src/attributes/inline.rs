@@ -149,7 +149,7 @@ impl AttributeParser for InlineParser {
                                 | MethodKind::TraitImpl
                                 | MethodKind::Inherent,
                         )
-                ) && !find_attr!(cx.parsed_attrs, Inline(InlineAttr::Never, _))
+                ) && !find_attr!(cx.parsed_attrs(), Inline(InlineAttr::Never, _))
                     && exported
                 {
                     cx.emit_lint(UNUSED_ATTRIBUTES, InlineIgnoredForExported, span);

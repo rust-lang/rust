@@ -1,6 +1,6 @@
 use rustc_ast::SyntheticAttr;
 use rustc_ast::attr::data_structures::CfgEntry;
-use rustc_attr_ir::{Attribute, AttributeKind};
+use rustc_attr_ir::{Attribute, AttributeKind, AttributesListBuilder};
 use rustc_span::Span;
 use thin_vec::ThinVec;
 
@@ -45,7 +45,7 @@ impl SyntheticAttrState {
         }
     }
 
-    pub(crate) fn finalize_synthetic_attrs(self, attributes: &mut Vec<Attribute>) {
+    pub(crate) fn finalize_synthetic_attrs(self, attributes: &mut AttributesListBuilder) {
         if !self.cfg_trace.is_empty() {
             attributes.push(Attribute::Parsed(AttributeKind::CfgTrace(self.cfg_trace)));
         }

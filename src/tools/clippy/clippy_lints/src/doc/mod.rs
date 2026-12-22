@@ -19,7 +19,7 @@ use clippy_utils::macros::root_macro_call;
 use clippy_utils::{is_entrypoint_fn, is_trait_impl_item, sym};
 use rustc_ast::attr::AttributeExt as _;
 use rustc_ast::token::DocFragmentKind;
-use rustc_attr_ir::Attribute;
+use rustc_attr_ir::{Attribute, AttributesList};
 use rustc_data_structures::fx::FxHashSet;
 use rustc_errors::Applicability;
 use rustc_hir::{FieldDef, ImplItemKind, ItemKind, Node, Safety, TraitItemKind};
@@ -760,7 +760,7 @@ impl EarlyLintPass for Documentation {
 }
 
 impl<'tcx> LateLintPass<'tcx> for Documentation {
-    fn check_attributes(&mut self, cx: &LateContext<'tcx>, attrs: &'tcx [Attribute]) {
+    fn check_attributes(&mut self, cx: &LateContext<'tcx>, attrs: &'tcx AttributesList<'tcx>) {
         let Some(headers) = check_attrs(cx, self.valid_idents, attrs) else {
             return;
         };
@@ -875,7 +875,11 @@ struct DocHeaders {
 /// Others are checked elsewhere, e.g. in `check_doc` if they need access to markdown, or
 /// back in the various late lint pass methods if they need the final doc headers, like "Safety" or
 /// "Panics" sections.
-fn check_attrs(cx: &LateContext<'_>, valid_idents: &FxHashSet<String>, attrs: &[Attribute]) -> Option<DocHeaders> {
+fn check_attrs(
+    cx: &LateContext<'_>,
+    valid_idents: &FxHashSet<String>,
+    attrs: &AttributesList<'_>,
+) -> Option<DocHeaders> {
     // We don't want the parser to choke on intra doc links. Since we don't
     // actually care about rendering them, just pretend that all broken links
     // point to a fake address.

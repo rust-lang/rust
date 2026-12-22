@@ -135,7 +135,7 @@ pub(super) fn check_match<'tcx>(
             // ```
             // This is not *strictly* necessary, but it simplifies the logic a bit
             || arms_without_last.iter().all(|arm| {
-                cx.tcx.hir_attrs(arm.hir_id).is_empty() && arm.guard.is_none() && find_bool_lit(arm.body) == Some(b0)
+                cx.tcx.hir_attrs(arm.hir_id).is_none() && arm.guard.is_none() && find_bool_lit(arm.body) == Some(b0)
             })
         )
     {

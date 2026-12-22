@@ -1,7 +1,7 @@
 use clippy_config::Conf;
 use clippy_utils::diagnostics::span_lint;
 use clippy_utils::{is_doc_hidden, is_from_proc_macro};
-use rustc_attr_ir::{Attribute, AttributeKind};
+use rustc_attr_ir::{AttributesList, find_attr};
 use rustc_hir::def_id::LocalDefId;
 use rustc_hir::{Body, BodyId, FieldDef, HirId, ImplItem, Item, ItemKind, Node, TraitItem, Variant};
 use rustc_lint::{LateContext, LateLintPass, impl_lint_pass};
@@ -94,19 +94,19 @@ impl MissingDoc {
             None => {},
         }
 
-        !cx.tcx.hir_attrs(hir_id).iter().any(is_doc_comment)
+        !find_attr!(cx.tcx, hir_id, DocComment { .. })
     }
 }
 
 impl<'tcx> LateLintPass<'tcx> for MissingDoc {
-    fn check_attributes(&mut self, _: &LateContext<'tcx>, attrs: &'tcx [Attribute]) {
+    fn check_attributes(&mut self, _: &LateContext<'tcx>, attrs: &'tcx AttributesList<'tcx>) {
         self.attr_depth += 1;
         if self.doc_hidden_depth == 0 && is_doc_hidden(attrs) {
             self.doc_hidden_depth = self.attr_depth;
         }
     }
 
-    fn check_attributes_post(&mut self, _: &LateContext<'tcx>, _: &'tcx [Attribute]) {
+    fn check_attributes_post(&mut self, _: &LateContext<'tcx>, _: &'tcx AttributesList<'tcx>) {
         self.attr_depth -= 1;
         if self.attr_depth < self.doc_hidden_depth {
             self.doc_hidden_depth = 0;
@@ -279,8 +279,4 @@ impl<'tcx> LateLintPass<'tcx> for MissingDoc {
             );
         }
     }
-}
-
-fn is_doc_comment(attr: &Attribute) -> bool {
-    matches!(attr, Attribute::Parsed(AttributeKind::DocComment { .. }))
 }

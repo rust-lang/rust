@@ -2,7 +2,7 @@ use rustc_abi::ExternAbi;
 use rustc_ast::visit::AssocCtxt;
 use rustc_ast::*;
 use rustc_attr_ir::target::AstTarget;
-use rustc_attr_ir::{AttributeKind, EiiImplResolution, find_attr};
+use rustc_attr_ir::{AttributeKind, AttributesListBuilder, EiiImplResolution, find_attr};
 use rustc_errors::{E0570, ErrorGuaranteed, struct_span_code_err};
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::{self as hir, HirId, ImplItemImplKind, LifetimeSource, PredicateOrigin};
@@ -115,20 +115,24 @@ impl<'hir> LoweringContext<'_, 'hir> {
         &mut self,
         id: NodeId,
         i: &ItemKind,
-    ) -> Vec<rustc_attr_ir::Attribute> {
+    ) -> AttributesListBuilder {
         match i {
             ItemKind::Fn(Fn { eii_impl: None, .. })
-            | ItemKind::Static(StaticItem { eii_impl: None, .. }) => Vec::new(),
+            | ItemKind::Static(StaticItem { eii_impl: None, .. }) => {
+                AttributesListBuilder::default()
+            }
             ItemKind::Fn(Fn { eii_impl: Some(eii_impl), .. })
             | ItemKind::Static(StaticItem { eii_impl: Some(eii_impl), .. }) => {
-                vec![rustc_attr_ir::Attribute::Parsed(AttributeKind::EiiImpl(Box::new(
-                    self.lower_eii_impl(eii_impl),
-                )))]
+                AttributesListBuilder::from_single(rustc_attr_ir::Attribute::Parsed(
+                    AttributeKind::EiiImpl(Box::new(self.lower_eii_impl(eii_impl))),
+                ))
             }
             ItemKind::MacroDef(name, MacroDef { eii_declaration: Some(target), .. }) => self
                 .lower_eii_decl(id, *name, target)
                 .map(|decl| {
-                    vec![rustc_attr_ir::Attribute::Parsed(AttributeKind::EiiDeclaration(decl))]
+                    AttributesListBuilder::from_single(rustc_attr_ir::Attribute::Parsed(
+                        AttributeKind::EiiDeclaration(decl),
+                    ))
                 })
                 .unwrap_or_default(),
 
@@ -150,7 +154,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
             | ItemKind::MacroDef(..)
             | ItemKind::Delegation(..)
             | ItemKind::DelegationMac(..)
-            | ItemKind::TestBinderConstraints(..) => Vec::new(),
+            | ItemKind::TestBinderConstraints(..) => AttributesListBuilder::default(),
         }
     }
 
@@ -165,8 +169,9 @@ impl<'hir> LoweringContext<'_, 'hir> {
             &i.attrs,
             i.span,
             AstTarget::from_ast_item(&i.kind),
-            &extra_hir_attributes,
+            &extra_hir_attributes.attrs(),
         );
+        let attrs = attrs.as_ref();
 
         let kind = self.lower_item_kind(i.span, i.id, hir_id, attrs, vis_span, &i.kind);
         let item = hir::Item {
@@ -184,7 +189,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
         span: Span,
         id: NodeId,
         hir_id: hir::HirId,
-        attrs: &'hir [rustc_attr_ir::Attribute],
+        attrs: Option<&rustc_attr_ir::AttributesList<'hir>>,
         vis_span: Span,
         i: &ItemKind,
     ) -> hir::ItemKind<'hir> {
@@ -568,7 +573,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
         tree: &UseTree,
         id: NodeId,
         vis_span: Span,
-        attrs: &'hir [rustc_attr_ir::Attribute],
+        attrs: Option<&rustc_attr_ir::AttributesList<'hir>>,
     ) -> hir::UseTree<'hir> {
         let path = &tree.prefix;
         let segments = path.segments.iter().cloned().collect();
@@ -614,7 +619,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
                     let id = use_tree.id;
                     let hir_id = self.lower_node_id(id);
                     let def_id = self.curr_owner.owner.node_id_to_def_id[&id];
-                    if !attrs.is_empty() {
+                    if let Some(&attrs) = attrs {
                         self.curr_owner.attrs.insert(hir_id.local_id, attrs);
                     }
                     (self.lower_use_tree(&use_tree.inner, id, vis_span, attrs), hir_id, def_id)
@@ -630,6 +635,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
         let hir_id: HirId = owner_id.into();
         let attrs =
             self.lower_attrs(hir_id, &i.attrs, i.span, AstTarget::from_foreign_item_kind(&i.kind));
+        let attrs = attrs.as_ref();
         let (ident, kind) = match &i.kind {
             ForeignItemKind::Fn(Fn { sig, ident, generics, define_opaque, .. }) => {
                 let fdec = &sig.decl;
@@ -822,6 +828,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
             i.span,
             AstTarget::from_assoc_item_kind(&i.kind, AssocCtxt::Trait),
         );
+        let attrs = attrs.as_ref();
 
         let (ident, generics, kind, has_value) = match &i.kind {
             AssocItemKind::Const(ConstItem {
@@ -1086,6 +1093,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
                 AssocCtxt::Impl { of_trait: is_in_trait_impl },
             ),
         );
+        let attrs = attrs.as_ref();
 
         let (ident, (generics, kind)) = match &i.kind {
             AssocItemKind::Const(ConstItem {
@@ -1331,7 +1339,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
         decl: &FnDecl,
         coroutine_marker: Option<CoroutineMarker>,
         body: Option<&Block>,
-        attrs: &'hir [rustc_attr_ir::Attribute],
+        attrs: Option<&rustc_attr_ir::AttributesList<'hir>>,
         contract: Option<&FnContract>,
     ) -> hir::BodyId {
         let Some(body) = body else {
@@ -1596,7 +1604,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
         hir_id: HirId,
         kind: FnDeclKind,
         coroutine_marker: Option<CoroutineMarker>,
-        attrs: &[rustc_attr_ir::Attribute],
+        attrs: Option<&rustc_attr_ir::AttributesList<'hir>>,
         discard_params: DiscardParams,
     ) -> (&'hir hir::Generics<'hir>, hir::FnSig<'hir>) {
         let header = self.lower_fn_header(sig.header, hir::Safety::Safe, attrs);
@@ -1611,7 +1619,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
         &mut self,
         h: FnHeader,
         default_safety: hir::Safety,
-        attrs: &[rustc_attr_ir::Attribute],
+        attrs: Option<&rustc_attr_ir::AttributesList<'hir>>,
     ) -> hir::FnHeader {
         let asyncness = if let Some(coroutine_marker) = h.coroutine_marker
             && let CoroutineKind::Async = coroutine_marker.kind
@@ -1700,7 +1708,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
     /// Whether `comptime` is allowed here is checked by the `comptime` attribute parser.
     pub(super) fn lower_constness(
         &mut self,
-        attrs: &[rustc_attr_ir::Attribute],
+        attrs: Option<&rustc_attr_ir::AttributesList<'hir>>,
         c: Const,
     ) -> hir::Constness {
         let mut constness = match c {

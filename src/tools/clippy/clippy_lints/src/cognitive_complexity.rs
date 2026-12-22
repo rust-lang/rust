@@ -5,7 +5,7 @@ use clippy_utils::source::{IntoSpan as _, SpanExt as _};
 use clippy_utils::visitors::for_each_expr_without_closures;
 use clippy_utils::{LimitStack, get_async_fn_body, is_test_function, sym};
 use core::ops::ControlFlow;
-use rustc_attr_ir::Attribute;
+use rustc_attr_ir::AttributesList;
 use rustc_hir::def_id::LocalDefId;
 use rustc_hir::intravisit::FnKind;
 use rustc_hir::{Body, Expr, ExprKind, FnDecl};
@@ -160,10 +160,10 @@ impl<'tcx> LateLintPass<'tcx> for CognitiveComplexity {
         }
     }
 
-    fn check_attributes(&mut self, cx: &LateContext<'tcx>, attrs: &'tcx [Attribute]) {
+    fn check_attributes(&mut self, cx: &LateContext<'tcx>, attrs: &'tcx AttributesList<'tcx>) {
         self.limit.push_attrs(cx.sess(), attrs, sym::cognitive_complexity);
     }
-    fn check_attributes_post(&mut self, cx: &LateContext<'tcx>, attrs: &'tcx [Attribute]) {
+    fn check_attributes_post(&mut self, cx: &LateContext<'tcx>, attrs: &'tcx AttributesList<'tcx>) {
         self.limit.pop_attrs(cx.sess(), attrs, sym::cognitive_complexity);
     }
 }

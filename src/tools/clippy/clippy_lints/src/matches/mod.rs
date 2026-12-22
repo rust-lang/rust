@@ -1116,7 +1116,7 @@ impl<'tcx> LateLintPass<'tcx> for Matches {
                     // at arm granularity. Only skip the check when no arm has attributes.
                     if !(is_match_like_matches
                         || (is_lint_allowed(cx, MATCH_SAME_ARMS, expr.hir_id)
-                            && arms.iter().all(|arm| cx.tcx.hir_attrs(arm.hir_id).is_empty())))
+                            && arms.iter().all(|arm| cx.tcx.hir_attrs(arm.hir_id).is_none())))
                     {
                         match_same_arms::check(cx, arms);
                     }

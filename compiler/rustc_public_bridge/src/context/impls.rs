@@ -304,9 +304,9 @@ impl<'tcx, B: Bridge> CompilerCtxt<'tcx, B> {
     /// Get all tool attributes of a definition.
     pub fn all_tool_attrs(&self, did: DefId) -> Vec<(String, Span)> {
         let attrs_iter = if let Some(did) = did.as_local() {
-            self.tcx.hir_attrs(self.tcx.local_def_id_to_hir_id(did)).iter()
+            self.tcx.hir_attrs(self.tcx.local_def_id_to_hir_id(did)).into_flat_iter()
         } else {
-            self.tcx.attrs_for_def(did).iter()
+            self.tcx.attrs_for_def(did).into_flat_iter()
         };
         attrs_iter
             .filter_map(|attribute| {

@@ -50,14 +50,13 @@ impl<'hir> LoweringContext<'_, 'hir> {
         let new_attrs = self.create_new_attrs(span, sig_id, self.curr_owner.attrs.get(&PARENT_ID));
 
         if !new_attrs.is_empty() {
-            let new_attrs = match self.curr_owner.attrs.get(&PARENT_ID) {
-                Some(existing_attrs) => self.arena.alloc_from_iter(
-                    existing_attrs.iter().map(|a| a.clone()).chain(new_attrs.into_iter()),
-                ),
-                None => self.arena.alloc_from_iter(new_attrs.into_iter()),
-            };
+            let new_attrs = new_attrs.alloc_prepend(self.curr_owner.attrs.get(&PARENT_ID), |it| {
+                self.arena.alloc_from_iter(it)
+            });
 
-            self.curr_owner.attrs.insert(PARENT_ID, new_attrs);
+            if let Some(new_attrs) = new_attrs {
+                self.curr_owner.attrs.insert(PARENT_ID, new_attrs);
+            }
         }
     }
 
@@ -65,8 +64,8 @@ impl<'hir> LoweringContext<'_, 'hir> {
         &self,
         span: Span,
         sig_id: DefId,
-        existing: Option<&&[rustc_attr_ir::Attribute]>,
-    ) -> Vec<rustc_attr_ir::Attribute> {
+        existing: Option<&rustc_attr_ir::AttributesList<'hir>>,
+    ) -> rustc_attr_ir::AttributesListBuilder {
         ADDITIONS
             .iter()
             .filter_map(|addition| {
@@ -79,12 +78,12 @@ impl<'hir> LoweringContext<'_, 'hir> {
                             #[allow(deprecated)]
                             self.tcx
                                 .get_all_attrs(sig_id)
-                                .iter()
+                                .into_flat_iter()
                                 .find_map(|a| (addition.equals)(a).then(|| factory(span, a)))
                         }
                     })
                     .flatten()
             })
-            .collect::<Vec<_>>()
+            .collect()
     }
 }

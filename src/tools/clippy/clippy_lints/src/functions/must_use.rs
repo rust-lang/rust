@@ -1,5 +1,5 @@
 use hir::FnSig;
-use rustc_attr_ir::{Attribute, find_attr};
+use rustc_attr_ir::{AttributesList, find_attr};
 use rustc_errors::Applicability;
 use rustc_hir::def::Res;
 use rustc_hir::def_id::DefIdSet;
@@ -146,9 +146,10 @@ fn check_needless_must_use(
     fn_header_span: Span,
     attr_span: Span,
     reason: Option<Symbol>,
-    attrs: &[Attribute],
+    attrs: Option<&AttributesList<'_>>,
     sig: &FnSig<'_>,
 ) -> bool {
+    let attrs = attrs.unwrap_or(AttributesList::EMPTY).attributes();
     if attr_span.from_expansion() {
         return false;
     }

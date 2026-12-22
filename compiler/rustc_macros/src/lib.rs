@@ -14,6 +14,7 @@
 use proc_macro::TokenStream;
 use synstructure::decl_derive;
 
+mod attribute_flag;
 mod current_version;
 mod diagnostics;
 mod extension;
@@ -229,4 +230,10 @@ decl_derive! {
     /// other places. It's deriving something close to `Debug` without printing some extraneous
     /// things like spans.
     print_attribute::print_attribute
+}
+
+/// Generates `AttrBitFlag` from `AttributeKind`.
+#[proc_macro_derive(AttributeFlag)]
+pub fn attribute_flag(input: TokenStream) -> TokenStream {
+    attribute_flag::attribute_flag(syn::parse_macro_input!(input)).into()
 }

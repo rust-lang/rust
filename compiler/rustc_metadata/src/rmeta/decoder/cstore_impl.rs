@@ -2,7 +2,7 @@ use std::any::Any;
 use std::mem;
 use std::sync::Arc;
 
-use rustc_attr_ir::Deprecation;
+use rustc_attr_ir::{AttributesListBuilder, Deprecation};
 use rustc_crate_store::{CrateStore, ExternCrate};
 use rustc_data_structures::fx::FxHashMap;
 use rustc_hir::def::{CtorKind, DefKind};
@@ -328,7 +328,10 @@ provide! { tcx, def_id, other, cdata,
     }
     associated_item => { cdata.get_associated_item(tcx, def_id.index) }
     inherent_impls => { cdata.get_inherent_implementations_for_type(tcx, def_id.index) }
-    attrs_for_def => { tcx.arena.alloc_from_iter(cdata.get_item_attrs(tcx, def_id.index)) }
+    attrs_for_def => {
+        let attrs = cdata.get_item_attrs(tcx, def_id.index).collect::<AttributesListBuilder>();
+        attrs.alloc(|slice| tcx.arena.alloc_from_iter(slice)).map(|it| &*tcx.arena.alloc(it))
+    }
     is_mir_available => { cdata.is_item_mir_available(def_id.index) }
     cross_crate_inlinable => { table_direct }
     body_is_nounwind => { table_direct }

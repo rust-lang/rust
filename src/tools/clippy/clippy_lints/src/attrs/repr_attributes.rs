@@ -1,4 +1,4 @@
-use rustc_attr_ir::{Attribute, ReprAttr, find_attr};
+use rustc_attr_ir::{AttributesList, ReprAttr, find_attr};
 use rustc_lint::LateContext;
 use rustc_span::Span;
 
@@ -7,7 +7,7 @@ use clippy_utils::msrvs::{self, Msrv};
 
 use super::REPR_PACKED_WITHOUT_ABI;
 
-pub(super) fn check(cx: &LateContext<'_>, item_span: Span, attrs: &[Attribute], msrv: Msrv) {
+pub(super) fn check(cx: &LateContext<'_>, item_span: Span, attrs: Option<&AttributesList<'_>>, msrv: Msrv) {
     if let Some(reprs) = find_attr!(attrs, Repr { reprs, .. } => reprs) {
         let packed_span = reprs
             .iter()

@@ -4,7 +4,7 @@ use std::time::Instant;
 #[cfg(feature = "master")]
 use gccjit::VarAttribute;
 use gccjit::{CType, FunctionType, GlobalKind};
-use rustc_attr_ir::{AttributeKind, Linkage, find_attr};
+use rustc_attr_ir::{Linkage, find_attr};
 use rustc_codegen_ssa::ModuleCodegen;
 use rustc_codegen_ssa::base::maybe_create_entry_wrapper;
 use rustc_codegen_ssa::mono_item::MonoItemExt;
@@ -138,7 +138,7 @@ pub fn compile_codegen_unit(
         // See GCC handling for more details:
         // https://github.com/rust-lang/gcc/blob/efdd0a7290c22f5438d7c5380105d353ee3e8518/gcc/c-family/c-opts.cc#L953
         let crate_attrs = tcx.hir_attrs(rustc_hir::CRATE_HIR_ID);
-        if find_attr!(crate_attrs, AttributeKind::NoBuiltins) {
+        if find_attr!(crate_attrs, NoBuiltins) {
             context.add_command_line_option("-fno-tree-loop-distribute-patterns");
         }
 

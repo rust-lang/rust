@@ -2,13 +2,14 @@
 //!
 //! [RFC 3631]: https://rust-lang.github.io/rfcs/3631-rustdoc-cfgs-handling.html
 
-use rustc_attr_ir::{Attribute, AttributeKind, DocAttribute, find_attr};
+use rustc_attr_ir::{Attribute, AttributeKind, DocAttribute};
 use rustc_data_structures::fx::FxHashMap;
 use rustc_span::{ExpnKind, MacroKind};
 
 use crate::clean::inline::{load_attrs, merge_attrs};
 use crate::clean::{CfgInfo, Crate, Item, ItemId, ItemKind};
 use crate::core::DocContext;
+use crate::find_attr;
 use crate::fold::DocFolder;
 
 pub(super) fn propagate_doc_cfg(cr: Crate, cx: &mut DocContext<'_>) -> Crate {

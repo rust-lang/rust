@@ -21,7 +21,7 @@ pub(super) fn check_block<'tcx>(cx: &LateContext<'tcx>, block: &'tcx Block<'_>) 
         && let StmtKind::Let(local) = &stmt.kind
         && local.ty.is_none()
         && local.els.is_none()
-        && cx.tcx.hir_attrs(local.hir_id).is_empty()
+        && cx.tcx.hir_attrs(local.hir_id).is_none()
         && let Some(initexpr) = &local.init
         && let PatKind::Binding(_, local_id, _, _) = local.pat.kind
         && retexpr.res_local_id() == Some(local_id)

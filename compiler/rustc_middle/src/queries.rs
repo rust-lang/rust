@@ -1544,7 +1544,7 @@ rustc_queries! {
     /// Do not use this directly, use [`rustc_attr_ir::find_attr`] instead.
     ///
     /// </div>
-    query attrs_for_def(def_id: DefId) -> &'tcx [rustc_attr_ir::Attribute] {
+    query attrs_for_def(def_id: DefId) -> Option<&'tcx rustc_attr_ir::AttributesList<'tcx>> {
         desc { "collecting attributes of `{}`", tcx.def_path_str(def_id) }
         separate_provide_extern
     }

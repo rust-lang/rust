@@ -251,7 +251,7 @@ impl<'tcx> LateLintPass<'tcx> for DerivableImpls {
                 .kind()
             && let attrs = cx.tcx.hir_attrs(item.hir_id())
             && !find_attr!(attrs, DocComment { .. })
-            && cx.tcx.hir_attrs(impl_item_hir).is_empty()
+            && cx.tcx.hir_attrs(impl_item_hir).is_none()
         {
             let is_const = matches!(constness, hir::Constness::Const { always: false });
             if adt_def.is_struct() {

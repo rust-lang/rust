@@ -780,7 +780,7 @@ pub fn compile_declarative_macro(
     features: &Features,
     macro_def: &ast::MacroDef,
     ident: Ident,
-    attrs: &[attrs::Attribute],
+    attrs: &attrs::AttributesList<'_>,
     span: Span,
     node_id: NodeId,
     edition: Edition,

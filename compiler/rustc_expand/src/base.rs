@@ -841,7 +841,11 @@ impl SyntaxExtension {
     /// | (unspecified) | no  | if-ext        | if-ext   | yes |
     /// | external      | no  | if-ext        | if-ext   | yes |
     /// | yes           | yes | yes           | yes      | yes |
-    fn get_collapse_debuginfo(sess: &Session, attrs: &[attrs::Attribute], ext: bool) -> bool {
+    fn get_collapse_debuginfo(
+        sess: &Session,
+        attrs: &attrs::AttributesList<'_>,
+        ext: bool,
+    ) -> bool {
         let flag = sess.opts.cg.collapse_macro_debuginfo;
         let attr = if let Some(info) = find_attr!(attrs, CollapseDebugInfo(info) => info) {
             *info
@@ -870,7 +874,7 @@ impl SyntaxExtension {
         helper_attrs: Vec<Symbol>,
         edition: Edition,
         name: Symbol,
-        attrs: &[attrs::Attribute],
+        attrs: &attrs::AttributesList<'_>,
         is_local: bool,
     ) -> SyntaxExtension {
         let allow_internal_unstable = find_attr!(attrs, AllowInternalUnstable(i, _) => i)

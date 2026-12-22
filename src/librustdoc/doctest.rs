@@ -468,7 +468,9 @@ fn scrape_test_config(
     };
 
     let source_map = tcx.sess.source_map();
-    'main: for attr in tcx.hir_attrs(CRATE_HIR_ID) {
+    'main: for attr in
+        tcx.hir_attrs(CRATE_HIR_ID).unwrap_or(rustc_attr_ir::AttributesList::EMPTY).attributes()
+    {
         let Attribute::Parsed(AttributeKind::Doc(d)) = attr else { continue };
         for attr_span in &d.test_attrs {
             // FIXME: This is ugly, remove when `test_attrs` has been ported to new attribute API.

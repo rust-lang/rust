@@ -58,13 +58,20 @@ impl<'tcx> SplattedFunc<'tcx> {
 }
 
 fn filter_loop_hint_attrs(id: HirId, tcx: TyCtxt<'_>) -> ThinVec<UnrollAttr> {
-    HasAttrs::get_attrs(id, &tcx)
-        .into_iter()
-        .filter_map(|attr| match attr {
-            rustc_attr_ir::Attribute::Parsed(AttributeKind::Unroll(unroll)) => Some(unroll.clone()),
-            _ => None,
-        })
-        .collect()
+    let attrs = HasAttrs::get_attrs(id, &tcx);
+    if find_attr!(attrs, Unroll(..)) {
+        attrs
+            .into_flat_iter()
+            .filter_map(|attr| match attr {
+                rustc_attr_ir::Attribute::Parsed(AttributeKind::Unroll(unroll)) => {
+                    Some(unroll.clone())
+                }
+                _ => None,
+            })
+            .collect()
+    } else {
+        ThinVec::new()
+    }
 }
 
 impl<'tcx> ThirBuildCx<'tcx> {

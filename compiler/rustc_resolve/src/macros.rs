@@ -1244,7 +1244,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         &self,
         macro_def: &ast::MacroDef,
         ident: Ident,
-        attrs: &[rustc_attr_ir::Attribute],
+        attrs: &rustc_attr_ir::AttributesList<'_>,
         span: Span,
         node_id: NodeId,
         edition: Edition,

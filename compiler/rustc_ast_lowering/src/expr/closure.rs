@@ -21,6 +21,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
     ) -> hir::Expr<'hir> {
         let expr_hir_id = self.lower_node_id(e.id);
         let attrs = self.lower_attrs(expr_hir_id, &e.attrs, e.span, AstTarget::Closure(closure));
+        let attrs = attrs.as_ref();
 
         match closure.coroutine_marker {
             Some(coroutine_marker) => self.lower_expr_coroutine_closure_with_move_exprs(
@@ -57,7 +58,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
     fn lower_expr_coroutine_closure_with_move_exprs(
         &mut self,
         expr_hir_id: HirId,
-        attrs: &[rustc_attr_ir::Attribute],
+        attrs: Option<&rustc_attr_ir::AttributesList<'hir>>,
         binder: &ClosureBinder,
         capture_clause: CaptureBy,
         closure_id: NodeId,
@@ -116,7 +117,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
     fn lower_expr_plain_closure_with_move_exprs(
         &mut self,
         expr_hir_id: HirId,
-        attrs: &[rustc_attr_ir::Attribute],
+        attrs: Option<&rustc_attr_ir::AttributesList<'hir>>,
         binder: &ClosureBinder,
         capture_clause: CaptureBy,
         closure_id: NodeId,
@@ -156,7 +157,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
     // local uses and the caller can later add the matching initializers.
     fn lower_expr_closure(
         &mut self,
-        attrs: &[rustc_attr_ir::Attribute],
+        attrs: Option<&rustc_attr_ir::AttributesList<'hir>>,
         binder: &ClosureBinder,
         capture_clause: CaptureBy,
         closure_id: NodeId,
@@ -294,7 +295,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
         body: &Expr,
         fn_decl_span: Span,
         fn_arg_span: Span,
-        attrs: &[rustc_attr_ir::Attribute],
+        attrs: Option<&rustc_attr_ir::AttributesList<'hir>>,
     ) -> hir::ExprKind<'hir> {
         let closure_def_id = self.local_def_id(closure_id);
         let (binder_clause, generic_params) = self.lower_closure_binder(binder);

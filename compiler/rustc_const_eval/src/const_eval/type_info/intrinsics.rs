@@ -353,7 +353,7 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
                                 let field = &base_def.variants()[variant_idx].fields[field_idx];
                                 field.did.get_attrs(&self.tcx)
                             }
-                            ty::Tuple(_) => &[],
+                            ty::Tuple(_) => None,
                             _ => {
                                 // only adts and tuples have fields
                                 span_bug!(self.cur_span(), "expected adt or tuple type, got {ty}");
@@ -361,7 +361,7 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
                         }
                     }
                     ty::Adt(def, _) => def.did().get_attrs(&self.tcx),
-                    _ => &[],
+                    _ => None,
                 };
 
                 self.write_reflect_attributes(dest, attrs)?;

@@ -7,7 +7,8 @@ use rustc_ast::token::DocFragmentKind;
 use rustc_ast::{self as ast, AttrStyle, CRATE_NODE_ID, NodeId, Safety};
 use rustc_attr_ir::target::{AstTarget, Target};
 use rustc_attr_ir::{
-    AttrArgs, AttrErrorGuaranteed, AttrItem, AttrPath, Attribute, AttributeKind, HashIgnoredAttrId,
+    AttrArgs, AttrErrorGuaranteed, AttrItem, AttrPath, Attribute, AttributeKind,
+    AttributesListBuilder, HashIgnoredAttrId,
 };
 use rustc_data_structures::sync::{DynSend, DynSync};
 use rustc_errors::{Diag, DiagCtxtHandle, Diagnostic, Level, MultiSpan};
@@ -112,7 +113,7 @@ impl<'sess> AttributeParser<'sess> {
         features: Option<&'sess Features>,
         should_emit: ShouldEmit,
     ) -> Option<Attribute> {
-        let mut parsed = Self::parse_limited_all(
+        let parsed = Self::parse_limited_all(
             sess,
             attrs,
             Some(parse_filter),
@@ -124,8 +125,7 @@ impl<'sess> AttributeParser<'sess> {
             None,
             None,
         );
-        assert!(parsed.len() <= 1);
-        parsed.pop()
+        parsed.assert_at_most_one()
     }
 
     /// This does the same as `parse_limited_should_emit`, except that it takes a fixed symbol
@@ -166,9 +166,9 @@ impl<'sess> AttributeParser<'sess> {
         should_emit: ShouldEmit,
         attr_tools: Option<&'sess RegisteredTools>,
         lint_tools: Option<&'sess RegisteredTools>,
-    ) -> Vec<Attribute> {
+    ) -> AttributesListBuilder {
         if attrs.len() == 0 {
-            return vec![];
+            return AttributesListBuilder::default();
         }
 
         // Some attributes require access to features to parse.
@@ -349,8 +349,8 @@ impl<'sess> AttributeParser<'sess> {
         ast_target: AstTarget<'_>,
         lower_span: impl Copy + Fn(Span) -> Span,
         mut emit_lint: impl FnMut(LintId, MultiSpan, EmitAttribute),
-    ) -> Vec<Attribute> {
-        let mut attributes = Vec::new();
+    ) -> AttributesListBuilder {
+        let mut attributes = AttributesListBuilder::default();
         let mut attr_paths: Vec<RefPathParser<'_>> = Vec::new();
         let mut synthetic_attr_state = SyntheticAttrState::default();
         let mut generated_attr_state = GeneratedAttrState::default();
@@ -609,7 +609,7 @@ impl<'sess> AttributeParser<'sess> {
                             has_lint_been_emitted: AtomicBool::new(false),
                         },
                         all_attrs: &attr_paths,
-                        parsed_attrs: &attributes,
+                        parsed_attrs: attributes.attrs(),
                     },
                     attr_span,
                 );
@@ -619,7 +619,7 @@ impl<'sess> AttributeParser<'sess> {
         if !matches!(self.should_emit, ShouldEmit::Nothing { .. })
             && Target::from_ast_target(&ast_target) == Target::WherePredicate
         {
-            self.check_invalid_where_predicate_attrs(attributes.iter());
+            self.check_invalid_where_predicate_attrs(attributes.attrs().iter());
         }
 
         attributes

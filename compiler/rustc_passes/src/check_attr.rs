@@ -13,8 +13,8 @@ use rustc_attr_ir::lang_items::LangItem;
 use rustc_attr_ir::lint::LintCheck;
 use rustc_attr_ir::target::{AssocCtxt, MethodKind, Target};
 use rustc_attr_ir::{
-    Attribute, AttributeKind, DocAttribute, EiiDecl, EiiImpl, EiiImplResolution, InlineAttr,
-    OptimizeAttr, ReprAttr, RustcAssertVarianceKind, find_attr,
+    Attribute, AttributeKind, AttributesList, DocAttribute, EiiDecl, EiiImpl, EiiImplResolution,
+    InlineAttr, OptimizeAttr, ReprAttr, RustcAssertVarianceKind, find_attr,
 };
 use rustc_attr_parsing::AttributeParser;
 use rustc_data_structures::thin_vec::ThinVec;
@@ -119,7 +119,7 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
         item: Option<&'tcx Item<'tcx>>,
     ) {
         let attrs = self.tcx.hir_attrs(hir_id);
-        for attr in attrs {
+        for attr in attrs.into_flat_iter() {
             match attr {
                 Attribute::Parsed(attr_kind) => {
                     self.check_one_parsed_attribute(hir_id, span, target, attr_kind);
@@ -789,7 +789,7 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
     /// Checks if the `#[repr]` attributes on `item` are valid.
     fn check_repr(
         &self,
-        attrs: &[Attribute],
+        attrs: Option<&AttributesList<'_>>,
         span: Span,
         target: Target,
         item: Option<&'tcx Item<'tcx>>,
@@ -1005,7 +1005,12 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
         }
     }
 
-    fn check_rustc_force_inline(&self, hir_id: HirId, attrs: &[Attribute], target: Target) {
+    fn check_rustc_force_inline(
+        &self,
+        hir_id: HirId,
+        attrs: Option<&AttributesList<'_>>,
+        target: Target,
+    ) {
         if let (Target::Closure, None) = (
             target,
             find_attr!(attrs, Inline(InlineAttr::Force { attr_span, .. }, _) => *attr_span),
@@ -1031,7 +1036,7 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
         }
     }
 
-    fn check_mix_no_mangle_export(&self, hir_id: HirId, attrs: &[Attribute]) {
+    fn check_mix_no_mangle_export(&self, hir_id: HirId, attrs: Option<&AttributesList<'_>>) {
         if let Some(export_name_span) =
             find_attr!(attrs, ExportName { span: export_name_span, .. } => *export_name_span)
             && let Some(no_mangle_span) =
@@ -1062,7 +1067,7 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
         }
     }
 
-    fn check_optimize_and_inline(&self, attrs: &[Attribute]) {
+    fn check_optimize_and_inline(&self, attrs: Option<&AttributesList<'_>>) {
         if let Some(optimize_span) =
             find_attr!(attrs, Optimize(OptimizeAttr::DoNotOptimize, span) => *span)
             && let Some((inline_attr, inline_span)) =

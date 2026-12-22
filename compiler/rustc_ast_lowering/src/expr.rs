@@ -7,6 +7,7 @@ use rustc_ast::visit::{Visitor, walk_expr};
 use rustc_ast::*;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_attr_ir::target::AstTarget;
+use rustc_attr_ir::{AttributesList, find_attr};
 use rustc_errors::msg;
 use rustc_hir as hir;
 use rustc_hir::HirId;
@@ -229,17 +230,19 @@ impl<'hir> LoweringContext<'_, 'hir> {
                 }
                 // Merge attributes into the inner expression.
                 if !e.attrs.is_empty() {
-                    let old_attrs =
-                        self.curr_owner.attrs.get(&ex.hir_id.local_id).copied().unwrap_or(&[]);
-                    let new_attrs = self
-                        .lower_attrs_vec(&e.attrs, e.span, ex.hir_id, AstTarget::Expression(e))
-                        .into_iter()
-                        .chain(old_attrs.iter().cloned());
-                    let new_attrs = &*self.arena.alloc_from_iter(new_attrs);
-                    if new_attrs.is_empty() {
-                        return ex;
+                    let old_attrs = self
+                        .curr_owner
+                        .attrs
+                        .get(&ex.hir_id.local_id)
+                        .copied()
+                        .unwrap_or(*AttributesList::EMPTY);
+                    let mut new_attrs =
+                        self.lower_attrs_vec(&e.attrs, e.span, ex.hir_id, AstTarget::Expression(e));
+                    new_attrs.extend(&old_attrs);
+                    let new_attrs = new_attrs.alloc(|it| self.arena.alloc_from_iter(it));
+                    if let Some(new_attrs) = new_attrs {
+                        self.curr_owner.attrs.insert(ex.hir_id.local_id, new_attrs);
                     }
-                    self.curr_owner.attrs.insert(ex.hir_id.local_id, new_attrs);
                 }
                 return ex;
             }
@@ -1049,6 +1052,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
     pub(super) fn maybe_forward_track_caller(&mut self, outer_hir_id: HirId, inner_hir_id: HirId) {
         if self.tcx.features().async_fn_track_caller()
             && let Some(attrs) = self.curr_owner.attrs.get(&outer_hir_id.local_id)
+            && find_attr!(attrs, TrackCaller(..))
             && let Some(t) = attrs.iter().find(|a| {
                 matches!(
                     a,
@@ -1056,7 +1060,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
                 )
             })
         {
-            self.curr_owner.attrs.insert(inner_hir_id.local_id, std::slice::from_ref(t));
+            self.curr_owner.attrs.insert(inner_hir_id.local_id, AttributesList::from_single(t));
         }
     }
 

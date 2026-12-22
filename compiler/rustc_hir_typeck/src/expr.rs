@@ -62,7 +62,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         let has_attr = |id: HirId| -> bool {
             self.tcx
                 .hir_attrs(id)
-                .iter()
+                .into_flat_iter()
                 .any(rustc_attr_ir::Attribute::is_prefix_attr_for_suggestions)
         };
 

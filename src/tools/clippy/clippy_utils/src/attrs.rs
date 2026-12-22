@@ -70,13 +70,13 @@ pub fn get_clippy_attr(tcx: TyCtxt<'_>, did: impl Into<DefId>, name: Symbol) -> 
 
 /// Checks whether `attrs` contain any of `proc_macro`, `proc_macro_derive` or
 /// `proc_macro_attribute`
-pub fn is_proc_macro(attrs: &[rustc_attr_ir::Attribute]) -> bool {
-    find_attr!(attrs, ProcMacro | ProcMacroAttribute | ProcMacroDerive { .. })
+pub fn is_proc_macro<'a, 'b: 'a>(attrs: impl Into<Option<&'a rustc_attr_ir::AttributesList<'b>>>) -> bool {
+    find_attr!(attrs.into(), ProcMacro | ProcMacroAttribute | ProcMacroDerive { .. })
 }
 
 /// Checks whether `attrs` contain `#[doc(hidden)]`
-pub fn is_doc_hidden(attrs: &[rustc_attr_ir::Attribute]) -> bool {
-    find_attr!(attrs, Doc(rustc_attr_ir::DocAttribute { hidden: Some(_), .. }))
+pub fn is_doc_hidden<'a, 'b: 'a>(attrs: impl Into<Option<&'a rustc_attr_ir::AttributesList<'b>>>) -> bool {
+    find_attr!(attrs.into(), Doc(rustc_attr_ir::DocAttribute { hidden: Some(_), .. }))
 }
 
 /// Checks whether the given ADT, or any of its fields/variants, are marked as `#[non_exhaustive]`
@@ -153,11 +153,11 @@ impl LimitStack {
     pub fn limit(&self) -> u64 {
         self.stack.last().copied().unwrap_or(self.default)
     }
-    pub fn push_attrs(&mut self, sess: &Session, attrs: &[rustc_attr_ir::Attribute], name: Symbol) {
+    pub fn push_attrs(&mut self, sess: &Session, attrs: &rustc_attr_ir::AttributesList<'_>, name: Symbol) {
         let stack = &mut self.stack;
         parse_attrs(sess, attrs, name, |val| stack.push(val));
     }
-    pub fn pop_attrs(&mut self, sess: &Session, attrs: &[rustc_attr_ir::Attribute], name: Symbol) {
+    pub fn pop_attrs(&mut self, sess: &Session, attrs: &rustc_attr_ir::AttributesList<'_>, name: Symbol) {
         let stack = &mut self.stack;
         parse_attrs(sess, attrs, name, |val| {
             let popped = stack.pop();
@@ -166,7 +166,7 @@ impl LimitStack {
     }
 }
 
-fn parse_attrs<F: FnMut(u64)>(sess: &Session, attrs: &[rustc_attr_ir::Attribute], name: Symbol, mut f: F) {
+fn parse_attrs<F: FnMut(u64)>(sess: &Session, attrs: &rustc_attr_ir::AttributesList<'_>, name: Symbol, mut f: F) {
     let attrs = attrs.iter().filter_map(move |attr| {
         if let rustc_attr_ir::Attribute::Tool { item, .. } = attr
             && *item.path.segments == [sym::clippy, name]

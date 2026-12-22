@@ -171,7 +171,7 @@ impl LateLintPass<'_> for SemicolonBlock {
                 ..
             }) if !block.span.from_expansion() && !block.targeted_by_break => {
                 let attrs = cx.tcx.hir_attrs(stmt.hir_id);
-                if !attrs.is_empty() && !cx.tcx.features().stmt_expr_attributes() {
+                if !attrs.is_none() && !cx.tcx.features().stmt_expr_attributes() {
                     return;
                 }
 

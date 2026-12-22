@@ -149,7 +149,7 @@ impl Msrv {
     fn for_attrs(self, tcx: TyCtxt<'_>, node: HirId) -> Option<RustcVersion> {
         once(node)
             .chain(tcx.hir_parent_id_iter(node))
-            .find_map(|id| parse_hir_attrs(tcx.hir_attrs(id)))
+            .find_map(|id| parse_hir_attrs(tcx.hir_attrs(id).unwrap_or(rustc_attr_ir::AttributesList::EMPTY)))
             .or(self.0)
     }
 

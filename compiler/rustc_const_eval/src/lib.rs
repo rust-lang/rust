@@ -2,6 +2,7 @@
 #![feature(array_try_map)]
 #![feature(decl_macro)]
 #![feature(deref_patterns)]
+#![feature(option_into_flat_iter)]
 #![feature(slice_ptr_get)]
 #![feature(trait_alias)]
 #![feature(try_blocks)]

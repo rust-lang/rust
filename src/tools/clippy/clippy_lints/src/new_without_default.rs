@@ -121,7 +121,7 @@ impl<'tcx> LateLintPass<'tcx> for NewWithoutDefault {
                 let mut app = Applicability::MachineApplicable;
                 let attrs_sugg = {
                     let mut sugg = String::new();
-                    for attr in cx.tcx.hir_attrs(assoc_item_hir_id) {
+                    for attr in cx.tcx.hir_attrs(assoc_item_hir_id).into_flat_iter() {
                         let Attribute::Parsed(AttributeKind::CfgTrace(attrs)) = attr else {
                             // This might be some other attribute that the `impl Default` ought to inherit.
                             // But it could also be one of the many attributes that:

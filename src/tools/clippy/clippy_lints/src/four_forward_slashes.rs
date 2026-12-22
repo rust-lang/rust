@@ -48,7 +48,7 @@ impl<'tcx> LateLintPass<'tcx> for FourForwardSlashes {
         let mut span = cx
             .tcx
             .hir_attrs(item.hir_id())
-            .iter()
+            .into_flat_iter()
             // Only fold in OUTER doc comments. An inner doc (`//!`) inside the item's
             // body lowers onto the item with `AttrStyle::Inner`; folding its span drags
             // `end_line` down into the body, so the upward `////` scan then flags a

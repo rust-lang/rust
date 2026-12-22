@@ -2,6 +2,7 @@
 
 // tidy-alphabetical-start
 #![feature(deref_patterns)]
+#![feature(option_into_flat_iter)]
 #![feature(register_tool)]
 #![feature(try_blocks)]
 #![register_tool(lint)]

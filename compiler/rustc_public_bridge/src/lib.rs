@@ -14,6 +14,7 @@
 // tidy-alphabetical-start
 #![allow(rustc::usage_of_ty_tykind)]
 #![doc(test(attr(allow(unused_variables), deny(warnings))))]
+#![feature(option_into_flat_iter)]
 #![feature(trait_alias)]
 // tidy-alphabetical-end
 

@@ -778,7 +778,7 @@ impl<'tcx> LateContext<'tcx> {
         let has_attr = |id: hir::HirId| -> bool {
             self.tcx
                 .hir_attrs(id)
-                .iter()
+                .into_flat_iter()
                 .any(rustc_attr_ir::Attribute::is_prefix_attr_for_suggestions)
         };
         expr.precedence(&has_attr)

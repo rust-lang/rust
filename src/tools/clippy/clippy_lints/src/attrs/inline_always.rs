@@ -1,13 +1,19 @@
 use super::INLINE_ALWAYS;
 use super::utils::is_relevant_expr;
 use clippy_utils::diagnostics::span_lint;
-use rustc_attr_ir::{Attribute, InlineAttr, find_attr};
+use rustc_attr_ir::{AttributesList, InlineAttr, find_attr};
 use rustc_hir::BodyId;
 use rustc_lint::LateContext;
 use rustc_span::Span;
 use rustc_span::symbol::Symbol;
 
-pub(super) fn check(cx: &LateContext<'_>, span: Span, name: Symbol, attrs: &[Attribute], body: Option<BodyId>) {
+pub(super) fn check(
+    cx: &LateContext<'_>,
+    span: Span,
+    name: Symbol,
+    attrs: Option<&AttributesList<'_>>,
+    body: Option<BodyId>,
+) {
     if span.from_expansion() {
         return;
     }

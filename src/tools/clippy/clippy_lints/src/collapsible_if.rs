@@ -234,7 +234,12 @@ impl CollapsibleIf {
         inner_if_expr: &Expr<'_>,
         expected_lint_name: Symbol,
     ) -> bool {
-        match cx.tcx.hir_attrs(inner_if_expr.hir_id) {
+        match cx
+            .tcx
+            .hir_attrs(inner_if_expr.hir_id)
+            .unwrap_or(rustc_attr_ir::AttributesList::EMPTY)
+            .attributes()
+        {
             [] => {
                 // There aren't any attributes, so just check for significant tokens
                 let span = inner_if.span.split_at(1).1.until(inner_if_expr.span);

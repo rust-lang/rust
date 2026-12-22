@@ -20,6 +20,7 @@
 //! This IR is consumed by both the HTML and the JSON backend.
 //!
 //! [^1]: Intermediate representation.
+// ignore-tidy-file-filelength
 
 mod auto_trait;
 mod blanket_impl;
@@ -35,7 +36,7 @@ use std::collections::BTreeMap;
 use std::mem;
 
 use rustc_attr_ir::lang_items::LangItem;
-use rustc_attr_ir::{AttributeKind, DocAttribute, DocInline, find_attr};
+use rustc_attr_ir::{AttributeKind, DocAttribute, DocInline};
 use rustc_data_structures::fx::{FxHashMap, FxHashSet, FxIndexMap, FxIndexSet, IndexEntry};
 use rustc_data_structures::thin_vec::ThinVec;
 use rustc_errors::codes::*;
@@ -1093,7 +1094,8 @@ fn clean_proc_macro<'tcx>(
     if kind != MacroKind::Derive {
         return ItemKind::ProcMacro(ProcMacro { kind, helpers: vec![] });
     }
-    let attrs = tcx.hir_attrs(item.hir_id());
+    let attrs =
+        tcx.hir_attrs(item.hir_id()).unwrap_or(rustc_attr_ir::AttributesList::EMPTY).attributes();
     let Some((trait_name, helper_attrs)) = find_attr!(attrs, ProcMacroDerive { trait_name, helper_attrs, ..} => (*trait_name, helper_attrs))
     else {
         return ItemKind::ProcMacro(ProcMacro { kind, helpers: vec![] });
@@ -1112,7 +1114,11 @@ fn clean_fn_or_proc_macro<'tcx>(
     name: &mut Symbol,
     cx: &mut DocContext<'tcx>,
 ) -> ItemKind {
-    let attrs = cx.tcx.hir_attrs(item.hir_id());
+    let attrs = cx
+        .tcx
+        .hir_attrs(item.hir_id())
+        .unwrap_or(rustc_attr_ir::AttributesList::EMPTY)
+        .attributes();
     let macro_kind = if find_attr!(attrs, ProcMacro) {
         Some(MacroKind::Bang)
     } else if find_attr!(attrs, ProcMacroDerive { .. }) {
@@ -3158,7 +3164,11 @@ fn clean_extern_crate<'tcx>(
     let cnum = cx.tcx.extern_mod_stmt_cnum(krate.owner_id.def_id).unwrap_or(LOCAL_CRATE);
     // this is the ID of the crate itself
     let crate_def_id = cnum.as_def_id();
-    let attrs = cx.tcx.hir_attrs(krate.hir_id());
+    let attrs = cx
+        .tcx
+        .hir_attrs(krate.hir_id())
+        .unwrap_or(rustc_attr_ir::AttributesList::EMPTY)
+        .attributes();
     let ty_vis = cx.tcx.visibility(krate.owner_id);
     let please_inline = ty_vis.is_public()
         && attrs.iter().any(|a| {
@@ -3295,7 +3305,11 @@ fn clean_use_statement_leaf<'tcx>(
     }
 
     let visibility = cx.tcx.visibility(import_id);
-    let attrs = cx.tcx.hir_attrs(import_hir_id);
+    let attrs = cx
+        .tcx
+        .hir_attrs(import_hir_id)
+        .unwrap_or(rustc_attr_ir::AttributesList::EMPTY)
+        .attributes();
     let inline_attr = find_attr!(
         attrs,
         Doc(d) if d.inline.is_some_and(|(i, _)| i == DocInline::Inline) => d
@@ -3509,3 +3523,53 @@ fn clean_bound_vars<'tcx>(
         })
         .collect()
 }
+
+#[macro_export]
+macro_rules! find_attr {
+    ($tcx: expr, crate, $pattern: pat $(if $guard: expr)?) => {
+        $crate::find_attr!($tcx, crate, $pattern $(if $guard)? => ()).is_some()
+    };
+    ($tcx: expr, crate, $pattern: pat $(if $guard: expr)? => $e: expr) => {
+        $crate::find_attr!($tcx.hir_krate_attrs(), $pattern $(if $guard)? => $e)
+    };
+
+    ($tcx: expr, $id: expr, $pattern: pat $(if $guard: expr)?) => {
+        $crate::find_attr!($tcx, $id, $pattern $(if $guard)? => ()).is_some()
+    };
+
+    ($tcx: expr, $id: expr, $pattern: pat $(if $guard: expr)? => $e: expr) => {{
+        $crate::find_attr!(
+            ::rustc_attr_ir::HasAttrs::get_attrs($id, &$tcx).unwrap_or(rustc_attr_ir::AttributesList::EMPTY).attributes(),
+            $pattern $(if $guard)? => $e
+        )
+    }};
+
+    ($attributes_list: expr, $pattern: pat $(if $guard: expr)?) => {{
+        $crate::find_attr!($attributes_list, $pattern $(if $guard)? => ()).is_some()
+    }};
+
+    ($attributes_list: expr, $pattern: pat $(if $guard: expr)? => $e: expr) => {{
+        'done: {
+            for i in $attributes_list {
+                #[allow(unused_imports)]
+                use ::rustc_attr_ir::AttributeKind::*;
+                let i: &::rustc_attr_ir::Attribute = i;
+                match i {
+                    ::rustc_attr_ir::Attribute::Parsed($pattern) $(if $guard)? => {
+                        break 'done Some($e);
+                    }
+                    ::rustc_attr_ir::Attribute::Tool {..} | ::rustc_attr_ir::Attribute::DeriveHelper(..)  => {}
+                    // In lint emitting, there's a specific exception for this warning.
+                    // It's not usually emitted from inside macros from other crates
+                    // (see https://github.com/rust-lang/rust/issues/110613)
+                    // But this one is!
+                    #[deny(unreachable_patterns)]
+                    _ => {}
+                }
+            }
+
+            None
+        }
+    }};
+}
+pub(crate) use find_attr;

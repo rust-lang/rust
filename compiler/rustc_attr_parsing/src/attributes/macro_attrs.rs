@@ -165,7 +165,7 @@ impl AttributeParser for MacroUseParser {
 /// also carries `#[proc_macro]`, `#[proc_macro_attribute]`, or `#[proc_macro_derive]`.
 pub(crate) fn check_macro_only(cx: &FinalizeCheckContext<'_, '_>, attr_span: Span) {
     if cx.target == Target::Fn
-        && !find_attr!(cx.parsed_attrs, ProcMacro | ProcMacroAttribute | ProcMacroDerive { .. })
+        && !find_attr!(cx.parsed_attrs(), ProcMacro | ProcMacroAttribute | ProcMacroDerive { .. })
     {
         cx.emit_err(MacroOnlyAttribute { attr_span, span: cx.target_span });
     }

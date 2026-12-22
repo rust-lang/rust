@@ -295,20 +295,6 @@ pub struct MissingDoc;
 
 impl_lint_pass!(MissingDoc => [MISSING_DOCS]);
 
-fn has_doc(attr: &rustc_attr_ir::Attribute) -> bool {
-    if matches!(attr, rustc_attr_ir::Attribute::Parsed(AttributeKind::DocComment { .. })) {
-        return true;
-    }
-
-    if let rustc_attr_ir::Attribute::Parsed(AttributeKind::Doc(d)) = attr
-        && matches!(d.as_ref(), DocAttribute { hidden: Some(..), .. })
-    {
-        return true;
-    }
-
-    false
-}
-
 impl MissingDoc {
     fn check_missing_docs_attrs(
         &self,
@@ -325,7 +311,8 @@ impl MissingDoc {
         }
 
         let attrs = cx.tcx.hir_attrs(cx.tcx.local_def_id_to_hir_id(def_id));
-        let has_doc = attrs.iter().any(has_doc);
+        let has_doc = find_attr!(attrs, DocComment { .. })
+            || find_attr!(attrs, Doc(d) if matches!(d.as_ref(), DocAttribute { hidden: Some(..), .. }));
         if !has_doc {
             cx.emit_span_lint(
                 MISSING_DOCS,
@@ -1015,7 +1002,11 @@ declare_lint_pass!(
 );
 
 impl<'tcx> LateLintPass<'tcx> for UnstableFeatures {
-    fn check_attributes(&mut self, cx: &LateContext<'_>, attrs: &[rustc_attr_ir::Attribute]) {
+    fn check_attributes(
+        &mut self,
+        cx: &LateContext<'_>,
+        attrs: &rustc_attr_ir::AttributesList<'_>,
+    ) {
         if let Some(features) = find_attr!(attrs, Feature(features, _) => features) {
             for feature in features {
                 cx.emit_span_lint(

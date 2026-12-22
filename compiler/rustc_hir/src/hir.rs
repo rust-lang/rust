@@ -14,7 +14,7 @@ pub use rustc_ast::{
     BoundConstness, BoundPolarity, ByRef, CaptureBy, DelimArgs, ImplPolarity, IsAuto,
     MetaItemInner, MetaItemLit, Movability, Mutability, Pinnedness, UnOp,
 };
-use rustc_attr_ir::Attribute;
+use rustc_attr_ir::AttributesList;
 use rustc_data_structures::fingerprint::Fingerprint;
 use rustc_data_structures::fx::FxIndexSet;
 use rustc_data_structures::sorted_map::SortedMap;
@@ -1292,7 +1292,7 @@ pub struct ParentedNode<'tcx> {
 /// Attributes owned by a HIR owner.
 #[derive(Debug)]
 pub struct AttributeMap<'tcx> {
-    pub map: SortedMap<ItemLocalId, &'tcx [Attribute]>,
+    pub map: SortedMap<ItemLocalId, AttributesList<'tcx>>,
     /// Preprocessed `#[define_opaque]` attribute.
     pub define_opaque: Option<&'tcx [(Span, LocalDefId)]>,
     // Only present when the crate hash is needed.
@@ -1307,8 +1307,8 @@ impl<'tcx> AttributeMap<'tcx> {
     };
 
     #[inline]
-    pub fn get(&self, id: ItemLocalId) -> &'tcx [Attribute] {
-        self.map.get(&id).copied().unwrap_or(&[])
+    pub fn get(&self, id: ItemLocalId) -> Option<&AttributesList<'tcx>> {
+        self.map.get(&id)
     }
 }
 

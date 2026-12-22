@@ -5,7 +5,7 @@ use std::str::FromStr;
 use std::sync::Arc;
 
 use proc_macro2::{TokenStream, TokenTree};
-use rustc_attr_ir::{AttributeKind, CfgEntry, find_attr};
+use rustc_attr_ir::{AttributeKind, CfgEntry};
 use rustc_attr_parsing::eval_config_entry;
 use rustc_hir::def_id::{CRATE_DEF_ID, LocalDefId};
 use rustc_hir::{self as hir, CRATE_HIR_ID, intravisit};
@@ -18,6 +18,7 @@ use rustc_span::{BytePos, DUMMY_SP, FileName, Pos, Span, sym};
 use super::{DocTestVisitor, ScrapedDocTest};
 use crate::clean::cfg::Cfg;
 use crate::clean::{Attributes, CfgInfo};
+use crate::find_attr;
 use crate::html::markdown::{self, CodeBlockPosition, CodeLineMapping, ErrorCodes, LangString};
 
 struct RustCollector {
@@ -122,7 +123,11 @@ impl HirCollector<'_> {
         sp: Span,
         nested: F,
     ) {
-        let hir_attrs = self.tcx.hir_attrs(self.tcx.local_def_id_to_hir_id(def_id));
+        let hir_attrs = self
+            .tcx
+            .hir_attrs(self.tcx.local_def_id_to_hir_id(def_id))
+            .unwrap_or(rustc_attr_ir::AttributesList::EMPTY)
+            .attributes();
 
         let mut cfg_info = CfgInfo::default();
         let mut found_features = 0;

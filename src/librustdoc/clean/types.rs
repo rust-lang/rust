@@ -11,7 +11,7 @@ use rustc_ast as ast;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_attr_ir::{
     AttributeKind, ConstStability, DeprecatedSince, Deprecation, DocAttribute, Stability,
-    StableSince, find_attr,
+    StableSince,
 };
 use rustc_data_structures::fx::{FxHashSet, FxIndexMap, FxIndexSet};
 use rustc_data_structures::thin_vec::ThinVec;
@@ -42,6 +42,7 @@ use crate::clean::clean_middle_path;
 use crate::clean::inline::{self, print_inlined_const};
 use crate::clean::utils::{is_literal_expr, print_evaluated_const};
 use crate::core::DocContext;
+use crate::find_attr;
 use crate::formats::cache::Cache;
 use crate::formats::item_type::ItemType;
 use crate::html::format::HrefInfo;
@@ -465,9 +466,14 @@ impl Item {
             .as_def_id()
             .map(|did| {
                 #[allow(deprecated)]
-                tcx.get_all_attrs(did).iter().any(|attr| {
-                    attr.doc_resolution_scope().is_some_and(|style| style == ast::AttrStyle::Inner)
-                })
+                tcx.get_all_attrs(did)
+                    .unwrap_or(rustc_attr_ir::AttributesList::EMPTY)
+                    .attributes()
+                    .iter()
+                    .any(|attr| {
+                        attr.doc_resolution_scope()
+                            .is_some_and(|style| style == ast::AttrStyle::Inner)
+                    })
             })
             .unwrap_or(false)
     }
@@ -521,7 +527,8 @@ impl Item {
         tcx: TyCtxt<'_>,
     ) -> Item {
         #[allow(deprecated)]
-        let hir_attrs = tcx.get_all_attrs(def_id);
+        let hir_attrs =
+            tcx.get_all_attrs(def_id).unwrap_or(rustc_attr_ir::AttributesList::EMPTY).attributes();
 
         Self::from_def_id_and_attrs_and_parts(
             def_id,

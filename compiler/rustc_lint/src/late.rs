@@ -5,6 +5,7 @@
 
 use std::any::Any;
 
+use rustc_attr_ir::AttributesList;
 use rustc_data_structures::sync::par_join;
 use rustc_hir::def_id::{LocalDefId, LocalModId};
 use rustc_hir::{self as hir, AmbigArg, HirId, intravisit as hir_visit};
@@ -52,7 +53,7 @@ impl<'tcx, T: LateLintPass<'tcx>> LateContextAndPass<'tcx, T> {
     where
         F: FnOnce(&mut Self),
     {
-        let attrs = self.context.tcx.hir_attrs(id);
+        let attrs = self.context.tcx.hir_attrs(id).unwrap_or(AttributesList::EMPTY);
         let prev = self.context.last_node_with_lint_attrs;
         self.context.last_node_with_lint_attrs = id;
         debug!("late context: enter_attrs({:?})", attrs);

@@ -2,8 +2,8 @@ use std::num::NonZero;
 
 use rustc_ast::GeneratedAttr;
 use rustc_attr_ir::{
-    Attribute, AttributeKind, CoverageAttrKind, DocAttribute, InlineAttr, PartialConstStability,
-    StabilityLevel, UnstableReason,
+    Attribute, AttributeKind, AttributesListBuilder, CoverageAttrKind, DocAttribute, InlineAttr,
+    PartialConstStability, StabilityLevel, UnstableReason,
 };
 use rustc_span::{Span, sym};
 use thin_vec::ThinVec;
@@ -52,7 +52,7 @@ impl GeneratedAttrState {
         self.state.push(attr);
     }
 
-    pub(crate) fn finalize_generated_attrs(self, attributes: &mut Vec<Attribute>) {
+    pub(crate) fn finalize_generated_attrs(self, attributes: &mut AttributesListBuilder) {
         for attr in self.state {
             attributes.push(Attribute::Parsed(attr))
         }

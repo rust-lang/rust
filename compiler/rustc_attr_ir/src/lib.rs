@@ -10,6 +10,7 @@
 #![feature(default_field_values)]
 #![feature(derive_const)]
 #![feature(exhaustive_patterns)]
+#![feature(impl_restriction)]
 #![feature(rustdoc_internals)]
 #![feature(variant_count)]
 #![recursion_limit = "256"]
@@ -50,7 +51,7 @@ pub mod weak_lang_items;
 /// [`OwnerId`]: ../rustc_hir/struct.OwnerId.html
 /// [`HirId`]: ../rustc_hir/struct.HirId.html
 pub trait HasAttrs<'tcx, Tcx> {
-    fn get_attrs(self, tcx: &Tcx) -> &'tcx [crate::Attribute];
+    fn get_attrs(self, tcx: &Tcx) -> Option<&'tcx crate::AttributesList<'tcx>>;
 }
 
 /// Finds attributes by pattern matching.
@@ -101,51 +102,157 @@ pub trait HasAttrs<'tcx, Tcx> {
 /// [`HirId`]: ../rustc_hir/struct.HirId.html
 #[macro_export]
 macro_rules! find_attr {
-    ($tcx: expr, crate, $pattern: pat $(if $guard: expr)?) => {
-        $crate::find_attr!($tcx, crate, $pattern $(if $guard)? => ()).is_some()
-    };
-    ($tcx: expr, crate, $pattern: pat $(if $guard: expr)? => $e: expr) => {
-        $crate::find_attr!($tcx.hir_krate_attrs(), $pattern $(if $guard)? => $e)
+    ($tcx: expr, crate, $($matcher:tt)*) => {
+        $crate::find_attr!($tcx.hir_krate_attrs(), $($matcher)*)
     };
 
-    ($tcx: expr, $id: expr, $pattern: pat $(if $guard: expr)?) => {
-        $crate::find_attr!($tcx, $id, $pattern $(if $guard)? => ()).is_some()
-    };
-
-    ($tcx: expr, $id: expr, $pattern: pat $(if $guard: expr)? => $e: expr) => {{
+    ($tcx: expr, $id: expr, $($matcher:tt)*) => {
         $crate::find_attr!(
             $crate::HasAttrs::get_attrs($id, &$tcx),
-            $pattern $(if $guard)? => $e
+            $($matcher)*
         )
-    }};
+    };
 
-    ($attributes_list: expr, $pattern: pat $(if $guard: expr)?) => {{
-        $crate::find_attr!($attributes_list, $pattern $(if $guard)? => ()).is_some()
-    }};
+    ($attributes_list: expr, $($matcher:tt)*) => {
+        $crate::find_attr_find_guard!(
+            [ $attributes_list ] []
+            $($matcher)*
+        )
+    };
 
-    ($attributes_list: expr, $pattern: pat $(if $guard: expr)? => $e: expr) => {{
-        'done: {
-            for i in $attributes_list {
-                #[allow(unused_imports)]
-                use $crate::AttributeKind::*;
-                let i: &$crate::Attribute = i;
-                match i {
-                    $crate::Attribute::Parsed($pattern) $(if $guard)? => {
-                        break 'done Some($e);
-                    }
-                    $crate::Attribute::Tool {..} | $crate::Attribute::DeriveHelper(..)  => {}
-                    // In lint emitting, there's a specific exception for this warning.
-                    // It's not usually emitted from inside macros from other crates
-                    // (see https://github.com/rust-lang/rust/issues/110613)
-                    // But this one is!
-                    #[deny(unreachable_patterns)]
-                    _ => {}
-                }
-            }
-
+    // No custom pattern:
+    (@final [ $attributes_list: expr ] [ $( [ $attr:ident $( { .. } )? $( ( .. ) )? ] )+ ] => $e: expr) => {{
+        if let Some(attrs) = $crate::AttrList::get($attributes_list)
+            && (false $( || $crate::AttributesList::is_set(attrs, $crate::AttrBitFlag::$attr) )*)
+        {
+            // assert!(
+            //     $crate::AttributesList::find_without_flag(attrs, |kind| {
+            //         #[allow(unused_imports)]
+            //         use $crate::AttributeKind::*;
+            //         if let $($attr { .. })|+ = kind {
+            //             Some(())
+            //         } else {
+            //             None
+            //         }
+            //     })
+            //     .is_some(),
+            //     "expected no pattern, not found: {attrs:#?}",
+            // );
+            Some($e)
+        } else {
             None
         }
     }};
+
+    (@final [ $attributes_list: expr ] [ $( [ $attr:ident $($attr_pat:tt)? ] )+ ] $(if $guard: expr)? => $e: expr) => {{
+        if let Some(attrs) = $crate::AttrList::get($attributes_list)
+            && (false $( || $crate::AttributesList::is_set(attrs, $crate::AttrBitFlag::$attr) )*)
+        {
+            // assert!(
+            //     $crate::AttributesList::find_without_flag(attrs, |kind| {
+            //         #[allow(unused_imports)]
+            //         use $crate::AttributeKind::*;
+            //         #[allow(unreachable_patterns)]
+            //         if let $($attr { .. })|+ = kind {
+            //             Some(())
+            //         } else {
+            //             None
+            //         }
+            //     })
+            //     .is_some(),
+            //     "expected pattern, not found: {attrs:#?}",
+            // );
+            $crate::AttributesList::find_without_flag(attrs, |kind| {
+                #[allow(unused_imports)]
+                use $crate::AttributeKind::*;
+                if let $($attr $($attr_pat)?)|+ = kind $(&& $guard)? {
+                    Some($e)
+                } else {
+                    None
+                }
+            })
+        } else {
+            None
+        }
+    }};
+}
+
+#[doc(hidden)]
+pub impl(self) trait AttrList<'tcx> {
+    fn get(self) -> Option<&'tcx AttributesList<'tcx>>;
+}
+
+impl<'tcx> AttrList<'tcx> for &'tcx AttributesList<'tcx> {
+    #[inline(always)]
+    fn get(self) -> Option<&'tcx AttributesList<'tcx>> {
+        Some(self)
+    }
+}
+
+impl<'tcx> AttrList<'tcx> for Option<&'tcx AttributesList<'tcx>> {
+    #[inline(always)]
+    fn get(self) -> Option<&'tcx AttributesList<'tcx>> {
+        self
+    }
+}
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! find_attr_find_guard {
+    ( $head:tt [ $($pat:tt)* ] ) => {
+        $crate::find_attr!(
+            @final $head
+            [ $($pat)* ] => ()
+        ).is_some()
+    };
+    ( $head:tt [ $($pat:tt)* ] => $e: expr ) => {
+        $crate::find_attr!(
+            @final $head
+            [ $($pat)* ] => $e
+        )
+    };
+    ( $head:tt [ $($pat:tt)* ] if $guard: expr ) => {
+        $crate::find_attr!(
+            @final $head
+            [ $($pat)* ]
+            if $guard => ()
+        ).is_some()
+    };
+    ( $head:tt [ $($pat:tt)* ] if $guard: expr => $e: expr ) => {
+        $crate::find_attr!(
+            @final $head
+            [ $($pat)* ]
+            if $guard => $e
+        )
+    };
+    ( $head:tt [ $($pats:tt)* ] $attr_kind:ident { $($variant_pat:tt)* } $($tail:tt)* ) => {
+        $crate::find_attr_find_guard!(
+            $head
+            [ $($pats)* [ $attr_kind { $($variant_pat)* } ] ]
+            $($tail)*
+        )
+    };
+    ( $head:tt [ $($pats:tt)* ] $attr_kind:ident ( $($variant_pat:tt)* ) $($tail:tt)* ) => {
+        $crate::find_attr_find_guard!(
+            $head
+            [ $($pats)* [ $attr_kind ( $($variant_pat)* ) ] ]
+            $($tail)*
+        )
+    };
+    ( $head:tt [ $($pats:tt)* ] $attr_kind:ident $($tail:tt)* ) => {
+        $crate::find_attr_find_guard!(
+            $head
+            [ $($pats)* [ $attr_kind ] ]
+            $($tail)*
+        )
+    };
+    ( $head:tt [ $($pats:tt)* ] | $($tail:tt)* ) => {
+        $crate::find_attr_find_guard!(
+            $head
+            [ $($pats)* ]
+            $($tail)*
+        )
+    };
 }
 
 include!("attribute_docs.rs");

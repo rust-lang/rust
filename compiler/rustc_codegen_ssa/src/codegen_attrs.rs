@@ -1,7 +1,7 @@
 use rustc_abi::{Align, ExternAbi};
 use rustc_attr_ir::{
-    Attribute, AttributeKind, EiiImplResolution, InlineAttr, Linkage, OptimizeAttr, RtsanSetting,
-    UsedBy, find_attr,
+    Attribute, AttributeKind, AttributesList, EiiImplResolution, InlineAttr, Linkage, OptimizeAttr,
+    RtsanSetting, UsedBy, find_attr,
 };
 use rustc_hir as hir;
 use rustc_hir::def::DefKind;
@@ -570,7 +570,7 @@ fn handle_lang_items(
     tcx: TyCtxt<'_>,
     did: LocalDefId,
     interesting_spans: &InterestingAttributeDiagnosticSpans,
-    attrs: &[Attribute],
+    attrs: Option<&AttributesList<'_>>,
     codegen_fn_attrs: &mut CodegenFnAttrs,
 ) {
     let lang_item = find_attr!(attrs, Lang(lang, _) => lang);
@@ -639,7 +639,12 @@ fn codegen_fn_attrs(tcx: TyCtxt<'_>, did: LocalDefId) -> CodegenFnAttrs {
     let mut codegen_fn_attrs = CodegenFnAttrs::new();
     let attrs = tcx.hir_attrs(tcx.local_def_id_to_hir_id(did));
 
-    let interesting_spans = process_builtin_attrs(tcx, did, attrs, &mut codegen_fn_attrs);
+    let interesting_spans = process_builtin_attrs(
+        tcx,
+        did,
+        attrs.unwrap_or(AttributesList::EMPTY),
+        &mut codegen_fn_attrs,
+    );
     handle_lang_items(tcx, did, &interesting_spans, attrs, &mut codegen_fn_attrs);
     apply_overrides(tcx, did, &mut codegen_fn_attrs);
     check_result(tcx, did, interesting_spans, &codegen_fn_attrs);

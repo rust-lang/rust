@@ -182,7 +182,12 @@ fn check_final_expr<'tcx>(
             // This allows the addition of attributes, like `#[allow]` (See: clippy#9361)
             // `#[expect(clippy::needless_return)]` needs to be handled separately to
             // actually fulfill the expectation (clippy::#12998)
-            match cx.tcx.hir_attrs(expr.hir_id) {
+            match cx
+                .tcx
+                .hir_attrs(expr.hir_id)
+                .unwrap_or(rustc_attr_ir::AttributesList::EMPTY)
+                .attributes()
+            {
                 [] => {},
                 [Attribute::Parsed(AttributeKind::LintCheck(lints))]
                     if lints.iter().any(|lint| {

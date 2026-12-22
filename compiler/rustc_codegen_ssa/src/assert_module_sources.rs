@@ -85,7 +85,7 @@ struct AssertModuleSource<'tcx> {
 }
 
 impl<'tcx> AssertModuleSource<'tcx> {
-    fn check_attrs(&mut self, attrs: &[rustc_attr_ir::Attribute]) {
+    fn check_attrs(&mut self, attrs: Option<&rustc_attr_ir::AttributesList<'tcx>>) {
         for &(span, cgu_fields) in find_attr!(attrs,
             RustcCguTestAttr(e) => e)
         .into_flat_iter()

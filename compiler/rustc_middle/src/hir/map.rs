@@ -4,7 +4,7 @@
 
 use rustc_abi::ExternAbi;
 use rustc_ast::visit::{VisitorResult, walk_list};
-use rustc_attr_ir::{Attribute, find_attr};
+use rustc_attr_ir::{AttributesList, find_attr};
 use rustc_data_structures::fingerprint::Fingerprint;
 use rustc_data_structures::stable_hash::{StableHash, StableHasher};
 use rustc_data_structures::steal::Steal;
@@ -407,7 +407,7 @@ impl<'tcx> TyCtxt<'tcx> {
     /// Gets the attributes on the crate. This is preferable to
     /// invoking `krate.attrs` because it registers a tighter
     /// dep-graph access.
-    pub fn hir_krate_attrs(self) -> &'tcx [Attribute] {
+    pub fn hir_krate_attrs(self) -> Option<&'tcx AttributesList<'tcx>> {
         self.hir_attrs(CRATE_HIR_ID)
     }
 
@@ -441,7 +441,7 @@ impl<'tcx> TyCtxt<'tcx> {
         for owner in krate.owners() {
             let attrs = self.hir_attr_map(owner);
             for attrs in attrs.map.values() {
-                walk_list!(visitor, visit_attribute, *attrs);
+                walk_list!(visitor, visit_attribute, &**attrs);
             }
         }
         V::Result::output()
@@ -913,7 +913,7 @@ impl<'tcx> TyCtxt<'tcx> {
     }
 
     /// Retrieves the attributes associated with this hir ID.
-    pub fn hir_attrs(self, id: HirId) -> &'tcx [Attribute] {
+    pub fn hir_attrs(self, id: HirId) -> Option<&'tcx AttributesList<'tcx>> {
         self.hir_attr_map(id.owner).get(id.local_id)
     }
 
@@ -923,7 +923,7 @@ impl<'tcx> TyCtxt<'tcx> {
         id: HirId,
         name: &[Symbol],
     ) -> impl Iterator<Item = &'tcx rustc_attr_ir::AttrItem> {
-        self.hir_attrs(id).iter().filter_map(|attr| {
+        self.hir_attrs(id).into_flat_iter().filter_map(|attr| {
             if let rustc_attr_ir::Attribute::Tool { item: t, .. } = attr
                 && *t.path.segments == *name
             {
