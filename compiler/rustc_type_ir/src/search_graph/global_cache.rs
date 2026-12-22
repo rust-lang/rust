@@ -1,4 +1,6 @@
 use derive_where::derive_where;
+use rustc_data_structures::hash_table::Entry;
+use rustc_data_structures::sharded::ShardedHashMap;
 
 use super::{AvailableDepth, Cx, NestedGoals, RequiredDepth};
 use crate::data_structures::HashMap;
@@ -35,18 +37,18 @@ pub(super) struct CacheData<'a, X: Cx> {
 }
 #[derive_where(Default; X: Cx)]
 pub struct GlobalCache<X: Cx> {
-    map: HashMap<X::Input, CacheEntry<X>>,
+    map: ShardedHashMap<X::Input, CacheEntry<X>>,
 }
 
 impl<X: Cx> GlobalCache<X> {
     #[inline]
-    pub const fn new() -> Self {
-        GlobalCache { map: HashMap::with_hasher(rustc_hash::FxBuildHasher) }
+    pub fn new() -> Self {
+        GlobalCache { map: ShardedHashMap::default() }
     }
 
     /// Insert a final result into the global cache.
     pub(super) fn insert(
-        &mut self,
+        &self,
         cx: X,
         input: X::Input,
         evaluation_result: EvaluationResult<X>,
@@ -56,60 +58,80 @@ impl<X: Cx> GlobalCache<X> {
             evaluation_result;
         debug_assert!(heads.is_empty());
         let result = cx.mk_tracked(result, dep_node);
-        let entry = self.map.entry(input).or_default();
-        if encountered_overflow {
-            let with_overflow = WithOverflow { nested_goals, result };
-            let prev = entry.with_overflow.insert(required_depth, with_overflow);
-            if let Some(prev) = &prev {
-                cx.assert_evaluation_is_concurrent();
-                assert_eq!(cx.get_tracked(&prev.result), evaluation_result.result);
+        self.map.with_entry(input, |input, entry| {
+            let mut occupied = entry.or_insert_with(|| (input, Default::default()));
+            let entry = &mut occupied.get_mut().1;
+
+            if encountered_overflow {
+                let with_overflow = WithOverflow { nested_goals, result };
+                let prev = entry.with_overflow.insert(required_depth, with_overflow);
+                if let Some(prev) = &prev {
+                    cx.assert_evaluation_is_concurrent();
+                    assert_eq!(cx.get_tracked(&prev.result), evaluation_result.result);
+                }
+            } else {
+                let prev = entry.success.replace(Success { required_depth, nested_goals, result });
+                if let Some(prev) = &prev {
+                    cx.assert_evaluation_is_concurrent();
+                    assert_eq!(cx.get_tracked(&prev.result), evaluation_result.result, "{input:?}");
+                }
             }
-        } else {
-            let prev = entry.success.replace(Success { required_depth, nested_goals, result });
-            if let Some(prev) = &prev {
-                cx.assert_evaluation_is_concurrent();
-                assert_eq!(cx.get_tracked(&prev.result), evaluation_result.result, "{input:?}");
-            }
-        }
+        });
     }
 
-    /// Try to fetch a cached result, checking the recursion limit
+    /// Try to apply a function to a cached result, checking the recursion limit
     /// and handling root goals of coinductive cycles.
     ///
-    /// If this returns `Some` the cache result can be used.
-    pub(super) fn get<'a>(
+    /// If the cache result can be used, it is passed to `map_fn`, and `Some` is returned.
+    ///
+    /// `closure_context` is passed to both closures, so they can both borrow from the same object.
+    pub(super) fn map_cached<'a, MapCtx, R>(
         &'a self,
         cx: X,
         input: X::Input,
         available_depth: AvailableDepth,
-        mut candidate_is_applicable: impl FnMut(&NestedGoals<X>) -> bool,
-    ) -> Option<CacheData<'a, X>> {
-        let entry = self.map.get(&input)?;
-        if let Some(Success { required_depth, ref nested_goals, ref result }) = entry.success
-            && available_depth.cache_entry_is_applicable(required_depth)
-            && candidate_is_applicable(nested_goals)
-        {
-            return Some(CacheData {
-                result: cx.get_tracked(&result),
-                required_depth,
-                encountered_overflow: false,
-                nested_goals,
-            });
-        }
+        mut closure_context: MapCtx,
+        mut candidate_is_applicable: impl FnMut(&mut MapCtx, &NestedGoals<X>) -> bool,
+        map_fn: impl FnOnce(MapCtx, CacheData<'_, X>) -> R,
+    ) -> Option<R> {
+        self.map.with_entry(input, |_input, maybe_entry| {
+            let Entry::Occupied(occupied) = maybe_entry else {
+                return None;
+            };
+            let entry = &occupied.get().1;
 
-        let additional_depth = RequiredDepth(available_depth.0);
-        if let Some(WithOverflow { nested_goals, result }) =
-            entry.with_overflow.get(&additional_depth)
-            && candidate_is_applicable(nested_goals)
-        {
-            return Some(CacheData {
-                result: cx.get_tracked(result),
-                required_depth: additional_depth,
-                encountered_overflow: true,
-                nested_goals,
-            });
-        }
+            if let Some(Success { required_depth, ref nested_goals, ref result }) = entry.success
+                && available_depth.cache_entry_is_applicable(required_depth)
+                && candidate_is_applicable(&mut closure_context, nested_goals)
+            {
+                return Some(map_fn(
+                    closure_context,
+                    CacheData {
+                        result: cx.get_tracked(&result),
+                        required_depth,
+                        encountered_overflow: false,
+                        nested_goals,
+                    },
+                ));
+            }
 
-        None
+            let additional_depth = RequiredDepth(available_depth.0);
+            if let Some(WithOverflow { nested_goals, result }) =
+                entry.with_overflow.get(&additional_depth)
+                && candidate_is_applicable(&mut closure_context, nested_goals)
+            {
+                return Some(map_fn(
+                    closure_context,
+                    CacheData {
+                        result: cx.get_tracked(result),
+                        required_depth: additional_depth,
+                        encountered_overflow: true,
+                        nested_goals,
+                    },
+                ));
+            }
+
+            None
+        })
     }
 }

@@ -278,7 +278,7 @@ pub trait Interner:
         predicate: ty::Binder<Self, ty::PredicateKind<Self>>,
     ) -> InternedPredicate<Self>;
 
-    fn with_global_cache<R>(self, f: impl FnOnce(&mut search_graph::GlobalCache<Self>) -> R) -> R;
+    fn with_global_cache<R>(self, f: impl FnOnce(&search_graph::GlobalCache<Self>) -> R) -> R;
 
     fn with_canonical_param_env_cache<R>(
         self,
@@ -803,7 +803,7 @@ impl<I: Interner> search_graph::Cx for I {
     fn with_cached_task<T>(self, task: impl FnOnce() -> T) -> (T, I::DepNodeIndex) {
         I::with_cached_task(self, task)
     }
-    fn with_global_cache<R>(self, f: impl FnOnce(&mut search_graph::GlobalCache<Self>) -> R) -> R {
+    fn with_global_cache<R>(self, f: impl FnOnce(&search_graph::GlobalCache<Self>) -> R) -> R {
         I::with_global_cache(self, f)
     }
     fn assert_evaluation_is_concurrent(&self) {

@@ -172,17 +172,14 @@ impl<K: Eq + Hash, V> ShardedHashMap<K, V> {
     where
         V: Copy,
     {
-        let hash = make_hash(&key);
-        let mut shard = self.lock_shard_by_hash(hash);
-
-        match table_entry(&mut shard, hash, &key) {
+        self.with_entry(key, |key, entry| match entry {
             Entry::Occupied(e) => e.get().1,
             Entry::Vacant(e) => {
                 let value = default();
                 e.insert((key, value));
                 value
             }
-        }
+        })
     }
 
     /// Insert value into the [`ShardedHashMap`] with unique key.
@@ -208,6 +205,14 @@ impl<K: Eq + Hash, V> ShardedHashMap<K, V> {
                 shard.insert_unique(hash, (key, value), |(k, _)| make_hash(k));
             }
         }
+    }
+
+    #[inline]
+    pub fn with_entry<R>(&self, key: K, f: impl FnOnce(K, Entry<'_, (K, V)>) -> R) -> R {
+        let hash = make_hash(&key);
+        let mut shard = self.lock_shard_by_hash(hash);
+        let entry = table_entry(&mut shard, hash, &key);
+        f(key, entry)
     }
 }
 
