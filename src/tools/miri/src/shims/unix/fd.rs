@@ -9,7 +9,7 @@ use rustc_abi::{Align, Size};
 use rustc_ast::Mutability;
 use rustc_target::spec::Os;
 
-use crate::helpers::Flags;
+use crate::helpers::{Flags, OptionExt};
 use crate::shims::files::{
     BIG_ACCESS, DynFileDescriptionRef, FdNum, FileDescription, FileDescriptorFlags,
 };
@@ -399,6 +399,22 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         }
     }
 
+    declare_shim! {
+        name: read,
+        sig: extern "C" fn(i32, *_, usize) -> isize,
+        call: |ecx, args, dest| ecx.read(args, /* offset */ None, dest),
+    }
+    declare_shim! {
+        name: pread,
+        sig: extern "C" fn(i32, *_, usize, libc::off_t) -> isize,
+        call: |ecx, [args @ .., offset], dest| ecx.read(args, Some(offset), dest),
+    }
+    declare_shim! {
+        name: pread64,
+        sig: extern "C" fn(i32, *_, usize, libc::off64_t) -> isize,
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux | Os::Android),
+        call: |ecx, [args @ .., offset], dest| ecx.read(args, Some(offset), dest),
+    }
     /// Read data from `fd` into buffer specified by `buf` and `count`.
     ///
     /// If `offset` is `None`, reads data from current cursor position associated with `fd`
@@ -406,24 +422,27 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     /// and keeps the cursor unchanged.
     fn read(
         &mut self,
-        fd_num: i32,
-        buf: Pointer,
-        count: u64,
-        offset: Option<i64>,
+        [fd, buf, count]: [&OpTy<'tcx>; 3],
+        offset: Option<&OpTy<'tcx>>,
         dest: &MPlaceTy<'tcx>,
     ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
 
+        let fd = ecx.read_scalar(fd)?.to_i32()?;
+        let buf = ecx.read_pointer(buf)?;
+        let count = ecx.read_target_usize(count)?;
+        let offset = offset.try_map(|offset| ecx.read_int::<i64>(offset))?;
+
         // Isolation check is done via `FileDescription` trait.
 
-        trace!("Reading from FD {}, size {}", fd_num, count);
+        trace!("Reading from FD {}, size {}, buf {:?}, offset {:?}", fd, count, buf, offset);
 
         // Check that the *entire* buffer is actually valid memory. This also means we report
         // UB if `count` exceeds `isize::MAX`.
         ecx.check_ptr_access(buf, Size::from_bytes(count), CheckInAllocMsg::MemoryAccess)?;
 
         // Get the FD.
-        let Some(fd) = ecx.machine.fds.get(fd_num) else {
+        let Some(fd) = ecx.machine.fds.get(fd) else {
             trace!("read: FD not found");
             return ecx.set_errno_and_return_neg1(LibcError("EBADF"), dest);
         };
@@ -452,24 +471,45 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         )
     }
 
+    declare_shim! {
+        name: write,
+        sig: extern "C" fn(i32, *_, usize) -> isize,
+        call: |ecx, args, dest| ecx.write(args, /* offset */ None, dest),
+    }
+    declare_shim! {
+        name: pwrite,
+        sig: extern "C" fn(i32, *_, usize, libc::off_t) -> isize,
+        call: |ecx, [args @ .., offset], dest| ecx.write(args, Some(offset), dest),
+    }
+    declare_shim! {
+        name: pwrite64,
+        sig: extern "C" fn(i32, *_, usize, libc::off64_t) -> isize,
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux | Os::Android),
+        call: |ecx, [args @ .., offset], dest| ecx.write(args, Some(offset), dest),
+    }
     fn write(
         &mut self,
-        fd_num: i32,
-        buf: Pointer,
-        count: u64,
-        offset: Option<i64>,
+        [fd, buf, count]: [&OpTy<'tcx>; 3],
+        offset: Option<&OpTy<'tcx>>,
         dest: &MPlaceTy<'tcx>,
     ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
 
+        let fd = ecx.read_scalar(fd)?.to_i32()?;
+        let buf = ecx.read_pointer(buf)?;
+        let count = ecx.read_target_usize(count)?;
+        let offset = offset.try_map(|offset| ecx.read_int::<i64>(offset))?;
+
         // Isolation check is done via `FileDescription` trait.
+
+        trace!("Writing to FD {}, size {}, buf {:?}, offset {:?}", fd, count, buf, offset);
 
         // Check that the *entire* buffer is actually valid memory. This also means we report
         // UB if `count` exceeds `isize::MAX`.
         ecx.check_ptr_access(buf, Size::from_bytes(count), CheckInAllocMsg::MemoryAccess)?;
 
         // We temporarily dup the FD to be able to retain mutable access to `ecx`.
-        let Some(fd) = ecx.machine.fds.get(fd_num) else {
+        let Some(fd) = ecx.machine.fds.get(fd) else {
             return ecx.set_errno_and_return_neg1(LibcError("EBADF"), dest);
         };
 

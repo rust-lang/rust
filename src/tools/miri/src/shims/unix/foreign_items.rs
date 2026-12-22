@@ -316,51 +316,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             }
 
             // File descriptors
-            "read" => {
-                let [fd, buf, count] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *_, usize) -> isize),
-                    (link_name, abi, args),
-                )?;
-                let fd = ecx.read_scalar(fd)?.to_i32()?;
-                let buf = ecx.read_pointer(buf)?;
-                let count = ecx.read_target_usize(count)?;
-                ecx.read(fd, buf, count, None, dest)?;
-            }
-            "write" => {
-                let [fd, buf, n] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *_, usize) -> isize),
-                    (link_name, abi, args),
-                )?;
-                let fd = ecx.read_scalar(fd)?.to_i32()?;
-                let buf = ecx.read_pointer(buf)?;
-                let count = ecx.read_target_usize(n)?;
-                trace!("Called write({:?}, {:?}, {:?})", fd, buf, count);
-                ecx.write(fd, buf, count, None, dest)?;
-            }
-            "pread" => {
-                let [fd, buf, count, offset] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *_, usize, libc::off_t) -> isize),
-                    (link_name, abi, args),
-                )?;
-                let fd = ecx.read_scalar(fd)?.to_i32()?;
-                let buf = ecx.read_pointer(buf)?;
-                let count = ecx.read_target_usize(count)?;
-                let offset = ecx.read_int::<i64>(offset)?;
-                ecx.read(fd, buf, count, Some(offset), dest)?;
-            }
-            "pwrite" => {
-                let [fd, buf, n, offset] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *_, usize, libc::off_t) -> isize),
-                    (link_name, abi, args),
-                )?;
-                let fd = ecx.read_scalar(fd)?.to_i32()?;
-                let buf = ecx.read_pointer(buf)?;
-                let count = ecx.read_target_usize(n)?;
-                let offset = ecx.read_int::<i64>(offset)?;
-                trace!("Called pwrite({:?}, {:?}, {:?}, {:?})", fd, buf, count, offset);
-                ecx.write(fd, buf, count, Some(offset), dest)?;
-            }
-
             "close" => {
                 let [fd] = &ecx
                     .check_shim_sig(shim_sig!(extern "C" fn(i32) -> i32), (link_name, abi, args))?;

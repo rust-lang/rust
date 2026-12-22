@@ -47,29 +47,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let result = ecx.open(Some(&dirfd), &path_raw, &flag, varargs)?;
                 ecx.write_scalar(result, dest)?;
             }
-            "pread64" => {
-                let [fd, buf, count, offset] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *_, usize, libc::off64_t) -> isize),
-                    (link_name, abi, args),
-                )?;
-                let fd = ecx.read_scalar(fd)?.to_i32()?;
-                let buf = ecx.read_pointer(buf)?;
-                let count = ecx.read_target_usize(count)?;
-                let offset = ecx.read_scalar(offset)?.to_i64()?;
-                ecx.read(fd, buf, count, Some(offset), dest)?;
-            }
-            "pwrite64" => {
-                let [fd, buf, n, offset] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *_, usize, libc::off64_t) -> isize),
-                    (link_name, abi, args),
-                )?;
-                let fd = ecx.read_scalar(fd)?.to_i32()?;
-                let buf = ecx.read_pointer(buf)?;
-                let count = ecx.read_target_usize(n)?;
-                let offset = ecx.read_scalar(offset)?.to_i64()?;
-                trace!("Called pwrite64({:?}, {:?}, {:?}, {:?})", fd, buf, count, offset);
-                ecx.write(fd, buf, count, Some(offset), dest)?;
-            }
             "lseek64" => {
                 let [fd, offset, whence] = &ecx.check_shim_sig(
                     shim_sig!(extern "C" fn(i32, libc::off64_t, i32) -> libc::off64_t),

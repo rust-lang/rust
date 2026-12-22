@@ -74,8 +74,14 @@ pub fn register_shims<'tcx>(tcx: TyCtxt<'tcx>, shims: &mut ShimTable<'tcx>) {
     MiriInterpCx::register_utimensat(tcx, shims);
     // fd.rs
     MiriInterpCx::register_fcntl(tcx, shims);
+    MiriInterpCx::register_read(tcx, shims);
+    MiriInterpCx::register_pread(tcx, shims);
+    MiriInterpCx::register_pread64(tcx, shims);
     MiriInterpCx::register_readv(tcx, shims);
     MiriInterpCx::register_preadv(tcx, shims);
+    MiriInterpCx::register_write(tcx, shims);
+    MiriInterpCx::register_pwrite(tcx, shims);
+    MiriInterpCx::register_pwrite64(tcx, shims);
     MiriInterpCx::register_writev(tcx, shims);
     MiriInterpCx::register_pwritev(tcx, shims);
     // epoll.rs
