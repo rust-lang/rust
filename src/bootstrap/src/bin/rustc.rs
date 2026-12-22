@@ -16,6 +16,7 @@
 //! never get replaced.
 
 use std::env;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::time::Instant;
@@ -103,6 +104,14 @@ fn main() {
         if let Some(pos) = args.iter().position(|a| a == "-Cprefer-dynamic") {
             args.remove(pos);
         }
+    }
+
+    // `libsigmalloc.rlib` is copied into sysroot and ThinLTO-linked into `rustc` and
+    // `ToolRustcPrivate` binaries (e.g., `rustdoc`, `clippy`) that each carry their own PGO
+    // profile. Strip PGO flags from `sigmalloc` so its bitcode does not embed a `ProfileSummary`
+    // module flag that conflicts with downstream tools' profiles during ThinLTO function import.
+    if crate_name == Some("sigmalloc") {
+        strip_pgo_flags(&mut args);
     }
 
     let mut cmd = match env::var_os("RUSTC_WRAPPER_REAL") {
@@ -376,6 +385,31 @@ fn format_rusage_data(child: Child) -> Option<String> {
         PEAK_NONPAGED_POOL = peak_nonpaged_pool,
         PAGE_FAULTS = memory_counters.PageFaultCount,
     ))
+}
+
+fn strip_pgo_flags(args: &mut Vec<OsString>) {
+    let is_pgo_opt = |opt: &str| {
+        opt == "profile-generate"
+            || opt.starts_with("profile-generate=")
+            || opt == "profile-use"
+            || opt.starts_with("profile-use=")
+    };
+    let mut i = 0;
+    while i < args.len() {
+        let arg = args[i].to_string_lossy();
+        if let Some(opt) = arg.strip_prefix("-C")
+            && !opt.is_empty()
+            && is_pgo_opt(opt)
+        {
+            args.remove(i);
+        } else if arg == "-C"
+            && args.get(i + 1).is_some_and(|next| is_pgo_opt(&next.to_string_lossy()))
+        {
+            args.drain(i..i + 2);
+        } else {
+            i += 1;
+        }
+    }
 }
 
 #[cfg(unix)]

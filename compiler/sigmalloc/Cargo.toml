@@ -1,0 +1,24 @@
+[package]
+name = "sigmalloc"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[lib]
+crate-type = ["rlib"]
+
+[features]
+default = []
+c-api = []
+cdylib-panic = []
+stats = []
+test-prefix = []
+
+[target.'cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))'.dependencies]
+# tidy-alphabetical-start
+libc = { version = "0.2", default-features = false }
+# tidy-alphabetical-end
+
+[lints.rust]
+ffi_unwind_calls = "deny"
+unsafe_op_in_unsafe_fn = "deny"

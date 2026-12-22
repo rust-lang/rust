@@ -81,6 +81,7 @@ expression: build compiler
     - Set({compiler/rustc_type_ir_macros})
     - Set({compiler/rustc_unicode})
     - Set({compiler/rustc_windows_rc})
+    - Set({compiler/sigmalloc})
 [Build] compile::Assemble
     targets: [x86_64-unknown-linux-gnu]
     - Set({compiler})
