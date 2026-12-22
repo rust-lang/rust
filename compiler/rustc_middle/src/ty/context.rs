@@ -882,7 +882,7 @@ pub struct GlobalCaches<'tcx> {
 
     /// Caches the results of goal evaluation in the new solver.
     new_solver_evaluation_cache: search_graph::GlobalCache<TyCtxt<'tcx>>,
-    new_solver_canonical_param_env_cache: Lock<ty::CanonicalParamEnvCache<TyCtxt<'tcx>>>,
+    new_solver_canonical_param_env_cache: ty::CanonicalParamEnvCache<TyCtxt<'tcx>>,
 
     /// State reused by each new canonicalizer, and then cleared (but not deallocated) once the
     /// canonicalizer is finished. A performance win, because it avoids reallocating new
