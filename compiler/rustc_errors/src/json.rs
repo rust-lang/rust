@@ -10,7 +10,7 @@
 // FIXME: spec the JSON output properly.
 
 use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::vec;
 
@@ -19,9 +19,9 @@ use derive_setters::Setters;
 use rustc_data_structures::sync::IntoDynSyncSend;
 use rustc_error_messages::DiagArgMap;
 use rustc_lint_defs::Applicability;
+use rustc_span::Span;
 use rustc_span::hygiene::ExpnData;
-use rustc_span::source_map::{FilePathMapping, SourceMap};
-use rustc_span::{FileName, RealFileName, Span};
+use rustc_span::source_map::SourceMap;
 use serde::Serialize;
 
 use crate::annotate_snippet_emitter_writer::AnnotateSnippetEmitter;
@@ -390,7 +390,7 @@ impl DiagnosticSpan {
         suggestion: Option<(&String, Applicability)>,
         args: &DiagArgMap,
         je: &JsonEmitter,
-    ) -> DiagnosticSpan {
+    ) -> Option<DiagnosticSpan> {
         Self::from_span_etc(
             span.span,
             span.is_primary,
@@ -406,7 +406,7 @@ impl DiagnosticSpan {
         label: Option<String>,
         suggestion: Option<(&String, Applicability)>,
         je: &JsonEmitter,
-    ) -> DiagnosticSpan {
+    ) -> Option<DiagnosticSpan> {
         // obtain the full backtrace from the `macro_backtrace`
         // helper; in some ways, it'd be better to expand the
         // backtrace ourselves, but the `macro_backtrace` helper makes
@@ -423,24 +423,9 @@ impl DiagnosticSpan {
         suggestion: Option<(&String, Applicability)>,
         mut backtrace: impl Iterator<Item = ExpnData>,
         je: &JsonEmitter,
-    ) -> DiagnosticSpan {
-        let empty_source_map;
-        let sm = match &je.sm {
-            Some(s) => s,
-            None => {
-                span = rustc_span::DUMMY_SP;
-                empty_source_map = Arc::new(SourceMap::new(FilePathMapping::empty()));
-                empty_source_map.new_source_file(
-                    FileName::Real(
-                        empty_source_map
-                            .path_mapping()
-                            .to_real_filename(&RealFileName::empty(), PathBuf::from("empty.rs")),
-                    ),
-                    String::new(),
-                );
-                &empty_source_map
-            }
-        };
+    ) -> Option<DiagnosticSpan> {
+        // Without a SourceMap (i.e. under `-Zlink-only`), we can't emit meaningful spans.
+        let sm = je.sm.as_deref()?;
         let start = sm.lookup_char_pos(span.lo());
         // If this goes from the start of a line to the end and the replacement
         // is an empty string, increase the length to include the newline so we don't
@@ -454,8 +439,8 @@ impl DiagnosticSpan {
             span = span.with_hi(span.hi() + rustc_span::BytePos(1));
         }
         let end = sm.lookup_char_pos(span.hi());
-        let backtrace_step = backtrace.next().map(|bt| {
-            let call_site = Self::from_span_full(bt.call_site, false, None, None, backtrace, je);
+        let backtrace_step = backtrace.next().and_then(|bt| try {
+            let call_site = Self::from_span_full(bt.call_site, false, None, None, backtrace, je)?;
             let def_site_span = Self::from_span_full(
                 sm.guess_head_span(bt.def_site),
                 false,
@@ -463,7 +448,7 @@ impl DiagnosticSpan {
                 None,
                 [].into_iter(),
                 je,
-            );
+            )?;
             Box::new(DiagnosticSpanMacroExpansion {
                 span: call_site,
                 macro_decl_name: bt.kind.descr(),
@@ -471,7 +456,7 @@ impl DiagnosticSpan {
             })
         });
 
-        DiagnosticSpan {
+        Some(DiagnosticSpan {
             file_name: sm.filename_for_diagnostics(&start.file.name).to_string(),
             byte_start: start.file.original_relative_byte_pos(span.lo()).0,
             byte_end: start.file.original_relative_byte_pos(span.hi()).0,
@@ -485,13 +470,13 @@ impl DiagnosticSpan {
             suggestion_applicability: suggestion.map(|x| x.1),
             expansion: backtrace_step,
             label,
-        }
+        })
     }
 
     fn from_multispan(msp: &MultiSpan, args: &DiagArgMap, je: &JsonEmitter) -> Vec<DiagnosticSpan> {
         msp.span_labels()
             .into_iter()
-            .map(|span_str| Self::from_span_label(span_str, None, args, je))
+            .filter_map(|span_str| Self::from_span_label(span_str, None, args, je))
             .collect()
     }
 
@@ -504,7 +489,7 @@ impl DiagnosticSpan {
             .substitutions
             .iter()
             .flat_map(|substitution| {
-                substitution.parts.iter().map(move |suggestion_inner| {
+                substitution.parts.iter().filter_map(move |suggestion_inner| {
                     let span_label =
                         SpanLabel { span: suggestion_inner.span, is_primary: true, label: None };
                     DiagnosticSpan::from_span_label(
