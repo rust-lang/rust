@@ -69,7 +69,7 @@ use rustc_span::symbol::{Symbol, sym};
 use tracing::{debug, info};
 
 pub(crate) use self::context::*;
-use self::print_item::{Link, LinkBlock, SidebarHeading};
+use self::sidebar::{Link, LinkBlock, SidebarHeading};
 pub(crate) use self::write_shared::*;
 use crate::clean::{self, Defaultness, Item, ItemId, ItemKind, RenderedLink};
 use crate::display::{Joined as _, MaybeDisplay as _};
@@ -620,8 +620,11 @@ impl AllTypes {
                     <rustdoc-toolbar></rustdoc-toolbar>\
                 </div>",
             )?;
-            // Note: print_entries does not escape the title, because we know the current set of titles
-            // doesn't require escaping.
+            // IMPORTANT: The order here affects the order in the UI. Keep this synchronized with
+            // `addSidebarItems` in `main.js`.
+            //
+            // Note: `print_entries` does not escape the title, because we know the current set of
+            // titles doesn't require escaping.
             print_entries(&self.primitives, ItemSection::PrimitiveTypes, &links).fmt(f)?;
             print_entries(&self.macros, ItemSection::Macros, &links).fmt(f)?;
             print_entries(&self.structs, ItemSection::Structs, &links).fmt(f)?;
@@ -1489,8 +1492,7 @@ fn render_assoc_items_inner(
             .class()
             .map(|class| fmt::from_fn(move |f| write!(f, r#" class="{class}""#)))
             .maybe_display();
-        let mut deref_block_id = None;
-        let mut deref_block_title = None;
+        let mut deref_block_info = None;
         let (section_heading, id) = match what {
             AssocItemRender::All => (
                 Either::Left(write_impl_section_heading("Implementations", "implementations")),
@@ -1511,16 +1513,10 @@ fn render_assoc_items_inner(
                 inherent_impls
                     .retain(|impl_| resolved_type.is_doc_subtype_of(&impl_.inner_impl().for_, &cx));
                 let derived_id = cx.derive_id(&id);
-                if let Some(def_id) = type_.def_id(&cx.cache) {
-                    cx.deref_id_map.borrow_mut().insert(def_id, id.clone());
-                }
-                deref_block_title = Some(format!(
-                    "{:#}<Target={:#}>",
-                    print_path(trait_, cx),
-                    print_type(type_, cx),
+                deref_block_info = Some((
+                    id.clone(),
+                    format!("{:#}<Target={:#}>", print_path(trait_, cx), print_type(type_, cx),),
                 ));
-                deref_block_id = Some(id.clone());
-                let owned_id = Cow::Owned(derived_id.clone());
                 (
                     Either::Right(fmt::from_fn(move |f| {
                         write!(
@@ -1537,15 +1533,13 @@ fn render_assoc_items_inner(
                             )
                         )
                     })),
-                    owned_id,
+                    Cow::Owned(derived_id),
                 )
             }
         };
         let inherent_impls_buf = {
             let links = Rc::new(RefCell::new(
-                if let (Some(deref_block_id), Some(deref_block_title)) =
-                    (deref_block_id, deref_block_title)
-                {
+                if let Some((deref_block_id, deref_block_title)) = deref_block_info {
                     ImplLinks::new_deref_impl(Rc::clone(&links), deref_block_id, deref_block_title)
                 } else {
                     ImplLinks::new_impl(Rc::clone(&links))
@@ -2637,7 +2631,6 @@ fn render_impl_summary(
         let impl_ = i.inner_impl();
         if impl_.trait_.is_some() {
             let mut links = links.borrow_mut();
-            // let render_for_trait = links.render_for_trait;
             let push_to = match i.impl_item.item_id {
                 ItemId::Blanket { .. } => &mut links.blanket_trait_impls,
                 ItemId::Auto { .. } => &mut links.auto_trait_impls,
@@ -2792,17 +2785,6 @@ fn get_id_for_impl(tcx: TyCtxt<'_>, impl_id: ItemId) -> String {
     }))
 }
 
-fn extract_for_impl_name(item: &clean::Item, cx: &Context<'_>) -> Option<(String, String)> {
-    match item.kind {
-        clean::ItemKind::Impl(ref i) if i.trait_.is_some() => {
-            // Alternative format produces no URLs,
-            // so this parameter does nothing.
-            Some((format!("{:#}", print_type(&i.for_, cx)), get_id_for_impl(cx.tcx, item.item_id)))
-        }
-        _ => None,
-    }
-}
-
 /// Returns the list of implementations for the primitive reference type, filtering out any
 /// implementations that are on concrete or partially generic types, only keeping implementations
 /// of the form `impl<T> Trait for &T`.
@@ -2865,39 +2847,6 @@ pub(crate) enum ItemSection {
 }
 
 impl ItemSection {
-    const ALL: &'static [Self] = {
-        use ItemSection::*;
-        // NOTE: The order here affects the order in the UI.
-        // Keep this synchronized with addSidebarItems in main.js
-        &[
-            Reexports,
-            PrimitiveTypes,
-            Modules,
-            Macros,
-            Structs,
-            Enums,
-            Constants,
-            Statics,
-            Traits,
-            Functions,
-            TypeAliases,
-            Unions,
-            Implementations,
-            AssocFnsWithoutBody,
-            AssocFnsWithBody,
-            StructFields,
-            Variants,
-            AssociatedTypes,
-            AssociatedConstants,
-            ForeignTypes,
-            Keywords,
-            Attributes,
-            AttributeMacros,
-            DeriveMacros,
-            TraitAliases,
-        ]
-    };
-
     fn id(self) -> &'static str {
         match self {
             Self::Reexports => "reexports",

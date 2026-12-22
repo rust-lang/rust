@@ -742,7 +742,6 @@ impl TypeAliasPart {
                     // each type alias, and if it gives a different result, split the impl
                     for &(type_alias_fqp, type_alias_item) in type_aliases {
                         cx.id_map.borrow_mut().clear();
-                        cx.deref_id_map.borrow_mut().clear();
                         let type_alias_fqp = join_path_syms(type_alias_fqp);
                         if let Some(ret) = &mut ret {
                             ret.aliases.push(type_alias_fqp);
@@ -775,7 +774,7 @@ impl TypeAliasPart {
                                     toggle_open_by_default: true,
                                     add_associated_items: false,
                                 },
-                                // They're added by the JS so need to generate them here.
+                                // They're added by the JS so no need to generate them here.
                                 Rc::new(RefCell::new(ImplLinks::new_impl(Default::default()))),
                             )
                             .to_string();

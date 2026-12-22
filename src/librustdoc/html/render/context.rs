@@ -10,7 +10,7 @@ use askama::Template;
 use rustc_ast::join_path_syms;
 use rustc_attr_ir::{Attribute, AttributeKind};
 use rustc_data_structures::fx::{FxHashMap, FxHashSet, FxIndexMap, FxIndexSet};
-use rustc_hir::def_id::{DefIdMap, LOCAL_CRATE};
+use rustc_hir::def_id::LOCAL_CRATE;
 use rustc_middle::ty::TyCtxt;
 use rustc_session::Session;
 use rustc_span::edition::Edition;
@@ -18,8 +18,8 @@ use rustc_span::{BytePos, FileName, RemapPathScopeComponents, Symbol};
 use serde::ser::SerializeSeq;
 use tracing::info;
 
-use super::print_item::{LinkBlock, full_path, print_item, print_item_path, print_ty_path};
-use super::sidebar::{Sidebar, docblock_toc};
+use super::print_item::{full_path, print_item, print_item_path, print_ty_path};
+use super::sidebar::{LinkBlock, Sidebar, docblock_toc};
 use super::{AllTypes, StylePath};
 use crate::clean::types::ExternalLocation;
 use crate::clean::utils::has_doc_flag;
@@ -50,9 +50,6 @@ pub(crate) struct Context<'tcx> {
     /// The current destination folder of where HTML artifacts should be placed.
     /// This changes as the context descends into the module hierarchy.
     pub(crate) dst: PathBuf,
-    /// Tracks section IDs for `Deref` targets so they match in both the main
-    /// body and the sidebar.
-    pub(super) deref_id_map: RefCell<DefIdMap<String>>,
     /// The map used to ensure all generated 'id=' attributes are unique.
     pub(super) id_map: RefCell<IdMap>,
     /// Collection of all types with notable traits referenced in the current module.
@@ -608,7 +605,6 @@ impl<'tcx> Context<'tcx> {
             current: Vec::new(),
             dst: output,
             id_map: RefCell::new(id_map),
-            deref_id_map: Default::default(),
             types_with_notable_traits: RefCell::new(FxIndexSet::default()),
             info: ContextInfo::new(include_sources),
             tcx,
@@ -657,7 +653,6 @@ impl<'tcx> FormatRenderer<'tcx> for Context<'tcx> {
     type ModuleData = ContextInfo;
 
     fn save_module_data(&mut self) -> Self::ModuleData {
-        self.deref_id_map.borrow_mut().clear();
         self.id_map.borrow_mut().clear();
         self.types_with_notable_traits.borrow_mut().clear();
         self.info

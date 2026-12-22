@@ -2028,10 +2028,6 @@ impl Enum {
     pub(crate) fn has_stripped_entries(&self) -> bool {
         self.variants.iter().any(|f| f.is_stripped())
     }
-
-    pub(crate) fn non_stripped_variants(&self) -> impl Iterator<Item = &Item> {
-        self.variants.iter().filter(|v| !v.is_stripped())
-    }
 }
 
 #[derive(Clone, Debug)]

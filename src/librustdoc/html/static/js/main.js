@@ -756,7 +756,9 @@ function preLoadCss(cssUrl) {
         }
 
         if (sidebar) {
-            // keep this synchronized with ItemSection::ALL in html/render/mod.rs
+            // Keep this synchronized with the `print_entries` calls in `AllTypes::print` method in
+            // `html/render/mod.rs`.
+            //
             // Re-exports aren't shown here, because they don't have child pages
             //block("reexport", "reexports", "Re-exports");
             block("primitive", "primitives", "Primitive Types");
