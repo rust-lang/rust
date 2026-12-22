@@ -83,6 +83,7 @@ struct ItemVars<'a> {
 // are displayed in the sidebar. Be careful if you change it!
 pub(crate) enum SidebarHeading {
     CrateItems,
+    ModuleItems,
     Sections,
     AliasedType,
     Fields,
@@ -117,6 +118,7 @@ impl SidebarHeading {
     pub(crate) fn as_str(&self) -> String {
         match self {
             Self::CrateItems => "Crate Items".to_string(),
+            Self::ModuleItems => "Module Items".to_string(),
             Self::Sections => "Sections".to_string(),
             Self::AliasedType => "Aliased Type".to_string(),
             Self::Fields => "Fields".to_string(),
@@ -328,7 +330,7 @@ pub(super) fn print_item(
 
         match &item.kind {
             ItemKind::Module(m) => {
-                write!(buf, "{}", item_module(cx, item, &m.items))
+                write!(buf, "{}", item_module(cx, item, &m.items, Rc::clone(&sidebar_links)))
             }
             ItemKind::Function(f) | ItemKind::ForeignFunction(f, _) => {
                 write!(buf, "{}", item_function(cx, item, f))
@@ -405,12 +407,17 @@ fn toggle_close(mut w: impl fmt::Write) {
     w.write_str("</details>").unwrap();
 }
 
-fn item_module(cx: &Context<'_>, item: &clean::Item, items: &[clean::Item]) -> impl fmt::Display {
+fn item_module(
+    cx: &Context<'_>,
+    item: &clean::Item,
+    items: &[clean::Item],
+    sidebar_links: Rc<RefCell<Vec<LinkBlock>>>,
+) -> impl fmt::Display {
     fn deprecation_class_attr(is_deprecated: bool) -> &'static str {
         if is_deprecated { " class=\"deprecated\"" } else { "" }
     }
 
-    fmt::from_fn(|w| {
+    fmt::from_fn(move |w| {
         write!(w, "{}", document(cx, item, None, HeadingOffset::H2))?;
 
         let mut not_stripped_items: FxIndexMap<ItemType, Vec<(usize, &clean::Item)>> =
@@ -512,6 +519,8 @@ fn item_module(cx: &Context<'_>, item: &clean::Item, items: &[clean::Item]) -> i
         let mut types = not_stripped_items.keys().copied().collect::<Vec<_>>();
         types.sort_unstable_by(|a, b| reorder(*a).cmp(&reorder(*b)));
 
+        let mut links = Vec::new();
+
         for type_ in types {
             let my_section = item_ty_to_section(type_);
             let tag = if my_section == super::ItemSection::Reexports {
@@ -519,6 +528,7 @@ fn item_module(cx: &Context<'_>, item: &clean::Item, items: &[clean::Item]) -> i
             } else {
                 ITEM_TABLE_OPEN
             };
+            links.push(Link::new(my_section.id(), my_section.name()));
             write!(
                 w,
                 "{}",
@@ -662,6 +672,18 @@ fn item_module(cx: &Context<'_>, item: &clean::Item, items: &[clean::Item]) -> i
             w.write_str(ITEM_TABLE_CLOSE)?;
         }
 
+        if !links.is_empty() {
+            sidebar_links.borrow_mut().push(LinkBlock::new(
+                if item.is_crate() {
+                    SidebarHeading::CrateItems
+                } else {
+                    SidebarHeading::ModuleItems
+                },
+                String::new(),
+                "",
+                links,
+            ));
+        }
         Ok(())
     })
 }
