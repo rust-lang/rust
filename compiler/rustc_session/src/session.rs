@@ -1063,6 +1063,11 @@ impl Session {
             }
         }
 
+        // Objects that are bitcode are optimized together when they are linked.
+        if self.target.obj_is_bitcode {
+            return config::Lto::No;
+        }
+
         // If there's only one codegen unit and LTO isn't enabled then there's
         // no need for ThinLTO so just return false.
         if self.codegen_units().as_usize() == 1 {
