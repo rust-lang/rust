@@ -903,42 +903,6 @@ fn emit_hexagon_va_arg_musl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
     PlaceValue::new_sized(value_addr, arg_align)
 }
 
-fn emit_hexagon_va_arg_bare_metal<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
-    bx: &mut Bx,
-    list: OperandRef<'tcx, Bx::Value>,
-    layout: TyAndLayout<'tcx>,
-) -> PlaceValue<Bx::Value> {
-    // Implementation of va_arg for Hexagon bare-metal (non-musl) targets.
-    // Based on LLVM's EmitVAArgForHexagon implementation.
-    //
-    // va_list is a simple pointer (char *)
-    let va_list_addr = list.immediate();
-    let ptr_align_abi = bx.data_layout().pointer_align();
-
-    // Load current pointer from va_list
-    let current_ptr = bx.load(bx.type_ptr(), va_list_addr, ptr_align_abi);
-
-    // Handle address alignment for types with alignment > 4 bytes
-    let ty_align = layout.align;
-    let aligned_ptr = if ty_align.bytes() > 4 {
-        // Ensure alignment is a power of 2
-        debug_assert!(ty_align.bytes().is_power_of_two(), "Alignment is not power of 2!");
-        inbounds_round_pointer_up_to_alignment(bx, current_ptr, ty_align)
-    } else {
-        current_ptr
-    };
-
-    // Calculate offset: round up type size to 4-byte boundary (minimum stack slot size)
-    let type_size = layout.size.bytes();
-    let offset = type_size.next_multiple_of(4); // align to 4 bytes
-
-    // Update va_list to point to next argument
-    let next_ptr = bx.inbounds_ptradd(aligned_ptr, bx.const_usize(offset));
-    bx.store(next_ptr, va_list_addr, ptr_align_abi);
-
-    PlaceValue::new_sized(aligned_ptr, layout.align)
-}
-
 fn emit_xtensa_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
     bx: &mut Bx,
     list: OperandRef<'tcx, Bx::Value>,
@@ -1234,7 +1198,15 @@ fn next_va_arg_place_value<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
         Arch::Xtensa => emit_xtensa_va_arg(bx, addr, layout),
         Arch::Hexagon => match target.env {
             Env::Musl => emit_hexagon_va_arg_musl(bx, addr, layout),
-            _ => emit_hexagon_va_arg_bare_metal(bx, addr, layout),
+            _ => emit_ptr_va_arg(
+                bx,
+                addr,
+                layout,
+                PassMode::Direct,
+                SlotSize::Bytes4,
+                AllowHigherAlign::Yes,
+                ForceRightAdjust::No,
+            ),
         },
         Arch::Sparc64 => emit_ptr_va_arg(
             bx,
