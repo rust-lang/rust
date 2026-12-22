@@ -25,7 +25,6 @@ allow-unauthenticated = [
     "-Z*",
     "beta-nominated",
     "CI-spurious-*",
-    "const-hack",
     "llm-assisted",
     "llvm-*",
     "needs-fcp",
@@ -35,7 +34,6 @@ allow-unauthenticated = [
     "regression-*",
     "rla-*",
     "perf-*",
-    "AsyncAwait-OnDeck",
     "needs-triage",
     "has-merge-commits",
 ]
