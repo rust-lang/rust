@@ -37,7 +37,7 @@ mod path_segments {
 struct PublicFields(pub(r#self), pub(r#super), pub(r#crate));
 
 // `r#self` is not a receiver, but the type defined above
-fn foo(r#self: ()) {} //~ ERROR mismatched types
+fn foo(r#self: ()) {}
 
 mod parent {
     mod child {

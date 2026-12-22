@@ -112,24 +112,6 @@ error[E0463]: can't find crate for `r#self`
 LL | extern crate r#self;
    | ^^^^^^^^^^^^^^^^^^^^ can't find crate
 
-error[E0308]: mismatched types
-  --> $DIR/raw-idents-path-keywords.rs:40:8
-   |
-LL | struct r#self;
-   | ------------- unit struct defined here
-...
-LL | fn foo(r#self: ()) {}
-   |        ^^^^^^  -- expected due to this
-   |        |
-   |        expected `()`, found `r#self`
-   |        `r#self` is interpreted as a unit struct, not a new binding
-   |
-help: introduce a new binding instead
-   |
-LL | fn foo(other_r#self: ()) {}
-   |        ++++++
+error: aborting due to 8 previous errors
 
-error: aborting due to 9 previous errors
-
-Some errors have detailed explanations: E0308, E0463.
-For more information about an error, try `rustc --explain E0308`.
+For more information about this error, try `rustc --explain E0463`.

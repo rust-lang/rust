@@ -4,7 +4,22 @@
 #![allow(invalid_type_param_default)]
 #![allow(unused_attributes)]
 
+extern crate r#self;
+
 use r#foo as r#alias_foo;
+
+mod r#crate {
+    pub mod r#super {
+        pub mod r#self {
+            pub struct r#crate {}
+            pub struct r#self {}
+            pub struct r#Self {}
+            pub struct r#super {}
+        }
+    }
+}
+
+type RawPath = r#crate::r#super::r#self::r#Self;
 
 // https://github.com/rust-lang/rustfmt/issues/3837
 pub(crate) static r#break: &'static str = "foo";
