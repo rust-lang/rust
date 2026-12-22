@@ -65,6 +65,9 @@ pub fn register_shims<'tcx>(tcx: TyCtxt<'tcx>, shims: &mut ShimTable<'tcx>) {
     MiriInterpCx::register_eventfd(tcx, shims);
     // fs.rs
     MiriInterpCx::register_copy_file_range(tcx, shims);
+    MiriInterpCx::register_fstat(tcx, shims);
+    MiriInterpCx::register_fstat64(tcx, shims);
+    MiriInterpCx::register_fstat_inode64(tcx, shims);
     MiriInterpCx::register_statx(tcx, shims);
     MiriInterpCx::register_rename(tcx, shims);
     MiriInterpCx::register_renameat(tcx, shims);
@@ -72,6 +75,10 @@ pub fn register_shims<'tcx>(tcx: TyCtxt<'tcx>, shims: &mut ShimTable<'tcx>) {
     MiriInterpCx::register_futimens(tcx, shims);
     MiriInterpCx::register___futimens64(tcx, shims);
     MiriInterpCx::register_utimensat(tcx, shims);
+    MiriInterpCx::register_lseek(tcx, shims);
+    MiriInterpCx::register_lseek64(tcx, shims);
+    MiriInterpCx::register_ftruncate(tcx, shims);
+    MiriInterpCx::register_ftruncate64(tcx, shims);
     // fd.rs
     MiriInterpCx::register_fcntl(tcx, shims);
     MiriInterpCx::register_read(tcx, shims);

@@ -47,16 +47,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let result = ecx.open(Some(&dirfd), &path_raw, &flag, varargs)?;
                 ecx.write_scalar(result, dest)?;
             }
-            "lseek64" => {
-                let [fd, offset, whence] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, libc::off64_t, i32) -> libc::off64_t),
-                    (link_name, abi, args),
-                )?;
-                let fd = ecx.read_scalar(fd)?.to_i32()?;
-                let offset = ecx.read_scalar(offset)?.to_i64()?;
-                let whence = ecx.read_scalar(whence)?.to_i32()?;
-                ecx.lseek(fd, offset, whence, dest)?;
-            }
             "posix_fallocate64" => {
                 let [fd, offset, len] = &ecx.check_shim_sig(
                     shim_sig!(extern "C" fn(i32, libc::off64_t, libc::off64_t) -> i32),
@@ -99,30 +89,12 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let result = ecx.linux_fallocate(fd, mode, offset, len)?;
                 ecx.write_scalar(result, dest)?;
             }
-            "ftruncate64" => {
-                let [fd, length] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, libc::off64_t) -> i32),
-                    (link_name, abi, args),
-                )?;
-                let fd = ecx.read_scalar(fd)?.to_i32()?;
-                let length = ecx.read_scalar(length)?.to_i64()?;
-                let result = ecx.ftruncate64(fd, length)?;
-                ecx.write_scalar(result, dest)?;
-            }
             "sync_file_range" => {
                 let [fd, offset, nbytes, flags] = &ecx.check_shim_sig(
                     shim_sig!(extern "C" fn(i32, libc::off64_t, libc::off64_t, u32) -> i32),
                     (link_name, abi, args),
                 )?;
                 let result = ecx.linux_sync_file_range(fd, offset, nbytes, flags)?;
-                ecx.write_scalar(result, dest)?;
-            }
-            "fstat64" => {
-                let [fd, buf] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *libc::stat64) -> i32),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.fstat(fd, buf)?;
                 ecx.write_scalar(result, dest)?;
             }
             "readdir64" => {

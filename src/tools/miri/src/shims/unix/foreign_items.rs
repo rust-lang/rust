@@ -425,14 +425,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let result = ecx.linkat(oldfd, oldpath, newfd, newpath, flags)?;
                 ecx.write_scalar(result, dest)?;
             }
-            "fstat" => {
-                let [fd, buf] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *libc::stat) -> i32),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.fstat(fd, buf)?;
-                ecx.write_scalar(result, dest)?;
-            }
             "lstat" => {
                 let [path, buf] = &ecx.check_shim_sig(
                     shim_sig!(extern "C" fn(*_, *libc::stat) -> i32),
@@ -522,26 +514,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let [dirp] = &ecx
                     .check_shim_sig(shim_sig!(extern "C" fn(*_) -> i32), (link_name, abi, args))?;
                 ecx.dirfd(dirp, dest)?;
-            }
-            "lseek" => {
-                let [fd, offset, whence] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, libc::off_t, i32) -> libc::off_t),
-                    (link_name, abi, args),
-                )?;
-                let fd = ecx.read_scalar(fd)?.to_i32()?;
-                let offset = ecx.read_int::<i64>(offset)?;
-                let whence = ecx.read_scalar(whence)?.to_i32()?;
-                ecx.lseek(fd, offset, whence, dest)?;
-            }
-            "ftruncate" => {
-                let [fd, length] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, libc::off_t) -> i32),
-                    (link_name, abi, args),
-                )?;
-                let fd = ecx.read_scalar(fd)?.to_i32()?;
-                let length = ecx.read_int::<i64>(length)?;
-                let result = ecx.ftruncate64(fd, length)?;
-                ecx.write_scalar(result, dest)?;
             }
             "fsync" => {
                 let [fd] = &ecx

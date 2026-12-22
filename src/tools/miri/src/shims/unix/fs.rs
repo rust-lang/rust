@@ -854,14 +854,26 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         }
     }
 
+    declare_shim! {
+        name: lseek,
+        sig: extern "C" fn(i32, libc::off_t, i32) -> libc::off_t,
+    }
+    declare_shim! {
+        name: lseek64,
+        sig: extern "C" fn(i32, libc::off64_t, i32) -> libc::off64_t,
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux | Os::Android),
+        call: |ecx, args, dest| ecx.lseek(args, dest),
+    }
     fn lseek(
         &mut self,
-        fd_num: i32,
-        offset: i64,
-        whence: i32,
+        [fd, offset, whence]: [&OpTy<'tcx>; 3],
         dest: &MPlaceTy<'tcx>,
     ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
+
+        let fd = ecx.read_scalar(fd)?.to_i32()?;
+        let offset = ecx.read_int::<i64>(offset)?;
+        let whence = ecx.read_scalar(whence)?.to_i32()?;
 
         // Isolation check is done via `FileDescription` trait.
 
@@ -881,7 +893,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         let communicate = ecx.machine.communicate();
 
-        let Some(fd) = ecx.machine.fds.get(fd_num) else {
+        let Some(fd) = ecx.machine.fds.get(fd) else {
             return ecx.set_errno_and_return_neg1(LibcError("EBADF"), dest);
         };
         let result = fd.seek(communicate, seek_from)?.map(|offset| i64::try_from(offset).unwrap());
@@ -1089,15 +1101,32 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         interp_ok(Scalar::from_i32(ecx.write_stat_buf(metadata, buf_op)?))
     }
 
-    fn fstat(&mut self, fd_op: &OpTy<'tcx>, buf_op: &OpTy<'tcx>) -> InterpResult<'tcx, Scalar> {
+    declare_shim! {
+        name: fstat,
+        sig: extern "C" fn(i32, *libc::stat) -> i32,
+        // The `stat` type varies a lot so we only support OSes we checked.
+        available_on: |tcx|
+            matches!(tcx.sess.target.os, Os::MacOs | Os::FreeBsd | Os::Solaris | Os::Illumos | Os::Linux | Os::Android),
+    }
+    declare_shim! {
+        name: fstat64,
+        sig: extern "C" fn(i32, *libc::stat64) -> i32,
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux | Os::Android),
+        call: |ecx, args, dest| ecx.fstat(args, dest),
+    }
+    declare_shim! {
+        name: fstat_inode64,
+        sig: extern "C" fn(i32, *libc::stat) -> i32,
+        link_name: "fstat$INODE64",
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::MacOs),
+        call: |ecx, args, dest| ecx.fstat(args, dest),
+    }
+    fn fstat(
+        &mut self,
+        [fd_op, buf_op]: [&OpTy<'tcx>; 2],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
-
-        if !matches!(
-            &ecx.tcx.sess.target.os,
-            Os::MacOs | Os::FreeBsd | Os::Solaris | Os::Illumos | Os::Linux | Os::Android
-        ) {
-            panic!("`fstat` should not be called on {}", ecx.tcx.sess.target.os);
-        }
 
         let fd = ecx.read_scalar(fd_op)?.to_i32()?;
 
@@ -1105,14 +1134,15 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         if let IsolatedOp::Reject(reject_with) = ecx.machine.isolated_op {
             ecx.reject_in_isolation("`fstat`", reject_with)?;
             // Set error code as "EBADF" (bad fd); "EACCESS" does not make much sense here.
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EBADF"));
+            return ecx.set_errno_and_return_neg1(LibcError("EBADF"), dest);
         }
 
         let metadata = match FileMetadata::from_fd_num(ecx, fd)? {
             Ok(metadata) => metadata,
-            Err(err) => return ecx.set_errno_and_return_neg1_i32(err),
+            Err(err) => return ecx.set_errno_and_return_neg1(err, dest),
         };
-        interp_ok(Scalar::from_i32(ecx.write_stat_buf(metadata, buf_op)?))
+        let result = ecx.write_stat_buf(metadata, buf_op)?;
+        ecx.write_int(result, dest)
     }
 
     fn fstatat(
@@ -1837,29 +1867,46 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         interp_ok(Scalar::from_i32(0))
     }
 
-    fn ftruncate64(&mut self, fd_num: i32, length: i64) -> InterpResult<'tcx, Scalar> {
+    declare_shim! {
+        name: ftruncate,
+        sig: extern "C" fn(i32, libc::off_t) -> i32,
+    }
+    declare_shim! {
+        name: ftruncate64,
+        sig: extern "C" fn(i32, libc::off64_t) -> i32,
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux | Os::Android),
+        call: |ecx, args, dest| ecx.ftruncate(args, dest),
+    }
+    fn ftruncate(
+        &mut self,
+        [fd, length]: [&OpTy<'tcx>; 2],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
 
-        let Some(fd) = ecx.machine.fds.get(fd_num) else {
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EBADF"));
+        let fd = ecx.read_scalar(fd)?.to_i32()?;
+        let length = ecx.read_int::<i64>(length)?;
+
+        let Some(fd) = ecx.machine.fds.get(fd) else {
+            return ecx.set_errno_and_return_neg1(LibcError("EBADF"), dest);
         };
         let Some(file) = fd.downcast::<FileHandle>() else {
             // The docs say that EINVAL is returned when the FD "does not reference a regular file
             // or a POSIX shared memory object" (and we don't support shmem objects).
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EINVAL"));
+            return ecx.set_errno_and_return_neg1(LibcError("EINVAL"), dest);
         };
         if !file.writable {
             // man page says "EBADF or EINVAL", Linux seems to use EINVAL.
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EINVAL"));
+            return ecx.set_errno_and_return_neg1(LibcError("EINVAL"), dest);
         }
         assert!(ecx.machine.communicate(), "isolation should have prevented even opening a file");
 
         if let Ok(length) = length.try_into() {
             let result = file.file.set_len(length);
             let result = ecx.try_unwrap_io_result(result.map(|_| 0i32))?;
-            interp_ok(Scalar::from_i32(result))
+            ecx.write_int(result, dest)
         } else {
-            ecx.set_errno_and_return_neg1_i32(LibcError("EINVAL"))
+            ecx.set_errno_and_return_neg1(LibcError("EINVAL"), dest)
         }
     }
 
