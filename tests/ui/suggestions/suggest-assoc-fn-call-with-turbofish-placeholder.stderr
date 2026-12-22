@@ -4,6 +4,7 @@ error[E0599]: no method named `default_hello` found for struct `GenericAssocMeth
 LL | struct GenericAssocMethod<T>(T);
    | ---------------------------- method `default_hello` not found for this struct
 ...
+LL |     let x = GenericAssocMethod(33);
 LL |     x.default_hello();
    |       ^^^^^^^^^^^^^ this is an associated function, not a method
    |

@@ -1,6 +1,7 @@
 error[E0599]: no method named `test` found for struct `Box<Foo<i32>>` in the current scope
   --> $DIR/suggest-assoc-fn-call-deref.rs:13:7
    |
+LL |     let x = Box::new(Foo(1i32));
 LL |     x.test();
    |       ^^^^ this is an associated function, not a method
    |

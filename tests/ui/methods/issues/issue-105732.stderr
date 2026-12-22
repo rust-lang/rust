@@ -9,6 +9,8 @@ LL |     fn g(&self);
 error[E0599]: no method named `g` found for reference `&Self` in the current scope
   --> $DIR/issue-105732.rs:10:14
    |
+LL |     fn f(&self) {
+LL |         // issue #105788
 LL |         self.g();
    |              ^
    |

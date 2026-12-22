@@ -11,6 +11,7 @@ LL |         self.thing()
 error[E0599]: no method named `thing` found for reference `&S<T>` in the current scope
   --> $DIR/infinite-dereference-recursion-issue-67064.rs:12:14
    |
+LL |     fn deref(&self) -> &Self::Target {
 LL |         self.thing()
    |              ^^^^^ method not found in `&S<T>`
 

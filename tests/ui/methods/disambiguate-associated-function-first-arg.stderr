@@ -4,6 +4,7 @@ error[E0599]: no method named `new` found for struct `A` in the current scope
 LL | struct A {}
    | -------- method `new` not found for this struct
 ...
+LL |     let _a = A {};
 LL |     _a.new(1);
    |        ^^^ this is an associated function, not a method
    |

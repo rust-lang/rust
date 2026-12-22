@@ -4,6 +4,7 @@ error[E0599]: no method named `bar` found for struct `Thing` in the current scop
 LL | struct Thing {
    | ------------ method `bar` not found for this struct
 ...
+LL | fn bar(t: Thing) {
 LL |     t.bar();
    |       ^^^ method not found in `Thing`
    |

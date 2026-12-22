@@ -4,6 +4,7 @@ error[E0599]: no method named `closure` found for struct `Obj<F>` in the current
 LL | struct Obj<F> where F: FnOnce() -> u32 {
    | ------------- method `closure` not found for this struct
 ...
+LL |     let o_closure = Obj { closure: || 42, not_closure: 42 };
 LL |     o_closure.closure();
    |               ^^^^^^^ field, not a method
    |
@@ -17,6 +18,8 @@ error[E0599]: no method named `not_closure` found for struct `Obj<F>` in the cur
    |
 LL | struct Obj<F> where F: FnOnce() -> u32 {
    | ------------- method `not_closure` not found for this struct
+...
+LL |     let o_closure = Obj { closure: || 42, not_closure: 42 };
 ...
 LL |     o_closure.not_closure();
    |               ^^^^^^^^^^^ field, not a method
@@ -33,6 +36,7 @@ error[E0599]: no method named `closure` found for struct `Obj<F>` in the current
 LL | struct Obj<F> where F: FnOnce() -> u32 {
    | ------------- method `closure` not found for this struct
 ...
+LL |     let o_func = Obj { closure: func, not_closure: 5 };
 LL |     o_func.closure();
    |            ^^^^^^^ field, not a method
    |
@@ -47,6 +51,7 @@ error[E0599]: no method named `boxed_closure` found for struct `BoxedObj` in the
 LL | struct BoxedObj {
    | --------------- method `boxed_closure` not found for this struct
 ...
+LL |     let boxed_fn = BoxedObj { boxed_closure: Box::new(func) };
 LL |     boxed_fn.boxed_closure();
    |              ^^^^^^^^^^^^^ field, not a method
    |
@@ -61,6 +66,7 @@ error[E0599]: no method named `boxed_closure` found for struct `BoxedObj` in the
 LL | struct BoxedObj {
    | --------------- method `boxed_closure` not found for this struct
 ...
+LL |     let boxed_closure = BoxedObj { boxed_closure: Box::new(|| 42_u32) as Box<dyn FnOnce() -> u32> };
 LL |     boxed_closure.boxed_closure();
    |                   ^^^^^^^^^^^^^ field, not a method
    |

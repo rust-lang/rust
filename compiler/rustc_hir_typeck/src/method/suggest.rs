@@ -1071,6 +1071,47 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         }
     }
 
+    fn point_at_receiver(
+        &self,
+        err: &mut Diag<'_>,
+        hir_id: hir::HirId,
+    ) {
+        let hir::Node::Expr(expr) = self.tcx.hir_node(hir_id) else { return };
+        let hir::ExprKind::MethodCall(_segment, rcvr, _args, _) = expr.kind else { return };
+        let hir::ExprKind::Path(hir::QPath::Resolved(None, path)) = rcvr.kind else { return };
+        let hir::def::Res::Local(hir_id) = path.res else { return };
+        self.follow_bindings(err, hir_id);
+    }
+
+    fn follow_bindings(
+        &self,
+        err: &mut Diag<'_>,
+        hir_id: hir::HirId,
+    ) {
+        let hir::Node::Pat(pat) = self.tcx.hir_node(hir_id) else { return };
+        err.span_context(pat.span);
+        let hir::Node::LetStmt(stmt) = self.tcx.parent_hir_node(hir_id) else { return };
+        if let Some(ty) = stmt.ty {
+            err.span_context(ty.span);
+        }
+        let Some(init) = stmt.init else { return };
+        let expr = match init.kind {
+            hir::ExprKind::Block(block, _) if let Some(expr) = block.expr => {
+                expr
+            }
+            hir::ExprKind::Block(block, _) if let [.., last] = block.stmts => {
+                err.span_label(last.span, "");
+                return;
+            }
+            _ => init,
+        };
+        if let hir::ExprKind::Path(hir::QPath::Resolved(None, path)) = expr.kind
+            && let hir::def::Res::Local(hir_id) = path.res
+        {
+            self.follow_bindings(err, hir_id);
+        }
+    }
+
     fn find_possible_candidates_for_method(
         &self,
         err: &mut Diag<'_>,
@@ -1418,6 +1459,8 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             should_label_not_found,
             custom_span_label,
         );
+
+        self.point_at_receiver(&mut err, expr_id);
 
         self.suggest_unwrapping_inner_self(&mut err, source, rcvr_ty, item_ident);
 

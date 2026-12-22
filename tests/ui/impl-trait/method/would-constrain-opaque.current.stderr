@@ -1,6 +1,7 @@
 error[E0599]: no method named `method` found for reference `&impl Sized` in the current scope
   --> $DIR/would-constrain-opaque.rs:30:11
    |
+LL |         let x = &define_opaque(false);
 LL |         x.method();
    |           ^^^^^^ method not found in `&impl Sized`
    |
@@ -16,6 +17,8 @@ LL |     fn method(self) {}
 error[E0599]: no method named `method` found for reference `&impl Sized` in the current scope
   --> $DIR/would-constrain-opaque.rs:32:11
    |
+LL |         let x = &define_opaque(false);
+...
 LL |         x.method();
    |           ^^^^^^ method not found in `&impl Sized`
    |

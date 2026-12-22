@@ -4,6 +4,7 @@ error[E0599]: the method `foo` exists for reference `&Foo<T>`, but its trait bou
 LL | struct Foo<T> {
    | ------------- doesn't satisfy `Foo<T>: Bar`
 ...
+LL |     fn bar(&self) {
 LL |         self.foo();
    |              ^^^ method cannot be called on `&Foo<T>` due to unsatisfied trait bounds
    |
@@ -28,6 +29,7 @@ error[E0599]: the method `foo` exists for reference `&Fin<T>`, but its trait bou
 LL | struct Fin<T> where T: Bar {
    | ------------- doesn't satisfy `Fin<T>: Bar`
 ...
+LL |     fn bar(&self) {
 LL |         self.foo();
    |              ^^^ method cannot be called on `&Fin<T>` due to unsatisfied trait bounds
    |

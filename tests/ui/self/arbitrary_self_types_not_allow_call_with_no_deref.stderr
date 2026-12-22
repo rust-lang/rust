@@ -4,6 +4,8 @@ error[E0599]: no method named `frobnicate_ref` found for struct `CppRef<T>` in t
 LL | struct CppRef<T>(T);
    | ---------------- method `frobnicate_ref` not found for this struct
 ...
+LL |     let foo_cpp_ref = CppRef(Foo);
+...
 LL |     foo_cpp_ref.frobnicate_ref();
    |                 ^^^^^^^^^^^^^^
    |
@@ -21,6 +23,8 @@ error[E0599]: no method named `frobnicate_self` found for struct `CppRef<T>` in 
    |
 LL | struct CppRef<T>(T);
    | ---------------- method `frobnicate_self` not found for this struct
+...
+LL |     let foo_cpp_ref = CppRef(Foo);
 ...
 LL |     foo_cpp_ref.frobnicate_self(); // would desugar to `Foo::frobnicate_self(*foo_cpp_ref)`
    |                 ^^^^^^^^^^^^^^^

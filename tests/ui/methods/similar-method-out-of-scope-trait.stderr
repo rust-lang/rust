@@ -14,6 +14,7 @@ LL |     writer.write();
 error[E0599]: no method named `writ` found for reference `&dyn writer::Write` in the current scope
   --> $DIR/similar-method-out-of-scope-trait.rs:30:12
    |
+LL | fn trait_object(writer: &dyn writer::Write) {
 LL |     writer.writ();
    |            ^^^^
    |
@@ -28,6 +29,7 @@ error[E0599]: no method named `write_all` found for struct `Writer` in the curre
 LL |     pub struct Writer;
    |     ----------------- method `write_all` not found for this struct
 ...
+LL |     let writer = writer::Writer;
 LL |     writer.write_all();
    |            ^^^^^^^^^ method not found in `Writer`
    |
@@ -53,6 +55,8 @@ error[E0599]: no method named `reed` found for struct `Writer` in the current sc
 LL |     pub struct Writer;
    |     ----------------- method `reed` not found for this struct
 ...
+LL |     let writer = writer::Writer;
+...
 LL |     writer.reed();
    |            ^^^^
    |
@@ -67,6 +71,8 @@ error[E0599]: no method named `flus` found for struct `Writer` in the current sc
    |
 LL |     pub struct Writer;
    |     ----------------- method `flus` not found for this struct
+...
+LL |     let writer = writer::Writer;
 ...
 LL |     writer.flus();
    |            ^^^^

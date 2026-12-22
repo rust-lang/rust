@@ -4,6 +4,8 @@ error[E0599]: no method named `owned` found for reference `&dyn Foo` in the curr
 LL |     fn owned(self: Box<Self>);
    |                    --------- the method might not be found because of this arbitrary self type
 ...
+LL | fn borrowed_receiver(x: &dyn Foo) {
+...
 LL |     x.owned();
    |       ^^^^^
    |
@@ -18,12 +20,16 @@ error[E0599]: no method named `owned` found for mutable reference `&mut dyn Foo`
 LL |     fn owned(self: Box<Self>);
    |                    --------- the method might not be found because of this arbitrary self type
 ...
+LL | fn borrowed_mut_receiver(x: &mut dyn Foo) {
+...
 LL |     x.owned();
    |       ^^^^^ method not found in `&mut dyn Foo`
 
 error[E0599]: no method named `managed` found for struct `Box<(dyn Foo + 'static)>` in the current scope
   --> $DIR/trait-object-method-receiver-rules.rs:24:7
    |
+LL | fn owned_receiver(x: Box<dyn Foo>) {
+...
 LL |     x.managed();
    |       ^^^^^^^ method not found in `Box<(dyn Foo + 'static)>`
 

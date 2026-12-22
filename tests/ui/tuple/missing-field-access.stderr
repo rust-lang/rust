@@ -4,6 +4,7 @@ error[E0599]: no method named `get_ref` found for struct `F` in the current scop
 LL | struct F(BufReader<File>);
    | -------- method `get_ref` not found for this struct
 ...
+LL |     let f = F(BufReader::new(File::open("x").unwrap()));
 LL |     let x = f.get_ref();
    |               ^^^^^^^ method not found in `F`
    |
@@ -15,6 +16,7 @@ LL |     let x = f.0.get_ref();
 error[E0599]: no method named `get_ref` found for tuple `(BufReader<File>,)` in the current scope
   --> $DIR/missing-field-access.rs:14:15
    |
+LL |     let f = (BufReader::new(File::open("x").unwrap()), );
 LL |     let x = f.get_ref();
    |               ^^^^^^^ method not found in `(BufReader<File>,)`
    |

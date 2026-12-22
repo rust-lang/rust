@@ -4,6 +4,7 @@ error[E0599]: the method `clone` exists for struct `Box<dyn Foo>`, but its trait
 LL | trait Foo {
    | --------- doesn't satisfy `dyn Foo: Clone` or `dyn Foo: Sized`
 ...
+LL |     let y: Box<dyn Foo> = x as Box<dyn Foo>;
 LL |     let _z = y.clone();
    |                ^^^^^ method cannot be called on `Box<dyn Foo>` due to unsatisfied trait bounds
    |

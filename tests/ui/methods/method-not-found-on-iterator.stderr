@@ -4,6 +4,7 @@ error[E0599]: no method named `iter` found for struct `Iterate<T, F>` in the cur
 LL | pub struct Iterate<T, F> {
    | ------------------------ method `iter` not found for this struct
 ...
+LL |     let a = iterate(0, |x| x+1);
 LL |     println!("{:?}", a.iter().take(10).collect::<Vec<usize>>());
    |                        ^^^^ method not found in `Iterate<{integer}, {closure@$DIR/method-not-found-on-iterator.rs:29:24: 29:27}>`
 

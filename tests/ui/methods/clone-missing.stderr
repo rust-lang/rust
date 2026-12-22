@@ -4,6 +4,7 @@ error[E0599]: no method named `clone` found for struct `NotClone` in the current
 LL | struct NotClone {
    | --------------- method `clone` not found for this struct
 ...
+LL |     let x = not_clone(10);
 LL |     let _y = x.clone();
    |                ^^^^^ method not found in `NotClone`
    |
@@ -17,6 +18,7 @@ error[E0599]: no method named `clone` found for struct `AlsoNotClone` in the cur
 LL | struct AlsoNotClone {
    | ------------------- method `clone` not found for this struct
 ...
+LL |     let x = also_not_clone(10);
 LL |     let _y = x.clone();
    |                ^^^^^ method not found in `AlsoNotClone`
    |

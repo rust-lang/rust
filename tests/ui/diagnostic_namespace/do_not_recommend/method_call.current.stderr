@@ -7,6 +7,8 @@ LL |         let _ = Clone::clone(&f);
 error[E0599]: no method named `clone` found for struct `ForeignType<T>` in the current scope
   --> $DIR/method_call.rs:24:19
    |
+LL |         let f = ForeignType(42_u8);
+...
 LL |         let _ = f.clone();
    |                   ^^^^^ method not found in `ForeignType<u8>`
 
@@ -27,6 +29,8 @@ error[E0599]: no method named `clone` found for struct `LocalType<T>` in the cur
    |
 LL | pub struct LocalType<T>(pub T);
    | ----------------------- method `clone` not found for this struct
+...
+LL |         let l = LocalType(42_u8);
 ...
 LL |         let _ = l.clone();
    |                   ^^^^^ method not found in `LocalType<u8>`

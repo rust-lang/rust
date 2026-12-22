@@ -10,6 +10,7 @@ LL | enum CloneEnum {
 LL | struct Foo<X, Y> (X, Y);
    | ---------------- method `test` not found for this struct
 ...
+LL |     let x = Foo(Enum::First, CloneEnum::First);
 LL |     let y = x.test();
    |               ^^^^ method cannot be called on `Foo<Enum, CloneEnum>` due to unsatisfied trait bounds
    |
@@ -48,6 +49,7 @@ LL | struct CloneStruct {
 LL | struct Foo<X, Y> (X, Y);
    | ---------------- method `test` not found for this struct
 ...
+LL |     let x = Foo(Struct{}, CloneStruct{});
 LL |     let y = x.test();
    |               ^^^^ method cannot be called on `Foo<Struct, CloneStruct>` due to unsatisfied trait bounds
    |
@@ -83,6 +85,7 @@ LL | enum Enum {
 LL | struct Foo<X, Y> (X, Y);
    | ---------------- method `test` not found for this struct
 ...
+LL |     let x = Foo(Vec::<Enum>::new(), Instant::now());
 LL |     let y = x.test();
    |               ^^^^ method cannot be called on `Foo<Vec<Enum>, Instant>` due to unsatisfied trait bounds
    |

@@ -1,6 +1,7 @@
 error[E0599]: no method named `abc` found for struct `S` in the current scope
   --> $DIR/use-placement-typeck.rs:12:7
    |
+LL |     let s = m::S;
 LL |     s.abc();
    |       ^^^ method not found in `S`
 ...
@@ -25,6 +26,8 @@ LL + use crate::m::Foo;
 error[E0599]: no method named `qwer` found for struct `S` in the current scope
   --> $DIR/use-placement-typeck.rs:13:7
    |
+LL |     let s = m::S;
+LL |     s.abc();
 LL |     s.qwer();
    |       ^^^^ method not found in `S`
 ...

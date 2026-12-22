@@ -1,6 +1,8 @@
 error[E0599]: no method named `count` found for array `[{integer}; 4]` in the current scope
   --> $DIR/count2len.rs:5:11
    |
+LL |     let slice = [1,2,3,4];
+...
 LL |     slice.count();
    |           ^^^^^
    |           |
@@ -12,6 +14,8 @@ LL |     slice.count();
 error[E0599]: no method named `count` found for struct `Vec<{integer}>` in the current scope
   --> $DIR/count2len.rs:6:9
    |
+LL |     let vec = vec![1,2,3,4];
+...
 LL |     vec.count();
    |         ^^^^^
    |         |

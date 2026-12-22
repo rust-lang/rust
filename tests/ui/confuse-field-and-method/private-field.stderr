@@ -4,6 +4,7 @@ error[E0599]: no method named `dog_age` found for struct `Dog` in the current sc
 LL |     pub struct Dog {
    |     -------------- method `dog_age` not found for this struct
 ...
+LL |     let dog = animal::Dog::new(3);
 LL |     let dog_age = dog.dog_age();
    |                       ^^^^^^^ private field, not a method
 
