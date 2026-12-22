@@ -13,7 +13,7 @@ error[E0599]: no method named `abs` found for unit type `()` in the current scop
   --> $DIR/receiver-binding-context.rs:14:7
    |
 LL |     let a = { 1; };
-   |               --
+   |                - help: remove this semicolon
 LL |     let b = a;
 LL |     let c = { b };
 LL |     c.abs();
@@ -23,11 +23,20 @@ error[E0599]: no method named `foo` found for unit type `()` in the current scop
   --> $DIR/receiver-binding-context.rs:16:7
    |
 LL |     let d = { S; };
-   |               --
+   |                - help: remove this semicolon
 LL |     d.foo();
    |       ^^^ method not found in `()`
 
-error: aborting due to 3 previous errors
+error[E0599]: no method named `bar` found for unit type `()` in the current scope
+  --> $DIR/receiver-binding-context.rs:17:7
+   |
+LL |     let d = { S; };
+   |               -- receiver is `()` because of this statement
+LL |     d.foo();
+LL |     d.bar();
+   |       ^^^ method not found in `()`
+
+error: aborting due to 4 previous errors
 
 Some errors have detailed explanations: E0599, E0689.
 For more information about an error, try `rustc --explain E0599`.

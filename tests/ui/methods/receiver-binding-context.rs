@@ -14,4 +14,5 @@ fn main() {
     c.abs(); //~ ERROR: no method named `abs` found for unit type
     let d = { S; };
     d.foo(); //~ ERROR: no method named `foo` found for unit type
+    d.bar(); //~ ERROR: no method named `bar` found for unit type
 }
