@@ -35,8 +35,6 @@ Libraries
 Stabilized APIs
 ---------------
 
-- [`Result::into_ok`](https://doc.rust-lang.org/stable/std/result/enum.Result.html#method.into_ok)
-- [`Result::into_err`](https://doc.rust-lang.org/stable/std/result/enum.Result.html#method.into_err)
 - [`String::into_chars`](https://doc.rust-lang.org/stable/std/string/struct.String.html#method.into_chars)
 - [`string::IntoChars`](https://doc.rust-lang.org/stable/std/string/struct.IntoChars.html)
 - [`Vec::try_remove`](https://doc.rust-lang.org/stable/std/vec/struct.Vec.html#method.try_remove)
