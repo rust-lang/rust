@@ -6,7 +6,6 @@ use self::shims::unix::linux::mem::EvalContextExt as _;
 use self::shims::unix::linux_like::syscall::syscall;
 use crate::machine::{SIGRTMAX, SIGRTMIN};
 use crate::shims::unix::foreign_items::EvalContextExt as _;
-use crate::shims::unix::linux_like::epoll::EvalContextExt as _;
 use crate::shims::unix::*;
 use crate::*;
 
@@ -153,29 +152,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let [dirp] = &ecx
                     .check_shim_sig(shim_sig!(extern "C" fn(*_) -> *_), (link_name, abi, args))?;
                 ecx.readdir(dirp, dest, "dirent64")?;
-            }
-
-            // epoll, eventfd
-            "epoll_create1" => {
-                let [flag] = &ecx
-                    .check_shim_sig(shim_sig!(extern "C" fn(i32) -> i32), (link_name, abi, args))?;
-                let result = ecx.epoll_create1(flag)?;
-                ecx.write_scalar(result, dest)?;
-            }
-            "epoll_ctl" => {
-                let [epfd, op, fd, event] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, i32, i32, *libc::epoll_event) -> i32),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.epoll_ctl(epfd, op, fd, event)?;
-                ecx.write_scalar(result, dest)?;
-            }
-            "epoll_wait" => {
-                let [epfd, events, maxevents, timeout] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *libc::epoll_event, i32, i32) -> i32),
-                    (link_name, abi, args),
-                )?;
-                ecx.epoll_wait(epfd, events, maxevents, timeout, dest)?;
             }
 
             // Threading

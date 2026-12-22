@@ -1,10 +1,8 @@
 use rustc_middle::ty::Ty;
 use rustc_span::Symbol;
 use rustc_target::callconv::FnAbi;
-use rustc_target::spec::Os;
 
 use crate::shims::unix::foreign_items::EvalContextExt as _;
-use crate::shims::unix::linux_like::epoll::EvalContextExt as _;
 use crate::shims::unix::*;
 use crate::*;
 
@@ -19,32 +17,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     ) -> InterpResult<'tcx, EmulateItemResult> {
         let ecx = self.eval_context_mut();
         match link_name.as_str() {
-            // epoll, eventfd (NOT available on Solaris!)
-            "epoll_create1" => {
-                ecx.assert_target_os(Os::Illumos, "epoll_create1");
-                let [flag] = &ecx
-                    .check_shim_sig(shim_sig!(extern "C" fn(i32) -> i32), (link_name, abi, args))?;
-                let result = ecx.epoll_create1(flag)?;
-                ecx.write_scalar(result, dest)?;
-            }
-            "epoll_ctl" => {
-                ecx.assert_target_os(Os::Illumos, "epoll_ctl");
-                let [epfd, op, fd, event] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, i32, i32, *libc::epoll_event) -> i32),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.epoll_ctl(epfd, op, fd, event)?;
-                ecx.write_scalar(result, dest)?;
-            }
-            "epoll_wait" => {
-                ecx.assert_target_os(Os::Illumos, "epoll_wait");
-                let [epfd, events, maxevents, timeout] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *libc::epoll_event, i32, i32) -> i32),
-                    (link_name, abi, args),
-                )?;
-                ecx.epoll_wait(epfd, events, maxevents, timeout, dest)?;
-            }
-
             // Sockets and pipes
             "__xnet_socketpair" => {
                 let [domain, type_, protocol, sv] = &ecx.check_shim_sig(

@@ -4,7 +4,6 @@ use crate::shims::ShimTable;
 use crate::shims::unix::linux_like::thread::EvalContextExt as _;
 use crate::*;
 
-pub mod epoll;
 pub mod sync;
 pub mod syscall;
 pub mod thread;
