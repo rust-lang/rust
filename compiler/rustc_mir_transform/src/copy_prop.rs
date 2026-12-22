@@ -138,7 +138,7 @@ impl<'tcx> MutVisitor<'tcx> for Replacer<'_, 'tcx> {
         match stmt.kind {
             StatementKind::StorageLive(local) | StatementKind::StorageDead(local) => {
                 if self.storage_to_remove.contains(local) {
-                    stmt.make_nop(true);
+                    stmt.make_nop();
                 }
             }
             StatementKind::StorageAlloc(local) => {
@@ -148,7 +148,7 @@ impl<'tcx> MutVisitor<'tcx> for Replacer<'_, 'tcx> {
                     if !self.ssa.borrowed_locals().contains(local) {
                         // For a local that is never borrowed, and with moves replaced by copies,
                         // StorageAlloc is redundant, since the definition dominates all uses.
-                        stmt.make_nop(true);
+                        stmt.make_nop();
                     }
                 }
             }
@@ -162,7 +162,7 @@ impl<'tcx> MutVisitor<'tcx> for Replacer<'_, 'tcx> {
             && let Rvalue::Use(Operand::Copy(rhs) | Operand::Move(rhs), _) = *rhs
             && lhs == rhs
         {
-            stmt.make_nop(true);
+            stmt.make_nop();
         }
     }
 }
