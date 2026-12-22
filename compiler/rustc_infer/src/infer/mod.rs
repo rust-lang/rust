@@ -789,10 +789,8 @@ impl<'tcx> InferCtxt<'tcx> {
     }
 
     /// Returns the origin of the const variable identified by `vid`
-    // FIXME: We should store origins separately from the unification table
-    // so this doesn't need to be optional.
-    pub fn const_var_origin(&self, vid: ConstVid) -> Option<ConstVariableOrigin> {
-        Some(self.inner.borrow_mut().const_variables().var_origin(vid))
+    pub fn const_var_origin(&self, vid: ConstVid) -> ConstVariableOrigin {
+        self.inner.borrow_mut().const_variables().var_origin(vid)
     }
 
     pub fn unresolved_root_variables(&self) -> (Vec<TyVid>, Vec<ty::IntVid>, Vec<ty::FloatVid>) {
