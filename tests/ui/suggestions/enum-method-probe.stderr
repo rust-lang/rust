@@ -1,6 +1,7 @@
 error[E0599]: no method named `get` found for enum `Result<T, E>` in the current scope
   --> $DIR/enum-method-probe.rs:24:9
    |
+LL |     let res: Result<_, ()> = Ok(Foo);
 LL |     res.get();
    |         ^^^ method not found in `Result<Foo, ()>`
    |
@@ -18,6 +19,7 @@ LL |     res?.get();
 error[E0599]: no method named `get` found for enum `Result<T, E>` in the current scope
   --> $DIR/enum-method-probe.rs:39:9
    |
+LL |     let res: Result<_, ()> = Ok(Foo);
 LL |     res.get();
    |         ^^^ method not found in `Result<Foo, ()>`
    |
@@ -35,6 +37,7 @@ LL |     res.expect("REASON").get();
 error[E0599]: no method named `get` found for enum `Result<T, E>` in the current scope
   --> $DIR/enum-method-probe.rs:16:9
    |
+LL |     let res: Result<_, ()> = Ok(Foo);
 LL |     res.get();
    |         ^^^ method not found in `Result<Foo, ()>`
    |
@@ -52,6 +55,7 @@ LL |     res?.get();
 error[E0599]: no method named `get` found for enum `Result<T, E>` in the current scope
   --> $DIR/enum-method-probe.rs:32:9
    |
+LL |     let res: Result<_, ()> = Ok(Foo);
 LL |     res.get();
    |         ^^^ method not found in `Result<Foo, ()>`
    |
@@ -69,6 +73,7 @@ LL |     res.expect("REASON").get();
 error[E0599]: no method named `get` found for enum `Option<T>` in the current scope
   --> $DIR/enum-method-probe.rs:46:9
    |
+LL |     let res: Option<_> = Some(Foo);
 LL |     res.get();
    |         ^^^ method not found in `Option<Foo>`
    |
@@ -86,6 +91,7 @@ LL |     res?.get();
 error[E0599]: no method named `get` found for enum `Option<T>` in the current scope
   --> $DIR/enum-method-probe.rs:54:9
    |
+LL |     let res: Option<_> = Some(Foo);
 LL |     res.get();
    |         ^^^ method not found in `Option<Foo>`
    |

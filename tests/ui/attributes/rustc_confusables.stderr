@@ -42,6 +42,7 @@ LL | fn not_inherent_impl_method() {}
 error[E0599]: no method named `inser` found for struct `rustc_confusables_across_crate::BTreeSet` in the current scope
   --> $DIR/rustc_confusables.rs:12:7
    |
+LL |     let x = BTreeSet {};
 LL |     x.inser();
    |       ^^^^^
    |
@@ -53,12 +54,16 @@ LL |     x.insert();
 error[E0599]: no method named `foo` found for struct `rustc_confusables_across_crate::BTreeSet` in the current scope
   --> $DIR/rustc_confusables.rs:15:7
    |
+LL |     let x = BTreeSet {};
+...
 LL |     x.foo();
    |       ^^^ method not found in `rustc_confusables_across_crate::BTreeSet`
 
 error[E0599]: no method named `push` found for struct `rustc_confusables_across_crate::BTreeSet` in the current scope
   --> $DIR/rustc_confusables.rs:17:7
    |
+LL |     let x = BTreeSet {};
+...
 LL |     x.push();
    |       ^^^^
    |
@@ -71,12 +76,16 @@ LL +     x.insert();
 error[E0599]: no method named `test` found for struct `rustc_confusables_across_crate::BTreeSet` in the current scope
   --> $DIR/rustc_confusables.rs:20:7
    |
+LL |     let x = BTreeSet {};
+...
 LL |     x.test();
    |       ^^^^ method not found in `rustc_confusables_across_crate::BTreeSet`
 
 error[E0599]: no method named `pulled` found for struct `rustc_confusables_across_crate::BTreeSet` in the current scope
   --> $DIR/rustc_confusables.rs:22:7
    |
+LL |     let x = BTreeSet {};
+...
 LL |     x.pulled();
    |       ^^^^^^
    |

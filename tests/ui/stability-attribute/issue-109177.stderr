@@ -18,6 +18,7 @@ LL +     similar_unstable_method::foo();
 error[E0599]: no method named `foo1` found for struct `Foo` in the current scope
   --> $DIR/issue-109177.rs:11:9
    |
+LL |     let foo = similar_unstable_method::Foo;
 LL |     foo.foo1();
    |         ^^^^ method not found in `Foo`
 

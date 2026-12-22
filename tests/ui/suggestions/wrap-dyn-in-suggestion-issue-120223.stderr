@@ -1,6 +1,7 @@
 error[E0599]: no method named `method` found for type parameter `T` in the current scope
   --> $DIR/wrap-dyn-in-suggestion-issue-120223.rs:16:7
    |
+LL | pub fn in_ty_param<T: Fn() -> dyn std::fmt::Debug> (t: T) {
 LL |     t.method();
    |       ^^^^^^ method not found in `T`
    |

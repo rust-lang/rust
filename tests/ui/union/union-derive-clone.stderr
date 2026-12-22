@@ -21,6 +21,7 @@ LL | union U5<T> {
 LL | struct CloneNoCopy;
    | ------------------ doesn't satisfy `CloneNoCopy: Copy`
 ...
+LL |     let u = U5 { a: ManuallyDrop::new(CloneNoCopy) };
 LL |     let w = u.clone();
    |               ^^^^^ method cannot be called on `U5<CloneNoCopy>` due to unsatisfied trait bounds
    |

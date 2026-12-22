@@ -4,6 +4,7 @@ error[E0599]: the method `clone` exists for struct `Box<R>`, but its trait bound
 LL | struct R {
    | -------- doesn't satisfy `R: Clone`
 ...
+LL |     let i = Box::new(R { b: true });
 LL |     let _j = i.clone();
    |                ^^^^^ method cannot be called on `Box<R>` due to unsatisfied trait bounds
    |
