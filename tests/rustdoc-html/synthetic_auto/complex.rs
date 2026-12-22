@@ -19,10 +19,13 @@ mod foo {
     }
 }
 
+// FIXME(#162274): The old auto-trait finder implementation
+// did not work with the new trait solver, so the current impl
+// is very limited and unsatisfactory.
+
 //@ has complex/struct.NotOuter.html
 //@ has - '//*[@id="synthetic-implementations-list"]//*[@class="impl"]//h3[@class="code-header"]' \
-// "impl<'a, T, K> Send for Outer<'a, T, K>where 'a: 'static, <T as MyTrait<'a>>::MyItem: Copy, \
-// T: MyTrait<'a>, K: for<'b> Fn((&'b bool, &'a u8)) -> &'b i8 + ?Sized,"
+// "impl<'a, T, K> Send for Outer<'a, T, K>where Inner<'a, T, K>: Send, K: ?Sized,"
 
 pub use foo::{Foo, Inner as NotInner, MyTrait as NotMyTrait, Outer as NotOuter};
 
