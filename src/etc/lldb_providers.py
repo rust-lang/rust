@@ -1744,14 +1744,26 @@ class StdHashMapSyntheticProvider:
         )
 
         self.valid_indices = []
+        if self.size == 0 or self.size >= capacity or capacity & (capacity - 1):
+            self.size = 0
+            return
+
+        error = SBError()
         for idx in range(capacity):
             address = ctrl.GetValueAsUnsigned() + idx * u8_type_size
             value = ctrl.CreateValueFromAddress(
                 f"ctrl[{idx}]", address, u8_type
-            ).GetValueAsUnsigned()
+            ).GetValueAsUnsigned(error)
+
+            if error.Fail():
+                break
+
             is_present = value & 128 == 0
             if is_present:
                 self.valid_indices.append(idx)
+                if len(self.valid_indices) == self.size:
+                    break
+        self.size = len(self.valid_indices)
 
     def table(self) -> SBValue:
         if self.show_values:
