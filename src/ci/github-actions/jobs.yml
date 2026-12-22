@@ -802,16 +802,14 @@ auto:
     required_python_version: '3.11'
     env:
       SCRIPT: make ci-mingw-x
-      RUST_CONFIGURE_ARGS: --build=x86_64-pc-windows-gnu --target=i686-pc-windows-gnu
+      RUST_CONFIGURE_ARGS: --build=x86_64-pc-windows-gnu --target=i686-pc-windows-gnu --set target.i686-pc-windows-gnu.linker=i686-w64-mingw32-gcc
       LLDB_PATH: ./citools/clang-rust/bin/lldb.exe
-      CARGO_TARGET_I686_PC_WINDOWS_GNU_LINKER: i686-w64-mingw32-gcc
     <<: *job-windows
 
   - name: test-i686-mingw-2
     env:
       SCRIPT: make ci-mingw-bootstrap
-      RUST_CONFIGURE_ARGS: --build=x86_64-pc-windows-gnu --target=i686-pc-windows-gnu
-      CARGO_TARGET_I686_PC_WINDOWS_GNU_LINKER: i686-w64-mingw32-gcc
+      RUST_CONFIGURE_ARGS: --build=x86_64-pc-windows-gnu --target=i686-pc-windows-gnu --set target.i686-pc-windows-gnu.linker=i686-w64-mingw32-gcc
     <<: *job-windows
 
   - name: dist-x86_64-msvc
