@@ -342,7 +342,7 @@ pub(super) fn print_item(
             ItemKind::ProcMacro(m) => {
                 write!(buf, "{}", item_proc_macro(cx, item, m))
             }
-            ItemKind::PrimitiveType(_) => write!(buf, "{}", item_primitive(cx, item)),
+            ItemKind::PrimitiveType(_) => write!(buf, "{}", item_primitive(cx, item, Rc::clone(&sidebar_links))),
             ItemKind::Static(i) => {
                 write!(buf, "{}", item_static(cx, item, i, None))
             }
@@ -2353,10 +2353,12 @@ fn item_proc_macro(cx: &Context<'_>, it: &clean::Item, m: &clean::ProcMacro) -> 
     })
 }
 
-fn item_primitive(cx: &Context<'_>, it: &clean::Item) -> impl fmt::Display {
-    fmt::from_fn(|w| {
+fn item_primitive(cx: &Context<'_>, it: &clean::Item, sidebar_links: Rc<RefCell<Vec<LinkBlock>>>) -> impl fmt::Display {
+    fmt::from_fn(move |w| {
         let def_id = it.item_id.expect_def_id();
         write!(w, "{}", document(cx, it, None, HeadingOffset::H2))?;
+        let sidebar_links = Rc::clone(&sidebar_links);
+        let sidebar_links = Rc::new(RefCell::new(ImplsLinks::new(sidebar_links)));
         if it.name.map(|n| n.as_str() != "reference").unwrap_or(false) {
             write!(
                 w,
@@ -2366,7 +2368,7 @@ fn item_primitive(cx: &Context<'_>, it: &clean::Item) -> impl fmt::Display {
                     it,
                     def_id,
                     AssocItemRender::All,
-                    Rc::new(RefCell::new(Default::default())), // FIXME
+                    sidebar_links,
                 )
             )
         } else {
@@ -2381,7 +2383,7 @@ fn item_primitive(cx: &Context<'_>, it: &clean::Item) -> impl fmt::Display {
                 concrete,
                 synthetic,
                 blanket_impl,
-                &Rc::new(RefCell::new(Default::default())), // FIXME
+                &sidebar_links,
             )
         }
     })
