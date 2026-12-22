@@ -1487,7 +1487,7 @@ impl<'tcx> InferCtxt<'tcx> {
     ) -> Result<ty::Const<'tcx>, ty::UniverseIndex> {
         match self.inner.borrow_mut().const_variables().probe(vid) {
             ConstVariableValue::Known { value } => Ok(value),
-            ConstVariableValue::Unknown { origin: _, universe } => Err(universe),
+            ConstVariableValue::Unknown { universe } => Err(universe),
         }
     }
 

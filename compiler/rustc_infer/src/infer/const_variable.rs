@@ -51,7 +51,7 @@ pub(crate) struct ConstVariableData {
 #[derive(Copy, Clone, Debug)]
 pub(crate) enum ConstVariableValue<'tcx> {
     Known { value: ty::Const<'tcx> },
-    Unknown { origin: ConstVariableOrigin, universe: ty::UniverseIndex },
+    Unknown { universe: ty::UniverseIndex },
 }
 
 impl<'tcx> ConstVariableValue<'tcx> {
@@ -136,8 +136,7 @@ impl<'tcx> ConstVariableTable<'_, 'tcx> {
     ) -> ty::ConstVid {
         let vid = self.storage.values.push(ConstVariableData { origin });
 
-        let u_vid =
-            self.unification_table().new_key(ConstVariableValue::Unknown { origin, universe });
+        let u_vid = self.unification_table().new_key(ConstVariableValue::Unknown { universe });
         debug_assert_eq!(vid, u_vid.vid);
 
         debug!("new_var(vid={:?}, universe={:?}, origin={:?})", vid, universe, origin);
@@ -255,8 +254,8 @@ impl<'tcx> ut::UnifyValue for ConstVariableValue<'tcx> {
 
             // If both sides are *unknown*, it hardly matters, does it?
             (
-                ConstVariableValue::Unknown { origin, universe: universe1 },
-                ConstVariableValue::Unknown { origin: _, universe: universe2 },
+                ConstVariableValue::Unknown { universe: universe1 },
+                ConstVariableValue::Unknown { universe: universe2 },
             ) => {
                 // If we unify two unbound variables, ?T and ?U, then whatever
                 // value they wind up taking (which must be the same value) must
@@ -264,7 +263,7 @@ impl<'tcx> ut::UnifyValue for ConstVariableValue<'tcx> {
                 // universe is the minimum of the two universes, because that is
                 // the one which contains the fewest names in scope.
                 let universe = cmp::min(universe1, universe2);
-                Ok(ConstVariableValue::Unknown { origin, universe })
+                Ok(ConstVariableValue::Unknown { universe })
             }
         }
     }

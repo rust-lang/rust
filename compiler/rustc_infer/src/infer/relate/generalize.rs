@@ -673,10 +673,11 @@ impl<'tcx> TypeRelation<TyCtxt<'tcx>> for Generalizer<'_, 'tcx> {
                         drop(inner);
                         self.relate(u, u)
                     }
-                    ConstVariableValue::Unknown { origin, universe } => {
+                    ConstVariableValue::Unknown { universe } => {
                         if self.for_universe.can_name(universe) {
                             Ok(c)
                         } else {
+                            let origin = variable_table.var_origin(vid);
                             let new_var_id = variable_table.new_var(self.for_universe, origin);
 
                             // See the comment for type inference variables
