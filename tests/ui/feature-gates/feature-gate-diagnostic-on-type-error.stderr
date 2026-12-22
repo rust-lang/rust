@@ -11,6 +11,7 @@ LL | #[diagnostic::on_type_error(note = "custom on_type_error note: expected {ex
 error[E0308]: mismatched types
   --> $DIR/feature-gate-diagnostic-on-type-error.rs:15:15
    |
+LL |     let foo = Foo(String::new());
 LL |     takes_foo(foo);
    |     --------- ^^^ expected `Foo<i32>`, found `Foo<String>`
    |     |

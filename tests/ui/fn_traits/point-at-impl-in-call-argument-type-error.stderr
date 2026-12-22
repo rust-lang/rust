@@ -1,6 +1,7 @@
 error[E0308]: mismatched types
   --> $DIR/point-at-impl-in-call-argument-type-error.rs:9:21
    |
+LL |     let a = A;
 LL |     let b = B::from(a);
    |             ------- ^ expected `B`, found `A`
    |             |

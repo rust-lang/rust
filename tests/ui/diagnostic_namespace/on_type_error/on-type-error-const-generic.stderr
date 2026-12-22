@@ -9,6 +9,8 @@ LL | struct Array<T, const N: usize>([T; N]);
 error[E0308]: mismatched types
   --> $DIR/on-type-error-const-generic.rs:15:28
    |
+LL |     let other: OtherArray<i32, 4> = OtherArray([1, 2, 3, 4]);
+LL |
 LL |     let _: Array<i32, 4> = other;
    |            -------------   ^^^^^ expected `Array<i32, 4>`, found `OtherArray<i32, 4>`
    |            |

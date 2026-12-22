@@ -1,6 +1,8 @@
 error[E0308]: mismatched types
   --> $DIR/on-type-error-lifetime-generic.rs:14:27
    |
+LL |     let other: OtherRef<'_, i32> = OtherRef(&value);
+LL |
 LL |     let _: Ref<'_, i32> = other;
    |            ------------   ^^^^^ expected `Ref<'_, i32>`, found `OtherRef<'_, i32>`
    |            |

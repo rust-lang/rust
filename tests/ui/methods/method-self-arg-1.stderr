@@ -1,6 +1,7 @@
 error[E0308]: mismatched types
   --> $DIR/method-self-arg-1.rs:13:14
    |
+LL |     let x = Foo;
 LL |     Foo::bar(x);
    |     -------- ^ expected `&Foo`, found `Foo`
    |     |
