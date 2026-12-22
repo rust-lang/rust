@@ -15,6 +15,17 @@
 #[unstable(feature = "internal_no_issue", issue = "none", internal)]
 pub struct InternalNoIssue;
 
+//@ has internal_api/index.html '//dt/a[@href="struct.InternalWithoutIssue.html"]' 'InternalWithoutIssue'
+//@ has internal_api/index.html '//dt/a[@href="struct.InternalWithoutIssue.html"]/../span[@class="stab internal"]' 'Internal'
+//@ count internal_api/index.html '//dt/a[@href="struct.InternalWithoutIssue.html"]/../span[@class="stab unstable"]' 0
+
+//@ has internal_api/struct.InternalWithoutIssue.html '//div[@class="stab internal"]//code' 'internal_without_issue'
+//@ has internal_api/struct.InternalWithoutIssue.html '//div[@class="stab internal"]' 'This is an internal API and should not be used.'
+//@ count internal_api/struct.InternalWithoutIssue.html '//div[@class="stab internal"]//a' 0
+//@ count internal_api/struct.InternalWithoutIssue.html '//div[@class="stab unstable"]' 0
+#[unstable(feature = "internal_without_issue", internal)]
+pub struct InternalWithoutIssue;
+
 //@ has internal_api/index.html '//dt/a[@href="struct.InternalWithIssue.html"]' 'InternalWithIssue'
 //@ has internal_api/index.html '//dt/a[@href="struct.InternalWithIssue.html"]/../span[@class="stab internal"]' 'Internal'
 //@ count internal_api/index.html '//dt/a[@href="struct.InternalWithIssue.html"]/../span[@class="stab unstable"]' 0
