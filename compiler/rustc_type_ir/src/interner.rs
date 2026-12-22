@@ -282,7 +282,7 @@ pub trait Interner:
 
     fn with_canonical_param_env_cache<R>(
         self,
-        f: impl FnOnce(&mut CanonicalParamEnvCache<Self>) -> R,
+        f: impl FnOnce(&CanonicalParamEnvCache<Self>) -> R,
     ) -> R;
 
     /// Useful for testing. If a cache entry is replaced, this should
