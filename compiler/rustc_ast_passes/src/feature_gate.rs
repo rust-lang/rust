@@ -393,7 +393,10 @@ impl<'a> Visitor<'a> for PostExpansionVisitor<'a> {
             // Limit `min_specialization` to only specializing functions.
             gate_alt!(
                 &self,
-                self.features.specialization() || (is_fn && self.features.min_specialization()),
+                self.features.specialization()
+                    || (is_fn
+                        && (self.features.min_specialization()
+                            || i.span.allows_unstable(sym::min_specialization))),
                 sym::specialization,
                 i.span,
                 "specialization is experimental"
