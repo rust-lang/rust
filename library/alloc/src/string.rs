@@ -3050,13 +3050,33 @@ impl<T: fmt::Display + ?Sized> SpecToString for T {
     // to try to remove it.
     #[inline]
     default fn spec_to_string(&self) -> String {
-        let mut buf = String::new();
-        let mut formatter =
-            core::fmt::Formatter::new(&mut buf, core::fmt::FormattingOptions::new());
-        // Bypass format_args!() to avoid write_str with zero-length strs
-        fmt::Display::fmt(self, &mut formatter)
-            .expect("a Display implementation returned an error unexpectedly");
-        buf
+        default_to_string(self)
+    }
+}
+
+#[cfg(not(no_global_oom_handling))]
+#[inline]
+fn default_to_string<T: fmt::Display + ?Sized>(value: &T) -> String {
+    let mut buf = String::new();
+    let mut formatter =
+        core::fmt::Formatter::new(&mut buf, core::fmt::FormattingOptions::new());
+    // Bypass format_args!() to avoid write_str with zero-length strs
+    fmt::Display::fmt(value, &mut formatter)
+        .expect("a Display implementation returned an error unexpectedly");
+    buf
+}
+
+#[cfg(not(no_global_oom_handling))]
+impl SpecToString for f32 {
+    fn spec_to_string(&self) -> String {
+        default_to_string(self)
+    }
+}
+
+#[cfg(not(no_global_oom_handling))]
+impl SpecToString for f64 {
+    fn spec_to_string(&self) -> String {
+        default_to_string(self)
     }
 }
 
