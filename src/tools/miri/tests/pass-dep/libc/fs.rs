@@ -1735,7 +1735,7 @@ fn test_fstat() {
     assert_eq!(stat.st_size, 5);
 
     // Ensure fstat64 also works.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     {
         let mut stat = MaybeUninit::<libc::stat64>::uninit();
         errno_check(unsafe { libc::fstat64(fd, stat.as_mut_ptr()) });
