@@ -165,7 +165,7 @@ macro_rules! target_spec_enum {
         }
 
         impl FromStr for $Name {
-            type Err = core::convert::Infallible;
+            type Err = !;
 
             fn from_str(s: &str) -> Result<Self, Self::Err> {
                 Ok(match s {

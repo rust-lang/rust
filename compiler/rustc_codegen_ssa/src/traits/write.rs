@@ -1,5 +1,4 @@
 use std::any::Any;
-use std::convert::Infallible;
 use std::path::PathBuf;
 
 use rustc_data_structures::profiling::SelfProfilerRef;
@@ -78,8 +77,8 @@ pub trait ModuleBufferMethods: Send + Sync {
     fn data(&self) -> &[u8];
 }
 
-impl ModuleBufferMethods for Infallible {
+impl ModuleBufferMethods for ! {
     fn data(&self) -> &[u8] {
-        match *self {}
+        *self as !
     }
 }
