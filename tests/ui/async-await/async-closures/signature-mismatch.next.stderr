@@ -1,0 +1,33 @@
+error[E0277]: the trait bound `for<'a> {async closure@$DIR/signature-mismatch.rs:9:9: 9:23}: AsyncFn(&'a i32)` is not satisfied
+  --> $DIR/signature-mismatch.rs:9:9
+   |
+LL |     foo(async |x: i32| {});
+   |     --- ^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+   |     |
+   |     required by a bound introduced by this call
+   |
+   = help: the trait `for<'a> AsyncFn(&'a i32)` is not implemented for `{async closure@$DIR/signature-mismatch.rs:9:9: 9:23}`
+note: required by a bound in `foo`
+  --> $DIR/signature-mismatch.rs:6:16
+   |
+LL | fn foo(_: impl AsyncFn(&i32)) {}
+   |                ^^^^^^^^^^^^^ required by this bound in `foo`
+
+error[E0277]: the trait bound `for<'a> {async closure@$DIR/signature-mismatch.rs:11:13: 11:21}: AsyncFn(&'a i32)` is not satisfied
+  --> $DIR/signature-mismatch.rs:12:9
+   |
+LL |     foo(c);
+   |     --- ^ unsatisfied trait bound
+   |     |
+   |     required by a bound introduced by this call
+   |
+   = help: the trait `for<'a> AsyncFn(&'a i32)` is not implemented for `{async closure@$DIR/signature-mismatch.rs:11:13: 11:21}`
+note: required by a bound in `foo`
+  --> $DIR/signature-mismatch.rs:6:16
+   |
+LL | fn foo(_: impl AsyncFn(&i32)) {}
+   |                ^^^^^^^^^^^^^ required by this bound in `foo`
+
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0277`.
