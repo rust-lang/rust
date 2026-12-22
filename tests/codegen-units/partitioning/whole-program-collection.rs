@@ -6,6 +6,8 @@
 //@ add-minicore
 //@ aux-build: wpc_inline_dep.rs
 //@ compile-flags: -Zwhole-program-collection -Copt-level=3 -Zinline-mir=no -Ccodegen-units=2
+// gcc reports an error when it can't inline an inline(always) function.
+//@ ignore-backends: gcc
 
 #![crate_type = "bin"]
 #![feature(no_core)]
