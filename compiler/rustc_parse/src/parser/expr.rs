@@ -26,15 +26,14 @@ use rustc_span::{
     BytePos, ErrorGuaranteed, Ident, ParentlessSpan, Pos, Span, Spanned, Symbol, kw, respan, sym,
 };
 use thin_vec::{ThinVec, thin_vec};
-use tracing::instrument;
 
-use super::diagnostics::SnapshotParser;
 use super::pat::{CommaRecoveryMode, Expected, RecoverColon, RecoverComma};
 use super::ty::{AllowPlus, RecoverQPath, RecoverReturnSign};
 use super::{
     AttrWrapper, BlockMode, ClosureSpans, ExpTokenPair, ForceCollect, Parser, PathStyle,
     Restrictions, SemiColonMode, SeqSep, TokenType, Trailing, UsePreAttrPos,
 };
+use crate::parser::diagnostics::Argument;
 use crate::{exp, maybe_recover_from_interpolated_ty_qpath};
 
 pub(super) mod diagnostics;
@@ -91,9 +90,28 @@ impl<'a> Parser<'a> {
         self.parse_expr().map(|value| AnonConst { id: DUMMY_NODE_ID, value })
     }
 
-    /// Parses a sequence of expressions delimited by parentheses.
-    fn parse_expr_paren_seq(&mut self) -> PResult<'a, ThinVec<Box<Expr>>> {
-        self.parse_paren_comma_seq(Self::parse_expr).map(|(r, _)| r)
+    /// Parses a sequence of expressions delimited by parentheses corresponding to call arguments.
+    fn parse_arg_exprs(&mut self) -> PResult<'a, ThinVec<Argument>> {
+        self.parse_paren_comma_seq(|this| {
+            if let Some((ident, _)) = this.token.ident()
+                && this.look_ahead(1, |t| *t == token::Colon)
+            {
+                // Likely named argument. Recover gracefully. The caller of this method is
+                // responsible for emitting an appropriate error.
+                this.bump(); // ident
+                this.bump(); // `:`
+
+                let expr = this.parse_expr()?;
+                this.dcx().span_delayed_bug(
+                    ident.span.to(expr.span),
+                    "named call arguments are not supported",
+                );
+                Ok(Argument::Named(ident, expr))
+            } else {
+                this.parse_expr().map(Argument::Positional)
+            }
+        })
+        .map(|(r, _)| r)
     }
 
     /// Parses an expression, subject to the given restrictions.
@@ -931,16 +949,24 @@ impl<'a> Parser<'a> {
 
     /// Parse a function call expression, `expr(...)`.
     fn parse_expr_fn_call(&mut self, lo: Span, fun: Box<Expr>) -> Box<Expr> {
-        let snapshot = if self.token == token::OpenParen {
-            Some((self.create_snapshot_for_diagnostic(), fun.kind.clone()))
-        } else {
-            None
-        };
         let open_paren = self.token.span;
         let call_depth = self.token_cursor.depth();
 
-        let seq = match self.parse_expr_paren_seq() {
-            Ok(args) => Ok(self.mk_expr(lo.to(self.prev_token.span), self.mk_call(fun, args))),
+        match self.parse_arg_exprs() {
+            Ok(args) => {
+                let span = lo.to(self.prev_token.span);
+                if let Some(guar) = self.deny_named_args_in_fn_call(&args, &fun, lo, open_paren) {
+                    return self.mk_expr_err(span, guar);
+                }
+                let args = args
+                    .into_iter()
+                    .map(|arg| match arg {
+                        Argument::Positional(arg) => arg,
+                        Argument::Named(_, arg) => arg,
+                    })
+                    .collect();
+                self.mk_expr(span, self.mk_call(fun, args))
+            }
             Err(err)
                 if self.is_expected_raw_ref_mut() && self.token_cursor.depth() == call_depth =>
             {
@@ -950,10 +976,6 @@ impl<'a> Parser<'a> {
                 let args = self.recover_raw_ref_call_args(guar);
                 return self.mk_expr(lo.to(self.prev_token.span), self.mk_call(fun, args));
             }
-            Err(err) => Err(err),
-        };
-        match self.maybe_recover_struct_lit_bad_delims(lo, open_paren, seq, snapshot) {
-            Ok(expr) => expr,
             Err(err) => self.recover_seq_parse_error(exp!(OpenParen), exp!(CloseParen), lo, err),
         }
     }
@@ -972,70 +994,6 @@ impl<'a> Parser<'a> {
         }
         let _ = self.eat(exp!(CloseParen));
         args
-    }
-
-    /// If we encounter a parser state that looks like the user has written a `struct` literal with
-    /// parentheses instead of braces, recover the parser state and provide suggestions.
-    #[instrument(skip(self, seq, snapshot), level = "trace")]
-    fn maybe_recover_struct_lit_bad_delims(
-        &mut self,
-        lo: Span,
-        open_paren: Span,
-        seq: PResult<'a, Box<Expr>>,
-        snapshot: Option<(SnapshotParser<'a>, ExprKind)>,
-    ) -> PResult<'a, Box<Expr>> {
-        match (self.may_recover(), seq, snapshot) {
-            (true, Err(err), Some((mut snapshot, ExprKind::Path(None, path)))) => {
-                snapshot.bump(); // `(`
-                match snapshot.parse_struct_fields(path.clone(), false, exp!(CloseParen)) {
-                    Ok((fields, ..)) if snapshot.eat(exp!(CloseParen)) => {
-                        // We are certain we have `Enum::Foo(a: 3, b: 4)`, suggest
-                        // `Enum::Foo { a: 3, b: 4 }` or `Enum::Foo(3, 4)`.
-                        self.restore_snapshot(snapshot);
-                        let close_paren = self.prev_token.span;
-                        let span = lo.to(close_paren);
-                        // filter shorthand fields
-                        let fields: Vec<_> =
-                            fields.into_iter().filter(|field| !field.is_shorthand).collect();
-
-                        let guar = if !fields.is_empty() &&
-                            // `token.kind` should not be compared here.
-                            // This is because the `snapshot.token.kind` is treated as the same as
-                            // that of the open delim in `TokenTreesReader::parse_token_tree`, even
-                            // if they are different.
-                            self.span_to_snippet(close_paren).is_ok_and(|snippet| snippet == ")")
-                        {
-                            err.cancel();
-                            let type_str = pprust::path_to_string(&path);
-                            self.dcx().emit_err(crate::diagnostics::ParenthesesWithStructFields {
-                                span,
-                                braces_for_struct: crate::diagnostics::BracesForStructLiteral {
-                                    first: open_paren,
-                                    second: close_paren,
-                                    r#type: type_str.clone(),
-                                },
-                                no_fields_for_fn: crate::diagnostics::NoFieldsForFnCall {
-                                    r#type: type_str,
-                                    fields: fields
-                                        .into_iter()
-                                        .map(|field| field.span.until(field.expr.span))
-                                        .collect(),
-                                },
-                            })
-                        } else {
-                            err.emit_err()
-                        };
-                        Ok(self.mk_expr_err(span, guar))
-                    }
-                    Ok(_) => Err(err),
-                    Err(err2) => {
-                        err2.cancel();
-                        Err(err)
-                    }
-                }
-            }
-            (_, seq, _) => seq,
-        }
     }
 
     /// Parse an indexing expression `expr[...]`.
@@ -1097,9 +1055,19 @@ impl<'a> Parser<'a> {
 
         if self.check(exp!(OpenParen)) {
             // Method call `expr.f()`
-            let args = self.parse_expr_paren_seq()?;
+            let args = self.parse_arg_exprs()?;
             let fn_span = fn_span_lo.to(self.prev_token.span);
             let span = lo.to(self.prev_token.span);
+            if let Some(guar) = self.deny_named_args(&args) {
+                return Ok(self.mk_expr_err(span, guar));
+            }
+            let args = args
+                .into_iter()
+                .map(|arg| match arg {
+                    Argument::Positional(arg) => arg,
+                    Argument::Named(_, arg) => arg,
+                })
+                .collect();
             Ok(self.mk_expr(
                 span,
                 ExprKind::MethodCall(Box::new(ast::MethodCall {

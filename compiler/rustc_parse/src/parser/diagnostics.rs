@@ -66,6 +66,12 @@ pub(super) fn dummy_arg(ident: Ident, guar: ErrorGuaranteed) -> Param {
     }
 }
 
+/// Function and method call argument expression, accounting for *unsupported* named parameters.
+pub(super) enum Argument {
+    Positional(Box<Expr>),
+    Named(Ident, Box<Expr>),
+}
+
 pub(super) trait RecoverQPath: Sized + 'static {
     const PATH_STYLE: PathStyle = PathStyle::Expr;
     fn to_ty(&self) -> Option<Box<Ty>>;
@@ -880,6 +886,95 @@ impl<'a> Parser<'a> {
                 true
             }
             _ => false,
+        }
+    }
+
+    pub(super) fn deny_named_args(&self, args: &[Argument]) -> Option<ErrorGuaranteed> {
+        let named_args: Vec<_> = args
+            .iter()
+            .filter_map(|arg| match arg {
+                Argument::Named(ident, arg) => Some(ident.span.to(arg.span)),
+                _ => None,
+            })
+            .collect();
+        if named_args.is_empty() {
+            return None;
+        }
+        Some(
+            self.dcx().emit_err(crate::diagnostics::NamedArguments {
+                span: named_args.into(),
+                sugg: crate::diagnostics::NamedArgumentRemoval {
+                    spans: args
+                        .iter()
+                        .filter_map(|arg| match arg {
+                            Argument::Named(ident, arg) => Some(ident.span.until(arg.span)),
+                            _ => None,
+                        })
+                        .collect(),
+                },
+            }),
+        )
+    }
+
+    pub(super) fn deny_named_args_in_fn_call(
+        &self,
+        args: &[Argument],
+        fun: &Expr,
+        lo: Span,
+        open_paren: Span,
+    ) -> Option<ErrorGuaranteed> {
+        let close_paren = self.prev_token.span;
+        let span = lo.to(self.prev_token.span);
+        let named_args: Vec<_> = args
+            .iter()
+            .filter_map(|arg| match arg {
+                Argument::Named(ident, arg) => Some(ident.span.to(arg.span)),
+                _ => None,
+            })
+            .collect();
+        if named_args.is_empty() {
+            return None;
+        }
+        let struct_spans: Vec<Span> = args
+            .iter()
+            .filter_map(|arg| match arg {
+                Argument::Named(ident, arg) => Some(ident.span.to(arg.span)),
+                Argument::Positional(arg)
+                    if let ExprKind::Path(None, path) = &arg.kind
+                        && path.segments.len() == 1 =>
+                {
+                    Some(arg.span)
+                }
+                _ => None,
+            })
+            .collect();
+        if struct_spans.len() == args.len()
+            && let ExprKind::Path(None, path) = &fun.kind
+        {
+            let name =
+                path.segments.iter().map(|s| s.ident.to_string()).collect::<Vec<_>>().join("::");
+            Some(
+                self.dcx().emit_err(crate::diagnostics::ParenthesesWithStructFields {
+                    span,
+                    braces_for_struct: crate::diagnostics::BracesForStructLiteral {
+                        first: open_paren,
+                        second: close_paren,
+                        r#type: name.clone(),
+                    },
+                    no_fields_for_fn: crate::diagnostics::NoFieldsForFnCall {
+                        r#type: name,
+                        fields: args
+                            .iter()
+                            .filter_map(|arg| match arg {
+                                Argument::Named(ident, arg) => Some(ident.span.until(arg.span)),
+                                _ => None,
+                            })
+                            .collect(),
+                    },
+                }),
+            )
+        } else {
+            self.deny_named_args(args)
         }
     }
 
