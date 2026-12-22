@@ -978,9 +978,34 @@ impl<T> [T] {
         );
 
         let ptr = self.as_mut_ptr();
-        // SAFETY: caller has to guarantee that `a < self.len()` and `b < self.len()`
-        unsafe {
-            ptr::swap(ptr.add(a), ptr.add(b));
+
+        // `ptr::swap` stores a `MaybeUninit<T>` on the stack, so avoid it if `T` is large to avoid
+        // stack overflow (at the cost of a branch).
+        if const { size_of::<T>() > 256 } {
+            if a != b {
+                // SAFETY:
+                // * The caller has to guarantee that `a` and `b` are less than `self.len()`, so
+                //   both `pointer::add` operations return pointers that are in-bounds of the
+                //   slice. Since we have a reference to the slice, the resulting pointers are
+                //   therefore valid for reading/writing of at least one `T` (and hence for `1 *
+                //   size_of::<T>()` bytes).
+                // * We have a reference to the slice, so pointers to its elements are properly aligned.
+                // * We checked that `a` and `b` are different, so they differ by at least 1.
+                //   Therefore, `ptr.add(a)` and `ptr.add(b)` differ by at least `size_of::<T>()`
+                //   bytes, so the memory regions do not overlap.
+                unsafe { ptr::swap_nonoverlapping(ptr.add(a), ptr.add(b), 1) };
+            }
+        } else {
+            // SAFETY:
+            // * The caller has to guarantee that `a` and `b` are less than `self.len()`, so both
+            //   `pointer::add` operations return pointers that are in-bounds of the slice. Since
+            //   we have a reference to the slice, the resulting pointers are therefore valid for
+            //   reading/writing.
+            // * Both pointers are derived from the same raw pointer, so they share the same
+            //   provenance. Hence, reading or writing to one does not invalidate the other
+            //   pointer, even if the pointers are equal.
+            // * We have a reference to the slice, so pointers to its elements are properly aligned.
+            unsafe { ptr::swap(ptr.add(a), ptr.add(b)) };
         }
     }
 
