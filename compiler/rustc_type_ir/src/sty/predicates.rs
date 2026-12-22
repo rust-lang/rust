@@ -18,11 +18,7 @@ use crate::{
 /// A statement that can be proven by a trait solver.
 #[derive_where(Clone, Copy, PartialEq, Eq, Hash; I: Interner)]
 #[cfg_attr(feature = "nightly", derive(StableHash_NoContext))]
-#[cfg_attr(
-    feature = "nightly",
-    cfg_attr(bootstrap, rustc_pass_by_value),
-    cfg_attr(not(bootstrap), lint::pass_by_value)
-)]
+#[cfg_attr(feature = "nightly", lint::pass_by_value)]
 #[derive(GenericTypeVisitable, Lift_Generic)]
 pub struct Predicate<I: Interner>(pub I::InternedPredicateKind);
 
@@ -158,11 +154,7 @@ impl<I: Interner> IntoKind for Predicate<I> {
 /// predicates of kind `PredicateKind::Clause`.
 #[derive_where(Clone, Copy, PartialEq, Eq, Hash; I: Interner)]
 #[cfg_attr(feature = "nightly", derive(StableHash_NoContext))]
-#[cfg_attr(
-    feature = "nightly",
-    cfg_attr(bootstrap, rustc_pass_by_value),
-    cfg_attr(not(bootstrap), lint::pass_by_value)
-)]
+#[cfg_attr(feature = "nightly", lint::pass_by_value)]
 #[derive(GenericTypeVisitable, Lift_Generic)]
 pub struct Clause<I: Interner>(Predicate<I>);
 
