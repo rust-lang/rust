@@ -261,7 +261,7 @@ fn default_hook(info: &PanicHookInfo<'_>) {
     let msg = payload_as_str(info.payload());
 
     let write = #[optimize(size)]
-    |err: &mut dyn crate::io::Write| {
+    |err: &mut dyn backtrace::PanicOutput| {
         // Use a lock to prevent mixed output in multithreading context.
         // Some platforms also require it when printing a backtrace, like `SymFromAddr` on Windows.
         let mut lock = backtrace::lock();
@@ -275,7 +275,7 @@ fn default_hook(info: &PanicHookInfo<'_>) {
             let mut buffer = [0u8; 512];
             let mut cursor = crate::io::Cursor::new(&mut buffer[..]);
 
-            let write_msg = |dst: &mut dyn crate::io::Write| {
+            let write_msg = |dst: &mut dyn backtrace::PanicOutput| {
                 // We add a newline to ensure the panic message appears at the start of a line.
                 writeln!(dst, "\nthread '{name}' ({tid}) panicked at {location}:\n{msg}")
             };
