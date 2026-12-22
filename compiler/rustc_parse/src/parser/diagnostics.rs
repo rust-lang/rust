@@ -2852,6 +2852,14 @@ impl<'a> Parser<'a> {
                 comma_spans.into_iter().map(|span| (span, " |".to_string())).collect(),
                 Applicability::MachineApplicable,
             );
+            // `CommaRecoveryMode::EitherTupleOrPipe` is only ever reached while parsing a
+            // match arm's pattern (see `parse_arm` in `parser/expr.rs`), so a comma straight
+            // after the pattern is also plausibly a forgotten `=>` before the arm's body.
+            err.multipart_suggestion(
+                "...or try adding an arm",
+                vec![(comma_span.shrink_to_lo(), " => {}".to_string())],
+                Applicability::MaybeIncorrect,
+            );
         }
         Err(err)
     }

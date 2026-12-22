@@ -1,4 +1,5 @@
 //@ run-rustfix
+//@ rustfix-only-machine-applicable
 
 // Regression test for issue #143330.
 // Ensure we suggest to replace only the intended coma with a bar, not all commas in the pattern.
@@ -13,6 +14,7 @@ fn main() {
         //~^ ERROR unexpected `,` in pattern
         //~| HELP try adding parentheses to match on a tuple...
         //~| HELP ...or a vertical bar to match on alternative
+        //~| HELP ...or try adding an arm
         _ => todo!(),
     }
 }

@@ -1,5 +1,5 @@
 error: unexpected `,` in pattern
-  --> $DIR/only-replace-intended-coma-not-all-in-pattern.rs:12:30
+  --> $DIR/only-replace-intended-coma-not-all-in-pattern.rs:13:30
    |
 LL |         Foo { x: 2, ch: ',' }, Foo { x: 3, ch: '@' } => (),
    |                              ^
@@ -13,6 +13,10 @@ help: ...or a vertical bar to match on alternatives
 LL -         Foo { x: 2, ch: ',' }, Foo { x: 3, ch: '@' } => (),
 LL +         Foo { x: 2, ch: ',' } | Foo { x: 3, ch: '@' } => (),
    |
+help: ...or try adding an arm
+   |
+LL |         Foo { x: 2, ch: ',' } => {}, Foo { x: 3, ch: '@' } => (),
+   |                               +++++
 
 error: aborting due to 1 previous error
 

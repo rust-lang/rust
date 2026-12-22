@@ -13,6 +13,10 @@ help: ...or a vertical bar to match on alternatives
 LL -         Some(_),
 LL +         Some(_) |
    |
+help: ...or try adding an arm
+   |
+LL |         Some(_) => {},
+   |                 +++++
 
 error[E0658]: `!` patterns are experimental
   --> $DIR/feature-gate-never_patterns.rs:8:24

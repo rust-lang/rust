@@ -18,12 +18,14 @@ fn main() {
         //~^ ERROR unexpected `,` in pattern
         //~| HELP try adding parentheses to match on a tuple
         //~| HELP or a vertical bar to match on alternative
+        //~| HELP or try adding an arm
     }
     match Some(false) {
         Some(_),
         //~^ ERROR unexpected `,` in pattern
         //~| HELP try adding parentheses to match on a tuple
         //~| HELP or a vertical bar to match on alternative
+        //~| HELP or try adding an arm
         _ => {}
     }
     match Some(false) {

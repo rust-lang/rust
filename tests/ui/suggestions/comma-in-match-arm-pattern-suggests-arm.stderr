@@ -1,0 +1,22 @@
+error: unexpected `,` in pattern
+  --> $DIR/comma-in-match-arm-pattern-suggests-arm.rs:8:13
+   |
+LL |         None,
+   |             ^
+   |
+help: try adding parentheses to match on a tuple...
+   |
+LL |         (None,)
+   |         +     +
+help: ...or a vertical bar to match on alternatives
+   |
+LL -         None,
+LL +         None |
+   |
+help: ...or try adding an arm
+   |
+LL |         None => {},
+   |              +++++
+
+error: aborting due to 1 previous error
+
