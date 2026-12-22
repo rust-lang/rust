@@ -1,8 +1,12 @@
-//@ revisions: local domain global
+//@ revisions: local domain global binary library
+//@[binary] compile-flags: -Zcoherence-mode=domain=g
+//@[library] compile-flags: -Zcoherence-mode=domain=g
 //@[local] compile-flags: -Zcoherence-mode=domain=g
 //@[domain] compile-flags: -Zcoherence-mode=domain=g
 //@[global] compile-flags: -Zcoherence-mode=global
+//@ no-prefer-dynamic
 
+#![crate_type = "rlib"]
 #![feature(auto_traits)]
 
 pub auto trait Auto {}

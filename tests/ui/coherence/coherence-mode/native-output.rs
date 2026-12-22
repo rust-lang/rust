@@ -1,0 +1,14 @@
+//@ revisions: local domain global inherited
+//@[local] compile-flags: -Zcoherence-mode=crate --crate-type=staticlib
+//@[domain] compile-flags: -Zcoherence-mode=domain=g --crate-type=staticlib
+//@[global] compile-flags: -Zcoherence-mode=global --crate-type=cdylib
+//@[inherited] compile-flags: --crate-type=rlib,staticlib
+//@[inherited] aux-build: other_domain.rs
+//@ check-pass
+
+// For coherence domains, we *defer* checking for impl overlaps. This means that
+// we can't allow extended coherence in crates that are used as native libraries.
+// For now, error unless a crate type is a binary or an rlib.
+
+#[cfg(inherited)]
+extern crate other_domain;

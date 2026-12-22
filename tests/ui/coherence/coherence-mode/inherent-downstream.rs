@@ -20,4 +20,8 @@ fn main() {
     //[local]~^ ERROR no method named `distinct`
     assert_eq!(domain_base::Generic(4u16).distinct(), 4);
     //[local]~^ ERROR no method named `distinct`
+
+    // Since u8 does not implement DomainTrait, only the concrete method applies.
+    #[cfg(not(local))]
+    assert_eq!(domain_base::Generic(3u8).conditional(), 1);
 }
