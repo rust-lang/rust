@@ -532,7 +532,7 @@ auto:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
       DIST_REQUIRE_ALL_TOOLS: 1
       CODEGEN_BACKENDS: llvm,cranelift
-    <<: *job-macos-15
+    <<: *job-macos-26
 
   - name: dist-apple-various
     env:
@@ -569,7 +569,7 @@ auto:
       MACOSX_DEPLOYMENT_TARGET: 10.12
       MACOSX_STD_DEPLOYMENT_TARGET: 10.12
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
-    <<: *job-macos-15
+    <<: *job-macos-26
 
   - name: dist-aarch64-apple
     env:
@@ -593,7 +593,7 @@ auto:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
       DIST_REQUIRE_ALL_TOOLS: 1
       CODEGEN_BACKENDS: llvm,cranelift
-    <<: *job-macos-15
+    <<: *job-macos-26
 
   - name: test-aarch64-apple-1
     env:
