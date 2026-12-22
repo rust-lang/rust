@@ -474,33 +474,39 @@ mod no_implicit_prelude {
 
 // Cannot feed "2700" to `#[macro_escape]` without signaling an error.
 #[macro_escape]
-//~^ WARN `#[macro_escape]` is a deprecated synonym for `#[macro_use]`
+//~^ WARN the `macro_escape` attribute is deprecated
+//~| NOTE `#[warn(deprecated)]` on by default
+//~| HELP use the `macro_use` attribute instead
 mod macro_escape {
     mod inner { #![macro_escape] }
-    //~^ WARN `#[macro_escape]` is a deprecated synonym for `#[macro_use]`
-    //~| HELP try an outer attribute: `#[macro_use]`
+    //~^ WARN the `macro_escape` attribute is deprecated
+    //~| HELP use the `macro_use` attribute instead
 
     #[macro_escape] fn f() { }
     //~^ WARN attribute cannot be used on
-//~| WARN previously accepted
+    //~| WARN the `macro_escape` attribute is deprecated
+    //~| WARN previously accepted
     //~| HELP can be applied to
     //~| HELP remove the attribute
 
     #[macro_escape] struct S;
     //~^ WARN attribute cannot be used on
-//~| WARN previously accepted
+    //~| WARN the `macro_escape` attribute is deprecated
+    //~| WARN previously accepted
     //~| HELP can be applied to
     //~| HELP remove the attribute
 
     #[macro_escape] type T = S;
     //~^ WARN attribute cannot be used on
-//~| WARN previously accepted
+    //~| WARN the `macro_escape` attribute is deprecated
+    //~| WARN previously accepted
     //~| HELP can be applied to
     //~| HELP remove the attribute
 
     #[macro_escape] impl S { }
     //~^ WARN attribute cannot be used on
-//~| WARN previously accepted
+    //~| WARN the `macro_escape` attribute is deprecated
+    //~| WARN previously accepted
     //~| HELP can be applied to
     //~| HELP remove the attribute
 }

@@ -1,20 +1,20 @@
-error: arguments to `macro_use` are not allowed here
-  --> $DIR/issue-43106-gating-of-macro_use.rs:14:17
-   |
-LL |     mod inner { #![macro_use(my_macro)] }
-   |                 ^^^^^^^^^^^^^^^^^^^^^^^
-
-error: arguments to `macro_use` are not allowed here
-  --> $DIR/issue-43106-gating-of-macro_use.rs:11:1
-   |
-LL | #[macro_use(my_macro)]
-   | ^^^^^^^^^^^^^^^^^^^^^^
-
-error: arguments to `macro_use` are not allowed here
-  --> $DIR/issue-43106-gating-of-macro_use.rs:6:1
+error: `macro_use` on modules does not accept any arguments
+  --> $DIR/issue-43106-gating-of-macro_use.rs:6:13
    |
 LL | #![macro_use(my_macro)]
-   | ^^^^^^^^^^^^^^^^^^^^^^^
+   |             ^^^^^^^^^^
+
+error: `macro_use` on modules does not accept any arguments
+  --> $DIR/issue-43106-gating-of-macro_use.rs:11:12
+   |
+LL | #[macro_use(my_macro)]
+   |            ^^^^^^^^^^
+
+error: `macro_use` on modules does not accept any arguments
+  --> $DIR/issue-43106-gating-of-macro_use.rs:14:29
+   |
+LL |     mod inner { #![macro_use(my_macro)] }
+   |                             ^^^^^^^^^^
 
 error[E0539]: malformed `macro_use` attribute input
   --> $DIR/issue-43106-gating-of-macro_use.rs:17:7

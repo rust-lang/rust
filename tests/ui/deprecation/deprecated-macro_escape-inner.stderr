@@ -1,10 +1,15 @@
-warning: `#[macro_escape]` is a deprecated synonym for `#[macro_use]`
+warning: the `macro_escape` attribute is deprecated
   --> $DIR/deprecated-macro_escape-inner.rs:4:5
    |
 LL |     #![macro_escape]
    |     ^^^^^^^^^^^^^^^^
    |
-   = help: try an outer attribute: `#[macro_use]`
+   = note: `#[warn(deprecated)]` on by default
+help: use the `macro_use` attribute instead
+   |
+LL -     #![macro_escape]
+LL +     #![macro_use]
+   |
 
 warning: 1 warning emitted
 
