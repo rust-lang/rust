@@ -66,11 +66,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let result = ecx.opendir(name)?;
                 ecx.write_scalar(result, dest)?;
             }
-            "readdir$INODE64" => {
-                let [dirp] = &ecx
-                    .check_shim_sig(shim_sig!(extern "C" fn(*_) -> *_), (link_name, abi, args))?;
-                ecx.readdir(dirp, dest, "dirent")?;
-            }
             "realpath$DARWIN_EXTSN" => {
                 let [path, resolved_path] = &ecx.check_shim_sig(
                     shim_sig!(extern "C" fn(*_, *_) -> *_),

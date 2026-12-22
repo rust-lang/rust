@@ -377,24 +377,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             }
 
             // File and file system access
-            "open" => {
-                // `open` is variadic, the third argument is only present when the second argument
-                // has O_CREAT (or on linux O_TMPFILE, but miri doesn't support that) set
-                let ([path_raw, flag], varargs) = ecx.check_shim_sig_variadic(
-                    shim_sig!(extern "C" fn(*_, i32, ...) -> i32),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.open(None, &path_raw, &flag, varargs)?;
-                ecx.write_scalar(result, dest)?;
-            }
-            "openat" => {
-                let ([dirfd, path_raw, flag], varargs) = ecx.check_shim_sig_variadic(
-                    shim_sig!(extern "C" fn(i32, *_, i32, ...) -> i32),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.open(Some(&dirfd), &path_raw, &flag, varargs)?;
-                ecx.write_scalar(result, dest)?;
-            }
             "unlink" => {
                 let [path] = &ecx
                     .check_shim_sig(shim_sig!(extern "C" fn(*_) -> i32), (link_name, abi, args))?;
@@ -505,11 +487,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let result = ecx.closedir(dirp)?;
                 ecx.write_scalar(result, dest)?;
             }
-            "readdir" => {
-                let [dirp] = &ecx
-                    .check_shim_sig(shim_sig!(extern "C" fn(*_) -> *_), (link_name, abi, args))?;
-                ecx.readdir(dirp, dest, "dirent")?;
-            }
             "dirfd" => {
                 let [dirp] = &ecx
                     .check_shim_sig(shim_sig!(extern "C" fn(*_) -> i32), (link_name, abi, args))?;
@@ -551,27 +528,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 ecx.read_scalar(advice)?.to_i32()?;
                 // fadvise is only informational, we can ignore it.
                 ecx.write_int(0, dest)?;
-            }
-
-            "posix_fallocate" => {
-                // posix_fallocate is not supported by macos.
-                ecx.check_target_os(
-                    &[Os::Linux, Os::FreeBsd, Os::Solaris, Os::Illumos, Os::Android],
-                    link_name,
-                )?;
-
-                let [fd, offset, len] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, libc::off_t, libc::off_t) -> i32),
-                    (link_name, abi, args),
-                )?;
-
-                let fd = ecx.read_scalar(fd)?.to_i32()?;
-                // We don't support platforms which have libc::off_t bigger than 64 bits.
-                let offset = ecx.read_int::<i64>(offset)?;
-                let len = ecx.read_int::<i64>(len)?;
-
-                let result = ecx.posix_fallocate(fd, offset, len)?;
-                ecx.write_scalar(result, dest)?;
             }
 
             "realpath" => {

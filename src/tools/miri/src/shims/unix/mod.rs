@@ -64,6 +64,10 @@ pub fn register_shims<'tcx>(tcx: TyCtxt<'tcx>, shims: &mut ShimTable<'tcx>) {
     // eventfd.rs
     MiriInterpCx::register_eventfd(tcx, shims);
     // fs.rs
+    MiriInterpCx::register_open(tcx, shims);
+    MiriInterpCx::register_open64(tcx, shims);
+    MiriInterpCx::register_openat(tcx, shims);
+    MiriInterpCx::register_openat64(tcx, shims);
     MiriInterpCx::register_copy_file_range(tcx, shims);
     MiriInterpCx::register_fstat(tcx, shims);
     MiriInterpCx::register_fstat64(tcx, shims);
@@ -79,6 +83,14 @@ pub fn register_shims<'tcx>(tcx: TyCtxt<'tcx>, shims: &mut ShimTable<'tcx>) {
     MiriInterpCx::register_lseek64(tcx, shims);
     MiriInterpCx::register_ftruncate(tcx, shims);
     MiriInterpCx::register_ftruncate64(tcx, shims);
+    MiriInterpCx::register_posix_fallocate(tcx, shims);
+    MiriInterpCx::register_posix_fallocate64(tcx, shims);
+    MiriInterpCx::register_fallocate(tcx, shims);
+    MiriInterpCx::register_fallocate64(tcx, shims);
+    MiriInterpCx::register_sync_file_range(tcx, shims);
+    MiriInterpCx::register_readdir(tcx, shims);
+    MiriInterpCx::register_readdir64(tcx, shims);
+    MiriInterpCx::register_readdir_inode64(tcx, shims);
     // fd.rs
     MiriInterpCx::register_fcntl(tcx, shims);
     MiriInterpCx::register_read(tcx, shims);
