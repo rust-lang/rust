@@ -596,7 +596,12 @@ impl FileDesc {
                 }
                 Ok(())
             },
-            any(target_os = "espidf", target_os = "horizon", target_os = "vita", target_os = "qurt") => {
+            any(
+                target_os = "espidf",
+                target_os = "horizon",
+                target_os = "vita",
+                target_os = "qurt"
+            ) => {
                 // FD_CLOEXEC is not supported in ESP-IDF, Horizon OS, Vita, and QuRT but there's no need to,
                 // because none of them supports spawning processes.
                 Ok(())
