@@ -1084,6 +1084,7 @@ pub(crate) fn encode_integer_62(x: u64) -> String {
 }
 
 pub(crate) fn push_ident(ident: &str, output: &mut String) {
+    let ident = ident.trim_prefix("r#");
     let mut use_punycode = false;
     for b in ident.bytes() {
         match b {

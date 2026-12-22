@@ -3163,6 +3163,17 @@ impl Symbol {
         matches!(self, sym::RawCrate | sym::RawSelfLower | sym::RawSelfUpper | sym::RawSuper)
     }
 
+    /// For raw keyword identifiers, returns the corresponding keyword without the `r#` prefix.
+    pub fn without_raw_prefix(self) -> Symbol {
+        match self {
+            sym::RawCrate => kw::Crate,
+            sym::RawSelfLower => kw::SelfLower,
+            sym::RawSelfUpper => kw::SelfUpper,
+            sym::RawSuper => kw::Super,
+            _ => self,
+        }
+    }
+
     /// Returns `true` if this symbol can be a raw identifier.
     pub fn can_be_raw(self) -> bool {
         self != sym::empty && self != kw::Underscore && !self.is_path_segment_keyword()
