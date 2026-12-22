@@ -48,7 +48,7 @@ pub fn getcwd() -> io::Result<PathBuf> {
     }
 }
 
-#[cfg(any(target_os = "espidf", target_os = "qurt"))]
+#[cfg(target_os = "espidf")]
 pub fn chdir(_p: &path::Path) -> io::Result<()> {
     crate::sys::pal::unsupported()
 }
@@ -385,7 +385,7 @@ pub fn current_exe() -> io::Result<PathBuf> {
     path.canonicalize()
 }
 
-#[cfg(any(target_os = "espidf", target_os = "horizon", target_os = "vita", target_os = "qurt"))]
+#[cfg(any(target_os = "espidf", target_os = "horizon", target_os = "vita"))]
 pub fn current_exe() -> io::Result<PathBuf> {
     crate::sys::pal::unsupported()
 }

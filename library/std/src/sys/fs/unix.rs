@@ -1188,6 +1188,7 @@ impl OpenOptions {
         self.nofollow = nofollow;
     }
     #[cfg(not(any(target_os = "wasi", target_os = "web")))]
+    #[cfg_attr(target_os = "qurt", expect(dead_code))]
     pub fn nonblocking(&mut self, nonblocking: bool) {
         self.nonblocking = nonblocking;
     }
@@ -1653,6 +1654,7 @@ impl File {
     }
 
     #[cfg(not(any(target_os = "wasi", target_os = "web")))]
+    #[cfg_attr(target_os = "qurt", expect(dead_code))]
     pub fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
         self.0.set_nonblocking(nonblocking)
     }
