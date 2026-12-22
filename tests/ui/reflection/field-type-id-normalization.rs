@@ -7,11 +7,11 @@ use std::any::TypeId;
 
 const N: usize = 2;
 
-struct Primitive(u8);
-struct Literal([u8; 2]);
-struct Named([u8; N]);
-struct Expression([u8; 1 + 1]);
-struct Generic<const N: usize>([u8; N]);
+struct Primitive(pub u8);
+struct Literal(pub [u8; 2]);
+struct Named(pub [u8; N]);
+struct Expression(pub [u8; 1 + 1]);
+struct Generic<const N: usize>(pub [u8; N]);
 
 trait Trait {
     type Assoc;
@@ -21,7 +21,7 @@ impl Trait for () {
     type Assoc = u8;
 }
 
-struct Associated(<() as Trait>::Assoc);
+struct Associated(pub <() as Trait>::Assoc);
 
 macro_rules! check {
     ($container:ty, $field:ty) => {{

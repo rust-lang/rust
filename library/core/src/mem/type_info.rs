@@ -1,5 +1,45 @@
 //! MVP for exposing compile-time information about types in a
 //! runtime or const-eval processable way.
+//!
+//! # Field/Variant order
+//!
+//! The reflection API only exposes the fields and variants of `struct`s, `enum`s and `union`s
+//! sorted **alphabetically** by their names.
+//!
+//! ```
+//! enum Enum {
+//!     Foo,  // variant index == 1, since `Foo` comes second in alphabetic order
+//!     Bar { // variant index == 0, since `Bar` comes first in alphabetic order
+//!         a: (), // field index == 0 in `Bar`, since `a` comes first in alphabetic order
+//!         b: (), // field index == 1 in `Bar`, since `b` comes second in alphabetic order
+//!     }
+//! }
+//! ```
+//!
+//! When using macros to generate fields or variants, it can occur that multiple fields have the same name
+//! but from different [hygiene contexts](https://lukaswirth.dev/tlborm/syntax-extensions/hygiene.html).
+//!
+//! ```
+//! #![feature(decl_macro)]
+//!
+//! macro struct_with_x($field:ident) {
+//!     struct Struct {
+//!         $field: u32,
+//!         x: u32,
+//!     }
+//! }
+//!
+//! // This expands to `struct Struct { x: u32, x: u32 }`, but the two
+//! // fields have different hygiene contexts and are thus distinct.
+//! struct_with_x!(x);
+//! ```
+//!
+//! <div class="warning">
+//! For fields and variants of the same name, originating from different hygiene contexts,
+//! the sorting by their names still preserves the original order. Consumers must not rely
+//! on this order, as it could change between compilations!
+//! </div>
+//!
 
 use crate::any::TypeId;
 use crate::marker::{DiscriminantKind, PointeeSized};
@@ -414,7 +454,8 @@ impl TypeId {
 
     /// Returns the number of variants of the type represented by this `TypeId`.
     ///
-    /// For enums, this is the number of variants. For structs and unions, this is always 1.
+    /// For enums, this is the number of variants.
+    /// For structs and unions, this is always 1.
     ///
     /// ```
     /// #![feature(type_info)]
@@ -454,23 +495,17 @@ impl TypeId {
     ///     #[non_exhaustive]
     ///     Struct { x: u32, y: u32, z: String },
     /// }
+    /// assert_eq!(const { TypeId::of::<Enum>().variant(0).name() }, "Struct");
     /// assert_eq!(const { TypeId::of::<Enum>().variant(1).name() }, "Tuple");
-    /// assert_eq!(const { TypeId::of::<Enum>().variant(2).name() }, "Struct");
     ///
+    /// assert_eq!(const { TypeId::of::<Enum>().variant(0).non_exhaustive() }, true);
     /// assert_eq!(const { TypeId::of::<Enum>().variant(1).non_exhaustive() }, false);
-    /// assert_eq!(const { TypeId::of::<Enum>().variant(2).non_exhaustive() }, true);
     /// ```
     ///
-    /// The variant index refer to the source order index of a variant in a type.
+    /// For information about the order in which variants are exposed, see [Field/Variant order](self#fieldvariant-order).
     ///
-    /// Variant indexes are always `0..variant_count`, regardless of any custom discriminants that may have been defined.
-    ///
-    /// ```
-    /// enum Enum {
-    ///     Foo,  // variant index == 0
-    ///     Bar,  // variant index == 1
-    /// }
-    /// ```
+    /// For enums, variant indices are always `0..variant_count`, regardless of any custom discriminants that may have been defined.
+    /// `struct`s, `tuples`, and `union`s are considered to have a single variant with variant index zero.
     ///
     /// Calling variant on the TypeId for a struct will be treated as a compile-time error. The same
     /// is true for out-of-bounds indexing on an enum.
@@ -501,7 +536,7 @@ impl TypeId {
         VariantId { base: self, variant: variant_index }
     }
 
-    /// Returns the number of fields at the given `variant_index` of the type represented by this `TypeId`.
+    /// Returns the number of public fields at the given `variant_index` of the type represented by this `TypeId`.
     ///
     /// ```
     /// #![feature(type_info)]
@@ -510,32 +545,26 @@ impl TypeId {
     /// assert_eq!(const { TypeId::of::<u32>().fields(0) }, 0);
     ///
     /// struct Point {
-    ///     x: u32,
+    ///     pub x: u32,
     ///     y: u32,
+    ///     pub z: u16,
     /// }
     /// assert_eq!(const { TypeId::of::<Point>().fields(0) }, 2);
     ///
-    /// enum Enum {
+    /// pub enum Enum {
     ///     Unit,
     ///     Tuple(u32, u64),
     ///     Struct { x: u32, y: u32, z: String },
     /// }
-    /// assert_eq!(const { TypeId::of::<Enum>().fields(0) }, 0);
+    /// assert_eq!(const { TypeId::of::<Enum>().fields(0) }, 3);
     /// assert_eq!(const { TypeId::of::<Enum>().fields(1) }, 2);
-    /// assert_eq!(const { TypeId::of::<Enum>().fields(2) }, 3);
+    /// assert_eq!(const { TypeId::of::<Enum>().fields(2) }, 0);
     /// ```
     ///
-    /// The variant index refers to the source order index of a variant in a type.
+    /// For information about the order in which variants are exposed, see [Field/Variant order](self#fieldvariant-order).
     ///
-    /// For enums, these are always `0..variant_count`, regardless of any custom discriminants that may have been defined.
-    /// `struct`s, `tuples`, and `unions`s are considered to have a single variant with variant index zero.
-    ///
-    /// ```
-    /// enum Number {
-    ///     Seven = 7, // variant index == 0
-    ///     Six = 6,   // variant index == 1
-    /// }
-    /// ```
+    /// For enums, variant indices are always `0..variant_count`, regardless of any custom discriminants that may have been defined.
+    /// `struct`s, `tuples`, and `union`s are considered to have a single variant with variant index zero.
     ///
     /// Out-of-bounds indexing will be treated as a compile-time error.
     ///
@@ -544,8 +573,8 @@ impl TypeId {
     /// # use std::any::TypeId;
     /// #
     /// # struct Point {
-    /// #     x: u32,
-    /// #     y: u32,
+    /// #     pub x: u32,
+    /// #     pub y: u32,
     /// # }
     /// # enum Enum {
     /// #     Unit,
@@ -568,45 +597,38 @@ impl TypeId {
         intrinsics::reflection::type_id_fields(self, variant_index)
     }
 
-    /// Returns the field representing type at the given index of the type represented by this `TypeId`.
+    /// Returns the field representing type at the given public index of the type represented by this `TypeId`.
     ///
     /// ```
     /// #![feature(type_info)]
     /// use std::any::TypeId;
     ///
     /// struct Point {
-    ///     x: u32,
+    ///     pub x: u32,
     ///     y: u32,
+    ///     pub z: u16,
     /// }
-    /// assert_eq!(const { TypeId::of::<Point>().field(0, 0).type_id() }, TypeId::of::<u32>());
-    /// assert_eq!(const { TypeId::of::<Point>().field(0, 1).type_id() }, TypeId::of::<u32>());
+    /// assert_eq!(const { TypeId::of::<Point>().field(0, 0).type_id() }, TypeId::of::<u32>()); // `x` field
+    /// assert_eq!(const { TypeId::of::<Point>().field(0, 1).type_id() }, TypeId::of::<u16>()); // `z` field
     ///
-    /// enum Enum {
+    /// pub enum Enum {
     ///     Unit,
     ///     Tuple(u32, u64),
     ///     Struct { x: u32, y: u32, z: String },
     /// }
+    /// assert_eq!(const { TypeId::of::<Enum>().field(0, 2).type_id() }, TypeId::of::<String>());
     /// assert_eq!(const { TypeId::of::<Enum>().field(1, 0).type_id() }, TypeId::of::<u32>());
-    /// assert_eq!(const { TypeId::of::<Enum>().field(2, 2).type_id() }, TypeId::of::<String>());
     /// ```
     ///
-    /// The variant index and field index refer to the source order index of a variant in a type and
-    /// the source order index of a field in a variant, respectively.
+    /// This API can only be used to query **public** fields.
+    /// For information about the order in which fields and variants are exposed, see
+    /// [Field/Variant order](self#fieldvariant-order).
     ///
     /// For enums, variant indexes are always `0..variant_count`, regardless of any custom discriminants that may have been defined.
-    /// `struct`s, `tuples`, and `unions`s are considered to have a single variant with variant index zero.
+    /// `struct`s, `tuples`, and `union`s are considered to have a single variant with variant index zero.
     ///
-    /// As for field indexes, they may not be the same as the layout order for `repr(Rust)` types, but they are for `repr(C)` types.
-    ///
-    /// ```
-    /// enum Enum {
-    ///     Foo,  // variant index == 0
-    ///     Bar { // variant index == 1
-    ///         a: (), // field index == 0 in `Bar`
-    ///         b: (), // field index == 1 in `Bar`
-    ///     }
-    /// }
-    /// ```
+    /// As for field indexes, they are always `0..public_field_count`, where `public_field_count` is the amount of fields
+    /// which are publicly accessible.
     ///
     /// Out-of-bounds indexing will be treated as a compile-time error.
     ///
@@ -615,17 +637,17 @@ impl TypeId {
     /// # use std::any::TypeId;
     /// #
     /// # struct Point {
-    /// #     x: u32,
-    /// #     y: u32,
+    /// #     pub x: u32,
+    /// #     pub y: u32,
     /// # }
-    /// # enum Enum {
+    /// # pub enum Enum {
     /// #     Unit,
     /// #     Tuple(u32, u64),
     /// #     Struct { x: u32, y: u32, z: String },
     /// # }
     /// const {
     ///     _ = TypeId::of::<Point>().field(0, 10); // error: indexing out of bounds: the len is 2 but the index is 10
-    ///     _ = TypeId::of::<Enum>().field(2, 10); // error: indexing out of bounds: the len is 3 but the index is 10
+    ///     _ = TypeId::of::<Enum>().field(0, 10); // error: indexing out of bounds: the len is 3 but the index is 10
     /// }
     /// ```
     #[unstable(feature = "type_info", issue = "146922")]
@@ -1149,8 +1171,8 @@ impl FieldId {
     /// use std::any::TypeId;
     ///
     /// struct Point {
-    ///     x: u32,
-    ///     y: u32,
+    ///     pub x: u32,
+    ///     pub y: u32,
     /// }
     /// assert_eq!(
     ///     const { TypeId::of::<Point>().field(0, 0).type_id() },
@@ -1171,8 +1193,8 @@ impl FieldId {
     /// use std::any::TypeId;
     ///
     /// struct Point {
-    ///     x: u32,
-    ///     y: u32,
+    ///     pub x: u32,
+    ///     pub y: u32,
     /// }
     /// assert_eq!(
     ///     const { TypeId::of::<Point>().field(0, 0).name() },
@@ -1194,7 +1216,7 @@ impl FieldId {
     /// struct A {
     ///     #[doc = "first"]
     ///     /// second
-    ///     first: u8,
+    ///     pub first: u8,
     /// }
     ///
     /// assert_eq!(const { TypeId::of::<A>().field(0, 0).docs() }, ["first", " second"]);
@@ -1214,8 +1236,8 @@ impl FieldId {
     ///
     /// #[repr(C)]
     /// struct Point {
-    ///     x: u32,
-    ///     y: u32,
+    ///     pub x: u32,
+    ///     pub y: u32,
     /// }
     /// assert_eq!(
     ///     const { TypeId::of::<Point>().field(0, 1).offset() },
@@ -1242,7 +1264,7 @@ impl FieldId {
     /// struct A {
     ///     #[foo::a(1, false)]
     ///     #[foo::bar=123]
-    ///     first: u8,
+    ///     pub first: u8,
     /// }
     ///
     /// assert_eq!(const { TypeId::of::<A>().field(0, 0).reflected_attrs() }, &["#[foo::a(1, false)]", "#[foo::bar = 123]"]);
