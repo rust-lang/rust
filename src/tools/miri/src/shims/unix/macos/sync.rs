@@ -153,6 +153,23 @@ trait EvalContextExtPriv<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
 impl<'tcx> EvalContextExt<'tcx> for crate::MiriInterpCx<'tcx> {}
 pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
+    declare_shim! {
+        name: os_sync_wait_on_address,
+        sig: extern "C" fn(*_, u64, usize, u32) -> i32,
+        call: |ecx, args, dest| ecx.os_sync_wait_on_address(args, MacOsFutexTimeout::None, dest),
+    }
+    declare_shim! {
+        name: os_sync_wait_on_address_with_deadline,
+        sig: extern "C" fn(*_, u64, usize, u32, u32, u64) -> i32,
+        call: |ecx, [args @ .., clock_op, timeout_op], dest|
+            ecx.os_sync_wait_on_address(args, MacOsFutexTimeout::Absolute { clock_op, timeout_op }, dest)
+    }
+    declare_shim! {
+        name: os_sync_wait_on_address_with_timeout,
+        sig: extern "C" fn(*_, u64, usize, u32, u32, u64) -> i32,
+        call: |ecx, [args @ .., clock_op, timeout_op], dest|
+            ecx.os_sync_wait_on_address(args, MacOsFutexTimeout::Relative { clock_op, timeout_op }, dest)
+    }
     /// Implements [`os_sync_wait_on_address`], [`os_sync_wait_on_address_with_deadline`]
     /// and [`os_sync_wait_on_address_with_timeout`].
     ///
@@ -161,10 +178,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     /// [`os_sync_wait_on_address_with_timeout`]: https://developer.apple.com/documentation/os/os_sync_wait_on_address_with_timeout?language=objc
     fn os_sync_wait_on_address(
         &mut self,
-        addr_op: &OpTy<'tcx>,
-        value_op: &OpTy<'tcx>,
-        size_op: &OpTy<'tcx>,
-        flags_op: &OpTy<'tcx>,
+        [addr_op, value_op, size_op, flags_op]: [&OpTy<'tcx>; 4],
         timeout: MacOsFutexTimeout<'_, 'tcx>,
         dest: &MPlaceTy<'tcx>,
     ) -> InterpResult<'tcx> {
@@ -271,15 +285,23 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         interp_ok(())
     }
 
+    declare_shim! {
+        name: os_sync_wake_by_address_any,
+        sig: extern "C" fn(*_, usize, u32) -> i32,
+        call: |ecx, args, dest| ecx.os_sync_wake_by_address(args, /* all */ false, dest)
+    }
+    declare_shim! {
+        name: os_sync_wake_by_address_all,
+        sig: extern "C" fn(*_, usize, u32) -> i32,
+        call: |ecx, args, dest| ecx.os_sync_wake_by_address(args, /* all */ true, dest)
+    }
     /// Implements [`os_sync_wake_by_address_all`] and [`os_sync_wake_by_address_any`].
     ///
     /// [`os_sync_wake_by_address_all`]: https://developer.apple.com/documentation/os/os_sync_wake_by_address_all?language=objc
     /// [`os_sync_wake_by_address_any`]: https://developer.apple.com/documentation/os/os_sync_wake_by_address_any?language=objc
     fn os_sync_wake_by_address(
         &mut self,
-        addr_op: &OpTy<'tcx>,
-        size_op: &OpTy<'tcx>,
-        flags_op: &OpTy<'tcx>,
+        [addr_op, size_op, flags_op]: [&OpTy<'tcx>; 3],
         all: bool,
         dest: &MPlaceTy<'tcx>,
     ) -> InterpResult<'tcx> {

@@ -151,7 +151,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let [ptr, _size, _align, _zeroed] = check_intrinsic_arg_count(args)?;
                 // FIXME: currently does not check for UB.
                 let ptr = ecx.read_pointer(ptr)?;
-                
+
                 ecx.write_pointer(ptr, dest)?;
             }
             "abstract_allocator_child_dealloc" => {

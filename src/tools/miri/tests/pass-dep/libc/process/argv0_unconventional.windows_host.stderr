@@ -1,0 +1,18 @@
+warning: non-standard argv[0] value ignored during process spawning
+  --> tests/pass-dep/libc/process/argv0_unconventional.rs:LL:CC
+   |
+LL |           let ret = libc::posix_spawnp(
+   |  ___________________^
+LL | |             /* pid */ &mut child_pid,
+LL | |             /* path */ path.as_ptr(),
+LL | |             /* file_actions */ ptr::null(),
+...  |
+LL | |             /* envp */ ptr::null(),
+LL | |         );
+   | |_________^ spawning process with non-standard argv[0]
+   |
+   = note: this process was supposed to be spawned with a value in argv[0] that's different from the program path, which is not supported on Windows hosts
+   = note: this warning is only shown once per program execution
+
+warning: 1 warning emitted
+

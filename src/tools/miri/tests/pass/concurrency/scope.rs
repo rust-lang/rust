@@ -5,7 +5,7 @@ fn main() {
     let mut x = 0;
 
     thread::scope(|s| {
-        s.spawn(|| {
+        let h = s.spawn(|| {
             // We can borrow `a` here.
             let _s = format!("hello from the first scoped thread: {a:?}");
         });
@@ -16,6 +16,8 @@ fn main() {
             x += a[0] + a[2];
         });
         let _s = format!("hello from the main thread");
+        h.is_finished(); // just a smoke test
+        h.join().unwrap();
     });
 
     // After the scope, we can modify and access our variables again:

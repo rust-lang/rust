@@ -1,7 +1,7 @@
 // related: #58645
 //@compile-flags: -Zmiri-tree-borrows
 #![feature(core_intrinsics)]
-use std::intrinsics::{volatile_load, volatile_store, volatile_set_memory};
+use std::intrinsics::{volatile_load, volatile_set_memory, volatile_store};
 
 fn main() {
     unsafe {

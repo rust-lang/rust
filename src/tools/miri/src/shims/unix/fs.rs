@@ -15,10 +15,10 @@ use rustc_data_structures::fx::FxHashMap;
 use rustc_target::spec::Os;
 
 use self::shims::time::system_time_to_duration;
-use crate::helpers::OptionExt;
+use crate::helpers::{Flags, OptionExt};
 use crate::shims::files::{
-    BIG_ACCESS, DirHandle, DynFileDescriptionRef, EvalContextExt as _, FdNum, FileHandle,
-    open_file_or_dir,
+    BIG_ACCESS, DirHandle, DynFileDescriptionRef, EvalContextExt as _, FdNum, FileDescriptorFlags,
+    FileHandle, open_file_or_dir,
 };
 use crate::shims::os_str::{PathConversion, bytes_to_os_str};
 use crate::shims::sig::Varargs;
@@ -173,6 +173,10 @@ impl UnixFileDescription for FileHandle {
         };
         if self.append {
             mode |= ecx.eval_libc_i32("O_APPEND");
+        }
+        if ecx.tcx.sess.target.os == Os::Linux {
+            // We always open files in largefile mode.
+            mode |= ecx.eval_libc_i32("O_LARGEFILE");
         }
         interp_ok(Scalar::from_i32(mode))
     }
@@ -566,7 +570,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         &mut self,
         dirfd: Option<&OpTy<'tcx>>,
         path_raw: &OpTy<'tcx>,
-        flag: &OpTy<'tcx>,
+        flags: &OpTy<'tcx>,
         varargs: Varargs<'tcx, '_>,
     ) -> InterpResult<'tcx, Scalar> {
         #[cfg(unix)]
@@ -579,7 +583,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         let dirfd = dirfd.try_map(|dirfd| ecx.read_scalar(dirfd)?.to_i32())?;
         let path_raw = ecx.read_pointer(path_raw)?;
-        let flag = ecx.read_scalar(flag)?.to_i32()?;
+        let flags = ecx.read_scalar(flags)?.to_i32()?;
 
         let path = ecx.read_path_from_c_str(path_raw)?;
         // Files in `/proc` won't work properly.
@@ -597,11 +601,11 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             let ([mode], _) = ecx.check_varargs(
                 if ecx.libc_ty_layout("mode_t").size.bytes() >= 4 {
                     // `mode_t` is big enough, no C integer promotion.
-                    shim_varargs![libc::mode_t]
+                    shim_varargs![libc::mode_t, ...]
                 } else {
                     // Types smaller than int get promoted to int
                     // (see https://github.com/rust-lang/rust/issues/71915).
-                    shim_varargs![i32]
+                    shim_varargs![i32, ...]
                 },
                 varargs,
                 fn_name,
@@ -651,50 +655,45 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             interp_ok(())
         };
 
-        // We will "subtract" supported flags from this and at the end check that no bits are left.
-        let mut flag = flag;
+        let mut flags = Flags(flags);
 
+        // Output from flag parsing goes into these variables.
         let mut options = OpenOptions::new();
         #[allow(unused_mut)] // depends on cfg
         let mut custom_flags = 0;
-
-        let o_rdonly = ecx.eval_libc_i32("O_RDONLY");
-        let o_wronly = ecx.eval_libc_i32("O_WRONLY");
-        let o_rdwr = ecx.eval_libc_i32("O_RDWR");
-        // The first two bits of the flag correspond to the access mode in linux, macOS and
-        // windows. We need to check that in fact the access mode flags for the current target
-        // only use these two bits, otherwise we are in an unsupported target and should error.
-        if (o_rdonly | o_wronly | o_rdwr) & !0b11 != 0 {
-            throw_unsup_format!("{open_name}: access mode flags on this target are unsupported");
-        }
-        let mut writable = true;
-        let mut readable = true;
+        let mut writable = false;
+        let mut readable = false;
+        #[cfg(bootstrap)]
+        let mut nofollow = false;
+        let mut cloexec = false;
+        let want_directory;
+        let append;
 
         // Now we check the access mode
-        let access_mode = flag & ecx.eval_libc_i32("O_ACCMODE");
-        flag &= !access_mode;
-
-        if access_mode == o_rdonly {
-            writable = false;
-            options.read(true);
-        } else if access_mode == o_wronly {
-            readable = false;
-            options.write(true);
-        } else if access_mode == o_rdwr {
-            options.read(true).write(true);
-        } else {
-            throw_unsup_format!("{open_name}: unsupported access mode {:#x}", access_mode);
-        }
+        match flags.take_bits(ecx.eval_libc_i32("O_ACCMODE")) {
+            mode if mode == ecx.eval_libc_i32("O_RDONLY") => {
+                readable = true;
+                options.read(true);
+            }
+            mode if mode == ecx.eval_libc_i32("O_WRONLY") => {
+                writable = true;
+                options.write(true);
+            }
+            mode if mode == ecx.eval_libc_i32("O_RDWR") => {
+                readable = true;
+                writable = true;
+                options.read(true).write(true);
+            }
+            mode => {
+                throw_unsup_format!("{open_name}: unsupported access mode {mode:#x}");
+            }
+        };
 
         if ecx.tcx.sess.target.os == Os::Linux {
-            let o_largefile = ecx.eval_libc_i32("O_LARGEFILE");
-            if flag & o_largefile == o_largefile {
-                flag &= !o_largefile;
-                // `fs::File` always opens in largefile mode so this is a NOP.
-            }
-            let o_tmpfile = ecx.eval_libc_i32("O_TMPFILE");
-            // Note that this overaps with O_DIRECTORY! So we have to check O_TMPFILE first.
-            if flag & o_tmpfile == o_tmpfile {
+            // We always open files in LARGEFILE mode, so we ignore that flag.
+            flags.take(ecx.eval_libc_i32("O_LARGEFILE"));
+            // Note that O_TMPFILE overaps with O_DIRECTORY! So we have to check O_TMPFILE first.
+            if flags.take(ecx.eval_libc_i32("O_TMPFILE")) {
                 // This flag requires a mode.
                 read_mode(
                     ecx,
@@ -710,11 +709,8 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 return ecx.set_errno_and_return_neg1_i32(LibcError("EOPNOTSUPP"));
             }
         }
-        let o_directory = ecx.eval_libc_i32("O_DIRECTORY");
-        let mut want_directory = false;
-        if flag & o_directory == o_directory {
-            flag &= !o_directory;
-            want_directory = true;
+        want_directory = flags.take(ecx.eval_libc_i32("O_DIRECTORY"));
+        if want_directory {
             // On Unix we can ask the host to only open directories. That's helpful especially in
             // combination with O_NOFOLLOW as it affects which error we get when the final component
             // is a symlink. Fixing the error up ourselves is non-trivial so we make the host
@@ -724,23 +720,17 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 custom_flags |= libc::O_DIRECTORY;
             }
         }
-        let o_append = ecx.eval_libc_i32("O_APPEND");
-        let append = flag & o_append == o_append;
+        append = flags.take(ecx.eval_libc_i32("O_APPEND"));
         if append {
-            flag &= !o_append;
             // The flag is a NOP if the file is not writable.
             if writable {
                 options.append(true);
             }
         }
-        let o_trunc = ecx.eval_libc_i32("O_TRUNC");
-        if flag & o_trunc == o_trunc {
-            flag &= !o_trunc;
+        if flags.take(ecx.eval_libc_i32("O_TRUNC")) {
             options.truncate(true);
         }
-        let o_creat = ecx.eval_libc_i32("O_CREAT");
-        if flag & o_creat == o_creat {
-            flag &= !o_creat;
+        if flags.take(ecx.eval_libc_i32("O_CREAT")) {
             // Get the mode.
             read_mode(
                 ecx,
@@ -758,9 +748,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             }
 
             // O_EXCL is only allowed if O_CREAT is set.
-            let o_excl = ecx.eval_libc_i32("O_EXCL");
-            if flag & o_excl == o_excl {
-                flag &= !o_excl;
+            if flags.take(ecx.eval_libc_i32("O_EXCL")) {
                 options.create_new(true);
             } else {
                 options.create(true);
@@ -769,17 +757,10 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             // Write accesses will still get rejected as `writable` is not set on the `FileHandle`.
             options.write(true);
         }
-        let o_cloexec = ecx.eval_libc_i32("O_CLOEXEC");
-        if flag & o_cloexec == o_cloexec {
-            flag &= !o_cloexec;
-            // We do not need to do anything for this flag because `std` already sets it.
-            // (Technically we do not support *not* setting this flag, but we ignore that.)
+        if flags.take(ecx.eval_libc_i32("O_CLOEXEC")) {
+            cloexec = true;
         }
-        let o_nofollow = ecx.eval_libc_i32("O_NOFOLLOW");
-        #[cfg(bootstrap)]
-        let mut nofollow = false;
-        if flag & o_nofollow == o_nofollow {
-            flag &= !o_nofollow;
+        if flags.take(ecx.eval_libc_i32("O_NOFOLLOW")) {
             cfg_select! {
                 not(bootstrap) => {
                     options.nofollow(true);
@@ -802,9 +783,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         }
 
         // If `flag` has any bits left set, those are not supported.
-        if flag != 0 {
-            throw_unsup_format!("{open_name}: unsupported flags: {flag:#x}");
-        }
+        flags.check_empty(open_name)?;
 
         // Reject if isolation is enabled.
         if let IsolatedOp::Reject(reject_with) = ecx.machine.isolated_op {
@@ -825,6 +804,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         };
 
         // Let's see what we get when we open this!
+        let fd_flags = FileDescriptorFlags { is_cloexec: cloexec };
         let f_or_d = open_file_or_dir(
             dir.as_ref().map(|d| &d.dir),
             path,
@@ -839,7 +819,8 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     return ecx.set_errno_and_return_neg1_i32(LibcError("EISDIR"));
                 }
 
-                let Some(fd) = ecx.machine.fds.insert_new(DirHandle { dir }) else {
+                let fd = ecx.machine.fds.new_ref(DirHandle { dir });
+                let Some(fd) = ecx.machine.fds.insert(fd, fd_flags) else {
                     return ecx.set_errno_and_return_neg1_i32(LibcError("EMFILE"));
                 };
                 interp_ok(Scalar::from_i32(fd))
@@ -858,13 +839,14 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     panic!("we should not get a symlink here");
                 }
 
-                let Some(fd) = ecx.machine.fds.insert_new(FileHandle {
+                let fd = ecx.machine.fds.new_ref(FileHandle {
                     file,
                     file_type,
                     writable,
                     readable,
                     append,
-                }) else {
+                });
+                let Some(fd) = ecx.machine.fds.insert(fd, fd_flags) else {
                     return ecx.set_errno_and_return_neg1_i32(LibcError("EMFILE"));
                 };
                 interp_ok(Scalar::from_i32(fd))
@@ -944,13 +926,9 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         }
 
         // We only support `AT_REMOVEDIR`, which makes this behave like `rmdir`.
-        let remove_dir = if flags == 0 {
-            false
-        } else if flags == ecx.eval_libc_i32("AT_REMOVEDIR") {
-            true
-        } else {
-            throw_unsup_format!("unsupported flags for `unlinkat`: {flags:#x}")
-        };
+        let mut flags = Flags(flags);
+        let remove_dir = flags.take(ecx.eval_libc_i32("AT_REMOVEDIR"));
+        flags.check_empty("`unlinkat`")?;
 
         let dir = match ecx.get_dir(Some(dirfd), &path) {
             Ok(dir) => dir,
@@ -1164,15 +1142,9 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         }
 
         // Parse flags.
-        let mut flags = flags;
-        // AT_SYMLINK_NOFOLLOW
-        let at_symlink_nofollow = ecx.eval_libc_i32("AT_SYMLINK_NOFOLLOW");
-        let symlink_nofollow_flag = flags & at_symlink_nofollow == at_symlink_nofollow;
-        flags &= !at_symlink_nofollow;
-        // Complain about unknown flags.
-        if flags != 0 {
-            throw_unsup_format!("unsupported flags for `fstatat`: {flags:#x}")
-        }
+        let mut flags = Flags(flags);
+        let symlink_nofollow_flag = flags.take(ecx.eval_libc_i32("AT_SYMLINK_NOFOLLOW"));
+        flags.check_empty("`fstatat`")?;
 
         let path = ecx.read_path_from_c_str(path)?.into_owned();
         // Resolve dirfd + path to metadata.
@@ -1191,17 +1163,18 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         interp_ok(Scalar::from_i32(ecx.write_stat_buf(metadata, buf_op)?))
     }
 
+    declare_shim! {
+        name: statx,
+        sig: extern "C" fn(i32, *_, i32, u32, *libc::statx) -> i32,
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux | Os::Android),
+        call: |ecx, args, dest| ecx.linux_statx(args, dest),
+    }
     fn linux_statx(
         &mut self,
-        dirfd_op: &OpTy<'tcx>,    // Should be an `int`
-        pathname_op: &OpTy<'tcx>, // Should be a `const char *`
-        flags_op: &OpTy<'tcx>,    // Should be an `int`
-        mask_op: &OpTy<'tcx>,     // Should be an `unsigned int`
-        statxbuf_op: &OpTy<'tcx>, // Should be a `struct statx *`
+        [dirfd_op, pathname_op, flags_op, mask_op, statxbuf_op]: [&OpTy<'tcx>; 5],
         dest: &MPlaceTy<'tcx>,
     ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
-        ecx.assert_target_os_is_linux_like("statx");
 
         let dirfd = ecx.read_scalar(dirfd_op)?.to_i32()?;
         let pathname_ptr = ecx.read_pointer(pathname_op)?;
@@ -1217,19 +1190,10 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let path = ecx.read_path_from_c_str(pathname_ptr)?.into_owned();
 
         // Parse flags.
-        let mut flags = flags;
-        // AT_EMPTY_PATH
-        let at_empty_path = ecx.eval_libc_i32("AT_EMPTY_PATH");
-        let empty_path_flag = flags & at_empty_path == at_empty_path;
-        flags &= !at_empty_path;
-        // AT_SYMLINK_NOFOLLOW
-        let at_symlink_nofollow = ecx.eval_libc_i32("AT_SYMLINK_NOFOLLOW");
-        let symlink_nofollow_flag = flags & at_symlink_nofollow == at_symlink_nofollow;
-        flags &= !at_symlink_nofollow;
-        // Complain about unknown flags.
-        if flags != 0 {
-            throw_unsup_format!("unsupported flags for `statx`: {flags:#x}")
-        }
+        let mut flags = Flags(flags);
+        let empty_path_flag = flags.take(ecx.eval_libc_i32("AT_EMPTY_PATH"));
+        let symlink_nofollow_flag = flags.take(ecx.eval_libc_i32("AT_SYMLINK_NOFOLLOW"));
+        flags.check_empty("`statx`")?;
 
         // Reject if isolation is enabled.
         if let IsolatedOp::Reject(reject_with) = ecx.machine.isolated_op {
@@ -1394,15 +1358,9 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         }
 
         // Parse flags.
-        let mut flags = flags;
-        // AT_SYMLINK_NOFOLLOW
-        let at_symlink_nofollow = ecx.eval_libc_i32("AT_SYMLINK_NOFOLLOW");
-        let nofollow = flags & at_symlink_nofollow == at_symlink_nofollow;
-        flags &= !at_symlink_nofollow;
-        // Complain about unknown flags.
-        if flags != 0 {
-            throw_unsup_format!("unsupported flags for `fchmodat`: {flags:#x}")
-        }
+        let mut flags = Flags(flags);
+        let nofollow = flags.take(ecx.eval_libc_i32("AT_SYMLINK_NOFOLLOW"));
+        flags.check_empty("`fchmodat`")?;
 
         // Perform actual permission update.
         let permissions = ecx.host_permissions_from_mode(mode, || {
@@ -1460,6 +1418,25 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         interp_ok(Scalar::from_i32(0))
     }
 
+    declare_shim! {
+        name: rename,
+        sig: extern "C" fn(*_, *_) -> i32,
+        call: |ecx, [oldpath, newpath], dest|
+            ecx.rename(/* oldfd */ None, oldpath, /* newfd */ None, newpath, /* flags */ None, dest)
+    }
+    declare_shim! {
+        name: renameat,
+        sig: extern "C" fn(i32, *_, i32, *_) -> i32,
+        call: |ecx, [oldfd, oldpath, newfd, newpath], dest|
+            ecx.rename(Some(oldfd), oldpath, Some(newfd), newpath, /* flags */ None, dest)
+    }
+    declare_shim! {
+        name: renameat2,
+        sig: extern "C" fn(i32, *_, i32, *_, u32) -> i32,
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux | Os::Android),
+        call: |ecx, [oldfd, oldpath, newfd, newpath, flags], dest|
+            ecx.rename(Some(oldfd), oldpath, Some(newfd), newpath, Some(flags), dest)
+    }
     fn rename(
         &mut self,
         oldfd: Option<&OpTy<'tcx>>,
@@ -1497,13 +1474,10 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             return ecx.set_errno_and_return_neg1(ErrorKind::PermissionDenied, dest);
         }
 
-        let noreplace = if let Some(mut flags) = flags {
-            let noreplace_flag = ecx.eval_libc_u32("RENAME_NOREPLACE");
-            let noreplace = flags & noreplace_flag != 0;
-            flags &= !noreplace_flag;
-            if flags != 0 {
-                throw_unsup_format!("unsupported flags for `renameat2`: {flags:#x}");
-            }
+        let noreplace = if let Some(flags) = flags {
+            let mut flags = Flags(flags);
+            let noreplace = flags.take(ecx.eval_libc_u32("RENAME_NOREPLACE"));
+            flags.check_empty("`renameat2`")?;
             noreplace
         } else {
             false
@@ -1640,7 +1614,8 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 };
                 let dir = ecx.machine.fds.new_ref(DirHandle { dir });
                 let dir_fd_id = dir.id();
-                let Some(dir_fd_num) = ecx.machine.fds.insert(dir) else {
+                let Some(dir_fd_num) = ecx.machine.fds.insert(dir, FileDescriptorFlags::default())
+                else {
                     return ecx.set_errno_and_return_neg1_i32(LibcError("EMFILE"));
                 };
 
@@ -2037,20 +2012,35 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         interp_ok(Scalar::from_i32(ecx.try_unwrap_io_result(io_result)?))
     }
 
+    declare_shim! {
+        name: futimens,
+        sig: extern "C" fn(i32, *libc::timespec) -> i32,
+    }
+    declare_shim! {
+        name: __futimens64,
+        // libc has no separate time64 type; its timespec uses 32-bit time_t here.
+        // (See https://github.com/rust-lang/libc/issues/3223.)
+        sig: extern "C" fn(i32, *std::sys::pal::time::__timespec64) -> i32,
+        // glibc only exposes this symbol on targets with a 32-bit time_t.
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux | Os::Android) &&
+            tcx.sess.target.env == Env::Gnu &&
+            matches!(tcx.sess.target.arch, Arch::X86 | Arch::Arm | Arch::Mips),
+        call: |ecx, args, dest| ecx.futimens(args, dest),
+    }
     /// `futimens(fd, times)`: set `fd`'s access/modification times. `times` is `[atime, mtime]`, or
     /// NULL to set both to now.
     fn futimens(
         &mut self,
-        fd_op: &OpTy<'tcx>,
-        times_op: &OpTy<'tcx>,
-    ) -> InterpResult<'tcx, Scalar> {
+        [fd_op, times_op]: [&OpTy<'tcx>; 2],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
 
         let fd_num = ecx.read_scalar(fd_op)?.to_i32()?;
         let times = ecx.deref_pointer(times_op)?;
 
         let Some(fd) = ecx.machine.fds.get(fd_num) else {
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EBADF"));
+            return ecx.set_errno_and_return_neg1(LibcError("EBADF"), dest);
         };
         let file = fd.downcast::<FileHandle>().ok_or_else(|| {
             err_unsup_format!("`futimens` is only supported on file-backed file descriptors")
@@ -2058,21 +2048,24 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         assert!(ecx.machine.communicate(), "isolation should have prevented even opening a file");
 
         let Some((access, modified)) = ecx.parse_utimens_times(&times)? else {
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EINVAL"));
+            return ecx.set_errno_and_return_neg1(LibcError("EINVAL"), dest);
         };
         let result = file.file.set_times(host_file_times_from_updates(access, modified));
-        interp_ok(Scalar::from_i32(ecx.try_unwrap_io_result(result.map(|()| 0i32))?))
+        let scalar = Scalar::from_i32(ecx.try_unwrap_io_result(result.map(|()| 0i32))?);
+        ecx.write_scalar(scalar, dest)
     }
 
+    declare_shim! {
+        name: utimensat,
+        sig: extern "C" fn(i32, *_, *libc::timespec, i32) -> i32,
+    }
     /// `utimensat(dirfd, path, times, flags)`: like `futimens`, but for the file at `path`. With
     /// `AT_SYMLINK_NOFOLLOW`, a symlink at `path` is updated itself rather than its target.
     fn utimensat(
         &mut self,
-        dirfd_op: &OpTy<'tcx>,
-        path_op: &OpTy<'tcx>,
-        times_op: &OpTy<'tcx>,
-        flags_op: &OpTy<'tcx>,
-    ) -> InterpResult<'tcx, Scalar> {
+        [dirfd_op, path_op, times_op, flags_op]: [&OpTy<'tcx>; 4],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
 
         let dirfd = ecx.read_scalar(dirfd_op)?.to_i32()?;
@@ -2082,39 +2075,33 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         if let IsolatedOp::Reject(reject_with) = ecx.machine.isolated_op {
             ecx.reject_in_isolation("`utimensat`", reject_with)?;
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EACCES"));
+            return ecx.set_errno_and_return_neg1(LibcError("EACCES"), dest);
         }
 
         if ecx.ptr_is_null(path_ptr)? {
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EFAULT"));
+            return ecx.set_errno_and_return_neg1(LibcError("EFAULT"), dest);
         }
         let path = ecx.read_path_from_c_str(path_ptr)?.into_owned();
         let dir = match ecx.get_dir(Some(dirfd), &path) {
             Ok(dir) => dir,
-            Err(err) => return ecx.set_errno_and_return_neg1_i32(err),
+            Err(err) => return ecx.set_errno_and_return_neg1(err, dest),
         };
         if dir.is_some() {
             throw_unsup_format!("`utimensat` with a directory handle is not supported");
         }
 
-        let mut flags = flags;
-        // Parse known flags and subtract them from `flags`.
-        let at_symlink_nofollow = ecx.eval_libc_i32("AT_SYMLINK_NOFOLLOW");
-        let symlink_nofollow_flag = flags & at_symlink_nofollow == at_symlink_nofollow;
-        flags &= !at_symlink_nofollow;
-
-        if flags != 0 {
-            throw_unsup_format!("unsupported flags for `utimensat`: {flags:#x}")
-        }
+        let mut flags = Flags(flags);
+        let symlink_nofollow_flag = flags.take(ecx.eval_libc_i32("AT_SYMLINK_NOFOLLOW"));
+        flags.check_empty("`utimensat`")?;
 
         let Some((access, modified)) = ecx.parse_utimens_times(&times)? else {
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EINVAL"));
+            return ecx.set_errno_and_return_neg1(LibcError("EINVAL"), dest);
         };
         if matches!((access, modified), (TimeUpdate::Omit, TimeUpdate::Omit)) {
             // Nothing to do. Behavior in this case differs between platforms: Linux always
             // succeeds, macOS/FreeBSD check whether the file exists. POSIX arguably allows both.
             // We decide to follow Linux.
-            return interp_ok(Scalar::from_i32(0));
+            return ecx.write_int(0, dest);
         }
         let filetimes = host_file_times_from_updates(access, modified);
         let result = if symlink_nofollow_flag {
@@ -2122,7 +2109,9 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         } else {
             fs::set_times(path, filetimes)
         };
-        interp_ok(Scalar::from_i32(ecx.try_unwrap_io_result(result.map(|()| 0i32))?))
+
+        let result = ecx.try_unwrap_io_result(result.map(|()| 0i32))?;
+        ecx.write_int(result, dest)
     }
 
     fn linux_sync_file_range(
@@ -2143,6 +2132,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         if offset < 0 || nbytes < 0 {
             return ecx.set_errno_and_return_neg1_i32(LibcError("EINVAL"));
         }
+        // We ignore these flags and always do a full sync anyway.
         let allowed_flags = ecx.eval_libc_i32("SYNC_FILE_RANGE_WAIT_BEFORE")
             | ecx.eval_libc_i32("SYNC_FILE_RANGE_WRITE")
             | ecx.eval_libc_i32("SYNC_FILE_RANGE_WAIT_AFTER");
@@ -2472,19 +2462,19 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         ecx.return_io_result_via_errno(res.map(|()| 0i32), dest)
     }
 
+    declare_shim! {
+        name: copy_file_range,
+        sig: extern "C" fn(i32, *libc::off_t, i32, *libc::off_t, libc::size_t, u32) -> libc::ssize_t,
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux | Os::Android),
+        call: |ecx, args, dest| ecx.linux_copy_file_range(args, dest),
+    }
     /// Only supports null offset pointers, i.e. copying from and advancing the file positions.
     fn linux_copy_file_range(
         &mut self,
-        fd_in_op: &OpTy<'tcx>,
-        off_in_op: &OpTy<'tcx>,
-        fd_out_op: &OpTy<'tcx>,
-        off_out_op: &OpTy<'tcx>,
-        len_op: &OpTy<'tcx>,
-        flags_op: &OpTy<'tcx>,
+        [fd_in_op, off_in_op, fd_out_op, off_out_op, len_op, flags_op]: [&OpTy<'tcx>; 6],
         dest: &MPlaceTy<'tcx>,
     ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
-        ecx.assert_target_os_is_linux_like("copy_file_range");
 
         let fd_in = ecx.read_scalar(fd_in_op)?.to_i32()?;
         let off_in = ecx.read_pointer(off_in_op)?;
