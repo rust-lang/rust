@@ -926,18 +926,15 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     (link_name, abi, args),
                 )?;
                 ecx.read_target_usize(handle)?;
-                let symbol = ecx.read_pointer(symbol)?;
-                let name = ecx.read_c_str(symbol)?;
-                let Ok(name) = str::from_utf8(name) else {
-                    throw_unsup_format!("dlsym: non UTF-8 symbol name not supported")
-                };
-                if ecx.is_dyn_sym(name) {
-                    let ptr = ecx.fn_ptr(FnVal::Other(DynSym::from_str(name)));
-                    ecx.write_pointer(ptr, dest)?;
-                } else if let Some(shim) = ecx.machine.shims.get(Symbol::intern(name)) {
+                let name = ecx.read_c_str(ecx.read_pointer(symbol)?)?;
+
+                if let Ok(name) = str::from_utf8(name)
+                    && let name = Symbol::intern(name)
+                    && let Some(shim) = ecx.machine.shims.get(name)
+                {
+                    ecx.check_shim_symbol_clash(name)?;
                     let ptr = match shim {
-                        ShimmedSymbol::Function(_) =>
-                            ecx.fn_ptr(FnVal::Other(DynSym::from_str(name))),
+                        ShimmedSymbol::Function(_) => ecx.fn_ptr(FnVal::Other(DynSym(name))),
                         ShimmedSymbol::StaticData(ptr) => ptr,
                     };
                     ecx.write_pointer(ptr, dest)?;
