@@ -530,7 +530,7 @@ fn check_field_tys_sized<'tcx>(
 }
 
 fn check_suspend_tys<'tcx>(tcx: TyCtxt<'tcx>, layout: &CoroutineLayout<'tcx>, body: &Body<'tcx>) {
-    let mut linted_tys = FxHashSet::default();
+    let mut already_linted = FxHashSet::default();
 
     for (variant, yield_source_info) in
         layout.variant_fields.iter().zip(&layout.variant_source_info)
@@ -540,10 +540,15 @@ fn check_suspend_tys<'tcx>(tcx: TyCtxt<'tcx>, layout: &CoroutineLayout<'tcx>, bo
             let decl = &layout.field_tys[local];
             debug!(?decl);
 
-            if !decl.ignore_for_traits && linted_tys.insert(decl.ty) {
+            if !decl.ignore_for_traits {
                 let Some(hir_id) = decl.source_info.scope.lint_root(&body.source_scopes) else {
                     continue;
                 };
+                let level_spec = tcx.lint_level_spec_at_node(MUST_NOT_SUSPEND, hir_id);
+                // NOTE: we can't skip Allow locals, because some checks (SVT) are not optional.
+                if !already_linted.insert((decl.ty, level_spec.level(), level_spec.lint_id())) {
+                    continue;
+                }
 
                 check_must_not_suspend_ty(
                     tcx,
