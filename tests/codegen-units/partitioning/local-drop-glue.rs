@@ -20,11 +20,13 @@ impl Drop for Struct {
 //~ MONO_ITEM fn std::ptr::drop_glue::<Outer> - shim(Some(Outer)) @@ local_drop_glue-fallback.cgu[External]
 pub struct Outer {
     _a: Struct,
+    // Make sure that this is not just a wrapper around `Struct`, which would share its drop glue.
+    _b: u32,
 }
 
 //~ MONO_ITEM fn user @@ local_drop_glue[External]
 pub fn user() {
-    let _ = Outer { _a: Struct { _a: 0 } };
+    let _ = Outer { _a: Struct { _a: 0 }, _b: 0 };
 }
 
 pub mod mod1 {
