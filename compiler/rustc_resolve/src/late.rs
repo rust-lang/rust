@@ -5,7 +5,6 @@
 //!
 //! If you wonder why there's no `early.rs`, that's because it's split into three files -
 //! `build_reduced_graph.rs`, `macros.rs` and `imports.rs`.
-
 use std::borrow::Cow;
 use std::collections::hash_map::Entry;
 use std::debug_assert_matches;
@@ -29,6 +28,7 @@ use rustc_errors::{
 use rustc_hir::def::Namespace::{self, *};
 use rustc_hir::def::{CtorKind, DefKind, NonMacroAttrKind, PerNS};
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId, LOCAL_CRATE, LocalDefId};
+use rustc_hir::definitions::PerParentDisambiguatorsMap;
 use rustc_hir::{MissingLifetimeKind, PrimTy};
 use rustc_lint_defs::builtin::{ELIDED_LIFETIMES_IN_PATHS, UNUSED_LABELS};
 use rustc_middle::middle::resolve::{
@@ -2283,10 +2283,31 @@ impl<'a, 'ast, 'ra, 'tcx> LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
         debug_assert_eq!(ident.name, kw::UnderscoreLifetime);
         debug!(?ident.span);
 
-        // Leave the responsibility to create the `LocalDefId` to lowering.
         let param = self.r.next_node_id();
-        let res = LifetimeRes::Fresh { param, kind };
+        let parent = self.r.current_owner.def_id;
+
+        // We use `create_def` of `tcx`, not of `self.r` as
+        // we do not need to insert the span into `tcx.untracked().source_span`
+        // as it will be accessed through `def_span` query which will fallback
+        // to `hir_span` which will get the span from `hir::GenericParam` generated
+        // during AST lowering (we also do not feed `def_span` query here).
+        // We also do not need API with expansion id which is designed to be used in `DefCollector`
+        // (see #167989 for details).
+        let def_id = self
+            .r
+            .tcx
+            .create_def(
+                parent,
+                Some(kw::UnderscoreLifetime),
+                DefKind::LifetimeParam,
+                None,
+                &mut self.r.disambiguators.get_or_create(parent),
+            )
+            .def_id();
+
+        let res = LifetimeRes::Fresh { def_id, kind };
         self.record_lifetime_def(param, res);
+        self.r.current_owner.node_id_to_def_id.insert(param, def_id);
 
         // Record the created lifetime parameter so lowering can pick it up and add it to HIR.
         self.r
@@ -2295,6 +2316,7 @@ impl<'a, 'ast, 'ra, 'tcx> LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
             .entry(binder)
             .or_insert_with(Vec::new)
             .push((ident, param, kind));
+
         res
     }
 
