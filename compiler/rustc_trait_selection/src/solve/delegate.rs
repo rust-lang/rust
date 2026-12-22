@@ -522,7 +522,7 @@ impl<'tcx> rustc_next_trait_solver::delegate::SolverDelegate for SolverDelegate<
         self.cx()
             .caches
             .canonicalizer_states
-            .lock()
+            .borrow_mut()
             .pop()
             .unwrap_or_else(|| Box::new(CanonicalizerState::default()))
     }
@@ -530,7 +530,7 @@ impl<'tcx> rustc_next_trait_solver::delegate::SolverDelegate for SolverDelegate<
     fn release_canonicalizer_state(&self, mut state: Box<CanonicalizerState<Self::Interner>>) {
         // Clear (don't deallocate) the state for later reuse.
         state.clear();
-        self.cx().caches.canonicalizer_states.lock().push(state);
+        self.cx().caches.canonicalizer_states.borrow_mut().push(state);
     }
 
     fn emit_next_solver_overflow_fcw(&self, goal: Goal<'tcx, ty::Predicate<'tcx>>, span: Span) {

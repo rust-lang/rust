@@ -6,6 +6,7 @@ mod impl_interner;
 pub mod tls;
 
 use std::borrow::{Borrow, Cow};
+use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::env::VarError;
 use std::ffi::OsStr;
@@ -888,7 +889,7 @@ pub struct GlobalCaches<'tcx> {
     /// vecs/hashmaps for every canonicalizer. The `Vec` is needed because there can be multiple
     /// canonicalizers in use at once if the number of threads > 1. The `Box` avoids memcpy because
     /// `CanonicalizerState` is moderately big.
-    pub canonicalizer_states: Lock<Vec<Box<CanonicalizerState<TyCtxt<'tcx>>>>>,
+    pub canonicalizer_states: WorkerLocal<RefCell<Vec<Box<CanonicalizerState<TyCtxt<'tcx>>>>>>,
 
     pub canonical_param_env_cache: CanonicalParamEnvCache<'tcx>,
 
