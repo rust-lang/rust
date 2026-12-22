@@ -1,4 +1,5 @@
 use std::borrow::Borrow;
+use std::cell::RefCell;
 use std::hash::{Hash, Hasher};
 use std::iter;
 
@@ -6,7 +7,7 @@ use either::Either;
 use hashbrown::hash_table::{self, Entry, HashTable};
 
 use crate::fx::FxHasher;
-use crate::sync::{CacheAligned, Lock, LockGuard, Mode, is_dyn_thread_safe};
+use crate::sync::{CacheAligned, Lock, LockGuard, Mode, WorkerLocal, is_dyn_thread_safe};
 
 // 32 shards is sufficient to reduce contention on an 8-core Ryzen 7 1700,
 // but this should be tested on higher core count CPUs. How the `Sharded` type gets used
@@ -210,7 +211,31 @@ impl<K: Eq + Hash, V> ShardedHashMap<K, V> {
     }
 }
 
-impl<K: Eq + Hash + Copy> ShardedHashMap<K, ()> {
+/// Interner based on a sharded hash map, which uses a per-worker cache in front
+/// of the hash map to avoid touching the shared interner during repeated lookups.
+pub struct WorkerCachedInterner<K> {
+    sharded_map: ShardedHashMap<K, ()>,
+    worker_local_cache: WorkerLocal<RefCell<HashTable<(K, ())>>>,
+}
+
+impl<K: Eq> WorkerCachedInterner<K> {
+    pub fn with_capacity(cap: usize) -> Self {
+        Self {
+            sharded_map: ShardedHashMap::with_capacity(cap),
+            worker_local_cache: WorkerLocal::new(|_| RefCell::new(HashTable::with_capacity(cap))),
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.sharded_map.len()
+    }
+
+    pub fn lock_shards(&self) -> impl Iterator<Item = LockGuard<'_, HashTable<(K, ())>>> {
+        self.sharded_map.lock_shards()
+    }
+}
+
+impl<K: Eq + Hash + Copy> WorkerCachedInterner<K> {
     #[inline]
     pub fn intern_ref<Q: ?Sized>(&self, value: &Q, make: impl FnOnce() -> K) -> K
     where
@@ -218,16 +243,21 @@ impl<K: Eq + Hash + Copy> ShardedHashMap<K, ()> {
         Q: Hash + Eq,
     {
         let hash = make_hash(value);
-        let mut shard = self.lock_shard_by_hash(hash);
+        table_entry(&mut self.worker_local_cache.borrow_mut(), hash, value)
+            .or_insert_with(|| {
+                let mut shard = self.sharded_map.lock_shard_by_hash(hash);
 
-        match table_entry(&mut shard, hash, value) {
-            Entry::Occupied(e) => e.get().0,
-            Entry::Vacant(e) => {
-                let v = make();
-                e.insert((v, ()));
-                v
-            }
-        }
+                match table_entry(&mut shard, hash, value) {
+                    Entry::Occupied(e) => *e.get(),
+                    Entry::Vacant(e) => {
+                        let v = make();
+                        e.insert((v, ()));
+                        (v, ())
+                    }
+                }
+            })
+            .get()
+            .0
     }
 
     #[inline]
@@ -237,16 +267,21 @@ impl<K: Eq + Hash + Copy> ShardedHashMap<K, ()> {
         Q: Hash + Eq,
     {
         let hash = make_hash(&value);
-        let mut shard = self.lock_shard_by_hash(hash);
+        table_entry(&mut self.worker_local_cache.borrow_mut(), hash, &value)
+            .or_insert_with(|| {
+                let mut shard = self.sharded_map.lock_shard_by_hash(hash);
 
-        match table_entry(&mut shard, hash, &value) {
-            Entry::Occupied(e) => e.get().0,
-            Entry::Vacant(e) => {
-                let v = make(value);
-                e.insert((v, ()));
-                v
-            }
-        }
+                match table_entry(&mut shard, hash, &value) {
+                    Entry::Occupied(e) => *e.get(),
+                    Entry::Vacant(e) => {
+                        let v = make(value);
+                        e.insert((v, ()));
+                        (v, ())
+                    }
+                }
+            })
+            .get()
+            .0
     }
 }
 
@@ -255,12 +290,25 @@ pub trait IntoPointer {
     fn into_pointer(&self) -> *const ();
 }
 
-impl<K: Eq + Hash + Copy + IntoPointer> ShardedHashMap<K, ()> {
+impl<K: Eq + Hash + Copy + IntoPointer> WorkerCachedInterner<K> {
     pub fn contains_pointer_to<T: Hash + IntoPointer>(&self, value: &T) -> bool {
         let hash = make_hash(&value);
-        let shard = self.lock_shard_by_hash(hash);
         let value = value.into_pointer();
-        shard.find(hash, |(k, ())| k.into_pointer() == value).is_some()
+
+        let mut cache = self.worker_local_cache.borrow_mut();
+        match cache.entry(hash, |(k, ())| k.into_pointer() == value, |(k, _)| make_hash(k)) {
+            Entry::Occupied(_) => true,
+            Entry::Vacant(vacant_entry) => {
+                let shard = self.sharded_map.lock_shard_by_hash(hash);
+                match shard.find(hash, |(k, ())| k.into_pointer() == value) {
+                    Some(entry) => {
+                        vacant_entry.insert(*entry);
+                        true
+                    }
+                    None => false,
+                }
+            }
+        }
     }
 }
 
