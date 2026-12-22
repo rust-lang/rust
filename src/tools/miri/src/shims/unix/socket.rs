@@ -530,7 +530,9 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             return ecx.set_errno_and_return_neg1(LibcError("ENOTSOCK"), dest);
         };
 
-        ecx.send_shared(socket, buffer_ptr, length, flags, dest_addr, dest, "`send`")
+        ecx.send_shared(
+            socket, buffer_ptr, length, flags, dest_addr, dest, /* cleanup */ None, "`send`",
+        )
     }
 
     declare_shim! {
@@ -601,7 +603,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             return ecx.set_errno_and_return_neg1(LibcError("ENOTSOCK"), dest);
         };
 
-        ecx.write_vectored_helper(buffers, |ecx, buffer_ptr, buffer_len| {
+        ecx.write_vectored_helper(buffers, |ecx, buffer_ptr, buffer_len, cleanup| {
             ecx.send_shared(
                 socket,
                 buffer_ptr,
@@ -609,6 +611,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 flags,
                 /* dest_addr */ None,
                 dest,
+                Some(cleanup),
                 "`sendmsg`",
             )
         })
@@ -1337,6 +1340,7 @@ trait EvalContextPrivExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         flags: i32,
         dest_addr: Option<SocketAddr>,
         dest: &MPlaceTy<'tcx>,
+        cleanup: Option<DynMachineCallback<'tcx, ()>>,
         foreign_name: &'static str,
     ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
@@ -1373,11 +1377,15 @@ trait EvalContextPrivExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             callback!(
                 @capture<'tcx> {
                     dest: MPlaceTy<'tcx>,
+                    cleanup: Option<DynMachineCallback<'tcx, ()>>,
                 } |ecx, result: Result<u64, IoError>| {
+                    if let Some(cleanup) = cleanup {
+                        cleanup.call(ecx, ())?;
+                    }
                     match result {
                         Ok(bytes_sent) =>
                             ecx.write_scalar(Scalar::from_target_isize(bytes_sent.try_into().unwrap(), ecx), &dest),
-                        Err(e) => ecx.set_errno_and_return_neg1(e, &dest)
+                        Err(e) => ecx.set_errno_and_return_neg1(e, &dest),
                     }
                 }
             )

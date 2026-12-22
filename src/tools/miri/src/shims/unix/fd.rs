@@ -627,7 +627,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let dest = dest.clone();
         ecx.write_vectored_helper(
             buffers,
-            |ecx, buffer_ptr, buffer_len| {
+            |ecx, buffer_ptr, buffer_len, cleanup| {
                 ecx.write_to_fd(
                     fd,
                     buffer_ptr,
@@ -636,10 +636,12 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     callback!(
                         @capture<'tcx> {
                             dest: MPlaceTy<'tcx>,
+                            cleanup: DynMachineCallback<'tcx, ()>,
                         } |ecx, result: Result<u64, IoError>| {
+                            cleanup.call(ecx, ())?;
                             match result {
                                 Ok(size) => ecx.write_scalar(Scalar::from_target_isize(size.try_into().unwrap(), ecx), &dest),
-                                Err(e) => ecx.set_errno_and_return_neg1(e, &dest)
+                                Err(e) => ecx.set_errno_and_return_neg1(e, &dest),
                             }
                         }
                     ),
@@ -707,13 +709,18 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     ///
     /// To ensure that the write operation occurs "atomically", the bytes from all buffers of `iov`
     /// are first copied into a temporary buffer which has their combined size. Then `cb` is invoked
-    /// with a result containing the temporary buffer and its length.
-    ///
-    /// The temporary buffer is automatically deallocated after `cb` is invoked with [`Ok`].
+    /// with a result containing the temporary buffer, its length and a cleanup callback.
+    /// **`cb` is required to invoke the cleanup callback in order for the temporary buffer to get
+    /// deallocated!**
     fn write_vectored_helper(
         &mut self,
         (buffers, total_size): (Vec<(Pointer, u64)>, u64),
-        cb: impl FnOnce(&mut MiriInterpCx<'tcx>, Pointer, u64) -> InterpResult<'tcx>,
+        cb: impl FnOnce(
+            /* ecx */ &mut MiriInterpCx<'tcx>,
+            /* buffer_ptr */ Pointer,
+            /* buffer_len */ u64,
+            /* cleanup */ DynMachineCallback<'tcx, ()>,
+        ) -> InterpResult<'tcx>,
     ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
 
@@ -748,10 +755,19 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             bytes_copied = bytes_copied.strict_add(buffer_len);
         }
 
-        cb(ecx, tmp_ptr, total_size)?;
-
-        // Deallocate the temporary buffer.
-        ecx.deallocate_ptr(tmp_ptr, None, MemoryKind::Stack)
+        cb(
+            ecx,
+            tmp_ptr,
+            total_size,
+            callback!(
+                @capture<'tcx> {
+                    tmp_ptr: Pointer,
+                } |ecx, _unit: ()| {
+                    // Deallocate the temporary buffer.
+                    ecx.deallocate_ptr(tmp_ptr, None, MemoryKind::Stack)
+                }
+            ),
+        )
     }
 }
 

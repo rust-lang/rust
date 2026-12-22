@@ -107,7 +107,7 @@ impl<T: ?Sized> WeakFileDescriptionRef<T> {
     }
 }
 
-impl<T> VisitProvenance for FileDescriptionRef<T> {
+impl<T: ?Sized> VisitProvenance for FileDescriptionRef<T> {
     fn visit_provenance(&self, _visit: &mut VisitWith<'_>) {
         // All our FileDescription instances do not have any provenance.
     }
