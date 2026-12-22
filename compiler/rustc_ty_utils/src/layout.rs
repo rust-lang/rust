@@ -245,11 +245,11 @@ fn layout_of_uncached<'tcx>(
                 ty::PatternKind::Range { start, end } => {
                     if let BackendRepr::Scalar(scalar) = &mut layout.backend_repr {
                         scalar.valid_range_mut().start = extract_const_value(cx, ty, start)?
-                            .try_to_bits(tcx, cx.typing_env)
+                            .try_to_bits(tcx)
                             .ok_or_else(|| error(cx, LayoutError::Unknown(ty)))?;
 
                         scalar.valid_range_mut().end = extract_const_value(cx, ty, end)?
-                            .try_to_bits(tcx, cx.typing_env)
+                            .try_to_bits(tcx)
                             .ok_or_else(|| error(cx, LayoutError::Unknown(ty)))?;
 
                         // FIXME(pattern_types): create implied bounds from pattern types in signatures
@@ -320,11 +320,11 @@ fn layout_of_uncached<'tcx>(
                                     ty::PatternKind::Range { start, end } => Ok((
                                         extract_const_value(cx, ty, start)
                                             .unwrap()
-                                            .try_to_bits(tcx, cx.typing_env)
+                                            .try_to_bits(tcx)
                                             .ok_or_else(|| error(cx, LayoutError::Unknown(ty)))?,
                                         extract_const_value(cx, ty, end)
                                             .unwrap()
-                                            .try_to_bits(tcx, cx.typing_env)
+                                            .try_to_bits(tcx)
                                             .ok_or_else(|| error(cx, LayoutError::Unknown(ty)))?,
                                     )),
                                     ty::PatternKind::NotNull | ty::PatternKind::Or(_) => {
