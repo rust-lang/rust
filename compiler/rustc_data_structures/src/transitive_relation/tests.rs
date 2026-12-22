@@ -418,24 +418,10 @@ fn minimal_scc_representative_2() {
     assert_eq!(relation.minimal_scc_representative("c"), "c");
 }
 
-fn fixpoint_closure<T>(builder: &TransitiveRelationBuilder<T>) -> BitMatrix<usize, usize> {
-    let mut matrix = BitMatrix::new(builder.elements.len(), builder.elements.len());
-    let mut changed = true;
-    while changed {
-        changed = false;
-        for edge in &builder.edges {
-            changed |= matrix.insert(edge.source.0, edge.target.0);
-            changed |= matrix.union_rows(edge.target.0, edge.source.0);
-        }
-    }
-    matrix
-}
-
 #[test]
 fn scc_closure_matches_fixpoint() {
     let assert_equiv = |builder: TransitiveRelationBuilder<usize>| {
-        let expected = fixpoint_closure(&builder);
-        assert_eq!(&*builder.freeze().closure, &expected);
+        assert_eq!(builder.compute_closure_scc(), builder.compute_closure_fixpoint());
     };
 
     // Empty relation.
@@ -444,12 +430,11 @@ fn scc_closure_matches_fixpoint() {
     // Non-reflexive singleton edge.
     let mut b = TransitiveRelationBuilder::default();
     b.add(0, 1);
-    let expected = fixpoint_closure(&b);
-    let relation = b.freeze();
-    assert!(relation.contains(0, 1));
-    assert!(!relation.contains(0, 0));
-    assert!(!relation.contains(1, 1));
-    assert_eq!(&*relation.closure, &expected);
+    let scc = b.compute_closure_scc();
+    assert!(scc.contains(0, 1));
+    assert!(!scc.contains(0, 0));
+    assert!(!scc.contains(1, 1));
+    assert_equiv(b);
 
     // Reflexive singleton.
     let mut b = TransitiveRelationBuilder::default();

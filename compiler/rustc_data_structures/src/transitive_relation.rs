@@ -110,15 +110,38 @@ impl<T: Eq + Hash + Copy> TransitiveRelationBuilder<T> {
     /// the final result. After this, all elements will be immutable to maintain
     /// the correctness of the result.
     pub fn freeze(self) -> TransitiveRelation<T> {
-        let num_nodes = self.elements.len();
-        let mut matrix = BitMatrix::new(num_nodes, num_nodes);
-        if self.edges.is_empty() {
-            return TransitiveRelation {
-                builder: Frozen::freeze(self),
-                closure: Frozen::freeze(matrix),
-            };
-        }
+        // Avoid `VecGraph`/`Sccs` allocation overhead when each `BitMatrix` row fits in one word.
+        const SMALL_RELATION_THRESHOLD: usize = 64;
 
+        let closure = if self.edges.is_empty() {
+            BitMatrix::new(self.elements.len(), self.elements.len())
+        } else if self.elements.len() <= SMALL_RELATION_THRESHOLD {
+            self.compute_closure_fixpoint()
+        } else {
+            self.compute_closure_scc()
+        };
+
+        TransitiveRelation { builder: Frozen::freeze(self), closure: Frozen::freeze(closure) }
+    }
+
+    fn compute_closure_fixpoint(&self) -> BitMatrix<usize, usize> {
+        let mut matrix = BitMatrix::new(self.elements.len(), self.elements.len());
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for edge in &self.edges {
+                // add an edge from S -> T
+                changed |= matrix.insert(edge.source.0, edge.target.0);
+
+                // add all outgoing edges from T into S
+                changed |= matrix.union_rows(edge.target.0, edge.source.0);
+            }
+        }
+        matrix
+    }
+
+    fn compute_closure_scc(&self) -> BitMatrix<usize, usize> {
+        let num_nodes = self.elements.len();
         let mut has_self_loop = DenseBitSet::new_empty(num_nodes);
         let mut edge_pairs = Vec::with_capacity(self.edges.len());
         for edge in &self.edges {
@@ -148,6 +171,7 @@ impl<T: Eq + Hash + Copy> TransitiveRelationBuilder<T> {
             next_pos[scc] += 1;
         }
 
+        let mut matrix = BitMatrix::new(num_nodes, num_nodes);
         // `all_sccs` iterates in post-order, so successor SCC rows are already complete.
         for scc in sccs.all_sccs() {
             let members = &scc_members[scc_offsets[scc]..scc_offsets[scc + 1]];
@@ -174,8 +198,7 @@ impl<T: Eq + Hash + Copy> TransitiveRelationBuilder<T> {
                 matrix.union_rows(rep, other);
             }
         }
-
-        TransitiveRelation { builder: Frozen::freeze(self), closure: Frozen::freeze(matrix) }
+        matrix
     }
 }
 
