@@ -18,7 +18,7 @@ use rustc_infer::infer::{
 };
 use rustc_infer::traits::{ObligationCauseCode, PredicateObligation, query};
 use rustc_lint_defs::builtin::{
-    METHOD_CALL_ON_DIVERGING_INFER_VAR, TYVAR_BEHIND_RAW_POINTER, UNSTABLE_NAME_COLLISIONS,
+    METHOD_CALLS_ON_DIVERGING_INFER_VAR, TYVAR_BEHIND_RAW_POINTER, UNSTABLE_NAME_COLLISIONS,
 };
 use rustc_macros::Diagnostic;
 use rustc_middle::middle::stability;
@@ -526,7 +526,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     .any(|&candidate_id| self.sub_unification_table_root_var(candidate_id) == ty_id)
             {
                 self.tcx.emit_node_span_lint(
-                    METHOD_CALL_ON_DIVERGING_INFER_VAR,
+                    METHOD_CALLS_ON_DIVERGING_INFER_VAR,
                     scope_expr_id,
                     span,
                     MethodCallOnDivergingInferenceVariable,

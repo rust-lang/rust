@@ -73,7 +73,7 @@ pub mod hardwired {
             MALFORMED_DIAGNOSTIC_FILTERS,
             MALFORMED_DIAGNOSTIC_FORMAT_LITERALS,
             META_VARIABLE_MISUSE,
-            METHOD_CALL_ON_DIVERGING_INFER_VAR,
+            METHOD_CALLS_ON_DIVERGING_INFER_VAR,
             MISPLACED_DIAGNOSTIC_ATTRIBUTES,
             MISSING_ABI,
             MISSING_UNSAFE_ON_EXTERN,
@@ -5508,7 +5508,7 @@ declare_lint! {
 }
 
 declare_lint! {
-    /// The `method_call_on_diverging_infer_var` lint detects situations in which a method is called on a value resulting from a never-to-any coercion,
+    /// The `method_calls_on_diverging_infer_var` lint detects situations in which a method is called on a value resulting from a never-to-any coercion,
     /// without necessary information to infer a type for it.
     ///
     /// ### Example
@@ -5540,7 +5540,7 @@ declare_lint! {
     /// - result.map(|x| x.convert_error())?;
     /// + result.map(|x| x as ErrorType)?;
     /// ```
-    pub METHOD_CALL_ON_DIVERGING_INFER_VAR,
+    pub METHOD_CALLS_ON_DIVERGING_INFER_VAR,
     Warn,
     "detects method calls on a result of never-to-any coercion",
     @future_incompatible = future_release_error(168057, ReportInDeps::No),
