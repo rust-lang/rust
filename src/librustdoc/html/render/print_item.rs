@@ -82,6 +82,7 @@ struct ItemVars<'a> {
 // IMPORTANT: The order of the variants is VERY important as it determines the order in which they
 // are displayed in the sidebar. Be careful if you change it!
 pub(crate) enum SidebarHeading {
+    CrateItems,
     Sections,
     AliasedType,
     Fields,
@@ -115,6 +116,7 @@ impl SidebarHeading {
 
     pub(crate) fn as_str(&self) -> String {
         match self {
+            Self::CrateItems => "Crate Items".to_string(),
             Self::Sections => "Sections".to_string(),
             Self::AliasedType => "Aliased Type".to_string(),
             Self::Fields => "Fields".to_string(),
@@ -344,7 +346,9 @@ pub(super) fn print_item(
             ItemKind::ProcMacro(m) => {
                 write!(buf, "{}", item_proc_macro(cx, item, m))
             }
-            ItemKind::PrimitiveType(_) => write!(buf, "{}", item_primitive(cx, item, Rc::clone(&sidebar_links))),
+            ItemKind::PrimitiveType(_) => {
+                write!(buf, "{}", item_primitive(cx, item, Rc::clone(&sidebar_links)))
+            }
             ItemKind::Static(i) => {
                 write!(buf, "{}", item_static(cx, item, i, None))
             }
@@ -2363,7 +2367,11 @@ fn item_proc_macro(cx: &Context<'_>, it: &clean::Item, m: &clean::ProcMacro) -> 
     })
 }
 
-fn item_primitive(cx: &Context<'_>, it: &clean::Item, sidebar_links: Rc<RefCell<Vec<LinkBlock>>>) -> impl fmt::Display {
+fn item_primitive(
+    cx: &Context<'_>,
+    it: &clean::Item,
+    sidebar_links: Rc<RefCell<Vec<LinkBlock>>>,
+) -> impl fmt::Display {
     fmt::from_fn(move |w| {
         let def_id = it.item_id.expect_def_id();
         write!(w, "{}", document(cx, it, None, HeadingOffset::H2))?;
@@ -2373,28 +2381,14 @@ fn item_primitive(cx: &Context<'_>, it: &clean::Item, sidebar_links: Rc<RefCell<
             write!(
                 w,
                 "{}",
-                render_assoc_items(
-                    cx,
-                    it,
-                    def_id,
-                    AssocItemRender::All,
-                    sidebar_links,
-                )
+                render_assoc_items(cx, it, def_id, AssocItemRender::All, sidebar_links,)
             )
         } else {
             // We handle the "reference" primitive type on its own because we only want to list
             // implementations on generic types.
             let (concrete, synthetic, blanket_impl) = get_filtered_impls_for_reference(cx, it);
 
-            render_all_impls(
-                w,
-                cx,
-                it,
-                concrete,
-                synthetic,
-                blanket_impl,
-                &sidebar_links,
-            )
+            render_all_impls(w, cx, it, concrete, synthetic, blanket_impl, &sidebar_links)
         }
     })
 }
@@ -2615,7 +2609,11 @@ fn item_static(
     })
 }
 
-fn item_foreign_type(cx: &Context<'_>, it: &clean::Item, sidebar_links: Rc<RefCell<Vec<LinkBlock>>>) -> impl fmt::Display {
+fn item_foreign_type(
+    cx: &Context<'_>,
+    it: &clean::Item,
+    sidebar_links: Rc<RefCell<Vec<LinkBlock>>>,
+) -> impl fmt::Display {
     fmt::from_fn(move |w| {
         wrap_item(w, |w| {
             w.write_str("extern {\n")?;

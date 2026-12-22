@@ -18,7 +18,7 @@ use rustc_span::{BytePos, FileName, RemapPathScopeComponents, Symbol};
 use serde::ser::SerializeSeq;
 use tracing::info;
 
-use super::print_item::{full_path, print_item, print_item_path, print_ty_path};
+use super::print_item::{LinkBlock, full_path, print_item, print_item_path, print_ty_path};
 use super::sidebar::Sidebar;
 use super::{AllTypes, StylePath};
 use crate::clean::types::ExternalLocation;
@@ -269,7 +269,6 @@ impl<'tcx> Context<'tcx> {
             layout::render(
                 &self.layout,
                 &page,
-                // fmt::from_fn(|f| print_sidebar(self, it, f)),
                 fmt::from_fn(|buffer| {
                     let mut blocks = sidebar_links.borrow_mut();
                     blocks.sort();
@@ -682,25 +681,31 @@ impl<'tcx> FormatRenderer<'tcx> for Context<'tcx> {
             resource_suffix: &self.resource_suffix,
             rust_logo: has_doc_flag(self.tcx, LOCAL_CRATE.as_def_id(), |d| d.rust_logo.is_some()),
         };
+        let sidebar_links: Rc<RefCell<Vec<LinkBlock>>> = Rc::new(RefCell::default());
         let all = self.all.replace(AllTypes::new());
-        let mut sidebar = String::new();
+        let all = all.print(Rc::clone(&sidebar_links));
 
-        // all.html is not customizable, so a blank id map is fine
-        // let blocks = sidebar_module_like(all.item_sections(), &mut IdMap::new(), ModuleLike::Crate);
-        let bar = Sidebar {
-            title_prefix: "",
-            title: "",
-            is_crate: false,
-            is_mod: false,
-            parent_is_crate: false,
-            // blocks: vec![blocks],
-            blocks: &[],
-            path: String::new(),
-        };
+        let v = layout::render(
+            &self.layout,
+            &page,
+            fmt::from_fn(move |buffer| {
+                let blocks = Rc::clone(&sidebar_links);
+                let sidebar = Sidebar {
+                    title_prefix: "",
+                    title: "",
+                    is_crate: false,
+                    is_mod: false,
+                    parent_is_crate: false,
+                    blocks: &blocks.borrow(),
+                    path: String::new(),
+                };
 
-        bar.render_into(&mut sidebar).unwrap();
-
-        let v = layout::render(&self.layout, &page, sidebar, all.print(), &self.style_files);
+                sidebar.render_into(buffer)?;
+                Ok(())
+            }),
+            all,
+            &self.style_files,
+        );
         self.fs.write(final_file, v)?;
 
         if let Some(ref redirections) = self.redirections

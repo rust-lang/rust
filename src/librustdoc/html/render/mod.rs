@@ -582,59 +582,18 @@ impl AllTypes {
         }
     }
 
-    // fn item_sections(&self) -> FxHashSet<ItemSection> {
-    //     let mut sections = FxHashSet::default();
-
-    //     if !self.structs.is_empty() {
-    //         sections.insert(ItemSection::Structs);
-    //     }
-    //     if !self.enums.is_empty() {
-    //         sections.insert(ItemSection::Enums);
-    //     }
-    //     if !self.unions.is_empty() {
-    //         sections.insert(ItemSection::Unions);
-    //     }
-    //     if !self.primitives.is_empty() {
-    //         sections.insert(ItemSection::PrimitiveTypes);
-    //     }
-    //     if !self.traits.is_empty() {
-    //         sections.insert(ItemSection::Traits);
-    //     }
-    //     if !self.macros.is_empty() {
-    //         sections.insert(ItemSection::Macros);
-    //     }
-    //     if !self.functions.is_empty() {
-    //         sections.insert(ItemSection::Functions);
-    //     }
-    //     if !self.type_aliases.is_empty() {
-    //         sections.insert(ItemSection::TypeAliases);
-    //     }
-    //     if !self.statics.is_empty() {
-    //         sections.insert(ItemSection::Statics);
-    //     }
-    //     if !self.constants.is_empty() {
-    //         sections.insert(ItemSection::Constants);
-    //     }
-    //     if !self.attribute_macros.is_empty() {
-    //         sections.insert(ItemSection::AttributeMacros);
-    //     }
-    //     if !self.derive_macros.is_empty() {
-    //         sections.insert(ItemSection::DeriveMacros);
-    //     }
-    //     if !self.trait_aliases.is_empty() {
-    //         sections.insert(ItemSection::TraitAliases);
-    //     }
-
-    //     sections
-    // }
-
-    fn print(&self) -> impl fmt::Display {
-        fn print_entries(e: &FxIndexSet<ItemEntry>, kind: ItemSection) -> impl fmt::Display {
+    fn print(&self, sidebar_links: Rc<RefCell<Vec<LinkBlock>>>) -> impl fmt::Display {
+        fn print_entries(
+            e: &FxIndexSet<ItemEntry>,
+            kind: ItemSection,
+            sidebar_links: &Rc<RefCell<Vec<Link>>>,
+        ) -> impl fmt::Display {
             fmt::from_fn(move |f| {
                 if e.is_empty() {
                     return Ok(());
                 }
 
+                sidebar_links.borrow_mut().push(Link::new(kind.id(), kind.name()));
                 let mut e: Vec<&ItemEntry> = e.iter().collect();
                 e.sort();
                 write!(
@@ -652,7 +611,9 @@ impl AllTypes {
             })
         }
 
-        fmt::from_fn(|f| {
+        fmt::from_fn(move |f| {
+            let links = Rc::new(RefCell::default());
+
             f.write_str(
                 "<div class=\"main-heading\">\
                     <h1>List of all items</h1>\
@@ -661,19 +622,26 @@ impl AllTypes {
             )?;
             // Note: print_entries does not escape the title, because we know the current set of titles
             // doesn't require escaping.
-            print_entries(&self.structs, ItemSection::Structs).fmt(f)?;
-            print_entries(&self.enums, ItemSection::Enums).fmt(f)?;
-            print_entries(&self.unions, ItemSection::Unions).fmt(f)?;
-            print_entries(&self.primitives, ItemSection::PrimitiveTypes).fmt(f)?;
-            print_entries(&self.traits, ItemSection::Traits).fmt(f)?;
-            print_entries(&self.macros, ItemSection::Macros).fmt(f)?;
-            print_entries(&self.attribute_macros, ItemSection::AttributeMacros).fmt(f)?;
-            print_entries(&self.derive_macros, ItemSection::DeriveMacros).fmt(f)?;
-            print_entries(&self.functions, ItemSection::Functions).fmt(f)?;
-            print_entries(&self.type_aliases, ItemSection::TypeAliases).fmt(f)?;
-            print_entries(&self.trait_aliases, ItemSection::TraitAliases).fmt(f)?;
-            print_entries(&self.statics, ItemSection::Statics).fmt(f)?;
-            print_entries(&self.constants, ItemSection::Constants).fmt(f)?;
+            print_entries(&self.primitives, ItemSection::PrimitiveTypes, &links).fmt(f)?;
+            print_entries(&self.macros, ItemSection::Macros, &links).fmt(f)?;
+            print_entries(&self.structs, ItemSection::Structs, &links).fmt(f)?;
+            print_entries(&self.enums, ItemSection::Enums, &links).fmt(f)?;
+            print_entries(&self.constants, ItemSection::Constants, &links).fmt(f)?;
+            print_entries(&self.statics, ItemSection::Statics, &links).fmt(f)?;
+            print_entries(&self.traits, ItemSection::Traits, &links).fmt(f)?;
+            print_entries(&self.functions, ItemSection::Functions, &links).fmt(f)?;
+            print_entries(&self.type_aliases, ItemSection::TypeAliases, &links).fmt(f)?;
+            print_entries(&self.unions, ItemSection::Unions, &links).fmt(f)?;
+            print_entries(&self.attribute_macros, ItemSection::AttributeMacros, &links).fmt(f)?;
+            print_entries(&self.derive_macros, ItemSection::DeriveMacros, &links).fmt(f)?;
+            print_entries(&self.trait_aliases, ItemSection::TraitAliases, &links).fmt(f)?;
+
+            sidebar_links.borrow_mut().push(LinkBlock::new(
+                SidebarHeading::CrateItems,
+                "".into(),
+                "",
+                links.take(),
+            ));
             Ok(())
         })
     }
