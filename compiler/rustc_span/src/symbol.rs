@@ -2810,13 +2810,6 @@ impl Symbol {
         })
     }
 
-    #[inline]
-    pub fn get_hash(&self) -> u64 {
-        with_session_globals(|session_globals| {
-            session_globals.symbol_interner.get_hash(self.0.as_usize())
-        })
-    }
-
     pub fn as_u32(self) -> u32 {
         self.0.as_u32()
     }
@@ -2871,7 +2864,7 @@ impl fmt::Display for Symbol {
 impl StableHash for Symbol {
     #[inline]
     fn stable_hash<Hcx: StableHashCtxt>(&self, hcx: &mut Hcx, hasher: &mut StableHasher) {
-        self.get_hash().stable_hash(hcx, hasher);
+        self.as_str().stable_hash(hcx, hasher);
     }
 }
 
@@ -2896,6 +2889,7 @@ impl ByteSymbol {
     }
 
     /// Maps a string to its interned representation.
+    #[inline]
     pub fn intern(byte_str: &[u8]) -> Self {
         with_session_globals(|session_globals| {
             session_globals.symbol_interner.intern_byte_str(byte_str)
@@ -2903,6 +2897,7 @@ impl ByteSymbol {
     }
 
     /// Like `Symbol::as_str`.
+    #[inline]
     pub fn as_byte_str(&self) -> &[u8] {
         with_session_globals(|session_globals| unsafe {
             std::mem::transmute::<&[u8], &[u8]>(session_globals.symbol_interner.get_byte_str(*self))
@@ -2910,12 +2905,6 @@ impl ByteSymbol {
     }
 
     #[inline]
-    pub fn get_hash(&self) -> u64 {
-        with_session_globals(|session_globals| {
-            session_globals.symbol_interner.get_hash(self.0.as_usize())
-        })
-    }
-
     pub fn as_u32(self) -> u32 {
         self.0.as_u32()
     }
@@ -2930,7 +2919,7 @@ impl fmt::Debug for ByteSymbol {
 impl StableHash for ByteSymbol {
     #[inline]
     fn stable_hash<Hcx: StableHashCtxt>(&self, hcx: &mut Hcx, hasher: &mut StableHasher) {
-        self.get_hash().stable_hash(hcx, hasher);
+        self.as_byte_str().stable_hash(hcx, hasher);
     }
 }
 
@@ -2938,7 +2927,7 @@ impl StableHash for ByteSymbol {
 // string with identical contents (e.g. "foo" and b"foo") are both interned,
 // only one copy will be stored and the resulting `Symbol` and `ByteSymbol`
 // will have the same index.
-pub(crate) struct Interner(Lock<InternerInner>, RwLock<Vec<u64>>);
+pub(crate) struct Interner(Lock<InternerInner>, RwLock<Vec<&'static [u8]>>);
 
 // The `&'static [u8]`s in this type actually point into the arena.
 //
@@ -2948,7 +2937,6 @@ pub(crate) struct Interner(Lock<InternerInner>, RwLock<Vec<u64>>);
 struct InternerInner {
     arena: DroplessArena,
     indices: HashTable<(&'static [u8], u32)>,
-    byte_strs: Vec<&'static [u8]>,
 }
 
 impl Interner {
@@ -2972,15 +2960,13 @@ impl Interner {
         let hasher = FxBuildHasher::default();
 
         let mut byte_strs: Vec<&'static [u8]> = Vec::with_capacity(size_hint);
-        let mut hashes = Vec::with_capacity(size_hint);
 
         for v in values {
-            let hash = hasher.hash_one(&v);
-            match indices.entry(hash, |&(s, _)| s == v, |&(s, _)| hasher.hash_one(s)) {
+            match indices.entry(hasher.hash_one(&v), |&(s, _)| s == v, |&(s, _)| hasher.hash_one(s))
+            {
                 Entry::Occupied(v) => conflicting_values.push(v.get().0),
                 Entry::Vacant(view) => {
                     view.insert((v, byte_strs.len() as u32));
-                    hashes.push(hash);
                     byte_strs.push(v);
                 }
             }
@@ -2994,8 +2980,8 @@ impl Interner {
         }
 
         Interner(
-            Lock::new(InternerInner { arena: Default::default(), indices, byte_strs }),
-            RwLock::new(hashes),
+            Lock::new(InternerInner { arena: Default::default(), indices }),
+            RwLock::new(byte_strs),
         )
     }
 
@@ -3025,10 +3011,16 @@ impl Interner {
                     // SAFETY: we can extend the arena allocation to `'static` because we
                     // only access these while the arena is still alive.
                     let byte_str: &'static [u8] = unsafe { &*(byte_str as *const [u8]) };
-                    let idx = inner.byte_strs.len() as u32;
+
+                    let idx = self.1.with_mut(|byte_strs| {
+                        let idx = byte_strs.len() as u32;
+                        byte_strs.push(byte_str);
+
+                        idx
+                    });
+
                     view.insert((byte_str, idx));
-                    self.1.with_mut(|hashes| hashes.push(hash_of_byte_str));
-                    inner.byte_strs.push(byte_str);
+
                     idx
                 }
             }
@@ -3049,18 +3041,13 @@ impl Interner {
     ///
     /// [`ByteSymbol::as_byte_str()`] should be used in preference to this function.
     #[inline]
-    fn get_byte_str(&self, symbol: ByteSymbol) -> &[u8] {
+    fn get_byte_str(&self, symbol: ByteSymbol) -> &'static [u8] {
         self.get_inner(symbol.0.as_usize())
     }
 
     #[inline]
-    fn get_inner(&self, index: usize) -> &[u8] {
-        self.0.with_lock(|inner| inner.byte_strs[index])
-    }
-
-    #[inline]
-    fn get_hash(&self, index: usize) -> u64 {
-        self.1.with(|hashes| hashes[index])
+    fn get_inner(&self, index: usize) -> &'static [u8] {
+        self.1.with(|byte_strs| byte_strs[index])
     }
 }
 
