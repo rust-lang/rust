@@ -10,9 +10,9 @@ use thin_vec::ThinVec;
 use crate::attributes::{AcceptMapping, AttributeParser, AttributeStability};
 use crate::context::{AcceptContext, ExpectStringLiteral, FinalizeContext};
 use crate::diagnostics::{
-    DeprecatedLintName, IgnoredUnlessCrateSpecified, MalformedLintAttributeInput,
-    MalformedLintAttributeInputHelp, RemovedLint, RenamedLint, RenamedLintSuggestion, UnknownLint,
-    UnknownLintSuggestion, UnknownToolInScopedLint,
+    DeprecatedLintName, EmptyAttributeListNote, IgnoredUnlessCrateSpecified,
+    MalformedLintAttributeInput, MalformedLintAttributeInputHelp, RemovedLint, RenamedLint,
+    RenamedLintSuggestion, UnknownLint, UnknownLintSuggestion, UnknownToolInScopedLint,
 };
 use crate::parser::{ArgParser, MetaItemOrLitParser};
 use crate::target_checking::AllowedTargets;
@@ -154,17 +154,9 @@ impl LintParser {
             }
 
             if parsers.is_empty() && !has_invalid_reason_key {
-                cx.emit_lint(
-                    UNUSED_ATTRIBUTES,
-                    diagnostics::Unused {
-                        attr_span,
-                        note: if list.is_empty() {
-                            diagnostics::UnusedNote::EmptyList { name: kind.sym() }
-                        } else {
-                            diagnostics::UnusedNote::NoLints { name: kind.sym() }
-                        },
-                    },
+                cx.adcx().warn_empty_attribute(
                     attr_span,
+                    Some(EmptyAttributeListNote::Lints { name: kind.sym() }),
                 );
             }
         }
