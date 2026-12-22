@@ -53,7 +53,7 @@ use crate::ffi::{CStr, OsStr, OsString};
 use crate::fmt::{self, Write as _};
 use crate::fs::TryLockError;
 use crate::io::{self, BorrowedCursor, Error, IoSlice, IoSliceMut, SeekFrom};
-use crate::os::fd::{self, AsRawFd, BorrowedFd, FromRawFd, IntoRawFd, RawFd};
+use crate::os::fd::{self, AsRawFd, BorrowedFd, FromRawFd, RawFd};
 #[cfg(target_os = "qurt")]
 use crate::os::qurt::prelude::*;
 #[cfg(not(any(target_os = "qurt", target_os = "wasi", target_os = "web")))]
