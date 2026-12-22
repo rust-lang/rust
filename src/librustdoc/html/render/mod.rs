@@ -1519,7 +1519,8 @@ fn render_assoc_items_inner(
                     print_path(trait_, cx),
                     print_type(type_, cx),
                 ));
-                deref_block_id = Some(derived_id.clone());
+                deref_block_id = Some(id.clone());
+                let owned_id = Cow::Owned(derived_id.clone());
                 (
                     Either::Right(fmt::from_fn(move |f| {
                         write!(
@@ -1536,7 +1537,7 @@ fn render_assoc_items_inner(
                             )
                         )
                     })),
-                    Cow::Owned(derived_id),
+                    owned_id,
                 )
             }
         };

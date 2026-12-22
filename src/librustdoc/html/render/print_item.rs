@@ -1628,8 +1628,8 @@ fn item_type_alias(
             // FIXME: Is it really necessary to add this into the sidebar?
             sidebar_links.borrow_mut().push(LinkBlock::forced(
                 SidebarHeading::AliasedType,
-                String::new(),
-                "aliased-type",
+                "aliased-type".to_string(),
+                "",
             ));
 
             let ty = cx.tcx.type_of(def_id).instantiate_identity().skip_norm_wip();
