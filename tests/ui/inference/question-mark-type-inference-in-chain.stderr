@@ -6,7 +6,7 @@ LL |     tags.sort();
    |
    = help: consider providing a type annotation
    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
-   = note: for more information, see issue #156047 <https://github.com/rust-lang/rust/issues/156047>
+   = note: for more information, see issue #168057 <https://github.com/rust-lang/rust/issues/168057>
    = note: `#[warn(method_call_on_diverging_infer_var)]` (part of `#[warn(future_incompatible)]`) on by default
 
 error[E0599]: no method named `sort` found for type `!` in the current scope
@@ -45,7 +45,7 @@ LL |     tags.sort();
    |
    = help: consider providing a type annotation
    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
-   = note: for more information, see issue #156047 <https://github.com/rust-lang/rust/issues/156047>
+   = note: for more information, see issue #168057 <https://github.com/rust-lang/rust/issues/168057>
 
 error[E0599]: no method named `sort` found for type `!` in the current scope
   --> $DIR/question-mark-type-inference-in-chain.rs:66:10
@@ -92,7 +92,7 @@ LL |     tags.sort();
    |
    = help: consider providing a type annotation
    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
-   = note: for more information, see issue #156047 <https://github.com/rust-lang/rust/issues/156047>
+   = note: for more information, see issue #168057 <https://github.com/rust-lang/rust/issues/168057>
    = note: `#[warn(method_call_on_diverging_infer_var)]` (part of `#[warn(future_incompatible)]`) on by default
 
 Future breakage diagnostic:
@@ -104,6 +104,6 @@ LL |     tags.sort();
    |
    = help: consider providing a type annotation
    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
-   = note: for more information, see issue #156047 <https://github.com/rust-lang/rust/issues/156047>
+   = note: for more information, see issue #168057 <https://github.com/rust-lang/rust/issues/168057>
    = note: `#[warn(method_call_on_diverging_infer_var)]` (part of `#[warn(future_incompatible)]`) on by default
 
