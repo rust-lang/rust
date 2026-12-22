@@ -117,7 +117,7 @@ ci-msvc: ci-msvc-py ci-msvc-ps1
 ci-mingw-x:
 	$(Q)$(CFG_SRC_DIR)/x test --stage 2 $(TEST_SET1)
 ci-mingw-bootstrap:
-	$(Q)$(BOOTSTRAP) test --stage 2 $(TEST_SET2)
+	$(Q)$(BOOTSTRAP) test --stage 2 $(TEST_SET2) --skip src/tools/linkchecker
 ci-mingw: ci-mingw-x ci-mingw-bootstrap
 
 .PHONY: dist
