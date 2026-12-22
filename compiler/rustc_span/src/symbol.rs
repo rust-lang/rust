@@ -1876,6 +1876,7 @@ symbols! {
         rustc_dump_layout,
         rustc_dump_object_lifetime_defaults,
         rustc_dump_symbol_name,
+        rustc_dump_target,
         rustc_dump_user_args,
         rustc_dump_variances,
         rustc_dump_variances_of_opaques,

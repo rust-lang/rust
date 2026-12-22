@@ -1,0 +1,66 @@
+error: dumping targets
+ --> $DIR/rustc_dump_target.rs:7:1
+  |
+7 | / #[rustc_dump_target]
+8 | | const _: () = {};
+  | |_________________^
+  |
+  = note: Const
+  = note: ast_target = Const(ConstItem(ConstItem { defaultness: Implicit, ident: _#0, generics: Generics { params: [], where_clause: WhereClause { has_where_token: false, predicates: [], span: $DIR/rustc_dump_target.rs:8:12: 8:12 (#0) }, span: $DIR/rustc_dump_target.rs:8:8: 8:8 (#0) }, ty: Ty { id: NodeId(11), kind: Tup([]), span: $DIR/rustc_dump_target.rs:8:10: 8:12 (#0) }, body: Some(Expr { id: NodeId(12), kind: Block(Block { stmts: [], id: NodeId(13), rules: Default, span: $DIR/rustc_dump_target.rs:8:15: 8:17 (#0) }, None), span: $DIR/rustc_dump_target.rs:8:15: 8:17 (#0), attrs: [], tokens: None }), define_opaque: None }))
+  = note: node = Item(Item { owner_id: DefId(0:3 ~ rustc_dump_target[af83]::_), kind: Const(_#0, Generics { params: [], predicates: [], has_where_clause_predicates: false, where_clause_span: $DIR/rustc_dump_target.rs:8:12: 8:12 (#0), span: $DIR/rustc_dump_target.rs:8:8: 8:8 (#0) }, Ty { hir_id: HirId(DefId(0:3 ~ rustc_dump_target[af83]::_).1), span: $DIR/rustc_dump_target.rs:8:10: 8:12 (#0), kind: Tup([]) }, Body(BodyId { hir_id: HirId(DefId(0:3 ~ rustc_dump_target[af83]::_).2) })), span: $DIR/rustc_dump_target.rs:8:1: 8:18 (#0), vis_span: $DIR/rustc_dump_target.rs:8:1: 8:1 (#0), eii: false })
+
+error: dumping targets
+  --> $DIR/rustc_dump_target.rs:11:13
+   |
+11 |     let x = #[rustc_dump_target] 42;
+   |             ^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: Expression
+   = note: ast_target = Expression(Expr { id: NodeId(18), kind: Lit(Lit { kind: Integer, symbol: "42", suffix: None }), span: $DIR/rustc_dump_target.rs:11:34: 11:36 (#0), attrs: [Attribute { kind: Normal(NormalAttr { item: AttrItem { unsafety: Default, path: Path { span: $DIR/rustc_dump_target.rs:11:15: 11:32 (#0), segments: [PathSegment { ident: rustc_dump_target#0, id: NodeId(19), args: None }] }, args: Empty, span: $DIR/rustc_dump_target.rs:11:15: 11:32 (#0) }, tokens: Some(LazyTokenStream(TokenStream([Token(Token { kind: Pound, span: $DIR/rustc_dump_target.rs:11:13: 11:14 (#0) }, JointHidden), Delimited(DelimSpan { open: $DIR/rustc_dump_target.rs:11:14: 11:15 (#0), close: $DIR/rustc_dump_target.rs:11:32: 11:33 (#0) }, DelimSpacing { open: JointHidden, close: Alone }, Bracket, TokenStream([Token(Token { kind: Ident("rustc_dump_target", Normal), span: $DIR/rustc_dump_target.rs:11:15: 11:32 (#0) }, JointHidden)]))]))) }), id: AttrId(3), style: Outer, span: $DIR/rustc_dump_target.rs:11:13: 11:33 (#0) }], tokens: None })
+   = note: node = Expr(Expr { hir_id: HirId(DefId(0:4 ~ rustc_dump_target[af83]::main).3), kind: Lit(Spanned { node: Int(Pu128(42), Unsuffixed), span: $DIR/rustc_dump_target.rs:11:34: 11:36 (#0) }), span: $DIR/rustc_dump_target.rs:11:34: 11:36 (#0) })
+
+error: dumping targets
+  --> $DIR/rustc_dump_target.rs:13:5
+   |
+13 |     #[rustc_dump_target] (x + 1);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: Expression
+   = note: ast_target = Expression(Expr { id: NodeId(21), kind: Paren(Expr { id: NodeId(23), kind: Binary(Spanned { node: Add, span: $DIR/rustc_dump_target.rs:13:29: 13:30 (#0) }, Expr { id: NodeId(24), kind: Path(None, Path { span: $DIR/rustc_dump_target.rs:13:27: 13:28 (#0), segments: [PathSegment { ident: x#0, id: NodeId(25), args: None }] }), span: $DIR/rustc_dump_target.rs:13:27: 13:28 (#0), attrs: [], tokens: None }, Expr { id: NodeId(26), kind: Lit(Lit { kind: Integer, symbol: "1", suffix: None }), span: $DIR/rustc_dump_target.rs:13:31: 13:32 (#0), attrs: [], tokens: None }), span: $DIR/rustc_dump_target.rs:13:27: 13:32 (#0), attrs: [], tokens: None }), span: $DIR/rustc_dump_target.rs:13:26: 13:33 (#0), attrs: [Attribute { kind: Normal(NormalAttr { item: AttrItem { unsafety: Default, path: Path { span: $DIR/rustc_dump_target.rs:13:7: 13:24 (#0), segments: [PathSegment { ident: rustc_dump_target#0, id: NodeId(22), args: None }] }, args: Empty, span: $DIR/rustc_dump_target.rs:13:7: 13:24 (#0) }, tokens: Some(LazyTokenStream(TokenStream([Token(Token { kind: Pound, span: $DIR/rustc_dump_target.rs:13:5: 13:6 (#0) }, JointHidden), Delimited(DelimSpan { open: $DIR/rustc_dump_target.rs:13:6: 13:7 (#0), close: $DIR/rustc_dump_target.rs:13:24: 13:25 (#0) }, DelimSpacing { open: JointHidden, close: Alone }, Bracket, TokenStream([Token(Token { kind: Ident("rustc_dump_target", Normal), span: $DIR/rustc_dump_target.rs:13:7: 13:24 (#0) }, JointHidden)]))]))) }), id: AttrId(4), style: Outer, span: $DIR/rustc_dump_target.rs:13:5: 13:25 (#0) }], tokens: None })
+   = note: node = Expr(Expr { hir_id: HirId(DefId(0:4 ~ rustc_dump_target[af83]::main).6), kind: Binary(Spanned { node: Add, span: $DIR/rustc_dump_target.rs:13:29: 13:30 (#0) }, Expr { hir_id: HirId(DefId(0:4 ~ rustc_dump_target[af83]::main).7), kind: Path(Resolved(None, Path { span: $DIR/rustc_dump_target.rs:13:27: 13:28 (#0), res: Local(HirId(DefId(0:4 ~ rustc_dump_target[af83]::main).5)), segments: [PathSegment { ident: x#0, hir_id: HirId(DefId(0:4 ~ rustc_dump_target[af83]::main).8), res: Local(HirId(DefId(0:4 ~ rustc_dump_target[af83]::main).5)), args: None, infer_args: true, delegation_child_segment: false }] })), span: $DIR/rustc_dump_target.rs:13:27: 13:28 (#0) }, Expr { hir_id: HirId(DefId(0:4 ~ rustc_dump_target[af83]::main).9), kind: Lit(Spanned { node: Int(Pu128(1), Unsuffixed), span: $DIR/rustc_dump_target.rs:13:31: 13:32 (#0) }), span: $DIR/rustc_dump_target.rs:13:31: 13:32 (#0) }), span: $DIR/rustc_dump_target.rs:13:26: 13:33 (#0) })
+
+error: dumping targets
+  --> $DIR/rustc_dump_target.rs:15:5
+   |
+15 | /     #[rustc_dump_target]
+16 | |     42_i8.abs();
+   | |_______________^
+   |
+   = note: Expression
+   = note: ast_target = Expression(Expr { id: NodeId(28), kind: MethodCall(MethodCall { seg: PathSegment { ident: abs#0, id: NodeId(31), args: None }, receiver: Expr { id: NodeId(30), kind: Lit(Lit { kind: Integer, symbol: "42_", suffix: Some("i8") }), span: $DIR/rustc_dump_target.rs:16:5: 16:10 (#0), attrs: [], tokens: None }, args: [], span: $DIR/rustc_dump_target.rs:16:11: 16:16 (#0) }), span: $DIR/rustc_dump_target.rs:16:5: 16:16 (#0), attrs: [Attribute { kind: Normal(NormalAttr { item: AttrItem { unsafety: Default, path: Path { span: $DIR/rustc_dump_target.rs:15:7: 15:24 (#0), segments: [PathSegment { ident: rustc_dump_target#0, id: NodeId(29), args: None }] }, args: Empty, span: $DIR/rustc_dump_target.rs:15:7: 15:24 (#0) }, tokens: Some(LazyTokenStream(TokenStream([Token(Token { kind: Pound, span: $DIR/rustc_dump_target.rs:15:5: 15:6 (#0) }, JointHidden), Delimited(DelimSpan { open: $DIR/rustc_dump_target.rs:15:6: 15:7 (#0), close: $DIR/rustc_dump_target.rs:15:24: 15:25 (#0) }, DelimSpacing { open: JointHidden, close: Alone }, Bracket, TokenStream([Token(Token { kind: Ident("rustc_dump_target", Normal), span: $DIR/rustc_dump_target.rs:15:7: 15:24 (#0) }, JointHidden)]))]))) }), id: AttrId(5), style: Outer, span: $DIR/rustc_dump_target.rs:15:5: 15:25 (#0) }], tokens: None })
+   = note: node = Expr(Expr { hir_id: HirId(DefId(0:4 ~ rustc_dump_target[af83]::main).11), kind: MethodCall(PathSegment { ident: abs#0, hir_id: HirId(DefId(0:4 ~ rustc_dump_target[af83]::main).12), res: Err, args: None, infer_args: true, delegation_child_segment: false }, Expr { hir_id: HirId(DefId(0:4 ~ rustc_dump_target[af83]::main).13), kind: Lit(Spanned { node: Int(Pu128(42), Signed(i8)), span: $DIR/rustc_dump_target.rs:16:5: 16:10 (#0) }), span: $DIR/rustc_dump_target.rs:16:5: 16:10 (#0) }, [], $DIR/rustc_dump_target.rs:16:11: 16:16 (#0)), span: $DIR/rustc_dump_target.rs:16:5: 16:16 (#0) })
+
+error: dumping targets
+  --> $DIR/rustc_dump_target.rs:18:5
+   |
+18 | /     #[rustc_dump_target]
+19 | |     {}
+   | |______^
+   |
+   = note: Expression
+   = note: ast_target = Expression(Expr { id: NodeId(33), kind: Block(Block { stmts: [], id: NodeId(35), rules: Default, span: $DIR/rustc_dump_target.rs:19:5: 19:7 (#0) }, None), span: $DIR/rustc_dump_target.rs:19:5: 19:7 (#0), attrs: [Attribute { kind: Normal(NormalAttr { item: AttrItem { unsafety: Default, path: Path { span: $DIR/rustc_dump_target.rs:18:7: 18:24 (#0), segments: [PathSegment { ident: rustc_dump_target#0, id: NodeId(34), args: None }] }, args: Empty, span: $DIR/rustc_dump_target.rs:18:7: 18:24 (#0) }, tokens: Some(LazyTokenStream(TokenStream([Token(Token { kind: Pound, span: $DIR/rustc_dump_target.rs:18:5: 18:6 (#0) }, JointHidden), Delimited(DelimSpan { open: $DIR/rustc_dump_target.rs:18:6: 18:7 (#0), close: $DIR/rustc_dump_target.rs:18:24: 18:25 (#0) }, DelimSpacing { open: JointHidden, close: Alone }, Bracket, TokenStream([Token(Token { kind: Ident("rustc_dump_target", Normal), span: $DIR/rustc_dump_target.rs:18:7: 18:24 (#0) }, JointHidden)]))]))) }), id: AttrId(6), style: Outer, span: $DIR/rustc_dump_target.rs:18:5: 18:25 (#0) }], tokens: None })
+   = note: node = Expr(Expr { hir_id: HirId(DefId(0:4 ~ rustc_dump_target[af83]::main).15), kind: Block(Block { stmts: [], expr: None, hir_id: HirId(DefId(0:4 ~ rustc_dump_target[af83]::main).16), rules: DefaultBlock, span: $DIR/rustc_dump_target.rs:19:5: 19:7 (#0), targeted_by_break: false }, None), span: $DIR/rustc_dump_target.rs:19:5: 19:7 (#0) })
+
+error: dumping targets
+  --> $DIR/rustc_dump_target.rs:21:5
+   |
+21 | /     #[rustc_dump_target]
+22 | |     {};
+   | |______^
+   |
+   = note: Expression
+   = note: ast_target = Expression(Expr { id: NodeId(37), kind: Block(Block { stmts: [], id: NodeId(39), rules: Default, span: $DIR/rustc_dump_target.rs:22:5: 22:7 (#0) }, None), span: $DIR/rustc_dump_target.rs:22:5: 22:7 (#0), attrs: [Attribute { kind: Normal(NormalAttr { item: AttrItem { unsafety: Default, path: Path { span: $DIR/rustc_dump_target.rs:21:7: 21:24 (#0), segments: [PathSegment { ident: rustc_dump_target#0, id: NodeId(38), args: None }] }, args: Empty, span: $DIR/rustc_dump_target.rs:21:7: 21:24 (#0) }, tokens: Some(LazyTokenStream(TokenStream([Token(Token { kind: Pound, span: $DIR/rustc_dump_target.rs:21:5: 21:6 (#0) }, JointHidden), Delimited(DelimSpan { open: $DIR/rustc_dump_target.rs:21:6: 21:7 (#0), close: $DIR/rustc_dump_target.rs:21:24: 21:25 (#0) }, DelimSpacing { open: JointHidden, close: Alone }, Bracket, TokenStream([Token(Token { kind: Ident("rustc_dump_target", Normal), span: $DIR/rustc_dump_target.rs:21:7: 21:24 (#0) }, JointHidden)]))]))) }), id: AttrId(7), style: Outer, span: $DIR/rustc_dump_target.rs:21:5: 21:25 (#0) }], tokens: None })
+   = note: node = Expr(Expr { hir_id: HirId(DefId(0:4 ~ rustc_dump_target[af83]::main).18), kind: Block(Block { stmts: [], expr: None, hir_id: HirId(DefId(0:4 ~ rustc_dump_target[af83]::main).19), rules: DefaultBlock, span: $DIR/rustc_dump_target.rs:22:5: 22:7 (#0), targeted_by_break: false }, None), span: $DIR/rustc_dump_target.rs:22:5: 22:7 (#0) })
+
+error: aborting due to 6 previous errors
+

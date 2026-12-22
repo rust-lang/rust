@@ -194,6 +194,9 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
                 self.check_rustc_assert_variance(span, *attr_span, hir_id, target, *kind);
             }
             AttributeKind::LintCheck(lints) => self.check_lint_check(hir_id, lints),
+            AttributeKind::RustcDumpTarget { span, attr_target, ast_target } => {
+                self.check_rustc_dump_target(*span, hir_id, target, *attr_target, ast_target)
+            }
 
             // All of the following attributes have no specific checks.
             // tidy-alphabetical-start
@@ -1174,6 +1177,54 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
                     );
                 }
             }
+        }
+    }
+
+    fn check_rustc_dump_target(
+        &self,
+        span: Span,
+        hir_id: HirId,
+        target: Target,
+        attr_target: Target,
+        ast_target: &str,
+    ) {
+        if !self.tcx.features().rustc_attrs() {
+            return;
+        }
+        let unequal = target != attr_target;
+
+        let node = self.tcx.hir_node(hir_id);
+
+        #[derive(rustc_macros::Diagnostic)]
+        #[diag("{$msg}")]
+        #[note("{$targets}")]
+        #[note("ast_target = {$ast_target}")]
+        #[note("node = {$node}")]
+        struct Dump<'a> {
+            msg: &'a str,
+            #[primary_span]
+            span: Span,
+            targets: String,
+            ast_target: &'a str,
+            node: String,
+        }
+
+        let diag = Dump {
+            msg: if unequal { "unequal targets found" } else { "dumping targets" },
+            span,
+            targets: if unequal {
+                format!("unequal targets: `{attr_target:?}` != `{target:?}`")
+            } else {
+                format!("{target:?}")
+            },
+            ast_target,
+            node: format!("{node:?}"),
+        };
+
+        if unequal {
+            self.dcx().emit_bug(diag);
+        } else {
+            self.dcx().emit_err(diag);
         }
     }
 }
