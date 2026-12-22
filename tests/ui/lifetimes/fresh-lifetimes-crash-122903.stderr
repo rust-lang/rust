@@ -1,0 +1,36 @@
+error[E0666]: nested `impl Trait` is not allowed
+  --> $DIR/fresh-lifetimes-crash-122903.rs:5:30
+   |
+LL |         self: impl FnMut(Box<impl FnMut(&mut Self)>),
+   |               ---------------^^^^^^^^^^^^^^^^^^^^^--
+   |               |              |
+   |               |              nested `impl Trait` here
+   |               outer `impl Trait`
+
+error[E0425]: cannot find value `f` in this scope
+  --> $DIR/fresh-lifetimes-crash-122903.rs:10:9
+   |
+LL |         f
+   |         ^ not found in this scope
+
+error[E0562]: `impl Trait` is not allowed in the parameters of `Fn` trait bounds
+  --> $DIR/fresh-lifetimes-crash-122903.rs:5:30
+   |
+LL |         self: impl FnMut(Box<impl FnMut(&mut Self)>),
+   |                              ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `impl Trait` is only allowed in arguments and return types of functions and methods
+
+error[E0801]: invalid generic `self` parameter type: `impl FnMut(Box<impl FnMut(&mut Self)>)`
+  --> $DIR/fresh-lifetimes-crash-122903.rs:5:15
+   |
+LL |         self: impl FnMut(Box<impl FnMut(&mut Self)>),
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: type of `self` must not be a method generic parameter type
+   = help: use a concrete type such as `self`, `&self`, `&mut self`, `self: Box<Self>`, `self: Rc<Self>`, `self: Arc<Self>`, or `self: Pin<P>` (where P is one of the previous types except `Self`)
+
+error: aborting due to 4 previous errors
+
+Some errors have detailed explanations: E0425, E0562, E0666, E0801.
+For more information about an error, try `rustc --explain E0425`.
