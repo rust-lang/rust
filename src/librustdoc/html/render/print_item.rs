@@ -82,9 +82,9 @@ struct ItemVars<'a> {
 // IMPORTANT: The order of the variants is VERY important as it determines the order in which they
 // are displayed in the sidebar. Be careful if you change it!
 pub(crate) enum SidebarHeading {
+    Sections,
     CrateItems,
     ModuleItems,
-    Sections,
     AliasedType,
     Fields,
     TupleFields,
@@ -528,12 +528,9 @@ fn item_module(
             } else {
                 ITEM_TABLE_OPEN
             };
-            links.push(Link::new(my_section.id(), my_section.name()));
-            write!(
-                w,
-                "{}",
-                write_section_heading(my_section.name(), &cx.derive_id(my_section.id()), None, tag)
-            )?;
+            let section_id = cx.derive_id(my_section.id());
+            write!(w, "{}", write_section_heading(my_section.name(), &section_id, None, tag))?;
+            links.push(Link::new(section_id, my_section.name()));
 
             for (_, myitem) in &not_stripped_items[&type_] {
                 let visibility_and_hidden = |item: &clean::Item| match item.visibility(tcx) {

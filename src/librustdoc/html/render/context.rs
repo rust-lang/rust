@@ -19,7 +19,7 @@ use serde::ser::SerializeSeq;
 use tracing::info;
 
 use super::print_item::{LinkBlock, full_path, print_item, print_item_path, print_ty_path};
-use super::sidebar::Sidebar;
+use super::sidebar::{Sidebar, docblock_toc};
 use super::{AllTypes, StylePath};
 use crate::clean::types::ExternalLocation;
 use crate::clean::utils::has_doc_flag;
@@ -252,7 +252,7 @@ impl<'tcx> Context<'tcx> {
                 tyname.as_str()
             };
 
-            let sidebar_links = Rc::new(RefCell::new(Vec::new()));
+            let sidebar_links = Rc::new(RefCell::new(Vec::from_iter(docblock_toc(self, it))));
             let content = print_item(self, it, Rc::clone(&sidebar_links));
             let page = layout::Page {
                 css_class: tyname_s,

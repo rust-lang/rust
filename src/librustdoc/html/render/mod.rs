@@ -1984,7 +1984,7 @@ impl Drop for ImplsLinks {
             ));
         }
         if !associated_fns.is_empty() {
-            associated_fns.sort();
+            remove_dedup_part_if_unneeded(associated_fns);
             sidebar_links.borrow_mut().push(LinkBlock::new(
                 SidebarHeading::AssociatedFunctions,
                 "implementations".into(),
@@ -1993,7 +1993,7 @@ impl Drop for ImplsLinks {
             ));
         }
         if !methods.is_empty() {
-            methods.sort();
+            remove_dedup_part_if_unneeded(methods);
             sidebar_links.borrow_mut().push(LinkBlock::new(
                 SidebarHeading::Methods,
                 "implementations".into(),
@@ -2004,7 +2004,7 @@ impl Drop for ImplsLinks {
 
         let mut derefs = take(derefs);
         for deref in &mut derefs {
-            deref.links.sort();
+            remove_dedup_part_if_unneeded(&mut deref.links);
         }
         sidebar_links.borrow_mut().append(&mut derefs);
 
@@ -2031,6 +2031,34 @@ impl Drop for ImplsLinks {
                 "blanket-implementation",
                 take(blanket_trait_impls),
             ));
+        }
+    }
+}
+
+// By default, we render all impl associated items link text with the deduplicator part (ie
+// `method_name (type<generics>)`). If there are no duplicates, we can remove the deduplicator.
+fn remove_dedup_part_if_unneeded(methods: &mut [Link]) {
+    // We want links' order to be reproducible so we don't use unstable sort.
+    methods.sort();
+
+    fn get_short_name(link: &Link) -> Option<&str> {
+        Some(link.name.split_once(' ')?.0)
+    }
+
+    let mut iter = methods.iter_mut().peekable();
+
+    while let Some(method) = iter.next() {
+        let Some(short_name) = get_short_name(method) else { continue };
+
+        // If we cannot remove the dedup marker, we skip all items with same (short) name.
+        let mut has_dup = false;
+        while iter.next_if(|next| get_short_name(next) == Some(short_name)).is_some() {
+            has_dup = true;
+        }
+        // If no duplicated (short) name is found, we can truncate the item name.
+        if !has_dup {
+            let shortened_len = short_name.len();
+            method.name.truncate(shortened_len);
         }
     }
 }
@@ -2115,6 +2143,7 @@ fn render_impl(
             interesting: impl fmt::Write,
             cx: &Context<'_>,
             item: &clean::Item,
+            for_: &clean::Type,
             parent: &clean::Item,
             link: AssocItemLink<'_>,
             render_mode: RenderMode,
@@ -2242,8 +2271,8 @@ fn render_impl(
                         ),
                     )?;
                     if rendering_params.add_associated_items {
-                        links
-                            .add_associated_fn(Link::new(id, name.as_str()), item.has_self_param());
+                        let link_name = format!("{name} ({:#})", print_type(for_, cx));
+                        links.add_associated_fn(Link::new(id, link_name), item.has_self_param());
                     }
                 }
                 ItemKind::AssocConstant(ct) => {
@@ -2344,6 +2373,7 @@ fn render_impl(
                             &mut impl_items,
                             cx,
                             impl_item,
+                            &impl_.for_,
                             if trait_.is_some() { &i.impl_item } else { parent },
                             link,
                             render_mode,
@@ -2363,6 +2393,7 @@ fn render_impl(
                     &mut impl_items,
                     cx,
                     assoc_ty,
+                    &impl_.for_,
                     if trait_.is_some() { &i.impl_item } else { parent },
                     link,
                     render_mode,
@@ -2378,6 +2409,7 @@ fn render_impl(
                     &mut impl_items,
                     cx,
                     assoc_fn,
+                    &impl_.for_,
                     if trait_.is_some() { &i.impl_item } else { parent },
                     link,
                     render_mode,
@@ -2423,6 +2455,7 @@ fn render_impl(
                     &mut interesting,
                     cx,
                     trait_item,
+                    &i.for_,
                     parent,
                     assoc_link,
                     render_mode,

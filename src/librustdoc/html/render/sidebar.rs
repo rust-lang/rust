@@ -219,53 +219,48 @@ fn get_struct_fields_name<'a>(fields: &'a [clean::Item]) -> Vec<Link<'a>> {
     fields
 }
 
-fn docblock_toc<'a>(
-    cx: &'a Context<'_>,
-    it: &'a clean::Item,
-    ids: &mut IdMap,
-) -> Option<LinkBlock<'a>> {
+pub(super) fn docblock_toc(cx: &Context<'_>, it: &clean::Item) -> Option<super::LinkBlock> {
     let (toc, _) = MarkdownWithToc {
         content: &it.doc_value(),
         links: &it.links(cx),
-        ids,
+        ids: &mut IdMap::new(),
         error_codes: cx.codes,
         edition: cx.edition(),
         playground: &cx.playground,
     }
     .into_parts();
-    let links: Vec<Link<'_>> = toc
+    let links: Vec<super::Link> = toc
         .entries
         .into_iter()
-        .map(|entry| {
-            Link {
-                name_html: if entry.html == entry.name { None } else { Some(entry.html.into()) },
-                name: entry.name.into(),
-                href: entry.id.into(),
-                children: entry
-                    .children
-                    .entries
-                    .into_iter()
-                    .map(|entry| Link {
-                        name_html: if entry.html == entry.name {
-                            None
-                        } else {
-                            Some(entry.html.into())
-                        },
-                        name: entry.name.into(),
-                        href: entry.id.into(),
-                        // Only a single level of nesting is shown here.
-                        // Going the full six could break the layout,
-                        // so we have to cut it off somewhere.
-                        children: vec![],
-                    })
-                    .collect(),
-            }
+        .map(|entry| super::Link {
+            name_html: if entry.html == entry.name { None } else { Some(entry.html) },
+            name: entry.name,
+            href: entry.id,
+            children: entry
+                .children
+                .entries
+                .into_iter()
+                .map(|entry| super::Link {
+                    name_html: if entry.html == entry.name { None } else { Some(entry.html) },
+                    name: entry.name,
+                    href: entry.id,
+                    // Only a single level of nesting is shown here.
+                    // Going the full six could break the layout,
+                    // so we have to cut it off somewhere.
+                    children: vec![],
+                })
+                .collect(),
         })
         .collect();
     if links.is_empty() {
         None
     } else {
-        Some(LinkBlock::new(Link::new("", "Sections"), "top-toc", links))
+        Some(super::LinkBlock::new(
+            super::SidebarHeading::Sections,
+            String::new(),
+            "top-toc",
+            links,
+        ))
     }
 }
 
