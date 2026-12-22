@@ -1,7 +1,7 @@
 error: the feature `intrinsics` is internal to the compiler or standard library
   --> $DIR/internal_features.rs:3:12
    |
-LL | #![feature(intrinsics, panic_internals)]
+LL | #![feature(intrinsics)]
    |            ^^^^^^^^^^
    |
    = note: using it is strongly discouraged
@@ -12,12 +12,36 @@ LL | #![forbid(internal_features)]
    |           ^^^^^^^^^^^^^^^^^
 
 error: the feature `panic_internals` is internal to the compiler or standard library
-  --> $DIR/internal_features.rs:3:24
+  --> $DIR/internal_features.rs:5:12
    |
-LL | #![feature(intrinsics, panic_internals)]
-   |                        ^^^^^^^^^^^^^^^
+LL | #![feature(panic_internals)]
+   |            ^^^^^^^^^^^^^^^
    |
    = note: using it is strongly discouraged
 
-error: aborting due to 2 previous errors
+error: the feature `core_intrinsics` is internal to the compiler or standard library
+  --> $DIR/internal_features.rs:7:12
+   |
+LL | #![feature(core_intrinsics)]
+   |            ^^^^^^^^^^^^^^^
+   |
+   = note: using it is strongly discouraged
+
+error: the feature `pattern_types` is internal to the compiler or standard library
+  --> $DIR/internal_features.rs:9:12
+   |
+LL | #![feature(pattern_types)]
+   |            ^^^^^^^^^^^^^
+   |
+   = note: using it is strongly discouraged
+
+error: the feature `internal_output_capture` is internal to the compiler or standard library
+  --> $DIR/internal_features.rs:11:12
+   |
+LL | #![feature(internal_output_capture)]
+   |            ^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: using it is strongly discouraged
+
+error: aborting due to 5 previous errors
 
