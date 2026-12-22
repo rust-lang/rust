@@ -568,10 +568,14 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let iov_ptr_mplace = ecx.project_field_named(&message, "msg_iov")?;
         let iov_ptr = ecx.read_pointer(&iov_ptr_mplace)?;
         let iov_len_mplace = ecx.project_field_named(&message, "msg_iovlen")?;
-        let iov_len = ecx.read_scalar(&iov_len_mplace)?.to_int(iov_len_mplace.layout.size)?;
+        let iov_len = ecx.read_int::<i128>(&iov_len_mplace)?;
 
         let Ok(iov_len) = u64::try_from(iov_len) else {
             return ecx.set_errno_and_return_neg1(LibcError("EMSGSIZE"), dest);
+        };
+        let buffers = match ecx.read_iovec_array(iov_ptr, iov_len)? {
+            Ok(buffers_and_total_bytes) => buffers_and_total_bytes,
+            Err(e) => return ecx.set_errno_and_return_neg1(e, dest),
         };
 
         let control_ptr_mplace = ecx.project_field_named(&message, "msg_control")?;
@@ -597,12 +601,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             return ecx.set_errno_and_return_neg1(LibcError("ENOTSOCK"), dest);
         };
 
-        ecx.write_vectored_helper(iov_ptr, iov_len, |ecx, buffer_result| {
-            let (buffer_ptr, buffer_len) = match buffer_result {
-                Ok(buffer) => buffer,
-                Err(e) => return ecx.set_errno_and_return_neg1(e, dest),
-            };
-
+        ecx.write_vectored_helper(buffers, |ecx, buffer_ptr, buffer_len| {
             ecx.send_shared(
                 socket,
                 buffer_ptr,
