@@ -672,6 +672,8 @@ pub enum InvalidProgramInfo<'tcx> {
     /// A vtable could not be computed due to an erroneous impl.
     /// Separate from `AlreadyReported` because that one can occur in Miri, this one cannot.
     ErroneousVtable(ErrorGuaranteed),
+    /// An error occurred while computing the function ABI.
+    CallConv(rustc_target::callconv::FnAbiError<Ty<'tcx>>),
 }
 
 impl<'tcx> fmt::Display for InvalidProgramInfo<'tcx> {
@@ -697,6 +699,7 @@ impl<'tcx> fmt::Display for InvalidProgramInfo<'tcx> {
             RecursiveStatic => {
                 write!(f, "encountered static that tried to access itself during initialization")
             }
+            CallConv(e) => write!(f, "{e}"),
         }
     }
 }
