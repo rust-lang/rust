@@ -421,7 +421,7 @@ impl<'tcx> TypeErrCtxt<'_, 'tcx> {
                         {
                             err.span_suggestion_label(
                                 last.span.with_lo(expr.span.hi()),
-                                "remove this `;`",
+                                "remove this semicolon",
                                 "",
                                 Applicability::MachineApplicable,
                             );

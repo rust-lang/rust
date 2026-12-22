@@ -7,7 +7,7 @@ fn main() {
 
 
 
-        2; //~ HELP: remove this `;`
+        2; //~ HELP: remove this semicolon
     };
 
 
