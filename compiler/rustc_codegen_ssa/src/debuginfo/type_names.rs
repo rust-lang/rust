@@ -707,16 +707,12 @@ fn push_debuginfo_const_name<'tcx>(tcx: TyCtxt<'tcx>, ct: ty::Const<'tcx>, outpu
         ty::ConstKind::Value(cv) => {
             match cv.ty.kind() {
                 ty::Int(ity) => {
-                    let bits = cv
-                        .try_to_bits(tcx, ty::TypingEnv::fully_monomorphized())
-                        .expect("expected monomorphic const in codegen");
+                    let bits = cv.try_to_bits(tcx).expect("expected monomorphic const in codegen");
                     let val = Integer::from_int_ty(&tcx, ity).size().sign_extend(bits) as i128;
                     write!(output, "{val}")
                 }
                 ty::Uint(_) => {
-                    let val = cv
-                        .try_to_bits(tcx, ty::TypingEnv::fully_monomorphized())
-                        .expect("expected monomorphic const in codegen");
+                    let val = cv.try_to_bits(tcx).expect("expected monomorphic const in codegen");
                     write!(output, "{val}")
                 }
                 ty::Bool => {

@@ -814,9 +814,7 @@ impl<'tcx> Printer<'tcx> for V0SymbolMangler<'tcx> {
             ty::Uint(_) | ty::Int(_) | ty::Bool | ty::Char => {
                 ct_ty.print(self)?;
 
-                let mut bits = cv
-                    .try_to_bits(self.tcx, ty::TypingEnv::fully_monomorphized())
-                    .expect("expected const to be monomorphic");
+                let mut bits = cv.try_to_bits(self.tcx).expect("expected const to be monomorphic");
 
                 // Negative integer values are mangled using `n` as a "sign prefix".
                 if let ty::Int(ity) = ct_ty.kind() {

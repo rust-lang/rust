@@ -557,88 +557,73 @@ impl FileDesc {
         }
     }
 
-    #[cfg(not(any(
-        target_env = "newlib",
-        target_os = "solaris",
-        target_os = "illumos",
-        target_os = "emscripten",
-        target_os = "fuchsia",
-        target_os = "l4re",
-        target_os = "linux",
-        target_os = "cygwin",
-        target_os = "haiku",
-        target_os = "redox",
-        target_os = "vxworks",
-        target_os = "nto",
-        target_os = "qnx",
-        target_os = "wasi",
-        target_os = "web",
-    )))]
     pub fn set_cloexec(&self) -> io::Result<()> {
-        unsafe {
-            cvt(libc::ioctl(self.as_raw_fd(), libc::FIOCLEX))?;
-            Ok(())
-        }
-    }
-    #[cfg(any(
-        all(
-            target_env = "newlib",
-            not(any(target_os = "espidf", target_os = "horizon", target_os = "vita"))
-        ),
-        target_os = "solaris",
-        target_os = "illumos",
-        target_os = "emscripten",
-        target_os = "fuchsia",
-        target_os = "l4re",
-        target_os = "linux",
-        target_os = "cygwin",
-        target_os = "haiku",
-        target_os = "redox",
-        target_os = "vxworks",
-        target_os = "nto",
-        target_os = "qnx",
-        target_os = "wasi",
-        target_os = "web",
-    ))]
-    pub fn set_cloexec(&self) -> io::Result<()> {
-        unsafe {
-            let previous = cvt(libc::fcntl(self.as_raw_fd(), libc::F_GETFD))?;
-            let new = previous | libc::FD_CLOEXEC;
-            if new != previous {
-                cvt(libc::fcntl(self.as_raw_fd(), libc::F_SETFD, new))?;
+        cfg_select! {
+            any(
+                all(
+                    target_env = "newlib",
+                    not(any(target_os = "espidf", target_os = "horizon", target_os = "vita"))
+                ),
+                target_os = "solaris",
+                target_os = "illumos",
+                target_os = "emscripten",
+                target_os = "fuchsia",
+                target_os = "l4re",
+                target_os = "linux",
+                target_os = "cygwin",
+                target_os = "haiku",
+                target_os = "redox",
+                target_os = "vxworks",
+                target_os = "nto",
+                target_os = "qnx",
+                target_os = "wasi",
+                target_os = "web",
+            ) => unsafe {
+                // These targets either do not have the ioctl (e.g. newlib, Solarish),
+                // or we prefer fcntl (e.g. on Linux, the ioctl does not work on O_PATH FDs, but
+                // fcntl does).
+                let previous = cvt(libc::fcntl(self.as_raw_fd(), libc::F_GETFD))?;
+                let new = previous | libc::FD_CLOEXEC;
+                if new != previous {
+                    cvt(libc::fcntl(self.as_raw_fd(), libc::F_SETFD, new))?;
+                }
+                Ok(())
+            },
+            any(target_os = "espidf", target_os = "horizon", target_os = "vita") => {
+                // FD_CLOEXEC is not supported in ESP-IDF, Horizon OS and Vita but there's no need to,
+                // because none of them supports spawning processes.
+                Ok(())
             }
-            Ok(())
-        }
-    }
-    #[cfg(any(target_os = "espidf", target_os = "horizon", target_os = "vita"))]
-    pub fn set_cloexec(&self) -> io::Result<()> {
-        // FD_CLOEXEC is not supported in ESP-IDF, Horizon OS and Vita but there's no need to,
-        // because none of them supports spawning processes.
-        Ok(())
-    }
-
-    #[cfg(target_os = "linux")]
-    pub fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
-        unsafe {
-            let v = nonblocking as libc::c_int;
-            cvt(libc::ioctl(self.as_raw_fd(), libc::FIONBIO, &v))?;
-            Ok(())
+            _ => unsafe {
+                // We generally prefer the ioctl as it is atomic and just a single syscall.
+                cvt(libc::ioctl(self.as_raw_fd(), libc::FIOCLEX))?;
+                Ok(())
+            },
         }
     }
 
-    #[cfg(not(target_os = "linux"))]
     pub fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
-        unsafe {
-            let previous = cvt(libc::fcntl(self.as_raw_fd(), libc::F_GETFL))?;
-            let new = if nonblocking {
-                previous | libc::O_NONBLOCK
-            } else {
-                previous & !libc::O_NONBLOCK
-            };
-            if new != previous {
-                cvt(libc::fcntl(self.as_raw_fd(), libc::F_SETFL, new))?;
-            }
-            Ok(())
+        cfg_select! {
+            target_os = "linux" => unsafe {
+                // Where possible we prefer a single atomic syscall.
+                // FIXME: in `Socket::set_nonblocking`, we use the ioctl basically everywhere.
+                // Why do we have separate logic for `FileDesc`?
+                let v = nonblocking as libc::c_int;
+                cvt(libc::ioctl(self.as_raw_fd(), libc::FIONBIO, &v))?;
+                Ok(())
+            },
+            _ => unsafe {
+                let previous = cvt(libc::fcntl(self.as_raw_fd(), libc::F_GETFL))?;
+                let new = if nonblocking {
+                    previous | libc::O_NONBLOCK
+                } else {
+                    previous & !libc::O_NONBLOCK
+                };
+                if new != previous {
+                    cvt(libc::fcntl(self.as_raw_fd(), libc::F_SETFL, new))?;
+                }
+                Ok(())
+            },
         }
     }
 

@@ -122,7 +122,7 @@ pub struct InferCtxtInner<'tcx> {
     /// Map from floating variable to the origin span it came from, and the HirId that should be
     /// used to lint at that location. This is only used for the FCW for the fallback to `f32`,
     /// so can be removed once the `f32` fallback is removed.
-    float_origin_origin_storage: IndexVec<FloatVid, FloatVariableOrigin>,
+    float_origin_storage: IndexVec<FloatVid, FloatVariableOrigin>,
 
     /// Tracks the set of region variables and the constraints between them.
     ///
@@ -177,7 +177,7 @@ impl<'tcx> InferCtxtInner<'tcx> {
             const_unification_storage: Default::default(),
             int_unification_storage: Default::default(),
             float_unification_storage: Default::default(),
-            float_origin_origin_storage: Default::default(),
+            float_origin_storage: Default::default(),
             region_constraint_storage: Some(RegionConstraintStorage::new(tcx)),
             type_outlives_constraints: Default::default(),
             region_assumptions: Default::default(),
@@ -774,7 +774,7 @@ impl<'tcx> InferCtxt<'tcx> {
     ///
     /// No attempt is made to resolve `vid` to its root variable.
     pub fn float_var_origin(&self, vid: FloatVid) -> FloatVariableOrigin {
-        self.inner.borrow_mut().float_origin_origin_storage[vid]
+        self.inner.borrow_mut().float_origin_storage[vid]
     }
 
     /// Returns the origin of the const variable identified by `vid`
@@ -965,7 +965,7 @@ impl<'tcx> InferCtxt<'tcx> {
         let mut inner = self.inner.borrow_mut();
         let next_float_var_id = inner.float_unification_table().new_key(ty::FloatVarValue::Unknown);
         let origin = FloatVariableOrigin { span, lint_id };
-        let span_index = inner.float_origin_origin_storage.push(origin);
+        let span_index = inner.float_origin_storage.push(origin);
         debug_assert_eq!(next_float_var_id, span_index);
         Ty::new_float_var(self.tcx, next_float_var_id)
     }

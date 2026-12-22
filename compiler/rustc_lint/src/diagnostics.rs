@@ -1624,10 +1624,10 @@ pub(crate) struct NonFmtPanicBraces {
 
 // nonstandard_style.rs
 #[derive(Diagnostic)]
-#[diag("{$sort} `{$name}` should have an upper camel case name")]
+#[diag("{$sort} `{$ident}` should have an upper camel case name")]
 pub(crate) struct NonCamelCaseType<'a> {
     pub sort: &'a str,
-    pub name: &'a str,
+    pub ident: &'a Ident,
     #[subdiagnostic]
     pub sub: NonCamelCaseTypeSub,
 }

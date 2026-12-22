@@ -189,7 +189,7 @@ fn scan_block<'tcx>(
 /// Records all locals used in a place, including `Index` projections in
 /// `used_after`.
 fn record_place_locals<'tcx>(place: Place<'tcx>, used_after: &mut DenseBitSet<Local>) {
-    for local in place.as_ref().accessed_locals() {
+    for local in place.accessed_locals() {
         used_after.insert(local);
     }
 }
