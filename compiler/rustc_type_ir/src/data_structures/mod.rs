@@ -1,7 +1,12 @@
 pub use ena::unify::{NoError, UnifyKey, UnifyValue};
-use rustc_hash::FxBuildHasher;
-pub use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 
+// Must match `rustc_data_structures::fx::FxBuildHasher` so that the collection types are identical.
+type FxBuildHasher = std::hash::BuildHasherDefault<rapidhash::fast::RapidHasher<'static>>;
+
+#[allow(rustc::default_hash_types)]
+pub type HashMap<K, V> = std::collections::HashMap<K, V, FxBuildHasher>;
+#[allow(rustc::default_hash_types)]
+pub type HashSet<V> = std::collections::HashSet<V, FxBuildHasher>;
 pub type IndexMap<K, V> = indexmap::IndexMap<K, V, FxBuildHasher>;
 pub type IndexSet<V> = indexmap::IndexSet<V, FxBuildHasher>;
 

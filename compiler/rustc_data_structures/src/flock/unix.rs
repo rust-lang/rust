@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::{io, mem};
 
-use rustc_hash::FxHashMap;
+use crate::fx::FxHashMap;
 
 static LOCK_REGISTRY: LazyLock<Mutex<FxHashMap<PathBuf, LockState>>> =
     LazyLock::new(|| Mutex::new(FxHashMap::default()));

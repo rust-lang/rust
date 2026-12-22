@@ -260,7 +260,7 @@ impl<V: Eq + Hash> UnordCollection for UnordSet<V> {}
 const impl<V: Eq + Hash> Default for UnordSet<V> {
     #[inline]
     fn default() -> Self {
-        Self { inner: FxHashSet::with_hasher(FxBuildHasher) }
+        Self { inner: FxHashSet::with_hasher(FxBuildHasher::new()) }
     }
 }
 
@@ -459,7 +459,7 @@ impl<K: Eq + Hash, V> UnordCollection for UnordMap<K, V> {}
 const impl<K: Eq + Hash, V> Default for UnordMap<K, V> {
     #[inline]
     fn default() -> Self {
-        Self { inner: FxHashMap::with_hasher(FxBuildHasher) }
+        Self { inner: FxHashMap::with_hasher(FxBuildHasher::new()) }
     }
 }
 

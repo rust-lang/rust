@@ -1,4 +1,11 @@
-pub use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet, FxHasher};
+use std::hash::BuildHasherDefault;
+
+// The `Fx` prefix is historical. These are backed by rapidhash, using its fixed default seed so that
+// hashes are the same across compiler runs.
+pub type FxHasher = rapidhash::fast::RapidHasher<'static>;
+pub type FxBuildHasher = BuildHasherDefault<FxHasher>;
+pub type FxHashMap<K, V> = std::collections::HashMap<K, V, FxBuildHasher>;
+pub type FxHashSet<V> = std::collections::HashSet<V, FxBuildHasher>;
 
 pub type StdEntry<'a, K, V> = std::collections::hash_map::Entry<'a, K, V>;
 
@@ -30,22 +37,20 @@ macro_rules! define_stable_id_collections {
 pub mod default {
     use super::{FxBuildHasher, FxHashMap, FxHashSet, FxIndexMap, FxIndexSet};
 
-    // FIXME: These two functions will become unnecessary after
-    // <https://github.com/rust-lang/rustc-hash/pull/63> lands and we start using the corresponding
-    // `rustc-hash` version. After that we can use `Default::default()` instead.
+    // These exist because `Default::default()` cannot be called in const contexts.
     pub const fn fx_hash_map<K, V>() -> FxHashMap<K, V> {
-        FxHashMap::with_hasher(FxBuildHasher)
+        FxHashMap::with_hasher(FxBuildHasher::new())
     }
 
     pub const fn fx_hash_set<V>() -> FxHashSet<V> {
-        FxHashSet::with_hasher(FxBuildHasher)
+        FxHashSet::with_hasher(FxBuildHasher::new())
     }
 
     pub const fn fx_index_map<K, V>() -> FxIndexMap<K, V> {
-        FxIndexMap::with_hasher(FxBuildHasher)
+        FxIndexMap::with_hasher(FxBuildHasher::new())
     }
 
     pub const fn fx_index_set<V>() -> FxIndexSet<V> {
-        FxIndexSet::with_hasher(FxBuildHasher)
+        FxIndexSet::with_hasher(FxBuildHasher::new())
     }
 }

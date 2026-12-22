@@ -3334,6 +3334,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rapidhash"
+version = "4.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5da7e78a036ce858e8d55b7e7dc8ba3a88b78350fd2155d3591bbd966b58589e"
+dependencies = [
+ "rustversion",
+]
+
+[[package]]
 name = "rayon"
 version = "1.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3935,7 +3944,7 @@ dependencies = [
  "memmap2",
  "parking_lot",
  "portable-atomic",
- "rustc-hash 2.1.4",
+ "rapidhash",
  "rustc-stable-hash",
  "rustc_arena",
  "rustc_graphviz",
@@ -4656,7 +4665,7 @@ dependencies = [
 name = "rustc_pattern_analysis"
 version = "0.0.0"
 dependencies = [
- "rustc-hash 2.1.4",
+ "rapidhash",
  "rustc_abi",
  "rustc_apfloat",
  "rustc_arena",
@@ -5021,7 +5030,7 @@ dependencies = [
  "either",
  "ena",
  "indexmap",
- "rustc-hash 2.1.4",
+ "rapidhash",
  "rustc_abi",
  "rustc_ast_ir",
  "rustc_data_structures",

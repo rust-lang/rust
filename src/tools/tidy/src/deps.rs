@@ -397,6 +397,7 @@ const PERMITTED_RUSTC_DEPENDENCIES: &[&str] = &[
     "rand_core",
     "rand_xorshift", // dependency for doc-tests in rustc_thread_pool
     "rand_xoshiro",
+    "rapidhash",
     "redox_syscall",
     "ref-cast",
     "ref-cast-impl",

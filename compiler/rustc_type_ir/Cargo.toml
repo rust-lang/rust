@@ -11,7 +11,7 @@ derive-where = "1.6.1"
 either = "1.0"
 ena = "0.14.4"
 indexmap = "2.0.0"
-rustc-hash = "2.0.0"
+rapidhash = { version = "4.5.1", default-features = false }
 rustc_abi = { path = "../rustc_abi", default-features = false }
 rustc_ast_ir = { path = "../rustc_ast_ir", default-features = false }
 rustc_data_structures = { path = "../rustc_data_structures", optional = true }

@@ -916,6 +916,6 @@ pub struct SpanDedupDiagnostic(Mutex<FxHashSet<Span>>);
 
 impl SpanDedupDiagnostic {
     pub const fn new() -> Self {
-        Self(Mutex::new(FxHashSet::with_hasher(FxBuildHasher)))
+        Self(Mutex::new(FxHashSet::with_hasher(FxBuildHasher::new())))
     }
 }

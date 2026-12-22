@@ -41,7 +41,7 @@ pub struct GlobalCache<X: Cx> {
 impl<X: Cx> GlobalCache<X> {
     #[inline]
     pub const fn new() -> Self {
-        GlobalCache { map: HashMap::with_hasher(rustc_hash::FxBuildHasher) }
+        GlobalCache { map: HashMap::with_hasher(std::hash::BuildHasherDefault::new()) }
     }
 
     /// Insert a final result into the global cache.

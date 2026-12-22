@@ -709,8 +709,9 @@
 //! reason not to, for example if they crucially depend on a particular feature like `or_patterns`.
 
 use std::fmt;
+use std::hash::BuildHasherDefault;
 
-use rustc_hash::{FxHashMap, FxHashSet};
+use rapidhash::fast::RapidHasher;
 use rustc_index::bit_set::DenseBitSet;
 use smallvec::{SmallVec, smallvec};
 use tracing::{debug, instrument};
@@ -719,6 +720,11 @@ use self::PlaceValidity::*;
 use crate::constructor::{Constructor, ConstructorSet, IntRange};
 use crate::pat::{DeconstructedPat, PatId, PatOrWild, WitnessPat};
 use crate::{MatchArm, PatCx, PrivateUninhabitedField, checks};
+
+#[allow(rustc::default_hash_types)]
+type FxHashMap<K, V> = std::collections::HashMap<K, V, BuildHasherDefault<RapidHasher<'static>>>;
+#[allow(rustc::default_hash_types)]
+type FxHashSet<V> = std::collections::HashSet<V, BuildHasherDefault<RapidHasher<'static>>>;
 
 /// A pattern is a "branch" if it is the immediate child of an or-pattern, or if it is the whole
 /// pattern of a match arm. These are the patterns that can be meaningfully considered "redundant",
