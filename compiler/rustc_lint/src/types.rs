@@ -816,23 +816,18 @@ fn ty_is_known_nonnull<'tcx>(
             )
         }
         ty::Pat(base, pat) => {
-            ty_is_known_nonnull(tcx, typing_env, base)
-                || pat_ty_is_known_nonnull(tcx, typing_env, pat)
+            ty_is_known_nonnull(tcx, typing_env, base) || pat_ty_is_known_nonnull(tcx, pat)
         }
         _ => false,
     }
 }
 
-fn pat_ty_is_known_nonnull<'tcx>(
-    tcx: TyCtxt<'tcx>,
-    typing_env: ty::TypingEnv<'tcx>,
-    pat: ty::Pattern<'tcx>,
-) -> bool {
+fn pat_ty_is_known_nonnull<'tcx>(tcx: TyCtxt<'tcx>, pat: ty::Pattern<'tcx>) -> bool {
     try {
         match *pat {
             ty::PatternKind::Range { start, end } => {
-                let start = start.try_to_value()?.try_to_bits(tcx, typing_env)?;
-                let end = end.try_to_value()?.try_to_bits(tcx, typing_env)?;
+                let start = start.try_to_value()?.try_to_bits(tcx)?;
+                let end = end.try_to_value()?.try_to_bits(tcx)?;
 
                 // This also works for negative numbers, as we just need
                 // to ensure we aren't wrapping over zero.
@@ -840,7 +835,7 @@ fn pat_ty_is_known_nonnull<'tcx>(
             }
             ty::PatternKind::NotNull => true,
             ty::PatternKind::Or(patterns) => {
-                patterns.iter().all(|pat| pat_ty_is_known_nonnull(tcx, typing_env, pat))
+                patterns.iter().all(|pat| pat_ty_is_known_nonnull(tcx, pat))
             }
         }
     }
