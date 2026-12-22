@@ -50,8 +50,9 @@ impl Mutex {
             let attr = attr.into_ref();
             cvt_nz(libc::pthread_mutexattr_init(attr.get())).unwrap();
             let attr = AttrGuard(attr);
-            cvt_nz(libc::pthread_mutexattr_settype(attr.0.get(), libc::PTHREAD_MUTEX_NORMAL))
-                .unwrap();
+            // On Hurd, `PTHREAD_MUTEX_NORMAL` is an enum constant, not a `c_int`.
+            let kind = libc::PTHREAD_MUTEX_NORMAL as libc::c_int;
+            cvt_nz(libc::pthread_mutexattr_settype(attr.0.get(), kind)).unwrap();
             cvt_nz(libc::pthread_mutex_init(self.as_ref().raw(), attr.0.get())).unwrap();
         }
     }
