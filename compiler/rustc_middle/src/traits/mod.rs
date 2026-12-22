@@ -565,17 +565,8 @@ pub struct MatchExpressionArmCause<'tcx> {
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 #[derive(TypeFoldable, TypeVisitable, StableHash, TyEncodable, TyDecodable)]
 pub struct PatternOriginExpr {
-    /// A span representing the scrutinee expression, with all leading references
-    /// peeled from the expression.
-    /// Only references in the expression are peeled - if the expression refers to a variable
-    /// whose type is a reference, then that reference is kept because it wasn't created
-    /// in the expression.
-    pub peeled_span: Span,
-    /// The number of references that were peeled to produce `peeled_span`.
-    pub peeled_count: usize,
-    /// Does the peeled expression need to be wrapped in parentheses for
-    /// a prefix suggestion (i.e., dereference) to be valid.
-    pub peeled_prefix_suggestion_parentheses: bool,
+    /// The scrutinee expression.
+    pub hir_id: HirId,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, StableHash, TyEncodable, TyDecodable)]

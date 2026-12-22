@@ -10,6 +10,7 @@ error[E0308]: mismatched types
 LL | const RANGE: RangeInclusive<i32> = 0..=255;
    | -------------------------------- constant defined here
 ...
+LL |     let n: i32 = 1;
 LL |     match n {
    |           - this expression has type `i32`
 LL |         RANGE => {}
@@ -32,6 +33,7 @@ error[E0308]: mismatched types
 LL | const RANGE2: RangeInclusive<i32> = panic!();
    | --------------------------------- constant defined here
 ...
+LL |     let n: i32 = 1;
 LL |     match n {
    |           - this expression has type `i32`
 ...

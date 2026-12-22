@@ -1115,6 +1115,7 @@ LL |     if let Range { start: F, end } = F..|| true {}
 error[E0308]: mismatched types
   --> $DIR/disallowed-positions.rs:157:12
    |
+LL |     let t = &&true;
 LL |     if let Range { start: true, end } = t..&&false {}
    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^   - this expression has type `&&bool`
    |            |
@@ -1176,6 +1177,7 @@ LL |     while let Range { start: F, end } = F..|| true {}
 error[E0308]: mismatched types
   --> $DIR/disallowed-positions.rs:248:15
    |
+LL |     let t = &&true;
 LL |     while let Range { start: true, end } = t..&&false {}
    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^   - this expression has type `&&bool`
    |               |

@@ -14,8 +14,7 @@ use rustc_hir::def::{CtorKind, DefKind, Res};
 use rustc_hir::def_id::DefId;
 use rustc_hir::pat_util::EnumerateAndAdjustIterator;
 use rustc_hir::{
-    self as hir, BindingMode, ByRef, ExprKind, HirId, Mutability, Pat, PatExpr, PatExprKind,
-    PatKind, expr_needs_parens,
+    self as hir, BindingMode, ByRef, HirId, Mutability, Pat, PatExpr, PatExprKind, PatKind,
 };
 use rustc_hir_analysis::autoderef::report_autoderef_recursion_limit_error;
 use rustc_infer::infer::RegionVariableOrigin;
@@ -105,23 +104,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         // If span also exists, then span == origin_expr.span (although it doesn't need to exist).
         // In that case, we can peel away references from both and treat them
         // as the same.
-        let origin_expr_info = ti.origin_expr.map(|mut cur_expr| {
-            let mut count = 0;
-
-            // cur_ty may have more layers of references than cur_expr.
-            // We can only make suggestions about cur_expr, however, so we'll
-            // use that as our condition for stopping.
-            while let ExprKind::AddrOf(.., inner) = &cur_expr.kind {
-                cur_expr = inner;
-                count += 1;
-            }
-
-            PatternOriginExpr {
-                peeled_span: cur_expr.span,
-                peeled_count: count,
-                peeled_prefix_suggestion_parentheses: expr_needs_parens(cur_expr),
-            }
-        });
+        let origin_expr_info = ti.origin_expr.map(|e| PatternOriginExpr { hir_id: e.hir_id });
 
         let code = ObligationCauseCode::Pattern {
             span: ti.span,
