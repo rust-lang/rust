@@ -1,6 +1,25 @@
 //! MVP for exposing compile-time information about types in a
 //! runtime or const-eval processable way.
 //!
+//! # SemVer considerations
+//!
+//! Some reflection APIs make implementation details which are normally hidden observable to
+//! downstream code. Changes to such implementation details are not covered by SemVer, meaning
+//! those changes aren't considered "breaking". As a consequence, code using reflection APIs
+//! which aren't covered by SemVer could break between compilations.
+//!
+//! An example of an API which isn't covered by SemVer is [`TypeId::size`]. It could cause problems when
+//! a reflection tool is applied to a type and the size of the type changes. The reflection tool could break
+//! if it doesn't handle the size change properly. However, the crate from which the type is originating is
+//! still adhering to SemVer and is free to make such a change at any time. If the reflection tool breaks,
+//! it's not the fault of the crate which owns the type but instead the fault of the consumer which uses
+//! [`TypeId::size`] without handling size changes properly!
+//!
+//! Where possible, the reflection API makes issues like these impossible, still there are a few methods
+//! where you need to handle this yourself. The documentation of these methods features a clear warning
+//! about what consumers must not rely on to prevent a "hazardous" usage of the API. It's the consumer's
+//! responsibility to uphold this contract.
+//!
 //! # Field/Variant order
 //!
 //! The reflection API only exposes the fields and variants of `struct`s, `enum`s and `union`s
@@ -416,7 +435,11 @@ impl TypeId {
 
     /// Returns the size of the type represented by this `TypeId`. `None` if it is unsized.
     ///
-    /// # Examples
+    /// <div class="warning">
+    /// Code consuming the size of a `struct`, `enum` or `union` could break after adding
+    /// a new private field to the type. Adding new private fields is not covered by
+    /// SemVer and it's the consumer's responsibility to properly handle such changes.
+    /// </div>
     ///
     /// ```
     /// #![feature(type_info)]
@@ -424,6 +447,14 @@ impl TypeId {
     ///
     /// assert_eq!(const { TypeId::of::<u32>().size() }, Some(4));
     /// assert_eq!(const { TypeId::of::<[u8; 16]>().size() }, Some(16));
+    ///
+    /// // The size of `StaticList` could change when changing its private field.
+    /// struct StaticList([u8; 16]);
+    ///
+    /// let Some(16) = (const { TypeId::of::<StaticList>().size() }) else {
+    ///     return println!("Size of `StaticList` changed!")
+    /// };
+    /// // ...
     /// ```
     #[unstable(feature = "type_info", issue = "146922")]
     #[rustc_const_unstable(feature = "type_info", issue = "146922")]
@@ -810,17 +841,37 @@ impl TypeId {
     }
 
     /// Returns the raw documentation attributes when given a `TypeId` which represents a structure, enumeration or union.
+    ///
+    /// <div class="warning">
+    /// Code consuming the documentation of a type could break after small changes
+    /// to the documentation (e.g., a spell check). Documentation changes aren't covered
+    /// by SemVer and it's the consumer's responsibility to properly handle such changes.
+    /// </div>
+    ///
     /// ```
     /// #![feature(type_info)]
     /// # use std::any::TypeId;
     ///
-    /// #[doc = "first"]
-    /// /** second
-    /// *  third
-    /// */
-    /// struct A;
+    /// /// The area of a circle.
+    /// ///
+    /// /// # Formula
+    /// ///
+    /// /// `pi * r^2`
+    /// struct CircleArea(f32);
     ///
-    /// assert_eq!(const { TypeId::of::<A>().docs() }, ["first", " second\n*  third\n"]);
+    /// /// Extract the first non-empty line after `# Formula`.
+    /// /// Returns [`None`] if docs are missing or don't contain
+    /// /// a `# Formula`.
+    /// fn formula(docs: &[&'static str]) -> Option<&'static str> {
+    ///     let mut lines = docs.iter().map(|s| s.trim()).filter(|s| !s.is_empty());
+    ///     lines.find(|&line| line == "# Formula")?;
+    ///     lines.next()
+    /// }
+    ///
+    /// match formula(const { TypeId::of::<CircleArea>().docs() }) {
+    ///     Some(formula) => println!("Formula: {formula}"),
+    ///     None => println!("Missing formula"),
+    /// }
     /// ```
     #[unstable(feature = "type_info", issue = "146922")]
     #[rustc_const_unstable(feature = "type_info", issue = "146922")]
@@ -1068,19 +1119,45 @@ impl VariantId {
     }
 
     /// Returns the raw documentation attributes when given a `VariantId`.
+    ///
+    /// <div class="warning">
+    /// Code consuming the documentation of a variant could break after small changes
+    /// to the documentation (e.g., a spell check). Documentation changes aren't covered
+    /// by SemVer and it's the consumer's responsibility to properly handle such changes.
+    /// </div>
+    ///
     /// ```
     /// #![feature(type_info)]
     /// # use std::any::TypeId;
     ///
-    /// enum A {
-    ///     #[doc = "first"]
-    ///     /** second
-    ///      * third*/
-    ///     B,
-    ///     C,
+    /// enum Area {
+    ///   /// The area of a circle.
+    ///   ///
+    ///   /// # Formula
+    ///   ///
+    ///   /// `pi * r^2`
+    ///   Circle(f32),
+    ///   /// The area of a square.
+    ///   ///
+    ///   /// # Formula
+    ///   ///
+    ///   /// `r^2`
+    ///   Square(f32),
     /// }
     ///
-    /// assert_eq!(const { TypeId::of::<A>().variant(0).docs() }, ["first", " second\n     * third"]);
+    /// /// Extract the first non-empty line after `# Formula`.
+    /// /// Returns [`None`] if docs are missing or don't contain
+    /// /// a `# Formula`.
+    /// fn formula(docs: &[&'static str]) -> Option<&'static str> {
+    ///     let mut lines = docs.iter().map(|s| s.trim()).filter(|s| !s.is_empty());
+    ///     lines.find(|&line| line == "# Formula")?;
+    ///     lines.next()
+    /// }
+    ///
+    /// match formula(const { TypeId::of::<Area>().variant(1).docs() }) {
+    ///     Some(formula) => println!("Formula: {formula}"),
+    ///     None => println!("Missing formula"),
+    /// }
     /// ```
     #[unstable(feature = "type_info", issue = "146922")]
     #[rustc_const_unstable(feature = "type_info", issue = "146922")]
@@ -1209,17 +1286,45 @@ impl FieldId {
     }
 
     /// Returns the raw documentation attributes when given a `FieldId`.
+    ///
+    /// <div class="warning">
+    /// Code consuming the documentation of a field could break after small changes
+    /// to the documentation (e.g., a spell check). Documentation changes aren't covered
+    /// by SemVer and it's the consumer's responsibility to properly handle such changes.
+    /// </div>
+    ///
     /// ```
     /// #![feature(type_info)]
     /// # use std::any::TypeId;
     ///
-    /// struct A {
-    ///     #[doc = "first"]
-    ///     /// second
-    ///     pub first: u8,
+    /// union Area {
+    ///   /// The area of a circle.
+    ///   ///
+    ///   /// # Formula
+    ///   ///
+    ///   /// `pi * r^2`
+    ///   pub circle: f32,
+    ///   /// The area of a square.
+    ///   ///
+    ///   /// # Formula
+    ///   ///
+    ///   /// `r^2`
+    ///   pub square: f32,
     /// }
     ///
-    /// assert_eq!(const { TypeId::of::<A>().field(0, 0).docs() }, ["first", " second"]);
+    /// /// Extract the first non-empty line after `# Formula`.
+    /// /// Returns [`None`] if docs are missing or don't contain
+    /// /// a `# Formula`.
+    /// fn formula(docs: &[&'static str]) -> Option<&'static str> {
+    ///     let mut lines = docs.iter().map(|s| s.trim()).filter(|s| !s.is_empty());
+    ///     lines.find(|&line| line == "# Formula")?;
+    ///     lines.next()
+    /// }
+    ///
+    /// match formula(const { TypeId::of::<Area>().field(0, 1).docs() }) {
+    ///     Some(formula) => println!("Formula: {formula}"),
+    ///     None => println!("Missing formula"),
+    /// }
     /// ```
     #[unstable(feature = "type_info", issue = "146922")]
     #[rustc_const_unstable(feature = "type_info", issue = "146922")]
