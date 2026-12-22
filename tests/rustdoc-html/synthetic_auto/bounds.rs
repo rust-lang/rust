@@ -1,3 +1,7 @@
+//@ revisions: current old
+//@[old] compile-flags: -Znext-solver=coherence
+//@ ignore-compare-mode-next-solver (explicit revisions)
+
 pub struct Outer<T>(Inner<T>);
 pub struct Inner<T>(T);
 
@@ -6,9 +10,13 @@ pub struct Inner<T>(T);
 // is very limited and unsatisfactory.
 
 //@ has bounds/struct.Outer.html
-//@ has - '//*[@id="synthetic-implementations-list"]//*[@class="impl"]//h3[@class="code-header"]' \
-// "impl<T> Unpin for Outer<T>where Inner<T>: Unpin,"
-
+//@[current] has - '//*[@id="synthetic-implementations-list"]\
+// //*[@class="impl"]//h3[@class="code-header"]' \
+//   "impl<T> Unpin for Outer<T>where Inner<T>: Unpin,"
+//@[old] has - '//*[@id="synthetic-implementations-list"]\
+// //*[@class="impl"]//h3[@class="code-header"]' \
+//   "impl<T> Unpin for Outer<T>where \
+//   T: for<'any> Trait<A = (), B<'any> = (), X = ()>,"
 impl<T> std::marker::Unpin for Inner<T>
 where
     T: for<'any> Trait<A = (), B<'any> = (), X = ()>,

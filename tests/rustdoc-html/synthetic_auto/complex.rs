@@ -1,3 +1,7 @@
+//@ revisions: current old
+//@[old] compile-flags: -Znext-solver=coherence
+//@ ignore-compare-mode-next-solver (explicit revisions)
+
 mod foo {
     pub trait MyTrait<'a> {
         type MyItem: ?Sized;
@@ -24,8 +28,13 @@ mod foo {
 // is very limited and unsatisfactory.
 
 //@ has complex/struct.NotOuter.html
-//@ has - '//*[@id="synthetic-implementations-list"]//*[@class="impl"]//h3[@class="code-header"]' \
-// "impl<'a, T, K> Send for Outer<'a, T, K>where Inner<'a, T, K>: Send, K: ?Sized,"
+//@[current] has - '//*[@id="synthetic-implementations-list"]\
+// //*[@class="impl"]//h3[@class="code-header"]' \
+//   "impl<'a, T, K> Send for Outer<'a, T, K>where Inner<'a, T, K>: Send, K: ?Sized,"
+//@[old] has - '//*[@id="synthetic-implementations-list"]\
+// //*[@class="impl"]//h3[@class="code-header"]' \
+//   "impl<'a, T, K> Send for Outer<'a, T, K>where 'a: 'static, <T as MyTrait<'a>>::MyItem: Copy, \
+//   T: MyTrait<'a>, K: for<'b> Fn((&'b bool, &'a u8)) -> &'b i8 + ?Sized,"
 
 pub use foo::{Foo, Inner as NotInner, MyTrait as NotMyTrait, Outer as NotOuter};
 

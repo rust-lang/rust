@@ -1,3 +1,7 @@
+//@ revisions: current old
+//@[old] compile-flags: -Znext-solver=coherence
+//@ ignore-compare-mode-next-solver (explicit revisions)
+
 pub struct Inner<'a, T: 'a> {
     field: &'a T,
 }
@@ -27,11 +31,20 @@ where
 // is very limited and unsatisfactory.
 
 //@ has project/struct.Foo.html
-//@ has - '//*[@id="synthetic-implementations-list"]//*[@class="impl"]//h3[@class="code-header"]' \
-// "impl<'c, K> Send for Foo<'c, K>where Inner<'c, K>: Send,"
+//@[current] has - '//*[@id="synthetic-implementations-list"]\
+// //*[@class="impl"]//h3[@class="code-header"]' \
+//   "impl<'c, K> Send for Foo<'c, K>where Inner<'c, K>: Send,"
+//@[old] has - '//*[@id="synthetic-implementations-list"]\
+// //*[@class="impl"]//h3[@class="code-header"]' \
+//   "impl<'c, K> Send for Foo<'c, K>where 'c: 'static, K: MyTrait<MyItem = bool>"
 //
-//@ has - '//*[@id="synthetic-implementations-list"]//*[@class="impl"]//h3[@class="code-header"]' \
-// "impl<'c, K> Sync for Foo<'c, K>where Inner<'c, K>: Sync,"
+//@[current] has - '//*[@id="synthetic-implementations-list"]\
+// //*[@class="impl"]//h3[@class="code-header"]' \
+//   "impl<'c, K> Sync for Foo<'c, K>where Inner<'c, K>: Sync,"
+//@[old] has - '//*[@id="synthetic-implementations-list"]\
+// //*[@class="impl"]//h3[@class="code-header"]' \
+//   "impl<'c, K> Sync for Foo<'c, K>where 'c: 'static, K: MyTrait, \
+//   <K as MyTrait>::MyItem: OtherTrait,"
 pub struct Foo<'c, K: 'c> {
     inner_field: Inner<'c, K>,
 }
