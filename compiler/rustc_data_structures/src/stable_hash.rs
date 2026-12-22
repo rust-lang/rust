@@ -6,13 +6,62 @@ use std::num::NonZero;
 use rustc_hashes::{Hash64, Hash128};
 use rustc_index::{Idx, IndexSlice, IndexVec, bit_set};
 use rustc_macros::StableHash;
+use rustc_stable_hash::ExtendedHasher;
 pub use rustc_stable_hash::{
-    FromStableHash, SipHasher128Hash as StableHasherHash, StableSipHasher128 as StableHasher,
+    FromStableHash,
+    SipHasher128Hash as StableHasherHash, /*, StableSipHasher128 as StableHasher*/
 };
 use smallvec::SmallVec;
 use thin_vec::ThinVec;
+use twox_hash::xxhash3_128;
 
 use crate::fingerprint::Fingerprint;
+
+type Raw = xxhash3_128::RawHasher<&'static [u8; 192]>;
+
+/// XXH3-128 (seed 0) as a backend for `rustc_stable_hash::StableHasher`.
+///
+/// Uses `RawHasher` with the default secret, so it never allocates.
+pub struct Xxh3Hasher128 {
+    inner: Raw,
+}
+
+/// `StableHasher` using XXH3-128.
+pub type StableHasher = rustc_stable_hash::StableHasher<Xxh3Hasher128>;
+
+impl Default for Xxh3Hasher128 {
+    #[inline]
+    fn default() -> Self {
+        let buffer = xxhash3_128::SecretBuffer::default();
+        Self { inner: Raw::new(buffer) }
+    }
+}
+
+impl Hasher for Xxh3Hasher128 {
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        self.inner.write(bytes);
+    }
+
+    fn finish(&self) -> u64 {
+        panic!("use ExtendedHasher::finish to get the 128-bit hash");
+    }
+}
+
+impl ExtendedHasher for Xxh3Hasher128 {
+    type Hash = StableHasherHash;
+
+    #[inline]
+    fn short_write<const LEN: usize>(&mut self, bytes: [u8; LEN]) {
+        self.inner.write(&bytes);
+    }
+
+    #[inline]
+    fn finish(self) -> Self::Hash {
+        let hash = self.inner.finish_128();
+        StableHasherHash([hash as u64, (hash >> 64) as u64])
+    }
+}
 
 #[cfg(test)]
 mod tests;

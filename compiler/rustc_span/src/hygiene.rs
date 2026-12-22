@@ -25,7 +25,7 @@
 // trigger runtime aborts. (Fortunately these are obvious and easy to fix.)
 
 use std::cell::RefCell;
-use std::hash::{Hash, Hasher};
+use std::hash::Hash;
 use std::marker::PhantomData;
 use std::sync::Arc;
 use std::{fmt, iter, mem};
@@ -411,10 +411,11 @@ pub trait HygieneRemapper<T> {
 
         let mut indices_to_remap = range.collect::<Vec<_>>();
         indices_to_remap.sort_by_cached_key(|&key| {
-            let hasher = &mut StableHasher::new();
-            self.stable_hash(T::from(key), hcx, hasher);
+            let mut hasher = StableHasher::new();
+            self.stable_hash(T::from(key), hcx, &mut hasher);
 
-            hasher.finish()
+            let hash: rustc_hashes::Hash64 = hasher.finish();
+            hash
         });
 
         let mut remapping = FxHashMap::default();

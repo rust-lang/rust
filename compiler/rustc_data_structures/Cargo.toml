@@ -30,6 +30,7 @@ smallvec = { version = "1.8.1", features = [
 ] }
 thin-vec = "0.2.21"
 tracing = "0.1"
+twox-hash = "2.1.5"
 # tidy-alphabetical-end
 
 [dependencies.hashbrown]
