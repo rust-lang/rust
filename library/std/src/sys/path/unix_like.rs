@@ -18,6 +18,7 @@ cfg_select! {
         target_family = "unix",
         target_os = "vexos",
         target_os = "hermit",
+        target_os = "qurt",
         target_os = "wasi",
         target_os = "web"
     ) => {
