@@ -18,7 +18,7 @@ use crate::shims::ShimTable;
 use crate::*;
 
 pub fn register_shims<'tcx>(tcx: TyCtxt<'tcx>, shims: &mut ShimTable<'tcx>) {
-    // env.rs shims
+    // env.rs
     MiriInterpCx::register_GetEnvironmentVariableW(tcx, shims);
     MiriInterpCx::register_SetEnvironmentVariableW(tcx, shims);
     MiriInterpCx::register_GetEnvironmentStringsW(tcx, shims);
@@ -29,7 +29,7 @@ pub fn register_shims<'tcx>(tcx: TyCtxt<'tcx>, shims: &mut ShimTable<'tcx>) {
     MiriInterpCx::register_GetUserProfileDirectoryW(tcx, shims);
     MiriInterpCx::register_GetTempPathW(tcx, shims);
 
-    // fs.rs shims
+    // fs.rs
     MiriInterpCx::register_CreateFileW(tcx, shims);
     MiriInterpCx::register_GetFileInformationByHandle(tcx, shims);
     MiriInterpCx::register_SetFileInformationByHandle(tcx, shims);
@@ -40,4 +40,13 @@ pub fn register_shims<'tcx>(tcx: TyCtxt<'tcx>, shims: &mut ShimTable<'tcx>) {
     MiriInterpCx::register_NtReadFile(tcx, shims);
     MiriInterpCx::register_SetFilePointerEx(tcx, shims);
     MiriInterpCx::register_GetFullPathNameW(tcx, shims);
+
+    // thread.rs
+    MiriInterpCx::register_SetThreadDescription(tcx, shims);
+    MiriInterpCx::register_GetThreadDescription(tcx, shims);
+
+    // sync.rs
+    MiriInterpCx::register_WaitOnAddress(tcx, shims);
+    MiriInterpCx::register_WakeByAddressSingle(tcx, shims);
+    MiriInterpCx::register_WakeByAddressAll(tcx, shims);
 }

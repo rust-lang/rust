@@ -10,17 +10,12 @@ use rustc_target::spec::Env;
 
 use self::shims::windows::handle::{Handle, PseudoHandle};
 use crate::eval::{ExitType, ProgramExitHandler};
-use crate::shims::os_str::bytes_to_os_str;
 use crate::shims::tls::TlsKey;
 use crate::shims::windows::*;
 use crate::*;
 
-pub fn is_dyn_sym(name: &str) -> bool {
-    // std does dynamic detection for these symbols
-    matches!(
-        name,
-        "SetThreadDescription" | "GetThreadDescription" | "WaitOnAddress" | "WakeByAddressSingle"
-    )
+pub fn is_dyn_sym(_name: &str) -> bool {
+    false
 }
 
 impl<'tcx> EvalContextExt<'tcx> for crate::MiriInterpCx<'tcx> {}
@@ -388,34 +383,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let result = ecx.InitOnceComplete(ptr, flags, context)?;
                 ecx.write_scalar(result, dest)?;
             }
-            "WaitOnAddress" => {
-                // FIXME: This does not have a direct test (#3179).
-                let [ptr_op, compare_op, size_op, timeout_op] = &ecx.check_shim_sig(
-                    // First pointer is volatile
-                    shim_sig!(extern "system" fn(*_, *_, usize, u32) -> winapi::BOOL),
-                    (link_name, abi, args),
-                )?;
-
-                ecx.WaitOnAddress(ptr_op, compare_op, size_op, timeout_op, dest)?;
-            }
-            "WakeByAddressSingle" => {
-                // FIXME: This does not have a direct test (#3179).
-                let [ptr_op] = &ecx.check_shim_sig(
-                    shim_sig!(extern "system" fn(*_) -> ()),
-                    (link_name, abi, args),
-                )?;
-
-                ecx.WakeByAddressSingle(ptr_op)?;
-            }
-            "WakeByAddressAll" => {
-                // FIXME: This does not have a direct test (#3179).
-                let [ptr_op] = &ecx.check_shim_sig(
-                    shim_sig!(extern "system" fn(*_) -> ()),
-                    (link_name, abi, args),
-                )?;
-
-                ecx.WakeByAddressAll(ptr_op)?;
-            }
 
             // Dynamic symbol loading
             "GetProcAddress" => {
@@ -484,50 +451,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 )?;
 
                 ecx.write_scalar(Handle::Pseudo(PseudoHandle::CurrentThread).to_scalar(ecx), dest)?;
-            }
-            "SetThreadDescription" => {
-                let [handle, name] = &ecx.check_shim_sig(
-                    shim_sig!(extern "system" fn(winapi::HANDLE, *_) -> i32),
-                    (link_name, abi, args),
-                )?;
-
-                let handle = ecx.read_handle(handle, "SetThreadDescription")?;
-                let name = ecx.read_wide_str(ecx.read_pointer(name)?)?;
-
-                let thread = match handle {
-                    Handle::Thread(thread) => thread,
-                    Handle::Pseudo(PseudoHandle::CurrentThread) => ecx.active_thread(),
-                    _ => ecx.invalid_handle("SetThreadDescription")?,
-                };
-                // FIXME: use non-lossy conversion
-                ecx.set_thread_name(thread, String::from_utf16_lossy(&name).into_bytes());
-                ecx.write_scalar(Scalar::from_u32(0), dest)?;
-            }
-            "GetThreadDescription" => {
-                let [handle, name_ptr] = &ecx.check_shim_sig(
-                    shim_sig!(extern "system" fn(winapi::HANDLE, **u16) -> i32),
-                    (link_name, abi, args),
-                )?;
-
-                let handle = ecx.read_handle(handle, "GetThreadDescription")?;
-                let name_ptr = ecx.deref_pointer(name_ptr)?; // the pointer where we should store the ptr to the name
-
-                let thread = match handle {
-                    Handle::Thread(thread) => thread,
-                    Handle::Pseudo(PseudoHandle::CurrentThread) => ecx.active_thread(),
-                    _ => ecx.invalid_handle("GetThreadDescription")?,
-                };
-                // Looks like the default thread name is empty.
-                let name = ecx.get_thread_name(thread).unwrap_or(b"").to_owned();
-                let name = ecx.alloc_os_str_as_wide_str(
-                    bytes_to_os_str(&name)?,
-                    MiriMemoryKind::WinLocal.into(),
-                )?;
-                let name = Scalar::from_maybe_pointer(name, ecx);
-                let res = Scalar::from_u32(0);
-
-                ecx.write_scalar(name, &name_ptr)?;
-                ecx.write_scalar(res, dest)?;
             }
             "GetThreadId" => {
                 let [handle] = &ecx.check_shim_sig(
