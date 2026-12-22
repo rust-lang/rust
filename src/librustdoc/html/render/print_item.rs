@@ -83,6 +83,7 @@ struct ItemVars<'a> {
 // are displayed in the sidebar. Be careful if you change it!
 pub(crate) enum SidebarHeading {
     Sections,
+    AliasedType,
     Fields,
     TupleFields,
     Variants,
@@ -115,6 +116,7 @@ impl SidebarHeading {
     pub(crate) fn as_str(&self) -> String {
         match self {
             Self::Sections => "Sections".to_string(),
+            Self::AliasedType => "Aliased Type".to_string(),
             Self::Fields => "Fields".to_string(),
             Self::TupleFields => "Tuple Fields".to_string(),
             Self::Variants => "Variants".to_string(),
@@ -353,13 +355,13 @@ pub(super) fn print_item(
                 write!(buf, "{}", item_constant(cx, item, &ci.generics, &ci.type_, &ci.body))
             }
             ItemKind::ForeignType => {
-                write!(buf, "{}", item_foreign_type(cx, item))
+                write!(buf, "{}", item_foreign_type(cx, item, Rc::clone(&sidebar_links)))
             }
             ItemKind::Keyword | ItemKind::Attribute => {
                 write!(buf, "{}", item_keyword_or_attribute(cx, item))
             }
             ItemKind::TraitAlias(ta) => {
-                write!(buf, "{}", item_trait_alias(cx, item, ta))
+                write!(buf, "{}", item_trait_alias(cx, item, ta, Rc::clone(&sidebar_links)))
             }
             // We don't generate pages for any other type.
             _ => unreachable!(),
@@ -1332,6 +1334,7 @@ fn item_trait(
                 it,
                 it.item_id.expect_def_id(),
                 AssocItemRender::All,
+                // We don't render assoc items on trait pages.
                 Rc::new(RefCell::new(Default::default())),
             )
         )?;
@@ -1525,8 +1528,9 @@ fn item_trait_alias(
     cx: &Context<'_>,
     it: &clean::Item,
     t: &clean::TraitAlias,
+    sidebar_links: Rc<RefCell<Vec<LinkBlock>>>,
 ) -> impl fmt::Display {
-    fmt::from_fn(|w| {
+    fmt::from_fn(move |w| {
         wrap_item(w, |w| {
             render_attributes_in_code(w, it, "", cx)?;
             write!(
@@ -1553,8 +1557,8 @@ fn item_trait_alias(
                 it,
                 it.item_id.expect_def_id(),
                 AssocItemRender::All,
-                Rc::new(RefCell::new(Default::default())), // FIXME
-            )
+                Rc::new(RefCell::new(ImplsLinks::new(Rc::clone(&sidebar_links)))),
+            ),
         )
     })
 }
@@ -1595,6 +1599,12 @@ fn item_type_alias(
 
         if let Some(inner_type) = &t.inner_type {
             write!(w, "{}", write_section_heading("Aliased Type", "aliased-type", None, ""))?;
+            // FIXME: Is it really necessary to add this into the sidebar?
+            sidebar_links.borrow_mut().push(LinkBlock::forced(
+                SidebarHeading::AliasedType,
+                String::new(),
+                "aliased-type",
+            ));
 
             let ty = cx.tcx.type_of(def_id).instantiate_identity().skip_norm_wip();
             let adt_def_id = ty.ty_adt_def().unwrap().did();
@@ -2605,8 +2615,8 @@ fn item_static(
     })
 }
 
-fn item_foreign_type(cx: &Context<'_>, it: &clean::Item) -> impl fmt::Display {
-    fmt::from_fn(|w| {
+fn item_foreign_type(cx: &Context<'_>, it: &clean::Item, sidebar_links: Rc<RefCell<Vec<LinkBlock>>>) -> impl fmt::Display {
+    fmt::from_fn(move |w| {
         wrap_item(w, |w| {
             w.write_str("extern {\n")?;
             render_attributes_in_code(w, it, "", cx)?;
@@ -2622,7 +2632,7 @@ fn item_foreign_type(cx: &Context<'_>, it: &clean::Item) -> impl fmt::Display {
                 it,
                 it.item_id.expect_def_id(),
                 AssocItemRender::All,
-                Rc::new(RefCell::new(Default::default())), // FIXME
+                Rc::new(RefCell::new(ImplsLinks::new(Rc::clone(&sidebar_links)))),
             )
         )
     })
@@ -2852,7 +2862,8 @@ fn render_implementor(
             toggle_open_by_default: false,
             add_associated_items: false,
         },
-        Rc::new(RefCell::new(ImplLinks::new_impl(Default::default()))), // FIXME
+        // We don't add sidebar links for implementors items.
+        Rc::new(RefCell::new(ImplLinks::new_impl(Default::default()))),
     )
 }
 

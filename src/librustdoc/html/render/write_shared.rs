@@ -773,9 +773,10 @@ impl TypeAliasPart {
                                     show_default_items: true,
                                     show_non_assoc_items: true,
                                     toggle_open_by_default: true,
-                                    add_associated_items: true,
+                                    add_associated_items: false,
                                 },
-                                Rc::new(RefCell::new(ImplLinks::new_impl(Default::default()))), // FIXME
+                                // They're added by the JS so need to generate them here.
+                                Rc::new(RefCell::new(ImplLinks::new_impl(Default::default()))),
                             )
                             .to_string();
                             // The alternate display prints it as plaintext instead of HTML.
