@@ -5543,7 +5543,7 @@ declare_lint! {
     pub METHOD_CALL_ON_DIVERGING_INFER_VAR,
     Warn,
     "detects method calls on a result of never-to-any coercion",
-    @future_incompatible = future_release_error(168057, ReportInDeps::Yes),
+    @future_incompatible = future_release_error(168057, ReportInDeps::No),
 }
 
 declare_lint! {
