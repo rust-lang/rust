@@ -261,13 +261,12 @@ impl fmt::Display for AllocError {
 ///
 /// # Examples
 ///
-/// Generally, a type with field `UnsafeCell<[MaybeUninit<u8>; N]>`  can not soundly implement
+/// Generally, a type with field `UnsafeCell<[MaybeUninit<u8>; N]>` cannot soundly implement
 /// `Allocator` by returning pointers into this field. Such a type must only implement the
-/// trait with a level of indirection. This is because the allocator value could be moved while
-/// allocated memory blocks exist. After such a move, however, any use of pointers into the
-/// allocator are language UB. This conflicts with the trait requirements as the allocator
-/// has never reclaimed ownership over these blocks (under any of the above rules) but some
-/// returned allocations are no longer owned by the caller.
+/// trait with a level of indirection. This is because moving the allocator value invalidates
+/// other pointers into its fields. This violates the ownership requirements, as the allocator
+/// must not invalidate access to memory blocks it has currently handed out, which it does not
+/// own.
 ///
 /// ```rust,ignore (unsound vs. conflicting impls)
 /// # use core::alloc::Allocator;
@@ -278,34 +277,76 @@ impl fmt::Display for AllocError {
 ///     used: usize,
 /// }
 ///
-/// // UNSOUND:
+/// // UNSOUND: pointers get invalidated when the allocator is moved
 /// unsafe impl<const N: usize> Allocator for SimpleBump<N> {}
 ///
-/// // Possible:
+/// // Possible: moving/reborrowing `&` doesn't affect shared pointers to the inner `UnsafeCell`
 /// unsafe impl<const N: usize> Allocator for &'_ SimpleBump<N> {}
 /// ```
 ///
-/// Conflicts also arise when using unique references, for instance `&mut SimpleBump<N>` and
-/// `Box<SimpleBump<N>>`, as the indirection in the allocator implementation. The language property
-/// of these two types enforces unique ownership over the pointee, which includes the field `memory`,
-/// whenever its values are moved or used. Their uniqueness invalidates other pointers into the
-/// pointee's memory upon such use, including those returned as allocated memory. This again contradicts
-/// the contract of `Allocator`. See [`UnsafePinned`] for a discussion on opting out of these aliasing
-/// rules.
+/// Conflicts also arise when using unique references like `&mut SimpleBump<N>` and `Box<SimpleBump<N>>`,
+/// as they may invalidate other pointers to their contents when used, for instance when moved or
+/// reborrowed. This contradicts the contract of `Allocator` the same as without the indirection. It's
+/// necessary that the memory is behind a shared indirection permitting read-write, such as
+/// `&UnsafeCell<_>` or a raw pointer.
 ///
-/// ## Unsound use with pinning
+/// ```rust,ignore (required impl methods omitted)
+/// # use core::alloc::Allocator;
+/// use core::{cell::UnsafeCell, mem::MaybeUninit};
 ///
-/// Storing an allocator's backing memory inside a `Pin` does *not* fully resolve the aliasing problems
-/// discussed and pinning is, in many cases, the wrong tool to address the previous unsoundness concerns.
-/// The (only) assurance provided by the `Pin` type is that the memory region of the allocator value is
-/// not reused before its `Drop` implementation is ran. This allows the reasoning that the allocator
-/// regained ownership of all allocated memory blocks before the arena's memory is reused, without
-/// having to encode this expiration with a borrow-checker lifetime in the type.
+/// pub struct SimpleBump<const N: usize> {
+///     memory: Box<UnsafeCell<[MaybeUninit<u8>; N]>>,
+///     used: usize,
+/// }
 ///
-/// This, however, is not a mechanism for upholding the ownership of allocations at other times in the
-/// value lifecycle. Especially, types such as `Pin<Box<SimpleBump<N>>>` still violate the aliasing
-/// requirements laid out in the previous section. A use of this value still invalidates pointers into
-/// `memory` via the uniqueness assertion introduced by `Box`.
+/// // still UNSOUND: Box gets retagged when moved, also invalidating pointers to the contained array
+/// unsafe impl<const N: usize> Allocator for SimpleBump<N> {}
+///
+/// use std::rc::Rc;
+///
+/// pub struct SimpleBumpRc<const N: usize> {
+///     memory: Rc<UnsafeCell<[MaybeUninit<u8>; N]>>,
+///     used: usize,
+/// }
+///
+/// // Possible: `Rc` is backed by a raw pointer. Shared borrowing through `Rc` goes to an `UnsafeCell`
+/// // and does not affect existing pointers.
+/// unsafe impl<const N: usize> Allocator for SimpleBumpRc<N> {}
+///
+/// pub struct SimpleBumpRaw {
+///     memory: NonNull<[u8]>,
+///     used: usize,
+/// }
+///
+/// // Possible: Raw pointers have no side effects on move. Be careful to avoid unintended retagging with
+/// // intermittently created references, and with references to uninit memory.
+/// unsafe impl Allocator for SimpleBumpRaw {}
+/// ```
+///
+/// Storing an allocator's backing memory inside a [`Pin`](core::pin::Pin) does *not* resolve the aliasing
+/// problems either. While `Pin` makes some guarantees about how the pointee can be used, and
+/// provides guarantees about its drop, it currently does not suppress the aliasing semantics of
+/// `Box` and `&mut`.
+///
+/// ```rust,ignore (required impl methods omitted)
+/// # use core::alloc::Allocator;
+/// use core::pin::Pin;
+/// use core::{cell::UnsafeCell, mem::MaybeUninit};
+///
+/// pub struct SimpleBump<const N: usize> {
+///     memory: UnsafeCell<[MaybeUninit<u8>; N]>,
+///     used: usize,
+/// }
+///
+/// // UNSOUND: `Pin` is just a struct; moving `Pin<Box>` still retags the `Box`
+/// unsafe impl<const N: usize> Allocator for Pin<Box<SimpleBump<N>>> {}
+///
+/// // UNSOUND: `Pin` is just a struct; moving `Pin<&mut T>` still retags the reference
+/// unsafe impl<const N: usize> Allocator for Pin<&'_ mut SimpleBump<N>> {}
+/// ```
+///
+/// Any use of the pinned value still invalidates pointers into `memory`, as the use of the `Box` or
+/// mutable reference, even inside of `Pin`, asserts its uniqueness (currently).
 ///
 /// [`allocate`]: Allocator::allocate
 /// [`allocate_zeroed`]: Allocator::allocate_zeroed
@@ -319,7 +360,6 @@ impl fmt::Display for AllocError {
 /// [*ownership*]: #memory-ownership
 /// [`shrink`]: Allocator::shrink
 /// [`handle_alloc_error`]: ../../std/alloc/fn.handle_alloc_error.html
-/// [`UnsafePinned`]: core::pin::UnsafePinned
 #[stable(feature = "allocator_api", since = "1.100.0")]
 #[rustc_const_unstable(feature = "const_heap", issue = "79597")]
 pub const unsafe trait Allocator {
