@@ -597,12 +597,11 @@ impl Socket {
 
     #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))]
     pub fn set_mark(&self, mark: u32) -> io::Result<()> {
-        #[cfg(target_os = "linux")]
-        let option = libc::SO_MARK;
-        #[cfg(target_os = "freebsd")]
-        let option = libc::SO_USER_COOKIE;
-        #[cfg(target_os = "openbsd")]
-        let option = libc::SO_RTABLE;
+        let option = cfg_select! {
+            target_os = "linux" => libc::SO_MARK,
+            target_os = "freebsd" => libc::SO_USER_COOKIE,
+            target_os = "openbsd" => libc::SO_RTABLE,
+        };
         unsafe { setsockopt(self, libc::SOL_SOCKET, option, mark as libc::c_int) }
     }
 
