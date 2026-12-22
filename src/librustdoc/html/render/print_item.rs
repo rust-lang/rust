@@ -1332,7 +1332,7 @@ fn item_trait(
                 it,
                 it.item_id.expect_def_id(),
                 AssocItemRender::All,
-                Rc::new(RefCell::new(Default::default())), // FIXME
+                Rc::new(RefCell::new(Default::default())),
             )
         )?;
 
@@ -1644,7 +1644,7 @@ fn item_type_alias(
                     it,
                     def_id,
                     AssocItemRender::All,
-                    Rc::new(RefCell::new(Default::default())), // FIXME
+                    Rc::new(RefCell::new(ImplsLinks::new(Rc::clone(&sidebar_links)))),
                 ),
                 document_type_layout(cx, def_id),
             )?;
