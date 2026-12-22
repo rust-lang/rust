@@ -506,18 +506,13 @@ fn item_module(
             w.write_str(ITEM_TABLE_CLOSE)?;
         }
 
-        if !links.is_empty() {
-            sidebar_links.borrow_mut().push(LinkBlock::new(
-                if item.is_crate() {
-                    SidebarHeading::CrateItems
-                } else {
-                    SidebarHeading::ModuleItems
-                },
-                String::new(),
-                "",
-                links,
-            ));
-        }
+        let heading_id = links.first().map(|link| link.href.clone()).unwrap_or_default();
+        sidebar_links.borrow_mut().push(LinkBlock::new(
+            if item.is_crate() { SidebarHeading::CrateItems } else { SidebarHeading::ModuleItems },
+            heading_id,
+            "",
+            links,
+        ));
         Ok(())
     })
 }
@@ -967,7 +962,8 @@ fn item_trait(
                         )
                     )?;
                 }
-                let foreign_impls = std::mem::take(&mut impls_links.borrow_mut().trait_impls);
+                let mut foreign_impls = std::mem::take(&mut impls_links.borrow_mut().trait_impls);
+                foreign_impls.sort();
                 sidebar_links.borrow_mut().push(LinkBlock::new(
                     SidebarHeading::ForeignTypesImplementations,
                     "foreign-impls".into(),
@@ -1194,8 +1190,7 @@ fn item_trait(
                 it,
                 it.item_id.expect_def_id(),
                 AssocItemRender::All,
-                // We don't render assoc items on trait pages.
-                Rc::new(RefCell::new(Default::default())),
+                Rc::new(RefCell::new(ImplsLinks::new(Rc::clone(&sidebar_links)))),
             )
         )?;
 

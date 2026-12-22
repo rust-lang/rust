@@ -612,7 +612,7 @@ impl AllTypes {
         }
 
         fmt::from_fn(move |f| {
-            let links = Rc::new(RefCell::default());
+            let links: Rc<RefCell<Vec<Link>>> = Rc::new(RefCell::default());
 
             f.write_str(
                 "<div class=\"main-heading\">\
@@ -639,11 +639,13 @@ impl AllTypes {
             print_entries(&self.derive_macros, ItemSection::DeriveMacros, &links).fmt(f)?;
             print_entries(&self.trait_aliases, ItemSection::TraitAliases, &links).fmt(f)?;
 
+            let links = links.take();
+            let heading_id = links.first().map(|link| link.href.clone()).unwrap_or_default();
             sidebar_links.borrow_mut().push(LinkBlock::new(
                 SidebarHeading::CrateItems,
-                "".into(),
+                heading_id,
                 "",
-                links.take(),
+                links,
             ));
             Ok(())
         })
@@ -2636,7 +2638,7 @@ fn render_impl_summary(
                 ItemId::Auto { .. } => &mut links.auto_trait_impls,
                 ItemId::DefId { .. } => &mut links.trait_impls,
             };
-            let name = if matches!(parent.kind, ItemKind::Trait(_)) {
+            let name = if i.trait_did() == parent.item_id.as_def_id() {
                 format!("{:#}", print_type(&i.inner_impl().for_, cx))
             } else {
                 impl_trait_key(cx, i).unwrap()
