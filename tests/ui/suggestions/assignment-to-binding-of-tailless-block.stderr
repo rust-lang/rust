@@ -1,19 +1,26 @@
 error[E0308]: mismatched types
-  --> $DIR/assignment-to-binding-of-tailless-block.rs:6:12
+  --> $DIR/assignment-to-binding-of-tailless-block.rs:40:12
    |
 LL |     let v = {
+...
 LL |         2;
    |          - help: remove this `;`
-LL |     };
-LL |     if let 42 = v {}
+...
+LL |     let x = {
+...
+LL |         v
+...
+LL |     let y = x;
+...
+LL |     if let 42 = y {}
    |            ^^   - this expression has type `()`
    |            |
    |            expected `()`, found integer
 
 error[E0277]: can't compare `{integer}` with `()`
-  --> $DIR/assignment-to-binding-of-tailless-block.rs:8:16
+  --> $DIR/assignment-to-binding-of-tailless-block.rs:49:16
    |
-LL |     assert!(42 == v);
+LL |     assert!(42 == y);
    |                ^^ no implementation for `{integer} == ()`
    |
    = help: the trait `PartialEq<()>` is not implemented for `{integer}`

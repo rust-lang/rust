@@ -394,6 +394,17 @@ impl<'tcx> TypeErrCtxt<'_, 'tcx> {
                     hir::ExprKind::Block(block, _) if let Some(expr) = block.expr => {
                         // Pointing at the tail expression in `let binding = { stmt; expr };`.
                         err.span_context(expr.span);
+                        if let hir::ExprKind::Path(hir::QPath::Resolved(None, _)) = expr.kind {
+                            // We have `let x = 1; let y = { x }; match y { .. }`, so we follow
+                            // through `y` to `x`.
+                            self.note_expression_origin_context(
+                                err,
+                                expr.hir_id,
+                                param_env,
+                                expected_ty,
+                                exp_found,
+                            );
+                        }
                     }
                     hir::ExprKind::Block(block, _)
                         if let [.., last] = &block.stmts[..]
@@ -424,6 +435,17 @@ impl<'tcx> TypeErrCtxt<'_, 'tcx> {
                                 "`()` because this is a statement and not a tail expression",
                             );
                         }
+                    }
+                    hir::ExprKind::Path(hir::QPath::Resolved(None, _)) => {
+                        // We have `let x = 1; let y = x; match y { .. }`, so we follow through `y`
+                        // to `x`.
+                        self.note_expression_origin_context(
+                            err,
+                            init.hir_id,
+                            param_env,
+                            expected_ty,
+                            exp_found,
+                        );
                     }
                     _ => {}
                 }
