@@ -94,27 +94,69 @@ impl SocketState {
 /// of a [`socket2::TcpKeepalive`] we need this helper.
 #[derive(Debug, Clone, Default)]
 struct TcpKeepaliveOptions {
+    /// The time after which TCP keepalive probes will be sent on idle connections (in seconds).
+    idle_time: Option<u32>,
+    /// The time interval between TCP keepalive probes if previous probes got no reply (in seconds).
+    retry_interval: Option<u32>,
     /// The maximum number of TCP keepalive probes that will be sent before dropping a connection.
     retries: Option<u32>,
-    /// The time interval between TCP keepalive probes.
-    interval: Option<Duration>,
-    /// The amount of time after which TCP keepalive probes will be sent on idle connections.
-    time: Option<Duration>,
 }
 
-impl From<&TcpKeepaliveOptions> for socket2::TcpKeepalive {
-    fn from(TcpKeepaliveOptions { retries, interval, time }: &TcpKeepaliveOptions) -> Self {
+impl TcpKeepaliveOptions {
+    fn into_socket2<'tcx>(&self) -> InterpResult<'tcx, socket2::TcpKeepalive> {
+        let TcpKeepaliveOptions { retries, retry_interval, idle_time } = *self;
+
         let mut keepalive = socket2::TcpKeepalive::new();
         if let Some(retries) = retries {
-            keepalive = keepalive.with_retries(*retries)
+            cfg_select! {
+                target_os = "solaris" => {
+                    let _unused = retries;
+                    throw_unsup_format!(
+                        "setsockopt: setting TCP keepalive retries is not supported on this host"
+                    );
+                }
+                _ => keepalive = keepalive.with_retries(retries),
+            }
         }
-        if let Some(interval) = interval {
-            keepalive = keepalive.with_interval(*interval)
+        if let Some(interval) = retry_interval {
+            cfg_select! {
+                target_os = "solaris" => {
+                    let _unused = interval;
+                    throw_unsup_format!(
+                        "setsockopt: setting TCP keepalive interval is not supported on this host"
+                    );
+                }
+                _ => {
+                    keepalive = keepalive.with_interval(Duration::from_secs(u64::from(interval)));
+                }
+            }
         }
-        if let Some(time) = time {
-            keepalive = keepalive.with_time(*time)
+        if let Some(time) = idle_time {
+            // Unfortunately, `with_time` exists in socket2 even on OSes where it does nothing.
+            // We therefore cannot rely on "if it builds, it works" and need to explicitly list
+            // supported OSes. All tier 2 "with host tools" OSes should be fine.
+            cfg_select! {
+                any(
+                    target_os = "linux",
+                    target_os = "android",
+                    target_os = "macos",
+                    target_os = "freebsd",
+                    target_os = "netbsd",
+                    target_os = "illumos",
+                    target_os = "solaris",
+                    target_os = "windows",
+                ) => {
+                    keepalive = keepalive.with_time(Duration::from_secs(u64::from(time)));
+                }
+                _ => {
+                    let _unused = time;
+                    throw_unsup_format!(
+                        "setsockopt: setting TCP keepalive time is not supported on this host"
+                    );
+                }
+            }
         }
-        keepalive
+        interp_ok(keepalive)
     }
 }
 
@@ -1626,17 +1668,17 @@ trait EvalContextPrivExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             let mut keepalive = keepalive.borrow_mut();
 
             if option == opt_tcp_keepidle {
-                keepalive.time.replace(Duration::from_secs(u64::from(value)));
+                keepalive.idle_time.replace(value);
             } else if option == opt_tcp_keepintvl {
-                keepalive.interval.replace(Duration::from_secs(u64::from(value)));
+                keepalive.retry_interval.replace(value);
             } else if option == opt_tcp_keepcnt {
                 keepalive.retries.replace(value);
+            } else {
+                unreachable!()
             };
 
             return interp_ok(
-                socket
-                    .set_tcp_keepalive(&socket2::TcpKeepalive::from(&*keepalive))
-                    .map_err(IoError::HostError),
+                socket.set_tcp_keepalive(&keepalive.into_socket2()?).map_err(IoError::HostError),
             );
         }
 
@@ -1701,27 +1743,24 @@ trait EvalContextPrivExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             let value_buffer = ecx.allocate(ecx.machine.layouts.i32, MemoryKind::Stack)?;
             ecx.write_int(i32::from(nodelay), &value_buffer)?;
             return interp_ok(Ok(value_buffer));
-        } else if option == opt_tcp_keepidle || option == opt_tcp_keepintvl {
+        } else if option == opt_tcp_keepidle
+            || option == opt_tcp_keepintvl
+            || option == opt_tcp_keepcnt
+        {
             let keepalive = keepalive.borrow();
-            let duration = if option == opt_tcp_keepidle {
-                keepalive.time.unwrap_or(Duration::ZERO)
+            let val = if option == opt_tcp_keepidle {
+                keepalive.idle_time.unwrap_or(0)
+            } else if option == opt_tcp_keepintvl {
+                keepalive.retry_interval.unwrap_or(0)
+            } else if option == opt_tcp_keepcnt {
+                keepalive.retries.unwrap_or(0)
             } else {
-                keepalive.interval.unwrap_or(Duration::ZERO)
+                unreachable!()
             };
 
             // Allocate new buffer on the stack with the `u32` layout.
             let value_buffer = ecx.allocate(ecx.machine.layouts.u32, MemoryKind::Stack)?;
-            ecx.write_int(u32::try_from(duration.as_secs()).unwrap(), &value_buffer)?;
-            return interp_ok(Ok(value_buffer));
-        } else if option == opt_tcp_keepcnt {
-            let keepcnt = match socket.tcp_keepalive_retries() {
-                Ok(keepcnt) => keepcnt,
-                Err(e) => return interp_ok(Err(IoError::HostError(e))),
-            };
-
-            // Allocate new buffer on the stack with the `u32` layout.
-            let value_buffer = ecx.allocate(ecx.machine.layouts.u32, MemoryKind::Stack)?;
-            ecx.write_int(keepcnt, &value_buffer)?;
+            ecx.write_int(val, &value_buffer)?;
             return interp_ok(Ok(value_buffer));
         }
 
