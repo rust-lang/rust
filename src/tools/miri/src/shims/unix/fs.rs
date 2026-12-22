@@ -663,8 +663,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let mut custom_flags = 0;
         let mut writable = false;
         let mut readable = false;
-        #[cfg(bootstrap)]
-        let mut nofollow = false;
         let mut cloexec = false;
         let want_directory;
         let append;
@@ -761,25 +759,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             cloexec = true;
         }
         if flags.take(ecx.eval_libc_i32("O_NOFOLLOW")) {
-            cfg_select! {
-                not(bootstrap) => {
-                    options.nofollow(true);
-                }
-                unix => {
-                    custom_flags |= libc::O_NOFOLLOW;
-                    nofollow = true;
-                }
-                windows => {
-                    if dirfd.is_some() {
-                        throw_unsup_format!(
-                            "openat: `O_NOFOLLOW` is not supported on Windows hosts"
-                        );
-                    }
-                    custom_flags |=
-                        windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
-                    nofollow = true;
-                }
-            }
+            options.nofollow(true);
         }
 
         // If `flag` has any bits left set, those are not supported.
@@ -828,15 +808,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             Ok((Either::Left(file), file_type)) => {
                 if want_directory {
                     return ecx.set_errno_and_return_neg1_i32(LibcError("ENOTDIR"));
-                }
-                #[cfg(bootstrap)]
-                if file.metadata().unwrap().is_symlink() {
-                    if nofollow {
-                        // On Windows, FILE_FLAG_OPEN_REPARSE_POINT makes opening still succeed, it
-                        // just opens the symlink rather than the target. Turn that into an error.
-                        return ecx.set_errno_and_return_neg1_i32(LibcError("ELOOP"));
-                    }
-                    panic!("we should not get a symlink here");
                 }
 
                 let fd = ecx.machine.fds.new_ref(FileHandle {
