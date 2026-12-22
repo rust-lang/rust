@@ -700,8 +700,16 @@ fn test_sendmsg_vectored() {
 
     // A vectored write where the `msg_iov` array is a nullptr and the `msg_iovlen` is zero
     // should be a NOP and write zero bytes.
-    let message =
-        libc::msghdr { msg_iov: ptr::null_mut(), msg_iovlen: 0, ..unsafe { std::mem::zeroed() } };
+    let message = libc::msghdr {
+        msg_iov: ptr::null_mut(),
+        msg_iovlen: 0,
+        // List all the fields Miri handles so we know we did not miss any.
+        msg_name: ptr::null_mut(),
+        msg_namelen: 0,
+        msg_control: ptr::null_mut(),
+        msg_controllen: 0,
+        msg_flags: 0,
+    };
     let res = unsafe {
         errno_result(libc::sendmsg(client_sockfd, &message, /* flags */ 0))
     };

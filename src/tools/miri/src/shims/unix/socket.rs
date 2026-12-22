@@ -589,11 +589,10 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         // POSIX specifies that the `msg_flags` field should be ignored.
         let _flags = ecx.read_scalar(&flags_mplace)?.to_i32()?;
 
-        // Get the file handle
+        // Get the file handle.
         let Some(fd) = ecx.machine.fds.get(socket) else {
             return ecx.set_errno_and_return_neg1(LibcError("EBADF"), dest);
         };
-
         let Some(socket) = fd.as_unix().as_socket() else {
             return ecx.set_errno_and_return_neg1(LibcError("ENOTSOCK"), dest);
         };
@@ -1346,7 +1345,6 @@ trait EvalContextPrivExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let mut is_non_block = false;
 
         let mut flags = Flags(flags);
-
         if matches!(
             ecx.tcx.sess.target.os,
             Os::Linux | Os::Android | Os::FreeBsd | Os::Solaris | Os::Illumos
@@ -1362,7 +1360,6 @@ trait EvalContextPrivExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 is_non_block = true;
             }
         }
-
         flags.check_empty(foreign_name)?;
 
         let dest = dest.clone();
