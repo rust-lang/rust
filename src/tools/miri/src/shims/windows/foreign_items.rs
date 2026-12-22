@@ -10,13 +10,10 @@ use rustc_target::spec::Env;
 
 use self::shims::windows::handle::{Handle, PseudoHandle};
 use crate::eval::{ExitType, ProgramExitHandler};
+use crate::shims::ShimmedSymbol;
 use crate::shims::tls::TlsKey;
 use crate::shims::windows::*;
 use crate::*;
-
-pub fn is_dyn_sym(_name: &str) -> bool {
-    false
-}
 
 impl<'tcx> EvalContextExt<'tcx> for crate::MiriInterpCx<'tcx> {}
 pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
@@ -393,10 +390,20 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 )?;
                 ecx.read_target_isize(module)?; // FIXME validate the module!
                 let name = ecx.read_c_str(ecx.read_pointer(proc_name)?)?;
+
                 if let Ok(name) = str::from_utf8(name)
-                    && is_dyn_sym(name)
+                    && let name = Symbol::intern(name)
+                    && let Some(shim) = ecx.machine.shims.get(name)
                 {
-                    let ptr = ecx.fn_ptr(FnVal::Other(DynSym::from_str(name)));
+                    ecx.check_shim_symbol_clash(name)?;
+                    let ptr = match shim {
+                        ShimmedSymbol::Function(_) => ecx.fn_ptr(FnVal::Other(DynSym(name))),
+                        ShimmedSymbol::StaticData(_ptr) => {
+                            throw_unsup_format!(
+                                "GetProcAddress: encountered non-function symbol {name:?}"
+                            );
+                        }
+                    };
                     ecx.write_pointer(ptr, dest)?;
                 } else if ecx.machine.error_on_unknown_optional_symbols {
                     throw_unsup_format!("GetProcAddress: encountered unknown symbol {name:?}");
