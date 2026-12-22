@@ -2,7 +2,7 @@
 
 set -euo pipefail
 
-LINUX_VERSION=v7.3
+LINUX_VERSION=v7.4
 
 # Build rustc, rustdoc, cargo, clippy-driver and rustfmt
 ../x.py build --stage 2 library rustdoc clippy rustfmt
