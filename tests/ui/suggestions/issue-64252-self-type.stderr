@@ -101,29 +101,6 @@ help: if this is a type, explicitly ignore the parameter name
 LL |     fn quux(_: Box<self::Bar>) { }
    |             ++
 
-error: expected identifier, found keyword `self`
-  --> $DIR/issue-64252-self-type.rs:41:25
-   |
-LL |     fn grault(Box<const self>) { }
-   |                         ^^^^ expected identifier, found keyword
-
-error: expected `:`, found `>`
-  --> $DIR/issue-64252-self-type.rs:41:29
-   |
-LL |     fn grault(Box<const self>) { }
-   |                             ^ expected `:`
-   |
-help: you likely meant to write the type of the const parameter here
-   |
-LL |     fn grault(Box<const self: /* Type */>) { }
-   |                             ++++++++++++
-
-error: unexpected `const` parameter declaration
-  --> $DIR/issue-64252-self-type.rs:41:19
-   |
-LL |     fn grault(Box<const self>) { }
-   |                   ^^^^^^^^^^ expected a `const` expression, not a parameter declaration
-
 error: expected one of `:`, `@`, or `|`, found `<`
   --> $DIR/issue-64252-self-type.rs:41:18
    |
@@ -139,20 +116,8 @@ help: if this is a type, explicitly ignore the parameter name
 LL |     fn grault(_: Box<const self>) { }
    |               ++
 
-error: expected a trait, found type
-  --> $DIR/issue-64252-self-type.rs:48:28
-   |
-LL |     fn garply(Box<Self, y: &str) { }
-   |                            ^^^^
-   |
-help: consider removing the indirection
-   |
-LL -     fn garply(Box<Self, y: &str) { }
-LL +     fn garply(Box<Self, y: str) { }
-   |
-
 error: expected one of `:`, `@`, or `|`, found `<`
-  --> $DIR/issue-64252-self-type.rs:48:18
+  --> $DIR/issue-64252-self-type.rs:45:18
    |
 LL |     fn garply(Box<Self, y: &str) { }
    |                  ^ expected one of `:`, `@`, or `|`
@@ -167,7 +132,7 @@ LL |     fn garply(_: Box<Self, y: &str) { }
    |               ++
 
 error: expected one of `:`, `@`, or `|`, found `<`
-  --> $DIR/issue-64252-self-type.rs:52:17
+  --> $DIR/issue-64252-self-type.rs:48:17
    |
 LL |     fn waldo(Box<ty!(self)>) { }
    |                 ^ expected one of `:`, `@`, or `|`
@@ -182,7 +147,7 @@ LL |     fn waldo(_: Box<ty!(self)>) { }
    |              ++
 
 error: expected one of `:`, `@`, or `|`, found `<`
-  --> $DIR/issue-64252-self-type.rs:55:16
+  --> $DIR/issue-64252-self-type.rs:51:16
    |
 LL |     fn fred(Box<[u8; self.len()]>) { }
    |                ^ expected one of `:`, `@`, or `|`
@@ -197,7 +162,7 @@ LL |     fn fred(_: Box<[u8; self.len()]>) { }
    |             ++
 
 error: expected one of `:`, `@`, or `|`, found `<`
-  --> $DIR/issue-64252-self-type.rs:58:17
+  --> $DIR/issue-64252-self-type.rs:54:17
    |
 LL |     fn plugh(Box<([u8; { 1 }], self)>) { }
    |                 ^ expected one of `:`, `@`, or `|`
@@ -214,7 +179,7 @@ LL +     fn plugh(_: Box<([u8; { 1 }], Self)>) { }
    |
 
 error: expected one of `:`, `@`, or `|`, found `<`
-  --> $DIR/issue-64252-self-type.rs:62:17
+  --> $DIR/issue-64252-self-type.rs:58:17
    |
 LL |     fn xyzzy(Box<[u8; 1 << 1]>, y: ty!(self)) { }
    |                 ^ expected one of `:`, `@`, or `|`
@@ -229,7 +194,7 @@ LL |     fn xyzzy(_: Box<[u8; 1 << 1]>, y: ty!(self)) { }
    |              ++
 
 error: expected one of `:`, `@`, or `|`, found `<`
-  --> $DIR/issue-64252-self-type.rs:66:23
+  --> $DIR/issue-64252-self-type.rs:62:23
    |
 LL |     fn thud(&self, Box<self>) { }
    |                       ^ expected one of `:`, `@`, or `|`
@@ -241,7 +206,7 @@ LL +     fn thud(&self, _: Box<Self>) { }
    |
 
 error: expected one of `:`, `@`, or `|`, found `<`
-  --> $DIR/issue-64252-self-type.rs:71:15
+  --> $DIR/issue-64252-self-type.rs:67:15
    |
 LL |     fn foo(Box<self>);
    |               ^ expected one of `:`, `@`, or `|`
@@ -258,5 +223,5 @@ LL -     fn foo(Box<self>);
 LL +     fn foo(_: Box<Self>);
    |
 
-error: aborting due to 19 previous errors
+error: aborting due to 15 previous errors
 

@@ -37,17 +37,13 @@ impl Bar {
     fn quux(Box<self::Bar>) { }
     //~^ ERROR expected one of `:`, `@`, or `|`, found `<`
 
-    // FIXME: The suggestion also emits errors about const generic parameters.
+    // No errors about const generic parameters.
     fn grault(Box<const self>) { }
     //~^ ERROR expected one of `:`, `@`, or `|`, found `<`
-    //~| ERROR expected identifier, found keyword `self`
-    //~| ERROR expected `:`, found `>`
-    //~| ERROR unexpected `const` parameter declaration
 
     // Only the `>` is missing, `y: &str` is fine.
     fn garply(Box<Self, y: &str) { }
     //~^ ERROR expected one of `:`, `@`, or `|`, found `<`
-    //~| ERROR expected a trait, found type
 
     fn waldo(Box<ty!(self)>) { }
     //~^ ERROR expected one of `:`, `@`, or `|`, found `<`
