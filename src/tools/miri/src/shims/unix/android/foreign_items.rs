@@ -62,6 +62,14 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let result = ecx.ftruncate64(fd, length)?;
                 ecx.write_scalar(result, dest)?;
             }
+            "fstat64" => {
+                let [fd, buf] = &ecx.check_shim_sig(
+                    shim_sig!(extern "C" fn(i32, *libc::stat64) -> i32),
+                    (link_name, abi, args),
+                )?;
+                let result = ecx.fstat(fd, buf)?;
+                ecx.write_scalar(result, dest)?;
+            }
 
             // epoll, eventfd
             "epoll_create1" => {
