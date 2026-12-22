@@ -527,6 +527,7 @@ pub fn run_tool_and_install_it_if_not_present(cmd: &[&dyn AsRef<OsStr>]) -> Resu
     } else {
         // If the component is installed, then it's something else. In this case we fail like we
         // should have and let the user handles the error.
+        eprint!("{stderr}");
         return check_exit_status(cmd, Some(Path::new(".")), exit_status, None, true);
     }
     // We retry the command...

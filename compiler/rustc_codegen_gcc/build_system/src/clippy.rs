@@ -8,6 +8,8 @@ pub fn run<I: Iterator<Item = String>>(args: I) -> Result<(), String> {
         return Ok(());
     }
 
+    // `-Zunstable-options` registers rustc's internal lints, such as `rustc::bad_opt_access`,
+    // which the CI of rust-lang/rust checks on this crate.
     run_tool_and_install_it_if_not_present(&[
         &"cargo",
         &"clippy",
@@ -15,6 +17,7 @@ pub fn run<I: Iterator<Item = String>>(args: I) -> Result<(), String> {
         &"--",
         &"-D",
         &"warnings",
+        &"-Zunstable-options",
     ])?;
     run_command_with_output(
         &[
@@ -25,6 +28,7 @@ pub fn run<I: Iterator<Item = String>>(args: I) -> Result<(), String> {
             &"--",
             &"-D",
             &"warnings",
+            &"-Zunstable-options",
         ],
         Some(Path::new(".")),
     )?;
