@@ -1,6 +1,6 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 // #136824 changed cycles to be coinductive if they have at least
@@ -24,6 +24,6 @@ impl<T, U: Send> SendIndir<U> for T {}
 fn is_send<T: Send>() {}
 fn main() {
     is_send::<Foo<u32>>();
-    //[current]~^ ERROR overflow evaluating the requirement `u32: SendIndir<Foo<u32>>`
+    //[old]~^ ERROR overflow evaluating the requirement `u32: SendIndir<Foo<u32>>`
     //[next]~^^ ERROR overflow evaluating the requirement `Foo<u32>: Send`
 }

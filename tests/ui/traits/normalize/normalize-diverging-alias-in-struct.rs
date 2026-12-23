@@ -2,9 +2,9 @@
 // both solvers.
 // MCVE from https://github.com/rust-lang/trait-system-refactor-initiative/issues/139#issuecomment-2703127026.
 
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@ [current] compile-flags: -Znext-solver=coherence
+//@ [old] compile-flags: -Znext-solver=coherence
 //@ [next] compile-flags: -Znext-solver
 
 #![feature(rustc_attrs)]

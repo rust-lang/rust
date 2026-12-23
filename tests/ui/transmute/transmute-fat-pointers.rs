@@ -1,7 +1,7 @@
 //@ normalize-stderr: "\d+ bits" -> "N bits"
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@ [current] compile-flags: -Znext-solver=coherence
+//@ [old] compile-flags: -Znext-solver=coherence
 //@ [next] compile-flags: -Znext-solver
 // Tests that are conservative around thin/fat pointer mismatches.
 

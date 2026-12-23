@@ -1,6 +1,6 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 //! Regression test for #114728. This also catched
@@ -19,7 +19,7 @@ impl<'a, 'b> Extend<'a, 'b> for Option<&'b &'a ()> {
 
 fn boom<'a, 'b>() -> impl Extend<'a, 'b> {
     //[next]~^ ERROR lifetime may not live long enough
-    None::<&'_ &'_ ()> //[current]~ ERROR lifetime may not live long enough
+    None::<&'_ &'_ ()> //[old]~ ERROR lifetime may not live long enough
 }
 
 fn main() {

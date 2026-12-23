@@ -1,8 +1,8 @@
-//@ revisions: current next
-//@[current] compile-flags: -Znext-solver=coherence
+//@ revisions: old next
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] check-pass
+//@[old] check-pass
 
 // Regression test from trait-system-refactor-initiative#27.
 

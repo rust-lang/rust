@@ -1,6 +1,6 @@
-//@ revisions: current next
-//@[current] check-pass
-//@[current] compile-flags: -Znext-solver=coherence
+//@ revisions: old next
+//@[old] check-pass
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[next] check-fail
 //@ ignore-compare-mode-next-solver (explicit revisions)

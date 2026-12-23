@@ -4,9 +4,9 @@
 // (here coming from the never-to-any coercion) we consider subtyping. That is,
 // `?0` is sized if `(?0 <: ?1 || ?0 :> ?1) && ?1: Sized`).
 //
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@ check-pass
 

@@ -1,6 +1,6 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[next] check-pass
 // https://github.com/rust-lang/rust/issues/73481
@@ -16,7 +16,7 @@ type Y<A, B> = impl std::fmt::Debug;
 
 #[define_opaque(Y)]
 fn g<A, B>() -> (Y<A, B>, Y<B, A>) {
-    //[current]~^ ERROR concrete type differs from previous defining opaque type use
+    //[old]~^ ERROR concrete type differs from previous defining opaque type use
     (42_i64, 60)
 }
 

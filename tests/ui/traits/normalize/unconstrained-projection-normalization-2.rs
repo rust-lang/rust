@@ -2,9 +2,9 @@
 // an associated type in an impl with unconstrained non-lifetime params.
 // (This time in a function signature)
 
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 struct Thing;

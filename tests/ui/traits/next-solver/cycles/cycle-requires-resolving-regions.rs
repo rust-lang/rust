@@ -1,6 +1,6 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[next] check-pass
 
@@ -30,5 +30,5 @@ fn require<T: Send>() {}
 
 fn main() {
     require::<Foo<'static>>();
-    //[current]~^ ERROR: overflow evaluating the requirement `Foo<'_>: Send`
+    //[old]~^ ERROR: overflow evaluating the requirement `Foo<'_>: Send`
 }

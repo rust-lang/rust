@@ -1,9 +1,9 @@
 //! Since there is only one possible `bar` method, we invoke it and subsequently
 //! constrain `foo`'s RPIT to `u32`.
 
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@ check-pass
 

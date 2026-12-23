@@ -1,6 +1,6 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 // The original regression test for trait-system-refactor-initiative#159.
@@ -33,7 +33,7 @@ fn foo<T: Trait>(x: <T as Trait>::Assoc) -> (Box<dyn Any>, impl Sized) {
     //~| ERROR the associated type `<T as Trait>::Assoc` may not live long enough
     //~| ERROR the associated type `<T as Trait>::Assoc` may not live long enough
     //~| ERROR the associated type `<T as Trait>::Assoc` may not live long enough
-    //[current]~| ERROR the associated type `<T as Trait>::Assoc` may not live long enough
+    //[old]~| ERROR the associated type `<T as Trait>::Assoc` may not live long enough
 }
 
 fn main() {

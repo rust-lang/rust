@@ -1,8 +1,8 @@
 //@ check-pass
 //@ needs-asm-support
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 fn invoke(pc_section: &[usize]) {

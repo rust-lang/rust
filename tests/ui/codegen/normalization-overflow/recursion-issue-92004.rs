@@ -1,7 +1,7 @@
-//@ revisions: current next
+//@ revisions: old next
 //[next]~? ERROR: overflow evaluating the requirement
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver=globally -Arecursion_depth_exceeding_limit
 //@ build-fail
 //@ compile-flags: -Copt-level=0
@@ -49,7 +49,7 @@ pub fn operator_packet<I: Iterator<Item = u64>>(version: u64, type_id: u64, itr:
         version: version,
         type_id: type_id,
         packets: decode_packets(&mut itr.take(0).peekable()),
-        //[current]~^ ERROR: reached the recursion limit while instantiating
+        //[old]~^ ERROR: reached the recursion limit while instantiating
     };
 
     return Some(Packet::Operator(p));

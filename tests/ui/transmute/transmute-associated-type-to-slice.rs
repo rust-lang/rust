@@ -1,8 +1,8 @@
 //! regression test for <https://github.com/rust-lang/rust/issues/28625>
 //@ normalize-stderr: "\d+ bits" -> "N bits"
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@ [current] compile-flags: -Znext-solver=coherence
+//@ [old] compile-flags: -Znext-solver=coherence
 //@ [next] compile-flags: -Znext-solver
 trait MyTrait {
     type MyType;

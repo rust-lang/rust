@@ -1,9 +1,9 @@
 //! Check that projections will constrain opaque types while looking for
 //! matching impls.
 
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[next]check-pass
 
@@ -24,8 +24,8 @@ impl Trait<()> for Foo {
 #[define_opaque(Bar)]
 fn bop() {
     let x = <Foo as Trait<Bar>>::Assoc::default();
-    //[current]~^ ERROR `Foo: Trait<Bar>` is not satisfied
-    //[current]~| ERROR `Foo: Trait<Bar>` is not satisfied
+    //[old]~^ ERROR `Foo: Trait<Bar>` is not satisfied
+    //[old]~| ERROR `Foo: Trait<Bar>` is not satisfied
 }
 
 fn main() {}

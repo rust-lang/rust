@@ -1,6 +1,6 @@
 //@ edition:2024
-//@ revisions: current next
-//@[current] compile-flags: -Znext-solver=coherence
+//@ revisions: old next
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver=globally
 trait Foo //~ ERROR the trait bound `Self: Mirror` is not satisfied
 where

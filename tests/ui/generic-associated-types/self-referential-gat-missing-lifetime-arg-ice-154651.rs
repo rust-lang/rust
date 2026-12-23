@@ -3,9 +3,9 @@
 //! A GAT defined in terms of itself with a missing lifetime argument used to ICE
 //! with "cannot find `..` in param-env" under the new solver.
 
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 trait Processor {
