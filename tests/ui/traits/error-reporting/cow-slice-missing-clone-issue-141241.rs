@@ -1,6 +1,6 @@
-//@ revisions: current next with_clone
+//@ revisions: old next with_clone
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@ [current] compile-flags: -Znext-solver=coherence
+//@ [old] compile-flags: -Znext-solver=coherence
 //@ [next] compile-flags: -Znext-solver
 //@ [with_clone] check-pass
 
@@ -16,7 +16,7 @@ struct A {}
 
 struct B {
     test: Cow<'static, [A]>,
-    //[current]~^ ERROR the trait bound `[A]: ToOwned` is not satisfied
+    //[old]~^ ERROR the trait bound `[A]: ToOwned` is not satisfied
     //[next]~^^ ERROR the trait bound `[A]: ToOwned` is not satisfied
 }
 
