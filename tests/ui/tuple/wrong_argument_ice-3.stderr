@@ -1,6 +1,8 @@
 error[E0061]: this method takes 1 argument but 2 arguments were supplied
   --> $DIR/wrong_argument_ice-3.rs:9:16
    |
+LL |     let new_group = vec![String::new()];
+...
 LL |         groups.push(new_group, vec![process]);
    |                ^^^^            ------------- unexpected argument #2 of type `Vec<&Process>`
    |

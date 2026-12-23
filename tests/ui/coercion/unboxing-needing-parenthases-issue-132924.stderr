@@ -1,6 +1,8 @@
 error[E0308]: mismatched types
   --> $DIR/unboxing-needing-parenthases-issue-132924.rs:5:29
    |
+LL |     let x = Box::new(Some(1));
+LL |
 LL |     let test: Option<i32> = x;
    |               -----------   ^ expected `Option<i32>`, found `Box<Option<{integer}>>`
    |               |

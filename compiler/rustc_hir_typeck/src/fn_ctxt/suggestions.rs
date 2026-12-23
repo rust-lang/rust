@@ -3887,9 +3887,6 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         checked_ty: Ty<'tcx>,
         expected_ty: Ty<'tcx>,
     ) {
-        if !checked_ty.is_unit() {
-            return;
-        }
         let hir::ExprKind::Path(hir::QPath::Resolved(None, path)) = expr.kind else {
             return;
         };
@@ -3899,11 +3896,25 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         let hir::Node::Pat(pat) = self.tcx.hir_node(hir_id) else {
             return;
         };
-        let hir::Node::LetStmt(hir::LetStmt { ty: None, init: Some(init), .. }) =
+        let hir::Node::LetStmt(hir::LetStmt { ty, init: Some(init), .. }) =
             self.tcx.parent_hir_node(pat.hir_id)
         else {
             return;
         };
+        err.span_context(pat.span);
+        if let Some(ty) = ty {
+            err.span_context(ty.span);
+            return;
+        }
+        if let hir::ExprKind::Path(hir::QPath::Resolved(None, path)) = init.kind
+            && let hir::def::Res::Local(_) = path.res
+        {
+            self.suggest_return_binding_for_missing_tail_expr(err, init, checked_ty, expected_ty);
+            return;
+        }
+        if !checked_ty.is_unit() {
+            return;
+        }
         let hir::ExprKind::Block(block, None) = init.kind else {
             return;
         };

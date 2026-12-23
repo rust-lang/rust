@@ -1,6 +1,7 @@
 error[E0308]: mismatched types
   --> $DIR/suggest-missing-await.rs:13:14
    |
+LL |     let x = make_u32();
 LL |     take_u32(x)
    |     -------- ^ expected `u32`, found future
    |     |
