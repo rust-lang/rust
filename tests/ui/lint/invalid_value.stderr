@@ -624,5 +624,33 @@ LL |         let _val: bool = MaybeUninit::uninit().assume_init();
    |
    = note: booleans must be either `true` or `false`
 
-error: aborting due to 51 previous errors
+error: the type `Void` does not permit zero-initialization
+  --> $DIR/invalid_value.rs:170:26
+   |
+LL |         let _val: Void = mem::transmute(());
+   |                          ^^^^^^^^^^^^^^^^^^ this code causes undefined behavior when executed
+   |
+note: enums with no inhabited variants have no valid value
+  --> $DIR/invalid_value.rs:12:1
+   |
+LL | enum Void {}
+   | ^^^^^^^^^
+
+error: transmuting to uninhabited type `Void`
+  --> $DIR/invalid_value.rs:171:26
+   |
+LL |         let _val: Void = mem::transmute(None::<Void>);
+   |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this code causes undefined behavior when executed
+   |
+   = note: no bit pattern is valid for this type
+
+error: transmuting to uninhabited type `(i32, !)`
+  --> $DIR/invalid_value.rs:172:30
+   |
+LL |         let _val: (i32, !) = mem::transmute(1i32);
+   |                              ^^^^^^^^^^^^^^^^^^^^ this code causes undefined behavior when executed
+   |
+   = note: no bit pattern is valid for this type
+
+error: aborting due to 54 previous errors
 

@@ -2341,6 +2341,8 @@ impl<'tcx> LateLintPass<'tcx> for InvalidValue {
         enum InitKind {
             Zeroed,
             Uninit,
+            /// A transmute whose input is not known to be zero.
+            Transmute,
         }
 
         /// Test if this constant is all-0.
@@ -2363,14 +2365,18 @@ impl<'tcx> LateLintPass<'tcx> for InvalidValue {
         /// Determine if this expression is a "dangerous initialization".
         fn is_dangerous_init(cx: &LateContext<'_>, expr: &hir::Expr<'_>) -> Option<InitKind> {
             if let hir::ExprKind::Call(path_expr, args) = expr.kind
-                // Find calls to `mem::{uninitialized,zeroed}` methods.
+                // Find calls to `mem::{uninitialized,zeroed,transmute}`.
                 && let hir::ExprKind::Path(ref qpath) = path_expr.kind
             {
                 let def_id = cx.qpath_res(qpath, path_expr.hir_id).opt_def_id()?;
                 match cx.tcx.get_diagnostic_name(def_id) {
                     Some(sym::mem_zeroed) => return Some(InitKind::Zeroed),
                     Some(sym::mem_uninitialized) => return Some(InitKind::Uninit),
-                    Some(sym::transmute) if is_zero(&args[0]) => return Some(InitKind::Zeroed),
+                    Some(sym::transmute) if let [arg] = args => {
+                        let kind =
+                            if is_zero(arg) { InitKind::Zeroed } else { InitKind::Transmute };
+                        return Some(kind);
+                    }
                     _ => {}
                 }
             } else if let hir::ExprKind::MethodCall(_, receiver, ..) = expr.kind {
@@ -2451,13 +2457,18 @@ impl<'tcx> LateLintPass<'tcx> for InvalidValue {
             field_err
         }
 
-        /// Return `Some` only if we are sure this type does *not*
-        /// allow zero initialization.
+        /// Return `Some` only if this initialization is definitely invalid for the type.
         fn ty_find_init_error<'tcx>(
             cx: &LateContext<'tcx>,
             ty: Ty<'tcx>,
             init: InitKind,
         ) -> Option<InitError> {
+            if init == InitKind::Transmute {
+                return ty
+                    .is_privately_uninhabited(cx.tcx, cx.typing_env())
+                    .then(|| "no bit pattern is valid for this type".into());
+            }
+
             let ty = cx
                 .tcx
                 .try_normalize_erasing_regions(cx.typing_env(), Unnormalized::new_wip(ty))
@@ -2576,9 +2587,6 @@ impl<'tcx> LateLintPass<'tcx> for InvalidValue {
         }
 
         if let Some(init) = is_dangerous_init(cx, expr) {
-            // This conjures an instance of a type out of nothing,
-            // using zeroed or uninitialized memory.
-            // We are extremely conservative with what we warn about.
             let conjured_ty = cx.typeck_results().expr_ty(expr);
             if let Some(err) = with_no_trimmed_paths!(ty_find_init_error(cx, conjured_ty, init)) {
                 let msg = match init {
@@ -2588,6 +2596,7 @@ impl<'tcx> LateLintPass<'tcx> for InvalidValue {
                     InitKind::Uninit => {
                         msg!("the type `{$ty}` does not permit being left uninitialized")
                     }
+                    InitKind::Transmute => msg!("transmuting to uninhabited type `{$ty}`"),
                 };
                 let sub = diagnostics::BuiltinUnpermittedTypeInitSub { err };
                 cx.emit_span_lint(
