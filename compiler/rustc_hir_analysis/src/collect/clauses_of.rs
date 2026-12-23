@@ -495,6 +495,10 @@ pub(super) fn explicit_clauses_of<'tcx>(
     tcx: TyCtxt<'tcx>,
     def_id: LocalDefId,
 ) -> ty::GenericClauses<'tcx> {
+    if let Some(result) = super::fake_derives::explicit_clauses_of(tcx, def_id) {
+        return result;
+    }
+
     let def_kind = tcx.def_kind(def_id);
     if let DefKind::Trait = def_kind {
         // Remove bounds on associated types from the clauses, they will be
@@ -877,6 +881,19 @@ pub(super) fn type_param_clauses<'tcx>(
     tcx: TyCtxt<'tcx>,
     (item_def_id, def_id, assoc_ident): (LocalDefId, LocalDefId, Ident),
 ) -> ty::EarlyBinder<'tcx, &'tcx [(ty::Clause<'tcx>, Span)]> {
+    if tcx.fake_derive(item_def_id).is_some() {
+        // The generated owner has no HIR bounds to probe, so use its lowered clauses.
+        let owner = tcx.local_parent(def_id);
+        let generics = tcx.generics_of(owner);
+        let index = generics.param_def_id_to_index[&def_id.to_def_id()];
+        let param = Ty::new_param(tcx, index, generics.param_at(index as usize, tcx).name);
+        let bounds = tcx.explicit_clauses_of(owner).clauses.iter().copied().filter(|(clause, _)| {
+            matches!(clause.kind().skip_binder(), ty::ClauseKind::Trait(bound)
+                if bound.self_ty() == param && tcx.trait_may_define_assoc_item(bound.def_id(), assoc_ident))
+        });
+        return ty::EarlyBinder::bind_iter(tcx.arena.alloc_from_iter(bounds));
+    }
+
     match tcx.opt_rpitit_info(item_def_id.to_def_id()) {
         Some(ty::ImplTraitInTraitData::Trait { opaque_def_id, .. }) => {
             return tcx.type_param_clauses((opaque_def_id.expect_local(), def_id, assoc_ident));
@@ -1033,6 +1050,10 @@ pub(super) fn const_conditions<'tcx>(
     tcx: TyCtxt<'tcx>,
     def_id: LocalDefId,
 ) -> ty::ConstConditions<'tcx> {
+    if let Some(result) = super::fake_derives::const_conditions(tcx, def_id) {
+        return result;
+    }
+
     if !tcx.is_conditionally_const(def_id) {
         bug!("const_conditions invoked for item that is not conditionally const: {def_id:?}");
     }

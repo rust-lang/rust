@@ -71,6 +71,7 @@ pub use self::builders::{FromFn, from_fn};
 /// assert_eq!(format!("{pythagorean_triple}"), "(3, 4, 5)");
 /// ```
 #[stable(feature = "rust1", since = "1.0.0")]
+#[lang = "FmtResult"]
 pub type Result = result::Result<(), Error>;
 
 /// The error type which is returned from formatting a message into a stream.
@@ -624,6 +625,7 @@ impl Debug for FormattingOptions {
 /// documentation of the methods defined on `Formatter` below.
 #[allow(missing_debug_implementations)]
 #[stable(feature = "rust1", since = "1.0.0")]
+#[lang = "Formatter"]
 #[rustc_diagnostic_item = "Formatter"]
 pub struct Formatter<'a> {
     options: FormattingOptions,

@@ -63,9 +63,9 @@ use rustc_lint_defs::builtin::PRIVATE_MACRO_USE;
 use rustc_metadata::creader::CStore;
 use rustc_middle::middle::privacy::EffectiveVisibilities;
 use rustc_middle::middle::resolve::{
-    AmbigModChild, DelegationInfo, DelegationInherentFnKind, DocLinkResMap, FakeDeriveImpl,
-    FakeDeriveMethod, FakeDeriveTrait, MainDefinition, ModChild, PartialRes, PerOwnerResolverData,
-    Reexport, ResolverAstLowering, ResolverGlobalCtxt,
+    AmbigModChild, DelegationInfo, DelegationInherentFnKind, DocLinkResMap, FakeDerive,
+    FakeDeriveImpl, FakeDeriveMethod, FakeDeriveTrait, MainDefinition, ModChild, PartialRes,
+    PerOwnerResolverData, Reexport, ResolverAstLowering, ResolverGlobalCtxt,
 };
 use rustc_middle::query::Providers;
 use rustc_middle::ty::{self, RegisteredTools, TyCtxt, TyCtxtFeed, Visibility};
@@ -1373,7 +1373,7 @@ struct DeriveTarget {
 
 struct PendingDeriveImpl<'tcx> {
     impl_feed: TyCtxtFeed<'tcx, LocalDefId>,
-    method: Option<(TyCtxtFeed<'tcx, LocalDefId>, Symbol)>,
+    method: Option<TyCtxtFeed<'tcx, LocalDefId>>,
     adt: LocalDefId,
     trait_kind: FakeDeriveTrait,
     is_const: bool,
@@ -1535,6 +1535,7 @@ pub struct Resolver<'ra, 'tcx> {
     /// with the given `ExpnId`.
     derive_data: FxHashMap<LocalExpnId, DeriveData> = default::fx_hash_map(),
     derive_targets: FxHashMap<LocalExpnId, DeriveTarget> = default::fx_hash_map(),
+    fake_derive_impls: Vec<LocalDefId> = Vec::new(),
     pending_derive_impls: Vec<PendingDeriveImpl<'tcx>> = Vec::new(),
 
     /// Avoid duplicated errors for "name already defined".
@@ -2050,6 +2051,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             maybe_unused_trait_imports,
             main_def,
             trait_impls: self.trait_impls,
+            fake_derive_impls: self.fake_derive_impls,
             proc_macros,
             confused_type_with_std_module,
             paths_matching_assoc_types,
@@ -2768,6 +2770,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 span,
                 true,
             );
+            feed.feed_hir();
             feed.def_span(span);
             feed.visibility(Visibility::Public);
             feed
@@ -2775,7 +2778,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         let impl_feed = create_def(parent, None, DefKind::Impl { of_trait: true });
         let method = trait_kind
             .method_name()
-            .map(|name| (create_def(impl_feed.def_id(), Some(name), DefKind::AssocFn), name));
+            .map(|name| create_def(impl_feed.def_id(), Some(name), DefKind::AssocFn));
         self.pending_derive_impls.push(PendingDeriveImpl {
             impl_feed,
             method,
@@ -2785,32 +2788,79 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         });
     }
 
+    fn derive_trait_method(&self, trait_id: DefId, name: Symbol) -> DefId {
+        match trait_id.as_local() {
+            Some(trait_id) => self.module_children[&trait_id]
+                .iter()
+                .find_map(|child| {
+                    if child.ident.name != name {
+                        None
+                    } else {
+                        match child.res {
+                            def::Res::Def(DefKind::AssocFn, def_id) => Some(def_id),
+                            _ => None,
+                        }
+                    }
+                })
+                .unwrap_or_else(|| panic!("invalid lang item trait, should have method `{name}`")),
+            None => {
+                self.tcx
+                    .associated_items(trait_id)
+                    .filter_by_name_unhygienic_and_kind(name, ty::AssocTag::Fn)
+                    .next()
+                    .unwrap_or_else(|| {
+                        panic!("invalid lang item trait, should have method `{name}`")
+                    })
+                    .def_id
+            }
+        }
+    }
+
     // A derive can precede the trait definition, including when compiling core.
     fn feed_fake_derives(&mut self) {
-        for PendingDeriveImpl { impl_feed, method, adt, trait_kind, is_const } in
-            self.pending_derive_impls.drain(..)
-        {
-            let trait_item = trait_kind.lang_item();
-            let Some(trait_id) = self.lang_items.get(trait_item) else {
-                self.tcx.dcx().emit_err(diagnostics::MissingLangItem { name: trait_item.name() });
-                continue;
-            };
-            let method = method.map(|(feed, name)| {
-                feed.fake_derive_method(Some(FakeDeriveMethod {
-                    impl_id: impl_feed.def_id(),
+        let trait_data = FakeDeriveTrait::ALL
+            .iter()
+            .map(|&trait_kind| {
+                let trait_item = trait_kind.lang_item();
+                let Some(trait_id) = self.lang_items.get(trait_item) else {
+                    self.tcx
+                        .dcx()
+                        .emit_err(diagnostics::MissingLangItem { name: trait_item.name() });
+                    return None;
+                };
+                let trait_method = trait_kind
+                    .method_name()
+                    .map(|method| self.derive_trait_method(trait_id, method));
+
+                Some((trait_id, trait_method))
+            })
+            .collect::<Box<_>>();
+
+        self.fake_derive_impls = std::mem::take(&mut self.pending_derive_impls)
+            .into_iter()
+            .filter_map(|PendingDeriveImpl { impl_feed, method, adt, trait_kind, is_const }| {
+                let (trait_id, trait_method) = trait_data[trait_kind as usize]?;
+
+                let method = method.zip(trait_method).map(|(feed, trait_method_id)| {
+                    feed.fake_derive(Some(FakeDerive::Method(FakeDeriveMethod {
+                        impl_id: impl_feed.def_id(),
+                        trait_method_id,
+                        trait_kind,
+                    })));
+                    feed.def_id().to_def_id()
+                });
+                self.trait_impls.entry(trait_id).or_default().push(impl_feed.def_id());
+                impl_feed.fake_derive(Some(FakeDerive::Impl(FakeDeriveImpl {
+                    adt,
                     trait_kind,
-                    name,
-                }));
-                feed.def_id()
-            });
-            impl_feed.fake_derive_impl(Some(FakeDeriveImpl {
-                adt,
-                trait_kind,
-                trait_id,
-                method,
-                is_const,
-            }));
-        }
+                    trait_id,
+                    method,
+                    is_const,
+                })));
+
+                Some(impl_feed.def_id())
+            })
+            .collect();
     }
 }
 
@@ -2981,8 +3031,8 @@ impl Finalize {
 }
 
 pub fn provide(providers: &mut Providers) {
-    providers.fake_derive_impl = |_, _| None;
-    providers.fake_derive_method = |_, _| None;
+    providers.fake_derive = |_, _| None;
+    providers.local_fake_derive_impls = |tcx, ()| &tcx.resolutions(()).fake_derive_impls;
     providers.registered_attr_tools = macros::registered_attr_tools;
     providers.registered_lint_tools = macros::registered_lint_tools;
 }

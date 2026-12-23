@@ -239,6 +239,7 @@ symbols! {
         FloatToFloat,
         FloatToInt,
         FmtArgumentsNew,
+        FmtResult,
         Fn,
         FnMut,
         FnOnce,

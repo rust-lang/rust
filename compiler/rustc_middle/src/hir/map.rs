@@ -229,7 +229,11 @@ impl<'tcx> TyCtxt<'tcx> {
     }
 
     pub fn hir_get_if_local(self, id: DefId) -> Option<Node<'tcx>> {
-        id.as_local().map(|id| self.hir_node_by_def_id(id))
+        let id = id.as_local()?;
+        if self.fake_derive(id).is_some() {
+            return None;
+        }
+        Some(self.hir_node_by_def_id(id))
     }
 
     pub fn hir_get_generics(self, id: LocalDefId) -> Option<&'tcx Generics<'tcx>> {

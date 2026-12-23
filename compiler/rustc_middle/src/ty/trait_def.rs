@@ -10,7 +10,8 @@ use rustc_macros::{Decodable, Encodable, StableHash};
 use rustc_span::{Span, bug};
 use tracing::debug;
 
-use crate::query::LocalCrate;
+use crate::middle::resolve::{FakeDerive, FakeDeriveImpl, FakeDeriveMethod};
+use crate::query::{IntoQueryKey, LocalCrate};
 use crate::traits::specialization_graph;
 use crate::ty::fast_reject::{self, SimplifiedType, TreatParams};
 use crate::ty::{self, Ident, Interner, RestrictionKind, Ty, TyCtxt, VisitorResult, try_visit};
@@ -135,6 +136,23 @@ impl<'tcx> TraitDef {
 pub const TRIVIALLY_GROUND_THRESHOLD: usize = 16;
 
 impl<'tcx> TyCtxt<'tcx> {
+    pub fn fake_derive_impl(self, id: impl IntoQueryKey<DefId>) -> Option<&'tcx FakeDeriveImpl> {
+        match self.fake_derive(id) {
+            Some(FakeDerive::Impl(data)) => Some(data),
+            _ => None,
+        }
+    }
+
+    pub fn fake_derive_method(
+        self,
+        id: impl IntoQueryKey<DefId>,
+    ) -> Option<&'tcx FakeDeriveMethod> {
+        match self.fake_derive(id) {
+            Some(FakeDerive::Method(data)) => Some(data),
+            _ => None,
+        }
+    }
+
     fn for_each_impl_inner<R: VisitorResult>(
         self,
         trait_def_id: DefId,
@@ -448,6 +466,8 @@ pub(super) fn trait_impls_in_crate_provider(tcx: TyCtxt<'_>, _: LocalCrate) -> &
             trait_impls.push(id.owner_id.to_def_id())
         }
     }
+
+    trait_impls.extend(tcx.local_fake_derive_impls(()).iter().map(|id| id.to_def_id()));
 
     tcx.arena.alloc_slice(&trait_impls)
 }

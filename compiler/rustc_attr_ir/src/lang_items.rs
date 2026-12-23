@@ -348,6 +348,9 @@ language_item_table! {
     /// libstd panic entry point. Necessary for const eval to be able to catch it
     BeginPanic,              sym::begin_panic,         begin_panic_fn,             Target::Fn,             GenericRequirement::None;
 
+    Formatter,               sym::Formatter,           formatter,                  Target::Struct,         GenericRequirement::Exact(1);
+    FmtResult,               sym::FmtResult,           fmt_result,                 Target::TyAlias,        GenericRequirement::Exact(0);
+
     // Lang items needed for `format_args!()`.
     FormatArgument,          sym::format_argument,     format_argument,            Target::Struct,         GenericRequirement::None;
     FormatArguments,         sym::format_arguments,    format_arguments,           Target::Struct,         GenericRequirement::None;

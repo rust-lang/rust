@@ -61,23 +61,23 @@ mod traits {
     #[lang = "copy"]
     pub trait Copy {}
     #[lang = "clone"]
-    pub trait Clone {}
+    pub trait Clone { fn clone(); }
     #[lang = "trivial_clone"]
     pub trait TrivialClone {}
     #[lang = "default"]
-    pub trait Default {}
+    pub trait Default { fn default(); }
     #[lang = "debug"]
-    pub trait Debug {}
+    pub trait Debug { fn fmt(); }
     #[lang = "hash"]
-    pub trait Hash {}
+    pub trait Hash { fn hash(); }
     #[lang = "ord"]
-    pub trait Ord {}
+    pub trait Ord { fn cmp(); }
     #[lang = "partial_ord"]
-    pub trait PartialOrd<Rhs> {}
+    pub trait PartialOrd<Rhs> { fn partial_cmp(); }
     #[lang = "eq"]
     pub trait Eq {}
     #[lang = "partial_eq"]
-    pub trait PartialEq<Rhs> {}
+    pub trait PartialEq<Rhs> { fn eq(); }
     #[lang = "structural_peq"]
     pub trait StructuralPartialEq {}
 }
