@@ -30,7 +30,7 @@ use crate::ffi::OsString;
 /// ```
 ///
 /// [changes]: crate::io#platform-specific-behavior
-#[unstable(feature = "gethostname", issue = "135142")]
+#[stable(feature = "gethostname", since = "CURRENT_RUSTC_VERSION")]
 pub fn hostname() -> crate::io::Result<OsString> {
     crate::sys::net::hostname()
 }
