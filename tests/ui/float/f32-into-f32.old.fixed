@@ -1,6 +1,6 @@
-//@ revisions: old-solver next-solver
+//@ revisions: old next-solver
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[old-solver] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next-solver] compile-flags: -Znext-solver
 //@ run-pass
 //@ run-rustfix
