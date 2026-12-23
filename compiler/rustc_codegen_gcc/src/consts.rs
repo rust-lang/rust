@@ -186,16 +186,7 @@ impl<'gcc, 'tcx> StaticCodegenMethods for CodegenCx<'gcc, 'tcx> {
             global.add_attribute(VarAttribute::Section(_section.as_str()));
         }
 
-        if attrs.flags.contains(CodegenFnAttrFlags::USED_COMPILER) {
-            // To copy the conditions from the LLVM backend...
-            assert!(!attrs.flags.contains(CodegenFnAttrFlags::USED_LINKER));
-            self.mark_compiler_used_global(global);
-        }
-        if attrs.flags.contains(CodegenFnAttrFlags::USED_LINKER) {
-            // To copy the conditions from the LLVM backend...
-            assert!(!attrs.flags.contains(CodegenFnAttrFlags::USED_COMPILER));
-            self.mark_linker_used_global(global);
-        }
+        self.apply_used_attribute(global, attrs);
     }
 
     fn codegen_const(&mut self, _def_id: DefId) {}
@@ -230,6 +221,23 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
     pub fn mark_compiler_used_function(&self, _function: Function<'gcc>) {
         #[cfg(feature = "master")]
         _function.add_attribute(FnAttribute::Used);
+    }
+
+    /// Apply the `#[used(...)]` attribute from the codegen attributes to the global.
+    fn apply_used_attribute(&self, global: LValue<'gcc>, attrs: &CodegenFnAttrs) {
+        if attrs.flags.contains(CodegenFnAttrFlags::USED_LINKER) {
+            // `USED_COMPILER` and `USED_LINKER` can't be used together.
+            assert!(!attrs.flags.contains(CodegenFnAttrFlags::USED_COMPILER));
+
+            self.mark_linker_used_global(global);
+        }
+
+        if attrs.flags.contains(CodegenFnAttrFlags::USED_COMPILER) {
+            // `USED_COMPILER` and `USED_LINKER` can't be used together.
+            assert!(!attrs.flags.contains(CodegenFnAttrFlags::USED_LINKER));
+
+            self.mark_compiler_used_global(global);
+        }
     }
 
     pub fn static_addr_of_mut(
