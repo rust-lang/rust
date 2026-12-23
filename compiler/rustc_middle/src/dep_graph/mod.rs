@@ -13,7 +13,9 @@ pub use self::graph::{
 };
 use self::graph::{MarkFrame, print_markframe_trace};
 pub use self::retained::RetainedDepGraph;
-pub use self::serialized::{SerializedDepGraph, SerializedDepNodeIndex};
+pub use self::serialized::{
+    SerializedDepGraph, SerializedDepNodeIndex, base_conversion_pending, convert_pending_base,
+};
 pub use self::store::StoreConfig;
 pub use crate::dep_graph::debug::{DepNodeFilter, EdgeFilter};
 pub use crate::ty::print::with_reduced_queries;

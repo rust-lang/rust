@@ -1009,20 +1009,13 @@ pub fn create_and_enter_global_ctxt<T, F: for<'tcx> FnOnce(TyCtxt<'tcx>) -> T>(
     //
     // When the process exits after the compilation, they are leaked instead: freeing all of it
     // takes a noticeable amount of time, and nothing in them has to be dropped, everything that has
-    // to be written was written by `TyCtxt::finish`.
-    let (gcx_slot, arena_slot, hir_arena_slot);
-    let (gcx_cell, arena, hir_arena) = if compiler.exits_after_compiling {
-        (
-            &*Box::leak(Box::new(OnceLock::new())),
-            &*Box::leak(Box::new(WorkerLocal::new(|_| Arena::default()))),
-            &*Box::leak(Box::new(WorkerLocal::new(|_| rustc_hir::Arena::default()))),
-        )
-    } else {
-        gcx_slot = OnceLock::new();
-        arena_slot = WorkerLocal::new(|_| Arena::default());
-        hir_arena_slot = WorkerLocal::new(|_| rustc_hir::Arena::default());
-        (&gcx_slot, &arena_slot, &hir_arena_slot)
-    };
+    // to be written was written by `TyCtxt::finish`. The exception is a session that still has to
+    // convert its dep graph into a base: that is done after freeing them, so the memory is reused.
+    let gcx_ptr = Box::into_raw(Box::new(OnceLock::new()));
+    let arena_ptr = Box::into_raw(Box::new(WorkerLocal::new(|_| Arena::default())));
+    let hir_arena_ptr = Box::into_raw(Box::new(WorkerLocal::new(|_| rustc_hir::Arena::default())));
+    // SAFETY: they are freed at the end of this function, after the last use of the context.
+    let (gcx_cell, arena, hir_arena) = unsafe { (&*gcx_ptr, &*arena_ptr, &*hir_arena_ptr) };
 
     let res = TyCtxt::create_global_ctxt(
         gcx_cell,
@@ -1082,6 +1075,16 @@ pub fn create_and_enter_global_ctxt<T, F: for<'tcx> FnOnce(TyCtxt<'tcx>) -> T>(
             res
         },
     );
+
+    if !compiler.exits_after_compiling || rustc_middle::dep_graph::base_conversion_pending() {
+        // SAFETY: the context is gone, nothing refers to them any more. Same order as locals.
+        unsafe {
+            drop(Box::from_raw(hir_arena_ptr));
+            drop(Box::from_raw(arena_ptr));
+            drop(Box::from_raw(gcx_ptr));
+        }
+    }
+    rustc_middle::dep_graph::convert_pending_base();
 
     (res, incr_comp_session)
 }

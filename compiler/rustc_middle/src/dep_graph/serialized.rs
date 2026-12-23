@@ -1091,7 +1091,9 @@ impl EncoderState {
             && let Some(config) = &self.store_config
             && config.dep_graph_path.exists()
         {
-            self.convert_to_base(config, profiler);
+            // Done by `convert_pending_base` once the global context is gone, so that its memory is
+            // reused instead of adding to the peak.
+            *PENDING_BASE.lock().unwrap() = Some((config.clone(), profiler.clone()));
         }
 
         result
@@ -1099,7 +1101,7 @@ impl EncoderState {
 
     /// Turns the complete graph that was just written into a new base with an empty delta.
     #[inline(never)]
-    fn convert_to_base(&self, config: &StoreConfig, profiler: &SelfProfilerRef) {
+    fn convert_to_base(config: &StoreConfig, profiler: &SelfProfilerRef) {
         let start = std::time::Instant::now();
         let convert = || -> std::io::Result<u64> {
             let bytes = std::fs::read(&config.dep_graph_path)?;
@@ -1187,6 +1189,33 @@ impl EncoderState {
             eprintln!("{SEPARATOR}");
             eprintln!("[incremental]");
         }
+    }
+}
+
+/// The base that `finish_encoding` left to convert, see `convert_pending_base`.
+static PENDING_BASE: std::sync::Mutex<Option<(StoreConfig, SelfProfilerRef)>> =
+    std::sync::Mutex::new(None);
+
+/// Whether `convert_pending_base` has work to do, so the global context has to be freed first.
+pub fn base_conversion_pending() -> bool {
+    PENDING_BASE.lock().unwrap().is_some()
+}
+
+/// Turns the complete graph that the first session wrote into a new base with an empty delta.
+/// Called after the global context was freed.
+pub fn convert_pending_base() {
+    if let Some((config, profiler)) = PENDING_BASE.lock().unwrap().take() {
+        // The freed context stays resident as free heap chunks, which the large buffers of the
+        // conversion don't reuse: give them back first.
+        #[cfg(all(target_os = "linux", target_env = "gnu"))]
+        {
+            unsafe extern "C" {
+                fn malloc_trim(pad: usize) -> std::ffi::c_int;
+            }
+            // SAFETY: only releases free memory.
+            unsafe { malloc_trim(0) };
+        }
+        EncoderState::convert_to_base(&config, &profiler);
     }
 }
 

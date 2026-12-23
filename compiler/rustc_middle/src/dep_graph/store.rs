@@ -35,6 +35,7 @@ pub(super) fn delta_enabled() -> bool {
 }
 
 /// Where the files of the current session go.
+#[derive(Clone)]
 pub struct StoreConfig {
     pub dep_graph_path: PathBuf,
     pub base_path: PathBuf,
