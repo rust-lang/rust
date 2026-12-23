@@ -100,8 +100,7 @@ impl ToStableHashKey for OwnerId {
 /// incremental compilation where we have to persist things through changes to
 /// the code base.
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Encodable, Decodable, StableHash)]
-#[cfg_attr(bootstrap, rustc_pass_by_value)]
-#[cfg_attr(not(bootstrap), lint::pass_by_value)]
+#[lint::pass_by_value]
 pub struct HirId {
     pub owner: OwnerId,
     pub local_id: ItemLocalId,
