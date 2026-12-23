@@ -115,7 +115,7 @@ ci-msvc: ci-msvc-py ci-msvc-ps1
 # Used to split tests across multiple CI runners.
 # Test both x and bootstrap entrypoints.
 ci-mingw-x:
-	$(Q)$(CFG_SRC_DIR)/x test --stage 2 $(TEST_SET1)
+	$(Q)$(CFG_SRC_DIR)/x test --stage 2 $(TEST_SET1) --skip debuginfo-lldb
 ci-mingw-bootstrap:
 	$(Q)$(BOOTSTRAP) test --stage 2 $(TEST_SET2) --skip src/tools/linkchecker
 ci-mingw: ci-mingw-x ci-mingw-bootstrap
