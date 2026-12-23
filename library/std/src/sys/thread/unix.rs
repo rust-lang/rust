@@ -24,19 +24,16 @@ use crate::sys::weak::weak;
 use crate::thread::ThreadInit;
 use crate::time::Duration;
 use crate::{cmp, io, ptr, sys};
-#[cfg(not(any(
-    target_os = "l4re",
-    target_os = "vxworks",
-    target_os = "espidf",
-    target_os = "nuttx"
-)))]
-pub const DEFAULT_MIN_STACK_SIZE: usize = 2 * 1024 * 1024;
-#[cfg(target_os = "l4re")]
-pub const DEFAULT_MIN_STACK_SIZE: usize = 1024 * 1024;
-#[cfg(target_os = "vxworks")]
-pub const DEFAULT_MIN_STACK_SIZE: usize = 256 * 1024;
-#[cfg(any(target_os = "espidf", target_os = "nuttx"))]
-pub const DEFAULT_MIN_STACK_SIZE: usize = 0; // 0 indicates that the stack size configured in the ESP-IDF/NuttX menuconfig system should be used
+
+pub const DEFAULT_MIN_STACK_SIZE: usize = cfg_select! {
+    target_os = "l4re" => 1024 * 1024,
+    target_os = "vxworks" => 256 * 1024,
+    any(target_os = "espidf", target_os = "nuttx") => {
+        // 0 indicates that the stack size configured in the ESP-IDF/NuttX menuconfig system should be used
+        0
+    }
+    _ => 2 * 1024 * 1024,
+};
 
 pub struct Thread {
     id: libc::pthread_t,

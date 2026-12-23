@@ -19,15 +19,16 @@ pub struct LazyKey {
     dtor: Option<unsafe extern "C" fn(*mut u8)>,
 }
 
-// Define a sentinel value that is likely not to be returned
-// as a TLS key.
-#[cfg(not(any(target_os = "nto", target_os = "qnx")))]
-const KEY_SENTVAL: usize = 0;
-// On QNX SDP, 0 is always returned when currently not in use.
-// Using 0 would mean to always create two keys and remove the first
-// one (with value of 0) immediately afterwards.
-#[cfg(any(target_os = "nto", target_os = "qnx"))]
-const KEY_SENTVAL: usize = libc::PTHREAD_KEYS_MAX + 1;
+/// A sentinel value that is unlikely to be returned as a TLS key.
+const KEY_SENTVAL: usize = cfg_select! {
+    any(target_os = "nto", target_os = "qnx") => {
+        // On QNX SDP, 0 is always returned when currently not in use.
+        // Using 0 would mean to always create two keys and remove the first
+        // one (with value of 0) immediately afterwards.
+        libc::PTHREAD_KEYS_MAX + 1
+    }
+    _ => 0,
+};
 
 impl LazyKey {
     pub const fn new(dtor: Option<unsafe extern "C" fn(*mut u8)>) -> LazyKey {
