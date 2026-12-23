@@ -707,24 +707,8 @@ impl RustcAutodiff {
         }
     }
 
-    pub fn source() -> Self {
-        RustcAutodiff {
-            mode: DiffMode::Source,
-            width: 0,
-            ret_activity: DiffActivity::None,
-            input_activity: ThinVec::new(),
-        }
-    }
-
     pub fn is_active(&self) -> bool {
         self.mode != DiffMode::Error
-    }
-
-    pub fn is_source(&self) -> bool {
-        self.mode == DiffMode::Source
-    }
-    pub fn apply_autodiff(&self) -> bool {
-        !matches!(self.mode, DiffMode::Error | DiffMode::Source)
     }
 
     pub fn into_item(
@@ -1238,8 +1222,8 @@ pub enum AttributeKind {
         kind: RustcAssertVarianceKind,
     },
 
-    /// Represents `#[rustc_autodiff]`.
-    RustcAutodiff(Option<Box<RustcAutodiff>>),
+    /// Represents `#[rustc_autodiff(...)]`.
+    RustcAutodiff(Box<RustcAutodiff>),
 
     /// Represents `#[rustc_default_body_unstable]`.
     RustcBodyStability {

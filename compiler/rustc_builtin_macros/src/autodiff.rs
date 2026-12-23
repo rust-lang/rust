@@ -171,7 +171,6 @@ pub(crate) fn expand_reverse(
 /// ```
 /// which becomes expanded to:
 /// ```
-/// #[rustc_autodiff]
 /// fn sin(x: &Box<f32>) -> f32 {
 ///     f32::sin(**x)
 /// }
