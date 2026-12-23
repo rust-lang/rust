@@ -15,10 +15,10 @@ use std::sync::{Arc, Mutex};
 use std::vec;
 
 use anstream::{AutoStream, ColorChoice};
-use derive_setters::Setters;
 use rustc_data_structures::sync::IntoDynSyncSend;
 use rustc_error_messages::DiagArgMap;
 use rustc_lint_defs::Applicability;
+use rustc_macros::Setters;
 use rustc_span::hygiene::ExpnData;
 use rustc_span::source_map::{FilePathMapping, SourceMap};
 use rustc_span::{FileName, RealFileName, Span};
