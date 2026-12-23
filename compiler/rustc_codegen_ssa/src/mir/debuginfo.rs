@@ -777,22 +777,21 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
             };
         };
 
-        if let Some(vars) = variables
-            && !vars.contains(scope)
-            && scope_data.inlined.is_none()
-        {
-            // Do not create a DIScope if there are no variables defined in this
-            // MIR `SourceScope`, and it's not `inlined`, to avoid debuginfo bloat.
-            return parent_scope;
-        }
-
         let dbg_scope = match scope_data.inlined {
             Some((callee, _)) => {
                 let callee = self.monomorphize(callee);
                 let callee_fn_abi = self.cx.fn_abi_of_instance(callee, ty::List::empty());
                 bx.dbg_scope_fn(callee, callee_fn_abi, None)
             }
-            None => bx.dbg_create_lexical_block(scope_data.span.lo(), parent_scope.dbg_scope),
+            None => {
+                if variables.as_ref().is_none_or(|vars| !vars.contains(scope)) {
+                    // Do not create a DIScope if there are no variables defined in this
+                    // MIR `SourceScope`, and it's not `inlined`, to avoid debuginfo bloat.
+                    return parent_scope;
+                }
+
+                bx.dbg_create_lexical_block(scope_data.span.lo(), parent_scope.dbg_scope)
+            }
         };
 
         let inlined_at = scope_data.inlined.map(|(_, callsite_span)| {
