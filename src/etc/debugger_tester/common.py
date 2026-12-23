@@ -4,7 +4,7 @@ from/into these types, see `./from_lldb.py`"""
 import json
 import os
 from abc import ABC, abstractmethod
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields, is_dataclass
 from enum import Enum
 from pprint import pformat
 from typing import Any, Callable, Final, Optional, Union
@@ -246,12 +246,11 @@ def dataclass_from_dict(
 
 @dataclass(frozen=True)
 class Field:
+    offset: ByteSize
     name: str
     type: str
     """The fully qualified name of the field's type. Full type information should be looked up
     via `TargetData.types`"""
-
-    offset: ByteSize
 
     @staticmethod
     def from_dict(data: dict[str, JsonType]) -> "Field":
@@ -848,7 +847,9 @@ exist in the input data at breakpoint#{i}:\n  {v}"
     return result
 
 
-def dump_json(o: object, indent: int = 1, condense: bool = False) -> str:
+def dump_json(
+    o: object, indent: int = 1, condense: bool = False, condense_elements: bool = False
+) -> str:
     output = ""
     indent_str = "" if condense else " " * indent
 
@@ -857,28 +858,65 @@ def dump_json(o: object, indent: int = 1, condense: bool = False) -> str:
         sep = ", " if condense else f",\n{indent_str}"
         footer = "}" if condense else f"\n{indent_str[:-1]}}}"
 
-        items = [f'"{k}": {dump_json(v, indent + 1, condense)}' for k, v in o.items()]
+        items = [
+            f'"{k}": {dump_json(v, indent + 1, condense_elements)}'
+            for k, v in o.items()
+        ]
 
         return header + sep.join(items) + footer
     elif isinstance(o, list):
-        header = "[]" if condense else f"[\n{indent_str}"
+        header = "[" if condense else f"[\n{indent_str}"
         sep = ", " if condense else f",\n{indent_str}"
         footer = "]" if condense else f"\n{indent_str[:-1]}]"
 
-        items = [dump_json(item, indent + 1, condense) for item in o]
-
+        items = [dump_json(item, indent + 1, condense_elements) for item in o]
         return header + sep.join(items) + footer
     elif is_dataclass(o):
+        items = []
+
+        for f in fields(o):
+            field_name = f.name
+            field_val = getattr(o, f.name, None)
+            is_list = isinstance(field_val, list)
+
+            if field_val is None or (
+                (is_list or isinstance(field_val, dict)) and len(field_val) == 0
+            ):
+                continue
+
+            condense_field = False
+            condense_field_elements = True
+
+            # print generic params and lists of primitives on a single line
+            if field_name in ("generic_params",) or (
+                is_list and isinstance(field_val[0], (int, bool, str, float))
+            ):
+                condense_field = True
+
+            # don't print variable data on a single line
+            elif field_name in ("breakpoints",):
+                condense_field = False
+                condense_field_elements = False
+
+            # If we have a list of children, and it's only a single child with no nested children,
+            # print it on a single line
+            elif (
+                is_list
+                and len(field_val) == 1
+                and isinstance(field_val[0], Child)
+                and len(getattr(field_val[0], "children", [])) == 0
+            ):
+                condense_field = True
+                condense_elements = True
+
+            items.append(
+                f'"{f.name}": \
+{dump_json(field_val, indent + 1, condense_field, condense_field_elements)}'
+            )
+
         header = "{" if condense else f"{{\n{indent_str}"
         sep = ", " if condense else f",\n{indent_str}"
         footer = "}" if condense else f"\n{indent_str[:-1]}}}"
-
-        items = [
-            f'"{field.name}": {dump_json(val, indent + 1, condense)}'
-            for field in fields(o)
-            if (val := getattr(o, field.name)) is not None
-            and not (isinstance(val, list) and len(val) == 0)
-        ]
 
         return header + sep.join(items) + footer
     else:
