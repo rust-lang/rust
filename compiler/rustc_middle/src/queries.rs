@@ -2450,6 +2450,12 @@ rustc_queries! {
         desc { "collecting upvars mentioned in `{}`", tcx.def_path_str(def_id) }
     }
 
+    /// The crates visible when this dependency was compiled, including itself.
+    query crate_dependencies(cnum: CrateNum) -> &'tcx [CrateNum] {
+        desc { "getting the dependencies of a crate" }
+        separate_provide_extern
+    }
+
     /// All available crates in the graph, including those that should not be user-facing
     /// (such as private crates).
     query crates(_: ()) -> &'tcx [CrateNum] {

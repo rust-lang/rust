@@ -251,6 +251,14 @@ pub(super) fn specializes(
         }
     }
 
+    // Another member of the domain can enable a specialization after a
+    // call has been compiled. Outside the domain we require complete visibility.
+    if tcx.coherence_domain(specializing_impl_def_id.krate).is_some()
+        || tcx.coherence_domain(parent_impl_def_id.krate).is_some()
+    {
+        return false;
+    }
+
     let specializing_impl_trait_header = tcx.impl_trait_header(specializing_impl_def_id);
 
     // We determine whether there's a subset relationship by:

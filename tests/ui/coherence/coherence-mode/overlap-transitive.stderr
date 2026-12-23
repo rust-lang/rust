@@ -1,0 +1,6 @@
+error: crate `plain_client` was compiled with only part of coherence domain `other`
+   |
+   = note: it depends on `other_domain` but was compiled without `overlap_transitive`
+
+error: aborting due to 1 previous error
+

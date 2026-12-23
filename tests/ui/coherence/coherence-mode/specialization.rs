@@ -3,7 +3,8 @@
 //@[domain] compile-flags: -Zcoherence-mode=domain=g
 //@[global] compile-flags: -Zcoherence-mode=global
 //@[inherited] aux-build: other_domain.rs
-//@ check-pass
+//@[local] check-pass
+//@[inherited] check-pass
 
 #![crate_type = "rlib"]
 #![feature(specialization)]
@@ -31,6 +32,7 @@ impl<T> Value for T {
 }
 
 impl<T: Marker> Value for T {
+//[domain,global]~^ ERROR conflicting implementations of trait
     fn value() -> u8 { 2 }
 }
 
