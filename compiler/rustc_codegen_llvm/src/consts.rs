@@ -660,34 +660,7 @@ impl<'ll> CodegenCx<'ll, '_> {
             }
         }
 
-        if attrs.flags.contains(CodegenFnAttrFlags::USED_COMPILER) {
-            // `USED` and `USED_LINKER` can't be used together.
-            assert!(!attrs.flags.contains(CodegenFnAttrFlags::USED_LINKER));
-
-            // The semantics of #[used] in Rust only require the symbol to make it into the
-            // object file. It is explicitly allowed for the linker to strip the symbol if it
-            // is dead, which means we are allowed to use `llvm.compiler.used` instead of
-            // `llvm.used` here.
-            //
-            // Additionally, https://reviews.llvm.org/D97448 in LLVM 13 started emitting unique
-            // sections with SHF_GNU_RETAIN flag for llvm.used symbols, which may trigger bugs
-            // in the handling of `.init_array` (the static constructor list) in versions of
-            // the gold linker (prior to the one released with binutils 2.36).
-            //
-            // That said, we only ever emit these when `#[used(compiler)]` is explicitly
-            // requested. This is to avoid similar breakage on other targets, in particular
-            // MachO targets have *their* static constructor lists broken if `llvm.compiler.used`
-            // is emitted rather than `llvm.used`. However, that check happens when assigning
-            // the `CodegenFnAttrFlags` in the `codegen_fn_attrs` query, so we don't need to
-            // take care of it here.
-            self.add_compiler_used_global(g);
-        }
-        if attrs.flags.contains(CodegenFnAttrFlags::USED_LINKER) {
-            // `USED` and `USED_LINKER` can't be used together.
-            assert!(!attrs.flags.contains(CodegenFnAttrFlags::USED_COMPILER));
-
-            self.add_used_global(g);
-        }
+        self.apply_used_attribute(g, attrs);
     }
 
     fn codegen_const_item(&mut self, def_id: DefId) {
@@ -714,15 +687,39 @@ impl<'ll> CodegenCx<'ll, '_> {
         }
     }
 
-    /// Add a global value to a list to be stored in the `llvm.used` variable, an array of ptr.
-    pub(crate) fn add_used_global(&mut self, global: Value<'ll>) {
+    /// Ensure this global value is not elided by the linker even if it appears unused.
+    ///
+    /// This corresponds to `#[used(linker)]`.
+    ///
+    /// The global will be added to the `llvm.used` array.
+    pub(crate) fn mark_linker_used_global(&mut self, global: Value<'ll>) {
         self.used_statics.push(global);
     }
 
-    /// Add a global value to a list to be stored in the `llvm.compiler.used` variable,
-    /// an array of ptr.
-    pub(crate) fn add_compiler_used_global(&self, global: Value<'ll>) {
+    /// Ensure this global value is not elided by the compiler even if it appears unused.
+    ///
+    /// This corresponds to `#[used(compiler)]`.
+    ///
+    /// The global will be added to the `llvm.compiler.used` array.
+    pub(crate) fn mark_compiler_used_global(&self, global: Value<'ll>) {
         self.compiler_used_statics.borrow_mut().push(global);
+    }
+
+    /// Apply the `#[used(...)]` attribute from the codegen attributes to the global.
+    fn apply_used_attribute(&mut self, global: Value<'ll>, attrs: &CodegenFnAttrs) {
+        if attrs.flags.contains(CodegenFnAttrFlags::USED_LINKER) {
+            // `USED_COMPILER` and `USED_LINKER` can't be used together.
+            assert!(!attrs.flags.contains(CodegenFnAttrFlags::USED_COMPILER));
+
+            self.mark_linker_used_global(global);
+        }
+
+        if attrs.flags.contains(CodegenFnAttrFlags::USED_COMPILER) {
+            // `USED_COMPILER` and `USED_LINKER` can't be used together.
+            assert!(!attrs.flags.contains(CodegenFnAttrFlags::USED_LINKER));
+
+            self.mark_compiler_used_global(global);
+        }
     }
 
     // We do our best here to match what Clang does when compiling Objective-C natively.
@@ -743,7 +740,7 @@ impl<'ll> CodegenCx<'ll, '_> {
         llvm::set_section(g, c"__TEXT,__cstring,cstring_literals");
         llvm::LLVMSetGlobalConstant(g, llvm::TRUE);
         llvm::LLVMSetUnnamedAddress(g, llvm::UnnamedAddr::Global);
-        self.add_compiler_used_global(g);
+        self.mark_compiler_used_global(g);
 
         g
     }
@@ -796,7 +793,7 @@ impl<'ll> CodegenCx<'ll, '_> {
                 llvm::set_initializer(g, llval);
                 llvm::set_linkage(g, llvm::Linkage::PrivateLinkage);
                 llvm::set_section(g, c"__OBJC,__cls_refs,literal_pointers,no_dead_strip");
-                self.add_compiler_used_global(g);
+                self.mark_compiler_used_global(g);
                 g
             }
             2 => {
@@ -816,7 +813,7 @@ impl<'ll> CodegenCx<'ll, '_> {
                 llvm::set_initializer(g, llval);
                 llvm::set_linkage(g, llvm::Linkage::InternalLinkage);
                 llvm::set_section(g, c"__DATA,__objc_classrefs,regular,no_dead_strip");
-                self.add_compiler_used_global(g);
+                self.mark_compiler_used_global(g);
                 g
             }
             _ => unreachable!(),
@@ -863,7 +860,7 @@ impl<'ll> CodegenCx<'ll, '_> {
         );
         llvm::LLVMSetGlobalConstant(methname_g, llvm::TRUE);
         llvm::LLVMSetUnnamedAddress(methname_g, llvm::UnnamedAddr::Global);
-        self.add_compiler_used_global(methname_g);
+        self.mark_compiler_used_global(methname_g);
 
         // See Clang's `CGObjCMac::EmitSelectorAddr`:
         // https://github.com/llvm/llvm-project/blob/llvmorg-20.1.8/clang/lib/CodeGen/CGObjCMac.cpp#L5243
@@ -894,7 +891,7 @@ impl<'ll> CodegenCx<'ll, '_> {
                 _ => unreachable!(),
             },
         );
-        self.add_compiler_used_global(selref_g);
+        self.mark_compiler_used_global(selref_g);
 
         selrefs.insert(methname, selref_g);
         selref_g
@@ -935,7 +932,7 @@ impl<'ll> CodegenCx<'ll, '_> {
         llvm::set_linkage(g, llvm::Linkage::PrivateLinkage);
         llvm::set_section(g, c"__OBJC,__module_info,regular,no_dead_strip");
 
-        self.add_compiler_used_global(g);
+        self.mark_compiler_used_global(g);
     }
 }
 
