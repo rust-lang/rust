@@ -3,7 +3,6 @@
 //@run-native
 
 #![feature(tcp_linger)]
-#![feature(tcp_keepalive)]
 #![feature(ipv6_hop_limit)]
 
 use std::io::{ErrorKind, Read, Write};
