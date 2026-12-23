@@ -1,8 +1,8 @@
 {
  "bless_metadata": {
   "python_version": "3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]",
-  "debugger_version": "lldb version 23.1.3 (https://github.com/llvm/llvm-project revision 0d261d1ca552c95a8f007e061c787ac7132fbcbc)\n  clang revision 0d261d1ca552c95a8f007e061c787ac7132fbcbc\n  llvm revision 0d261d1ca552c95a8f007e061c787ac7132fbcbc",
-  "feature_flags": "LLDBFeature.StaticFields|TypeRecognizers|Float128|GetParent|ProviderDecorator"
+  "debugger_version": "lldb version 22.1.8 (https://github.com/llvm/llvm-project revision ca7933e47d3a3451d81e72ac174dcb5aa28b59d1)\n  clang revision ca7933e47d3a3451d81e72ac174dcb5aa28b59d1\n  llvm revision ca7933e47d3a3451d81e72ac174dcb5aa28b59d1",
+  "feature_flags": "LLDBFeature.StaticFields|TypeRecognizers|Float128"
  },
  "breakpoints": [
   {
@@ -12,82 +12,28 @@
     "synthetic": "lldb_lookup.WidePtrSyntheticProvider",
     "summary": "lldb_lookup.StructSummaryProvider",
     "children": [
-     {
-      "name": "x",
-      "type": "unsigned long long",
-      "value": 1
-     },
-     {
-      "name": "y",
-      "type": "unsigned short",
-      "value": 2
-     },
-     {
-      "name": "data",
-      "type": "main::Sized[]",
-      "children": {
+     {"name": "x", "type": "unsigned long long", "value": 1},
+     {"name": "y", "type": "unsigned short", "value": 2},
+     {"name": "data", "type": "main::Sized[]", "children": {
        "type": "main::Sized",
        "vals": [
-        {
-         "children": [
-          {
-           "name": "f1",
-           "type": "unsigned short",
-           "value": 3
-          },
-          {
-           "name": "f2",
-           "type": "unsigned char",
-           "value": 4
-          },
-          {
-           "name": "f3",
-           "type": "unsigned char",
-           "value": 5
-          }
-         ]
-        },
-        {
-         "children": [
-          {
-           "name": "f1",
-           "type": "unsigned short",
-           "value": 6
-          },
-          {
-           "name": "f2",
-           "type": "unsigned char",
-           "value": 7
-          },
-          {
-           "name": "f3",
-           "type": "unsigned char",
-           "value": 8
-          }
-         ]
-        },
-        {
-         "children": [
-          {
-           "name": "f1",
-           "type": "unsigned short",
-           "value": 9
-          },
-          {
-           "name": "f2",
-           "type": "unsigned char",
-           "value": 10
-          },
-          {
-           "name": "f3",
-           "type": "unsigned char",
-           "value": 11
-          }
-         ]
-        }
+        {"children": [
+          {"name": "f1", "type": "unsigned short", "value": 3},
+          {"name": "f2", "type": "unsigned char", "value": 4},
+          {"name": "f3", "type": "unsigned char", "value": 5}
+         ]},
+        {"children": [
+          {"name": "f1", "type": "unsigned short", "value": 6},
+          {"name": "f2", "type": "unsigned char", "value": 7},
+          {"name": "f3", "type": "unsigned char", "value": 8}
+         ]},
+        {"children": [
+          {"name": "f1", "type": "unsigned short", "value": 9},
+          {"name": "f2", "type": "unsigned char", "value": 10},
+          {"name": "f3", "type": "unsigned char", "value": 11}
+         ]}
        ]
-      }
-     }
+      }}
     ]
    },
    "b": {
@@ -96,50 +42,16 @@
     "synthetic": "lldb_lookup.WidePtrSyntheticProvider",
     "summary": "lldb_lookup.StructSummaryProvider",
     "children": [
-     {
-      "name": "x",
-      "type": "unsigned long long",
-      "value": 1
-     },
-     {
-      "name": "y",
-      "type": "unsigned short",
-      "value": 2
-     },
-     {
-      "name": "data",
-      "type": "main::Unsized",
-      "children": [
-       {
-        "name": "f1",
-        "type": "unsigned short",
-        "value": 3
-       },
-       {
-        "name": "f2",
-        "type": "unsigned char",
-        "value": 4
-       },
-       {
-        "name": "f3",
-        "type": "unsigned char[]",
-        "children": {
+     {"name": "x", "type": "unsigned long long", "value": 1},
+     {"name": "y", "type": "unsigned short", "value": 2},
+     {"name": "data", "type": "main::Unsized", "children": [
+       {"name": "f1", "type": "unsigned short", "value": 3},
+       {"name": "f2", "type": "unsigned char", "value": 4},
+       {"name": "f3", "type": "unsigned char[]", "children": {
          "type": "unsigned char",
-         "vals": [
-          5,
-          6,
-          7,
-          8,
-          9,
-          10,
-          11,
-          12,
-          13
-         ]
-        }
-       }
-      ]
-     }
+         "vals": [5, 6, 7, 8, 9, 10, 11, 12, 13]
+        }}
+      ]}
     ]
    },
    "a_ref": {
@@ -148,82 +60,28 @@
     "synthetic": "lldb_lookup.WidePtrSyntheticProvider",
     "summary": "lldb_lookup.StructSummaryProvider",
     "children": [
-     {
-      "name": "x",
-      "type": "unsigned long long",
-      "value": 1
-     },
-     {
-      "name": "y",
-      "type": "unsigned short",
-      "value": 2
-     },
-     {
-      "name": "data",
-      "type": "main::Sized[]",
-      "children": {
+     {"name": "x", "type": "unsigned long long", "value": 1},
+     {"name": "y", "type": "unsigned short", "value": 2},
+     {"name": "data", "type": "main::Sized[]", "children": {
        "type": "main::Sized",
        "vals": [
-        {
-         "children": [
-          {
-           "name": "f1",
-           "type": "unsigned short",
-           "value": 3
-          },
-          {
-           "name": "f2",
-           "type": "unsigned char",
-           "value": 4
-          },
-          {
-           "name": "f3",
-           "type": "unsigned char",
-           "value": 5
-          }
-         ]
-        },
-        {
-         "children": [
-          {
-           "name": "f1",
-           "type": "unsigned short",
-           "value": 6
-          },
-          {
-           "name": "f2",
-           "type": "unsigned char",
-           "value": 7
-          },
-          {
-           "name": "f3",
-           "type": "unsigned char",
-           "value": 8
-          }
-         ]
-        },
-        {
-         "children": [
-          {
-           "name": "f1",
-           "type": "unsigned short",
-           "value": 9
-          },
-          {
-           "name": "f2",
-           "type": "unsigned char",
-           "value": 10
-          },
-          {
-           "name": "f3",
-           "type": "unsigned char",
-           "value": 11
-          }
-         ]
-        }
+        {"children": [
+          {"name": "f1", "type": "unsigned short", "value": 3},
+          {"name": "f2", "type": "unsigned char", "value": 4},
+          {"name": "f3", "type": "unsigned char", "value": 5}
+         ]},
+        {"children": [
+          {"name": "f1", "type": "unsigned short", "value": 6},
+          {"name": "f2", "type": "unsigned char", "value": 7},
+          {"name": "f3", "type": "unsigned char", "value": 8}
+         ]},
+        {"children": [
+          {"name": "f1", "type": "unsigned short", "value": 9},
+          {"name": "f2", "type": "unsigned char", "value": 10},
+          {"name": "f3", "type": "unsigned char", "value": 11}
+         ]}
        ]
-      }
-     }
+      }}
     ]
    },
    "b_ref": {
@@ -232,196 +90,54 @@
     "synthetic": "lldb_lookup.WidePtrSyntheticProvider",
     "summary": "lldb_lookup.StructSummaryProvider",
     "children": [
-     {
-      "name": "x",
-      "type": "unsigned long long",
-      "value": 1
-     },
-     {
-      "name": "y",
-      "type": "unsigned short",
-      "value": 2
-     },
-     {
-      "name": "data",
-      "type": "main::Unsized",
-      "children": [
-       {
-        "name": "f1",
-        "type": "unsigned short",
-        "value": 3
-       },
-       {
-        "name": "f2",
-        "type": "unsigned char",
-        "value": 4
-       },
-       {
-        "name": "f3",
-        "type": "unsigned char[]",
-        "children": {
+     {"name": "x", "type": "unsigned long long", "value": 1},
+     {"name": "y", "type": "unsigned short", "value": 2},
+     {"name": "data", "type": "main::Unsized", "children": [
+       {"name": "f1", "type": "unsigned short", "value": 3},
+       {"name": "f2", "type": "unsigned char", "value": 4},
+       {"name": "f3", "type": "unsigned char[]", "children": {
          "type": "unsigned char",
-         "vals": [
-          5,
-          6,
-          7,
-          8,
-          9,
-          10,
-          11,
-          12,
-          13
-         ]
-        }
-       }
-      ]
-     }
+         "vals": [5, 6, 7, 8, 9, 10, 11, 12, 13]
+        }}
+      ]}
     ]
    }
   }
  ],
  "types": {
-  "&mut main::A": {
-   "size": 16,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "data_ptr",
-     "type": "main::A *",
-     "offset": 0
-    },
-    {
-     "name": "length",
-     "type": "usize",
-     "offset": 8
-    }
-   ]
-  },
-  "&mut main::B": {
-   "size": 16,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "data_ptr",
-     "type": "main::B *",
-     "offset": 0
-    },
-    {
-     "name": "length",
-     "type": "usize",
-     "offset": 8
-    }
-   ]
-  },
-  "*mut main::A": {
-   "size": 16,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "data_ptr",
-     "type": "main::A *",
-     "offset": 0
-    },
-    {
-     "name": "length",
-     "type": "usize",
-     "offset": 8
-    }
-   ]
-  },
-  "*mut main::B": {
-   "size": 16,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "data_ptr",
-     "type": "main::B *",
-     "offset": 0
-    },
-    {
-     "name": "length",
-     "type": "usize",
-     "offset": 8
-    }
-   ]
-  },
-  "main::A *": {
-   "size": 8,
-   "type_class": 4096
-  },
-  "main::B *": {
-   "size": 8,
-   "type_class": 4096
-  },
-  "main::Sized": {
-   "size": 4,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "f1",
-     "type": "unsigned short",
-     "offset": 0
-    },
-    {
-     "name": "f2",
-     "type": "unsigned char",
-     "offset": 2
-    },
-    {
-     "name": "f3",
-     "type": "unsigned char",
-     "offset": 3
-    }
-   ]
-  },
-  "main::Sized[]": {
-   "size": 4,
-   "type_class": 1
-  },
-  "main::Unsized": {
-   "size": 4,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "f1",
-     "type": "unsigned short",
-     "offset": 0
-    },
-    {
-     "name": "f2",
-     "type": "unsigned char",
-     "offset": 2
-    },
-    {
-     "name": "f3",
-     "type": "unsigned char[]",
-     "offset": 3
-    }
-   ]
-  },
-  "unsigned char": {
-   "size": 1,
-   "type_class": 4,
-   "basic_type": 4
-  },
-  "unsigned char[]": {
-   "size": 1,
-   "type_class": 1
-  },
-  "unsigned long long": {
-   "size": 8,
-   "type_class": 4,
-   "basic_type": 18
-  },
-  "unsigned short": {
-   "size": 2,
-   "type_class": 4,
-   "basic_type": 12
-  },
-  "usize": {
-   "size": 8,
-   "type_class": 32768,
-   "basic_type": 18
-  }
+  "&mut main::A": {"size": 16, "type_class": 16384, "fields": [
+    {"offset": 0, "name": "data_ptr", "type": "main::A *"},
+    {"offset": 8, "name": "length", "type": "usize"}
+   ]},
+  "&mut main::B": {"size": 16, "type_class": 16384, "fields": [
+    {"offset": 0, "name": "data_ptr", "type": "main::B *"},
+    {"offset": 8, "name": "length", "type": "usize"}
+   ]},
+  "*mut main::A": {"size": 16, "type_class": 16384, "fields": [
+    {"offset": 0, "name": "data_ptr", "type": "main::A *"},
+    {"offset": 8, "name": "length", "type": "usize"}
+   ]},
+  "*mut main::B": {"size": 16, "type_class": 16384, "fields": [
+    {"offset": 0, "name": "data_ptr", "type": "main::B *"},
+    {"offset": 8, "name": "length", "type": "usize"}
+   ]},
+  "main::A *": {"size": 8, "type_class": 4096},
+  "main::B *": {"size": 8, "type_class": 4096},
+  "main::Sized": {"size": 4, "type_class": 16384, "fields": [
+    {"offset": 0, "name": "f1", "type": "unsigned short"},
+    {"offset": 2, "name": "f2", "type": "unsigned char"},
+    {"offset": 3, "name": "f3", "type": "unsigned char"}
+   ]},
+  "main::Sized[]": {"size": 4, "type_class": 1},
+  "main::Unsized": {"size": 4, "type_class": 16384, "fields": [
+    {"offset": 0, "name": "f1", "type": "unsigned short"},
+    {"offset": 2, "name": "f2", "type": "unsigned char"},
+    {"offset": 3, "name": "f3", "type": "unsigned char[]"}
+   ]},
+  "unsigned char": {"size": 1, "type_class": 4, "basic_type": 4},
+  "unsigned char[]": {"size": 1, "type_class": 1},
+  "unsigned long long": {"size": 8, "type_class": 4, "basic_type": 18},
+  "unsigned short": {"size": 2, "type_class": 4, "basic_type": 12},
+  "usize": {"size": 8, "type_class": 32768, "basic_type": 18}
  }
 }
