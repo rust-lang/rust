@@ -1374,7 +1374,7 @@ struct DeriveTarget {
 struct PendingDeriveImpl<'tcx> {
     impl_feed: TyCtxtFeed<'tcx, LocalDefId>,
     method: Option<TyCtxtFeed<'tcx, LocalDefId>>,
-    adt: LocalDefId,
+    target: DeriveTarget,
     trait_kind: FakeDeriveTrait,
     is_const: bool,
 }
@@ -2753,7 +2753,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
     fn create_fake_derive_impl(
         &mut self,
         invoc_id: LocalExpnId,
-        adt: LocalDefId,
+        target: DeriveTarget,
         trait_kind: FakeDeriveTrait,
         is_const: bool,
     ) {
@@ -2782,7 +2782,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         self.pending_derive_impls.push(PendingDeriveImpl {
             impl_feed,
             method,
-            adt,
+            target,
             trait_kind,
             is_const,
         });
@@ -2838,7 +2838,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
 
         self.fake_derive_impls = std::mem::take(&mut self.pending_derive_impls)
             .into_iter()
-            .filter_map(|PendingDeriveImpl { impl_feed, method, adt, trait_kind, is_const }| {
+            .filter_map(|PendingDeriveImpl { impl_feed, method, target, trait_kind, is_const }| {
                 let (trait_id, trait_method) = trait_data[trait_kind as usize]?;
 
                 let method = method.zip(trait_method).map(|(feed, trait_method_id)| {
@@ -2851,11 +2851,12 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 });
                 self.trait_impls.entry(trait_id).or_default().push(impl_feed.def_id());
                 impl_feed.fake_derive(Some(FakeDerive::Impl(FakeDeriveImpl {
-                    adt,
+                    adt: target.adt,
                     trait_kind,
                     trait_id,
                     method,
                     is_const,
+                    trivial_clone: trait_kind == FakeDeriveTrait::Clone && target.trivial_clone,
                 })));
 
                 Some(impl_feed.def_id())

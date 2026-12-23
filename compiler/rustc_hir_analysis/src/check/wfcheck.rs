@@ -26,6 +26,7 @@ use rustc_lint_defs::builtin::{
     REDUNDANT_LIFETIMES, SHADOWING_SUPERTRAIT_ITEMS, UNEVALUATED_DEFAULT_FIELD_VALUE,
 };
 use rustc_macros::{Diagnostic, TypeFoldable, TypeVisitable};
+use rustc_middle::middle::resolve::{FakeDerive, FakeDeriveImpl, FakeDeriveTrait};
 use rustc_middle::mir::interpret::ErrorHandled;
 use rustc_middle::traits::solve::NoSolution;
 use rustc_middle::ty::print::with_no_trimmed_paths;
@@ -228,10 +229,87 @@ where
     }
 }
 
+fn check_fake_derive<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    id: LocalDefId,
+    data: &FakeDeriveImpl,
+) -> Result<(), ErrorGuaranteed> {
+    use FakeDeriveTrait::*;
+
+    if matches!(data.trait_kind, StructuralPartialEq | TrivialClone) {
+        return Ok(());
+    }
+
+    let adt = tcx.adt_def(data.adt);
+    let param_env = tcx.param_env(id);
+    let infcx = tcx.infer_ctxt().build(TypingMode::non_body_analysis());
+    let ocx = ObligationCtxt::new_with_diagnostics(&infcx);
+    let span = tcx.def_span(id);
+    let cause = ObligationCause::misc(span, data.adt);
+    let trait_ref = tcx.impl_trait_ref(id).instantiate_identity().skip_norm_wip();
+
+    // The ADT is already checked, but the impl still has to satisfy its supertraits.
+    for clause in
+        tcx.explicit_super_clauses_of(data.trait_id).iter_instantiated_copied(tcx, trait_ref.args)
+    {
+        let (clause, _) = ocx.normalize(&cause, param_env, clause);
+        ocx.register_obligation(Obligation::new(tcx, cause.clone(), param_env, clause));
+    }
+
+    match data.trait_kind {
+        // Coherence checks the fields of Copy impls.
+        Copy => {}
+        Default if adt.is_enum() => {}
+        Clone if adt.is_union() => {
+            // The generated body copies *self without reading any individual field.
+            ocx.register_bound(
+                cause,
+                param_env,
+                trait_ref.self_ty(),
+                tcx.require_lang_item(LangItem::Copy, span),
+            );
+        }
+        _ => {
+            let args = GenericArgs::identity_for_item(tcx, id);
+            for field in adt.all_fields() {
+                if data.trait_kind == Default && field.value.is_some() {
+                    continue;
+                }
+                let cause = ObligationCause::misc(tcx.def_span(field.did), data.adt);
+                let ty = ocx.normalize(&cause, param_env, field.ty(tcx, args));
+                let bound = crate::collect::fake_derives::trait_ref(
+                    tcx,
+                    data.trait_kind,
+                    data.trait_id,
+                    ty,
+                );
+                ocx.register_obligation(Obligation::new(tcx, cause.clone(), param_env, bound));
+                // Eq and the copy-based Clone only assert the ordinary field bound.
+                if data.is_const && !data.trivial_clone && data.trait_kind != Eq {
+                    let effect = ty::Binder::dummy(bound)
+                        .to_host_effect_clause(tcx, ty::BoundConstness::Maybe);
+                    ocx.register_obligation(Obligation::new(tcx, cause, param_env, effect));
+                }
+            }
+        }
+    }
+    if let TraitErrors::HasErrors(errors) = ocx.evaluate_obligations_error_on_ambiguity() {
+        return Err(infcx.err_ctxt().report_fulfillment_errors(errors));
+    }
+    ocx.resolve_regions_and_report_errors(id, param_env, [trait_ref.self_ty()])
+}
+
 pub(super) fn check_well_formed(
     tcx: TyCtxt<'_>,
     def_id: LocalDefId,
 ) -> Result<(), ErrorGuaranteed> {
+    if let Some(derive) = tcx.fake_derive(def_id) {
+        return match derive {
+            FakeDerive::Impl(data) => check_fake_derive(tcx, def_id, data),
+            FakeDerive::Method(_) => Ok(()),
+        };
+    }
+
     let mut res = crate::check::check::check_item_type(tcx, def_id);
 
     for param in &tcx.generics_of(def_id).own_params {
@@ -2846,8 +2924,11 @@ pub(super) fn check_type_wf(tcx: TyCtxt<'_>, (): ()) -> Result<(), ErrorGuarante
                 tcx.ensure_result().check_well_formed(item.owner_id.def_id)
             }))
             .and(items.par_nested_bodies(|item| tcx.ensure_result().check_well_formed(item)))
-            .and(items.par_opaques(|item| tcx.ensure_result().check_well_formed(item)));
-
+            .and(items.par_opaques(|item| tcx.ensure_result().check_well_formed(item)))
+            .and(rustc_data_structures::sync::try_par_for_each_in(
+                tcx.local_fake_derive_impls(()),
+                |&id| tcx.ensure_result().check_well_formed(id),
+            ));
     super::entry::check_for_entry_fn(tcx)?;
 
     res

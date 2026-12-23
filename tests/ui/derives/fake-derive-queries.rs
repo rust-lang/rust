@@ -68,3 +68,14 @@ pub fn method_binders<'x, T: 'x + Clone + Ord + Hash + Debug, H: Hasher>() {
 
 #[derive(Clone, Hash)]
 pub struct WithDefaults<'a, T: 'a = u8, const N: usize = 1>(pub &'a [T; N]);
+
+#[derive(Clone)]
+pub union Marker<T> {
+    pub field: core::marker::PhantomData<T>,
+}
+
+impl<T: Clone> Copy for Marker<T> {}
+
+pub fn clone_union<T: Clone>(value: Marker<T>) -> Marker<T> {
+    value.clone()
+}

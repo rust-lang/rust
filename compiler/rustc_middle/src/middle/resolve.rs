@@ -230,6 +230,7 @@ pub struct FakeDeriveImpl {
     pub trait_id: DefId,
     pub method: Option<DefId>,
     pub is_const: bool,
+    pub trivial_clone: bool,
 }
 
 #[derive(Clone, Copy, Debug, StableHash)]

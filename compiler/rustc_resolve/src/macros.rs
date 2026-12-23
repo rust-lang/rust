@@ -665,7 +665,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
     fn create_fake_derive_defs(
         &mut self,
         invoc_id: LocalExpnId,
-        DeriveTarget { adt, trivial_clone }: DeriveTarget,
+        target: DeriveTarget,
         name: Symbol,
         is_const: bool,
     ) -> bool {
@@ -684,14 +684,14 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         if trait_kind == FakeDeriveTrait::PartialEq {
             self.create_fake_derive_impl(
                 invoc_id,
-                adt,
+                target,
                 FakeDeriveTrait::StructuralPartialEq,
                 false,
             );
-        } else if trait_kind == FakeDeriveTrait::Clone && trivial_clone {
-            self.create_fake_derive_impl(invoc_id, adt, FakeDeriveTrait::TrivialClone, is_const);
+        } else if trait_kind == FakeDeriveTrait::Clone && target.trivial_clone {
+            self.create_fake_derive_impl(invoc_id, target, FakeDeriveTrait::TrivialClone, is_const);
         }
-        self.create_fake_derive_impl(invoc_id, adt, trait_kind, is_const);
+        self.create_fake_derive_impl(invoc_id, target, trait_kind, is_const);
         true
     }
 
