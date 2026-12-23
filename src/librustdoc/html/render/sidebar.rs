@@ -27,7 +27,7 @@ impl Sidebar<'_> {
     }
 }
 
-#[derive(Debug, PartialEq, Eq, Ord)]
+#[derive(Debug, PartialEq, Eq)]
 #[repr(usize)]
 // IMPORTANT: The order of the variants is VERY important as it determines the order in which they
 // are displayed in the sidebar. Be careful if you change it!
@@ -100,6 +100,12 @@ impl SidebarHeading {
 impl PartialOrd for SidebarHeading {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.as_usize().cmp(&other.as_usize()))
+    }
+}
+
+impl Ord for SidebarHeading {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.as_usize().cmp(&other.as_usize())
     }
 }
 

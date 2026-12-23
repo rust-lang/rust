@@ -1634,8 +1634,10 @@ impl FieldsLinks {
 
 impl Drop for FieldsLinks {
     fn drop(&mut self) {
-        let fields = self.fields.take();
+        let mut fields = self.fields.take();
         if !fields.is_empty() {
+            // We use a stable sorting to ensure the field ordering remains the same.
+            fields.sort();
             // `SidebarHeadings` is not `Copy` so easier to keep a boolean and generate the
             // correct one here...
             let (kind, id, sub_id) = if self.is_struct_like {
@@ -2426,6 +2428,7 @@ fn item_fields(
                     doc = document(cx, field, Some(it), HeadingOffset::H3),
                 )?;
             }
+            links.sort();
             sidebar_links.borrow_mut().push(LinkBlock::new(
                 sidebar_entry,
                 "fields".into(),

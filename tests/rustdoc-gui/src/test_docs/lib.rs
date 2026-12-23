@@ -764,6 +764,11 @@ pub mod SidebarSort {
     impl Sort for Cell<u16> {}
     impl Sort for Cell<u8> {}
     impl<'a> Sort for &'a str {}
+
+    pub union UnsortedUnion {
+        pub b: u32,
+        pub a: u8,
+    }
 }
 
 pub mod impls_indent {
