@@ -1,15 +1,18 @@
-error[E0433]: cannot find `skip` in `rustfmt`
-  --> $DIR/tool-attributes-shadowing.rs:22:12
+error: attribute `rustfmt::skip` is ambiguous
+  --> $DIR/tool-attributes-shadowing.rs:22:3
    |
 LL | #[rustfmt::skip]
-   |            ^^^^ could not find `skip` in `rustfmt`
+   |   ^^^^^^^^^^^^^
+   |
+   = note: `rustfmt` could refer to either a tool namespace or module
 
-error[E0433]: cannot find `custom_attr` in `custom_tool`
-  --> $DIR/tool-attributes-shadowing.rs:27:16
+error: attribute `custom_tool::custom_attr` is ambiguous
+  --> $DIR/tool-attributes-shadowing.rs:27:3
    |
 LL | #[custom_tool::custom_attr]
-   |                ^^^^^^^^^^^ could not find `custom_attr` in `custom_tool`
+   |   ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `custom_tool` could refer to either a tool namespace or module
 
 error: aborting due to 2 previous errors
 
-For more information about this error, try `rustc --explain E0433`.

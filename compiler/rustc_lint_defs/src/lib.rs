@@ -8,6 +8,7 @@ use std::borrow::Cow;
 use std::fmt::Display;
 
 pub use lint_name::LintName;
+use rustc_ast::AttrItem;
 use rustc_ast::attr::version::RustcVersion;
 use rustc_data_structures::fx::FxIndexMap;
 use rustc_data_structures::stable_hash::{StableCompare, StableHash, StableHashCtxt, StableHasher};
@@ -736,6 +737,10 @@ impl ToolOptions {
 }
 
 pub type RegisteredTools = FxIndexMap<Ident, ToolOptions>;
+
+pub fn is_registered_attr(attr_tools: &RegisteredTools, attr: &AttrItem) -> bool {
+    matches!(&*attr.path.segments, [tool, _, ..] if attr_tools.contains_key(&Ident::with_dummy_span(tool.ident.name)))
+}
 
 #[derive(Debug)]
 pub enum CheckLintNameResult<'a> {

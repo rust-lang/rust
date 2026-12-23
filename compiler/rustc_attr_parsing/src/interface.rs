@@ -13,8 +13,9 @@ use rustc_data_structures::sync::{DynSend, DynSync};
 use rustc_errors::{Diag, DiagCtxtHandle, Diagnostic, Level, MultiSpan};
 use rustc_feature::{BUILTIN_ATTRIBUTE_SET, Features};
 use rustc_lint_defs::Reflectiveness::NonReflective;
-use rustc_lint_defs::{LintId, RegisteredTools, ToolOptions};
+use rustc_lint_defs::{LintId, RegisteredTools, ToolOptions, is_registered_attr};
 use rustc_session::Session;
+use rustc_session::diagnostics::feature_err;
 use rustc_span::{DUMMY_SP, Ident, Span, Symbol, sym};
 
 use crate::attributes::AttributeSafety;
@@ -412,6 +413,21 @@ impl<'sess> AttributeParser<'sess> {
                         },
                         &mut emit_lint,
                     );
+
+                    if let Some(tools) = &self.attr_tools
+                        && is_registered_attr(tools, &n.item)
+                        && attr.style == AttrStyle::Inner
+                        && let Some(f) = self.features
+                        && !f.custom_inner_attributes()
+                    {
+                        feature_err(
+                            &self.sess,
+                            sym::custom_inner_attributes,
+                            attr.span,
+                            "custom inner attributes are unstable",
+                        )
+                        .emit();
+                    }
 
                     if let Some(accept) = accepter {
                         self.check_attribute_stability(&attr_path, attr_span, accept.stability);

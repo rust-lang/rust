@@ -8,7 +8,7 @@ mod test1 {
     }
 
     #[my_tool::attr(Debug)]
-    //~^ ERROR attribute macro `my_tool::attr` is ambiguous
+    //~^ ERROR attribute `my_tool::attr` is ambiguous
     struct Foo;
 }
 
@@ -20,7 +20,7 @@ mod test2 {
     #[my_tool::attr] // Unaffected by the `no_implicit_prelude` attribute
     #[rustfmt::skip] // Unaffected by the `no_implicit_prelude` attribute
     #[clippy::format_args(Debug)]
-    //~^ ERROR attribute macro `clippy::format_args` is ambiguous
+    //~^ ERROR attribute `clippy::format_args` is ambiguous
     struct Foo;
 }
 
