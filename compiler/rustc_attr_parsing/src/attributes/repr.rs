@@ -50,7 +50,7 @@ impl CombineAttributeParser for ReprParser {
             );
 
             let attr_span = cx.attr_span;
-            cx.adcx().warn_empty_attribute(attr_span);
+            cx.adcx().warn_empty_attribute(attr_span, None);
             return vec![];
         }
 
