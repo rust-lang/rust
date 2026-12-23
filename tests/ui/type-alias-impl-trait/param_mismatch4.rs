@@ -1,5 +1,6 @@
 //@ revisions: current next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[current] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[next] check-pass
 //! This test checks that when checking for opaque types that

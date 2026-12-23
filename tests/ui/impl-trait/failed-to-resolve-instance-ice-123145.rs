@@ -1,6 +1,7 @@
 //@ revisions: old next
 //[old]~^ ERROR overflow evaluating the requirement `(fn() -> impl Handler
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 // ICE failed to resolve instance for ...
 // issue: rust-lang/rust#123145

@@ -1,5 +1,5 @@
 error[E0310]: the associated type `<T as Trait>::Assoc` may not live long enough
-  --> $DIR/implied-bounds-leak-hidden-ty-3.rs:28:1
+  --> $DIR/implied-bounds-leak-hidden-ty-3.rs:29:1
    |
 LL | fn foo<T: Trait>(x: <T as Trait>::Assoc) -> (Box<dyn Any>, impl Sized) {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -13,7 +13,7 @@ LL | fn foo<T: Trait>(x: <T as Trait>::Assoc) -> (Box<dyn Any>, impl Sized) wher
    |                                                                        ++++++++++++++++++++++++++++++++++
 
 error[E0310]: the associated type `<T as Trait>::Assoc` may not live long enough
-  --> $DIR/implied-bounds-leak-hidden-ty-3.rs:30:6
+  --> $DIR/implied-bounds-leak-hidden-ty-3.rs:31:6
    |
 LL |     (Box::new(x), Outlives::<'static, <T as Trait>::Assoc>(None))
    |      ^^^^^^^^^^^
@@ -27,7 +27,7 @@ LL | fn foo<T: Trait>(x: <T as Trait>::Assoc) -> (Box<dyn Any>, impl Sized) wher
    |                                                                        ++++++++++++++++++++++++++++++++++
 
 error[E0310]: the associated type `<T as Trait>::Assoc` may not live long enough
-  --> $DIR/implied-bounds-leak-hidden-ty-3.rs:30:6
+  --> $DIR/implied-bounds-leak-hidden-ty-3.rs:31:6
    |
 LL |     (Box::new(x), Outlives::<'static, <T as Trait>::Assoc>(None))
    |      ^^^^^^^^^^^
@@ -42,7 +42,7 @@ LL | fn foo<T: Trait>(x: <T as Trait>::Assoc) -> (Box<dyn Any>, impl Sized) wher
    |                                                                        ++++++++++++++++++++++++++++++++++
 
 error[E0310]: the associated type `<T as Trait>::Assoc` may not live long enough
-  --> $DIR/implied-bounds-leak-hidden-ty-3.rs:30:19
+  --> $DIR/implied-bounds-leak-hidden-ty-3.rs:31:19
    |
 LL |     (Box::new(x), Outlives::<'static, <T as Trait>::Assoc>(None))
    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -56,7 +56,7 @@ LL | fn foo<T: Trait>(x: <T as Trait>::Assoc) -> (Box<dyn Any>, impl Sized) wher
    |                                                                        ++++++++++++++++++++++++++++++++++
 
 error[E0310]: the associated type `<T as Trait>::Assoc` may not live long enough
-  --> $DIR/implied-bounds-leak-hidden-ty-3.rs:30:19
+  --> $DIR/implied-bounds-leak-hidden-ty-3.rs:31:19
    |
 LL |     (Box::new(x), Outlives::<'static, <T as Trait>::Assoc>(None))
    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

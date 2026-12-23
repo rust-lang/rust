@@ -1,5 +1,6 @@
 //@ revisions: current next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@ [current] compile-flags: -Znext-solver=coherence
 //@ [next] compile-flags: -Znext-solver
 
 // Ensure we do not ICE if a non-well-formed return type manages to slip past HIR typeck.

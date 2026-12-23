@@ -1,5 +1,6 @@
 //@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 #![feature(type_alias_impl_trait)]
 #![feature(non_exhaustive_omitted_patterns_lint)]

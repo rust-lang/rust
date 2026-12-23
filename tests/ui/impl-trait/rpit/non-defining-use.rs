@@ -1,5 +1,6 @@
 //@ revisions: current next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[current] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[next] check-pass
 // Regression test for #111935 that non-defining uses of RPIT result in errors

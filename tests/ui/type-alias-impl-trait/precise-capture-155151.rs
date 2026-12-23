@@ -4,6 +4,7 @@
 //@ edition: 2021
 //@[current] known-bug: #155151
 //@[current] check-fail
+//@[current] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[next] check-pass
 

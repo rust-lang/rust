@@ -1,5 +1,6 @@
 //@ revisions: current next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[current] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 // It should not be possible to use the concrete value of a defaulted

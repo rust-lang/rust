@@ -1,5 +1,5 @@
 error: constant of non-structural type `Option<Opaque>` in a pattern
-  --> $DIR/dont_reveal_opaque_for_pat_partial_eq_requirement.rs:30:9
+  --> $DIR/dont_reveal_opaque_for_pat_partial_eq_requirement.rs:31:9
    |
 LL | const A<T>: Option<T> = None;
    | --------------------- constant defined here

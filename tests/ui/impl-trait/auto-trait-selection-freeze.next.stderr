@@ -1,11 +1,11 @@
 error[E0282]: type annotations needed
-  --> $DIR/auto-trait-selection-freeze.rs:20:16
+  --> $DIR/auto-trait-selection-freeze.rs:21:16
    |
 LL |     if false { is_trait(foo()) } else { Default::default() }
    |                ^^^^^^^^ cannot infer type of the type parameter `T` declared on the function `is_trait`
    |
 note: cannot infer type of hidden type of opaque
-  --> $DIR/auto-trait-selection-freeze.rs:19:13
+  --> $DIR/auto-trait-selection-freeze.rs:20:13
    |
 LL | fn foo() -> impl Sized {
    |             ^^^^^^^^^^

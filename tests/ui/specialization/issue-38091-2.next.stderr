@@ -1,11 +1,11 @@
 error[E0275]: overflow evaluating the requirement `<T as Iterate<'a>>::Ty == _`
-  --> $DIR/issue-38091-2.rs:23:1
+  --> $DIR/issue-38091-2.rs:24:1
    |
 LL | impl<'a, T> Check for T where <T as Iterate<'a>>::Ty: Valid {}
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error[E0275]: overflow evaluating the requirement `i32: Iterate<'_>`
-  --> $DIR/issue-38091-2.rs:31:22
+  --> $DIR/issue-38091-2.rs:32:22
    |
 LL |     Iterate::iterate(0);
    |     ---------------- ^

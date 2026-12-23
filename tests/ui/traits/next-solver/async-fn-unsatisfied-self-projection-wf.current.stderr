@@ -1,5 +1,5 @@
 error[E0277]: the trait bound `Self: Mirror` is not satisfied
-  --> $DIR/async-fn-unsatisfied-self-projection-wf.rs:8:17
+  --> $DIR/async-fn-unsatisfied-self-projection-wf.rs:9:17
    |
 LL |     async fn e() {}
    |                 ^ the trait `Mirror` is not implemented for `Self`
@@ -10,7 +10,7 @@ LL | trait Foo: Mirror
    |          ++++++++
 
 error[E0277]: the trait bound `Self: Mirror` is not satisfied
-  --> $DIR/async-fn-unsatisfied-self-projection-wf.rs:4:1
+  --> $DIR/async-fn-unsatisfied-self-projection-wf.rs:5:1
    |
 LL | trait Foo
    | ^^^^^^^^^ the trait `Mirror` is not implemented for `Self`
@@ -21,7 +21,7 @@ LL | trait Foo: Mirror
    |          ++++++++
 
 error[E0277]: the trait bound `Self: Mirror` is not satisfied
-  --> $DIR/async-fn-unsatisfied-self-projection-wf.rs:8:5
+  --> $DIR/async-fn-unsatisfied-self-projection-wf.rs:9:5
    |
 LL |     async fn e() {}
    |     ^^^^^^^^^^^^ the trait `Mirror` is not implemented for `Self`

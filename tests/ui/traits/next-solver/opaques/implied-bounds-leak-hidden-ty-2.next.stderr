@@ -1,5 +1,5 @@
 error[E0310]: the parameter type `T` may not live long enough
-  --> $DIR/implied-bounds-leak-hidden-ty-2.rs:16:1
+  --> $DIR/implied-bounds-leak-hidden-ty-2.rs:17:1
    |
 LL | fn wat<T>(t: T) -> impl Sized + 'static {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -13,7 +13,7 @@ LL | fn wat<T: 'static>(t: T) -> impl Sized + 'static {
    |         +++++++++
 
 error[E0310]: the parameter type `T` may not live long enough
-  --> $DIR/implied-bounds-leak-hidden-ty-2.rs:18:5
+  --> $DIR/implied-bounds-leak-hidden-ty-2.rs:19:5
    |
 LL |     into_y(t)
    |     ^^^^^^^^^

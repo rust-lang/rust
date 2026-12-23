@@ -1,5 +1,5 @@
 error[E0277]: the trait bound `X<u8, &str>: const Y<_>` is not satisfied
-  --> $DIR/generic_parameters_handling.rs:22:6
+  --> $DIR/generic_parameters_handling.rs:23:6
    |
 LL |     .blah();
    |      ^^^^

@@ -1,23 +1,23 @@
 error[E0275]: overflow evaluating the requirement `<Box<Box<Element>> as ParseTokens>::Output == _`
-  --> $DIR/overflow.rs:15:16
+  --> $DIR/overflow.rs:16:16
    |
 LL | struct Element(<Box<Box<Element>> as ParseTokens>::Output);
    |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error[E0275]: overflow evaluating whether `<Box<Box<Element>> as ParseTokens>::Output` is well-formed
-  --> $DIR/overflow.rs:15:16
+  --> $DIR/overflow.rs:16:16
    |
 LL | struct Element(<Box<Box<Element>> as ParseTokens>::Output);
    |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error[E0275]: overflow evaluating the requirement `Element: MetaSized`
-  --> $DIR/overflow.rs:18:22
+  --> $DIR/overflow.rs:19:22
    |
 LL | impl ParseTokens for Element {
    |                      ^^^^^^^
    |
 note: required by a bound in `ParseTokens`
-  --> $DIR/overflow.rs:8:1
+  --> $DIR/overflow.rs:9:1
    |
 LL | / trait ParseTokens {
 LL | |     type Output;

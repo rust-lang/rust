@@ -1,5 +1,5 @@
 error: mismatched signatures
-  --> $DIR/rpit.rs:19:5
+  --> $DIR/rpit.rs:20:5
    |
 LL |     become foo(x, y);
    |     ^^^^^^^^^^^^^^^^

@@ -1,5 +1,5 @@
 error[E0277]: the trait bound `(): Foo<FooX>` is not satisfied
-  --> $DIR/nested-tait-inference.rs:18:13
+  --> $DIR/nested-tait-inference.rs:19:13
    |
 LL | fn foo() -> impl Foo<FooX> {
    |             ^^^^^^^^^^^^^^ the trait `Foo<FooX>` is not implemented for `()`
@@ -9,7 +9,7 @@ LL |     ()
    |
 help: the trait `Foo<FooX>` is not implemented for `()`
       but trait `Foo<()>` is implemented for it
-  --> $DIR/nested-tait-inference.rs:15:1
+  --> $DIR/nested-tait-inference.rs:16:1
    |
 LL | impl Foo<()> for () {}
    | ^^^^^^^^^^^^^^^^^^^

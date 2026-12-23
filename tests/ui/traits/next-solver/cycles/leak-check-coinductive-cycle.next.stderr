@@ -1,11 +1,11 @@
 error[E0275]: overflow evaluating the requirement `(&(), &()): Trait<_>`
-  --> $DIR/leak-check-coinductive-cycle.rs:42:19
+  --> $DIR/leak-check-coinductive-cycle.rs:43:19
    |
 LL |     impls_trait::<(&(), &()), _>();
    |                   ^^^^^^^^^^
    |
 note: required by a bound in `impls_trait`
-  --> $DIR/leak-check-coinductive-cycle.rs:30:19
+  --> $DIR/leak-check-coinductive-cycle.rs:31:19
    |
 LL | fn impls_trait<T: Trait<U>, U>() {}
    |                   ^^^^^^^^ required by this bound in `impls_trait`

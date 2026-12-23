@@ -1,6 +1,7 @@
 #![feature(type_alias_impl_trait)]
 //@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[next] known-bug: trait-system-refactor-initiative#143
 //@[old] check-pass

@@ -1,6 +1,7 @@
 //@ check-pass
 //@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 // If we use canonical goals during trait solving we have to reevaluate

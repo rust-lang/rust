@@ -1,17 +1,17 @@
 error[E0391]: cycle detected when computing layout of `<[Hello] as Normalize>::Assoc`
-  --> $DIR/129541-recursive-enum-and-array-impl.rs:8:5
+  --> $DIR/129541-recursive-enum-and-array-impl.rs:9:5
    |
 LL |     type Assoc;
    |     ^^^^^^^^^^
    |
 note: ...which requires computing layout of `Hello`...
-  --> $DIR/129541-recursive-enum-and-array-impl.rs:21:1
+  --> $DIR/129541-recursive-enum-and-array-impl.rs:22:1
    |
 LL | enum Hello {
    | ^^^^^^^^^^
    = note: ...which again requires computing layout of `<[Hello] as Normalize>::Assoc`, completing the cycle
 note: cycle used when computing layout of `Hello`
-  --> $DIR/129541-recursive-enum-and-array-impl.rs:21:1
+  --> $DIR/129541-recursive-enum-and-array-impl.rs:22:1
    |
 LL | enum Hello {
    | ^^^^^^^^^^

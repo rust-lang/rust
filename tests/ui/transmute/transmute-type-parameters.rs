@@ -1,6 +1,7 @@
 // Tests that `transmute` cannot be called on type parameters.
 //@ revisions: current next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@ [current] compile-flags: -Znext-solver=coherence
 //@ [next] compile-flags: -Znext-solver
 use std::mem::transmute;
 

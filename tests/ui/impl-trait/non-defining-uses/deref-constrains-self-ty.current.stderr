@@ -1,5 +1,5 @@
 error[E0599]: no method named `len` found for struct `Wrapper<T>` in the current scope
-  --> $DIR/deref-constrains-self-ty.rs:22:32
+  --> $DIR/deref-constrains-self-ty.rs:23:32
    |
 LL | struct Wrapper<T>(T);
    | ----------------- method `len` not found for this struct

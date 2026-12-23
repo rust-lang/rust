@@ -1,6 +1,7 @@
 //@ revisions: next old
 //@ ignore-compare-mode-next-solver (explicit revisions)
 //@ edition: 2024
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@ run-pass
 #![feature(gen_blocks)]

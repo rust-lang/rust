@@ -1,11 +1,11 @@
 error[E0275]: overflow evaluating the requirement `one::{opaque#0} == (fn() -> impl Handler {one},)`
-  --> $DIR/failed-to-resolve-instance-ice-123145.rs:18:13
+  --> $DIR/failed-to-resolve-instance-ice-123145.rs:19:13
    |
 LL | fn one() -> impl Handler {
    |             ^^^^^^^^^^^^
 
 error[E0275]: overflow evaluating the requirement `one::{opaque#0} == _`
-  --> $DIR/failed-to-resolve-instance-ice-123145.rs:20:6
+  --> $DIR/failed-to-resolve-instance-ice-123145.rs:21:6
    |
 LL |     (one,)
    |      ^^^

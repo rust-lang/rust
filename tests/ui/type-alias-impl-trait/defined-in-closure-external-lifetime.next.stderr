@@ -1,11 +1,11 @@
 error: non-defining use of `case1::Opaque<'_>` in the defining scope
-  --> $DIR/defined-in-closure-external-lifetime.rs:10:29
+  --> $DIR/defined-in-closure-external-lifetime.rs:11:29
    |
 LL |         let _ = || { let _: Opaque<'s> = (); };
    |                             ^^^^^^^^^^
 
 error: non-defining use of `case2::Opaque<'_>` in the defining scope
-  --> $DIR/defined-in-closure-external-lifetime.rs:20:23
+  --> $DIR/defined-in-closure-external-lifetime.rs:21:23
    |
 LL |         let _ = || -> Opaque<'s> {};
    |                       ^^^^^^^^^^

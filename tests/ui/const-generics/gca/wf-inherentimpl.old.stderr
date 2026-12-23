@@ -1,5 +1,5 @@
 error: `gca_const_items` requires -Znext-solver=globally to be enabled
-  --> $DIR/wf-inherentimpl.rs:6:12
+  --> $DIR/wf-inherentimpl.rs:7:12
    |
 LL | #![feature(gca_const_items, gca_min_const_items)]
    |            ^^^^^^^^^^^^^^^

@@ -1,5 +1,5 @@
 error[E0284]: type annotations needed
-  --> $DIR/ambiguity-due-to-uniquification-4.rs:17:47
+  --> $DIR/ambiguity-due-to-uniquification-4.rs:18:47
    |
 LL | pub fn f<'a, 'b, T: Trait<'a> + Trait<'b>>(v: <T as Trait<'a>>::Type) {}
    |                                               ^^^^^^^^^^^^^^^^^^^^^^ cannot infer type
@@ -7,7 +7,7 @@ LL | pub fn f<'a, 'b, T: Trait<'a> + Trait<'b>>(v: <T as Trait<'a>>::Type) {}
    = note: cannot satisfy `<T as Trait<'a>>::Type == _`
 
 error[E0284]: type annotations needed
-  --> $DIR/ambiguity-due-to-uniquification-4.rs:17:47
+  --> $DIR/ambiguity-due-to-uniquification-4.rs:18:47
    |
 LL | pub fn f<'a, 'b, T: Trait<'a> + Trait<'b>>(v: <T as Trait<'a>>::Type) {}
    |                                               ^^^^^^^^^^^^^^^^^^^^^^ cannot infer type

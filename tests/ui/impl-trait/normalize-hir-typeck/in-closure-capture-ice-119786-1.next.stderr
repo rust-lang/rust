@@ -1,5 +1,5 @@
 error: expected identifier, found reserved keyword `yield`
-  --> $DIR/in-closure-capture-ice-119786-1.rs:17:18
+  --> $DIR/in-closure-capture-ice-119786-1.rs:18:18
    |
 LL |             Some(yield) => (),
    |                  ^^^^^ expected identifier, found reserved keyword

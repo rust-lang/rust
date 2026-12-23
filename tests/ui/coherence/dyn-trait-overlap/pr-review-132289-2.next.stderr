@@ -1,5 +1,5 @@
 error[E0282]: type annotations needed for `(_, usize)`
-  --> $DIR/pr-review-132289-2.rs:28:9
+  --> $DIR/pr-review-132289-2.rs:29:9
    |
 LL |     let (arr, len) = function::<Param>();
    |         ^^^^^^^^^^

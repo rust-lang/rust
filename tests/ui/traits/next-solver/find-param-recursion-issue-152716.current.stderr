@@ -1,5 +1,5 @@
 error[E0275]: overflow evaluating the requirement `for<'b> T: Proj<'b>`
-  --> $DIR/find-param-recursion-issue-152716.rs:15:1
+  --> $DIR/find-param-recursion-issue-152716.rs:16:1
    |
 LL | / fn foo<T>()
 LL | |

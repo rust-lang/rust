@@ -1,5 +1,5 @@
 error[E0038]: the trait `Foo` is not dyn compatible
-  --> $DIR/issue-71659.rs:33:17
+  --> $DIR/issue-71659.rs:34:17
    |
 LL |     let x: &dyn Foo = &[];
    |                 ^^^ `Foo` is not dyn compatible
@@ -10,7 +10,7 @@ note: for a trait to be dyn compatible it needs to allow building a vtable
    |
    = note: ...because it opted out of dyn-compatibility
    |
-  ::: $DIR/issue-71659.rs:29:11
+  ::: $DIR/issue-71659.rs:30:11
    |
 LL | pub trait Foo: CastTo<[i32]> {}
    |           --- this trait is not dyn compatible...

@@ -1,5 +1,5 @@
 error[E0282]: type annotations needed
-  --> $DIR/cant-normalize-fully-concrete-const.rs:20:6
+  --> $DIR/cant-normalize-fully-concrete-const.rs:21:6
    |
 LL |     [(); <() as Project>::ASSOC];
    |      ^^ cannot infer the value of the constant `_`

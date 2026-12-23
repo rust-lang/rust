@@ -1,5 +1,5 @@
 error[E0271]: type mismatch resolving `<S as HasLifetime>::AtLifetime<'static> == ExistentialLifetime<_>`
-  --> $DIR/rigid-alias-in-same-type-modulo-infer.rs:16:9
+  --> $DIR/rigid-alias-in-same-type-modulo-infer.rs:17:9
    |
 LL |         ExistentialLifetime(ExistentialLifetime(()))
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `ExistentialLifetime<_>`, found associated type

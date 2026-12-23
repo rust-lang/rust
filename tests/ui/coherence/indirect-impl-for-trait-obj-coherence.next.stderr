@@ -1,5 +1,5 @@
 error[E0284]: type annotations needed: cannot satisfy `<dyn Object<U, Output = T> as Object<U>>::Output == T`
-  --> $DIR/indirect-impl-for-trait-obj-coherence.rs:25:5
+  --> $DIR/indirect-impl-for-trait-obj-coherence.rs:26:5
    |
 LL |     foo::<dyn Object<U, Output = T>, U>(x)
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ cannot satisfy `<dyn Object<U, Output = T> as Object<U>>::Output == T`

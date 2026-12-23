@@ -1,5 +1,5 @@
 error[E0309]: the associated type `<Q as AsyncQueryFunction<'_>>::SendDb` may not live long enough
-  --> $DIR/gluon_salsa.rs:46:26
+  --> $DIR/gluon_salsa.rs:47:26
    |
 LL |     pub fn get_async<'a>(&'a mut self) {
    |                      --  ^^^^^^^^^^^^ ...so that the type `QueryTable<'me, Q, <Q as AsyncQueryFunction<'_>>::SendDb>` will meet its required lifetime bounds

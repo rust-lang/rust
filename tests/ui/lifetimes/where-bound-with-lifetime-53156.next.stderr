@@ -1,5 +1,5 @@
 error: lifetime may not live long enough
-  --> $DIR/where-bound-with-lifetime-53156.rs:35:9
+  --> $DIR/where-bound-with-lifetime-53156.rs:36:9
    |
 LL | impl<'a, B> OwnedWrap<B>
    |      -- lifetime `'a` defined here
@@ -11,7 +11,7 @@ LL |         owned.borrow().into()
    |         ^^^^^^^^^^^^^^^^^^^^^ argument requires that `'1` must outlive `'a`
 
 error[E0621]: explicit lifetime required in the type of `wrap`
-  --> $DIR/where-bound-with-lifetime-53156.rs:135:5
+  --> $DIR/where-bound-with-lifetime-53156.rs:136:5
    |
 LL |     owned.borrow().into()
    |     ^^^^^^^^^^^^^^^^^^^^^ lifetime `'a` required

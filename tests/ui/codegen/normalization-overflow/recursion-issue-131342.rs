@@ -1,5 +1,6 @@
 //@ revisions: current next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[current] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver=globally -Arecursion_depth_exceeding_limit
 //@ build-fail
 //@ dont-check-compiler-stderr

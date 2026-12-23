@@ -1,5 +1,5 @@
 error[E0282]: type annotations needed
-  --> $DIR/ice-issue-146191.rs:6:31
+  --> $DIR/ice-issue-146191.rs:7:31
    |
 LL | fn create_complex_future() -> impl Future<Output = impl ReturnsSend> {
    |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ cannot infer type

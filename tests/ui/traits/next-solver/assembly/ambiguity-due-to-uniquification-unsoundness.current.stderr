@@ -1,17 +1,17 @@
 error[E0283]: type annotations needed: cannot satisfy `Self: Tr<'a>`
-  --> $DIR/ambiguity-due-to-uniquification-unsoundness.rs:12:18
+  --> $DIR/ambiguity-due-to-uniquification-unsoundness.rs:13:18
    |
 LL | trait D<'a, 'b>: Tr<'a> + Tr<'b> {}
    |                  ^^^^^^
    |
 note: multiple `impl`s or `where` clauses satisfying `Self: Tr<'a>` found
-  --> $DIR/ambiguity-due-to-uniquification-unsoundness.rs:12:18
+  --> $DIR/ambiguity-due-to-uniquification-unsoundness.rs:13:18
    |
 LL | trait D<'a, 'b>: Tr<'a> + Tr<'b> {}
    |                  ^^^^^^   ^^^^^^
 
 error: lifetime may not live long enough
-  --> $DIR/ambiguity-due-to-uniquification-unsoundness.rs:18:47
+  --> $DIR/ambiguity-due-to-uniquification-unsoundness.rs:19:47
    |
 LL | fn f<'a>(x: &dyn D<'a, 'a>) -> &'static str { x.get() }
    |      -- lifetime `'a` defined here            ^^^^^^^ returning this value requires that `'a` must outlive `'static`

@@ -1,5 +1,5 @@
 error[E0080]: evaluation panicked: called `Option::unwrap()` on a `None` value
-  --> $DIR/hrtb.rs:15:25
+  --> $DIR/hrtb.rs:16:25
    |
 LL | const _: () = {
 LL |     let x: Option<*const dyn for<'a> Foo<'a, 'a>> = None;

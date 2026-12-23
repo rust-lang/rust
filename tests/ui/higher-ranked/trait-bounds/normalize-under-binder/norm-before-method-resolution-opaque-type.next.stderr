@@ -1,11 +1,11 @@
 error[E0282]: type annotations needed for `<X as Trait<'static>>::Out<_>`
-  --> $DIR/norm-before-method-resolution-opaque-type.rs:26:9
+  --> $DIR/norm-before-method-resolution-opaque-type.rs:27:9
    |
 LL |     let x = *x;
    |         ^
    |
 note: cannot infer type of hidden type of opaque
-  --> $DIR/norm-before-method-resolution-opaque-type.rs:18:12
+  --> $DIR/norm-before-method-resolution-opaque-type.rs:19:12
    |
 LL | type Foo = impl Sized;
    |            ^^^^^^^^^^

@@ -1,6 +1,7 @@
 //@ revisions: current next
 //[next]~? ERROR: overflow evaluating the requirement
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[current] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver=globally -Arecursion_depth_exceeding_limit
 //@ build-fail
 //@ compile-flags: -Copt-level=0

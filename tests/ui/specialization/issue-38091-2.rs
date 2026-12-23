@@ -1,6 +1,7 @@
 //@ revisions: old next
 //[old]~^ ERROR overflow evaluating the requirement `i32: Check`
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[old] build-fail
 //@[next] check-fail

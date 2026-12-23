@@ -1,6 +1,7 @@
 //@ edition: 2021
 //@ revisions: current next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[current] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[next] check-pass
 //@[current] known-bug: #36262

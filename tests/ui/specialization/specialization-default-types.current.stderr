@@ -1,5 +1,5 @@
 error[E0308]: mismatched types
-  --> $DIR/specialization-default-types.rs:19:9
+  --> $DIR/specialization-default-types.rs:20:9
    |
 LL | impl<T> Example for T {
 LL |     default type Output = Box<T>;
@@ -15,7 +15,7 @@ LL |         Box::new(self)
            see issue #152409 <https://github.com/rust-lang/rust/issues/152409> for more information
 
 error[E0308]: mismatched types
-  --> $DIR/specialization-default-types.rs:29:5
+  --> $DIR/specialization-default-types.rs:30:5
    |
 LL | fn trouble<T>(t: T) -> Box<T> {
    |                        ------ expected `Box<T>` because of return type

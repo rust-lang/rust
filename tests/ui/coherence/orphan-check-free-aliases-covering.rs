@@ -3,6 +3,7 @@
 //@ check-pass
 //@ revisions: classic next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[classic] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 //@ aux-crate:foreign=parametrized-trait.rs

@@ -2,6 +2,7 @@
 // The error message is confusing and wrong, but that's a different problem (#139350)
 
 //@ revisions: current next
+//@[current] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@ ignore-compare-mode-next-solver (explicit revisions)
 //@[next] check-pass

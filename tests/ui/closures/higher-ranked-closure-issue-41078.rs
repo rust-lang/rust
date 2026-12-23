@@ -2,6 +2,7 @@
 
 //@ revisions: current next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[current] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@ run-rustfix
 
@@ -23,7 +24,7 @@ impl<F> Handler for F where F: Send + Sync + 'static + Fn(&mut Request) -> Resul
 
 fn make_handler(h: &'static dyn Handler) -> Box<dyn Handler> {
     Box::new(move |req| h.handle(req))
-    //[next]~^ ERROR: expected `Fn(&mut Request<'_, '_>)` signature, found `{closure@$DIR/higher-ranked-closure-issue-41078.rs:25:14: 25:24}`
+    //[next]~^ ERROR: expected `Fn(&mut Request<'_, '_>)` signature, found `{closure@$DIR/higher-ranked-closure-issue-41078.rs:26:14: 26:24}`
     //[current]~^^ ERROR: implementation of `FnOnce` is not general enough
     //[current]~| ERROR: implementation of `FnOnce` is not general enough
     //[current]~| ERROR: implementation of `FnOnce` is not general enough
