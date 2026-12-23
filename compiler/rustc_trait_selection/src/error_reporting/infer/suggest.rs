@@ -370,13 +370,13 @@ impl<'tcx> TypeErrCtxt<'_, 'tcx> {
         }
     }
 
-    pub(super) fn note_expression_origin_context(
+    pub(crate) fn note_expression_origin_context(
         &self,
         err: &mut Diag<'_>,
         hir_id: hir::HirId,
         param_env: Option<ParamEnv<'tcx>>,
         expected_ty: Ty<'tcx>,
-        exp_found: Option<ty::error::ExpectedFound<Ty<'tcx>>>,
+        found_ty: Ty<'tcx>,
     ) {
         if let hir::Node::Expr(expr) = self.tcx.hir_node(hir_id)
             && let hir::ExprKind::Path(hir::QPath::Resolved(None, path)) = expr.kind
@@ -402,13 +402,12 @@ impl<'tcx> TypeErrCtxt<'_, 'tcx> {
                                 expr.hir_id,
                                 param_env,
                                 expected_ty,
-                                exp_found,
+                                found_ty,
                             );
                         }
                     }
                     hir::ExprKind::Block(block, _)
                         if let [.., last] = &block.stmts[..]
-                            && expected_ty == self.tcx.types.unit
                             && let hir::StmtKind::Semi(expr) = last.kind =>
                     {
                         if let Some(ty) = self
@@ -416,8 +415,8 @@ impl<'tcx> TypeErrCtxt<'_, 'tcx> {
                             .as_ref()
                             .and_then(|typeck_results| typeck_results.expr_ty_opt(expr))
                             && let Some(param_env) = param_env
-                            && let Some(ty::error::ExpectedFound { found, .. }) = exp_found
-                            && self.infcx.can_eq(param_env, ty, found)
+                            && self.infcx.can_eq(param_env, ty, found_ty)
+                            && expected_ty == self.tcx.types.unit
                         {
                             err.span_suggestion_label(
                                 last.span.with_lo(expr.span.hi()),
@@ -444,7 +443,7 @@ impl<'tcx> TypeErrCtxt<'_, 'tcx> {
                             init.hir_id,
                             param_env,
                             expected_ty,
-                            exp_found,
+                            found_ty,
                         );
                     }
                     _ => {}

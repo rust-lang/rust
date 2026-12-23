@@ -441,6 +441,8 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                             return err.emit_err();
                         }
 
+                        self.point_at_binop_rhs(&mut err, &obligation);
+
                         let ty_span = match leaf_trait_predicate.self_ty().skip_binder().kind() {
                             ty::Adt(def, _)
                                 if def.did().is_local()

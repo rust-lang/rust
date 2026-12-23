@@ -354,13 +354,15 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                             format!("this is an iterator with items of type `{}`", args.type_at(0)),
                         );
                     } else if !span.overlaps(cause.span) {
-                        self.note_expression_origin_context(
-                            err,
-                            origin_expr.hir_id,
-                            param_env,
-                            expected_ty,
-                            exp_found,
-                        );
+                        if let Some(ty::error::ExpectedFound { found, .. }) = exp_found {
+                            self.note_expression_origin_context(
+                                err,
+                                origin_expr.hir_id,
+                                param_env,
+                                expected_ty,
+                                found,
+                            );
+                        }
                         let expected_ty = self.tcx.short_string(expected_ty, err.long_ty_path());
                         err.span_label(span, format!("this expression has type `{expected_ty}`"));
                     }

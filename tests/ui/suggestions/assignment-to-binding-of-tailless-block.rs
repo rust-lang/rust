@@ -45,6 +45,6 @@ fn main() {
 
 
 
-    // FIXME: the following should also point at `v` and suggest removal of the `;` (#55076).
     assert!(42 == y); //~ ERROR: can't compare
+    assert!(y == 42); //~ ERROR: mismatched types
 }
