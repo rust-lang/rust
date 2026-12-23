@@ -616,7 +616,9 @@ fn set_incr_experiments(sess: &Session) {
     set(o.late_line_column, e::LATE_LINE_COLUMN);
     set(o.incremental_mono_items, e::MONO_ITEMS);
     set(o.incremental_item_checks, e::ITEM_CHECKS);
-    set(o.linked_metadata, e::LINKED_METADATA);
+    // Only incremental sessions reuse metadata, the others (like the standard library) would only
+    // pay for the links.
+    set(o.linked_metadata && sess.opts.incremental.is_some(), e::LINKED_METADATA);
     set(o.incremental_experiment_stats, e::STATS);
     set(o.incremental_experiment_verify, e::VERIFY);
     set(o.incremental_red_cause, e::RED_CAUSE);
