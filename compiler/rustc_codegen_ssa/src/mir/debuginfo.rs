@@ -767,7 +767,14 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
             self.debug_context.as_ref().unwrap().scopes[parent]
         } else {
             // The root is the function itself.
-            let file = self.cx.sess().source_map().lookup_source_file(self.mir.span.lo());
+            // The file of the function's scope is the file of its definition (this is given by
+            // `dbg_scope_fn`).
+            // But that can be different from the file of its MIR body (e.g. for the
+            // drop glue of a coroutine, which is defined in `core`, but its body comes from the
+            // coroutine).
+            // We should thus use the definition span here.
+            let def_span = bx.tcx().def_span(self.instance.def_id());
+            let file = self.cx.sess().source_map().lookup_source_file(def_span.lo());
             let dbg_scope = bx.dbg_scope_fn(self.instance, self.fn_abi, Some(self.llfn));
             return DebugScope {
                 dbg_scope,
