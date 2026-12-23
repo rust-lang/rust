@@ -103,12 +103,31 @@ fn read_u32(data: &[u8], pos: usize) -> u32 {
 // Relocations
 // ---------------------------------------------------------------------------------------------
 
+/// A reference in the data, 8 bytes: there are many of them.
 #[derive(Copy, Clone)]
 struct Reloc {
     pos: u32,
-    /// The temporary number of the entry.
-    number: u32,
-    table: u8,
+    /// The table in the high byte, the temporary number of the entry (3 bytes, like the
+    /// reference itself) in the others.
+    table_and_number: u32,
+}
+
+impl Reloc {
+    #[inline]
+    fn new(pos: u32, table: usize, number: u32) -> Reloc {
+        debug_assert!(number < 1 << 24 && table < 1 << 8);
+        Reloc { pos, table_and_number: (table as u32) << 24 | number }
+    }
+
+    #[inline]
+    fn table(self) -> usize {
+        (self.table_and_number >> 24) as usize
+    }
+
+    #[inline]
+    fn number(self) -> u32 {
+        self.table_and_number & 0xff_ffff
+    }
 }
 
 const ESCAPE: u16 = u16::MAX;
@@ -121,9 +140,9 @@ fn pack_relocs(out: &mut Vec<u16>, relocs: &[Reloc], start: u32) {
         let delta = reloc.pos - last;
         last = reloc.pos;
         if delta < (1 << 12) - 1 {
-            out.push((delta as u16) << 4 | reloc.table as u16);
+            out.push((delta as u16) << 4 | reloc.table() as u16);
         } else {
-            out.extend([ESCAPE, delta as u16, (delta >> 16) as u16, reloc.table as u16]);
+            out.extend([ESCAPE, delta as u16, (delta >> 16) as u16, reloc.table() as u16]);
         }
     }
 }
@@ -364,7 +383,7 @@ impl Old {
 // ---------------------------------------------------------------------------------------------
 
 /// What the position of a span is relative to.
-#[derive(Copy, Clone, PartialEq, Eq)]
+#[derive(Copy, Clone, PartialEq, Eq, Hash)]
 enum Owner {
     Item(LocalDefId),
     /// Index of the file in the `SourceMap`.
@@ -376,14 +395,22 @@ enum Owner {
 /// The owner, the file and where the owner starts in the file.
 type OwnerPlace = (Owner, usize, u32);
 
+/// 16 bytes: there is one for every span.
 #[derive(Copy, Clone)]
 struct SpanEntry {
-    /// `None` for dummy spans.
-    owner: Option<OwnerPlace>,
+    /// Index in `Links::span_owners`, `NONE` for dummy spans.
+    owner: u32,
     lo: i32,
     len: u32,
-    /// Index in `Links::contexts`, `None` for the root.
-    ctxt: Option<u32>,
+    /// Index in `Links::contexts`, `NONE` for the root.
+    ctxt: u32,
+}
+
+impl SpanEntry {
+    #[inline]
+    fn ctxt(&self) -> Option<u32> {
+        (self.ctxt != NONE).then_some(self.ctxt)
+    }
 }
 
 /// Stands for "none" in lists of indices.
@@ -435,6 +462,8 @@ pub(super) struct Links<'tcx> {
     /// `Symbol`s and `ByteSymbol`s.
     symbols: FxIndexSet<u32>,
     spans: FxIndexMap<Span, SpanEntry>,
+    /// The owners of `spans`, which many spans share.
+    span_owners: FxIndexSet<OwnerPlace>,
 
     /// The entries of the `ENTRY_TABLES`, in the order in which they were encoded.
     entries: FileEncoder,
@@ -485,6 +514,7 @@ impl<'tcx> Links<'tcx> {
             exports: Vec::new(),
             symbols: Default::default(),
             spans: Default::default(),
+            span_owners: Default::default(),
             entries: FileEncoder::in_memory(),
             entry_relocs: Vec::new(),
             new: Default::default(),
@@ -494,6 +524,10 @@ impl<'tcx> Links<'tcx> {
             incremental: None,
             old: None,
         }
+    }
+
+    fn span_owner(&self, span: &SpanEntry) -> Option<OwnerPlace> {
+        (span.owner != NONE).then(|| self.span_owners[span.owner as usize])
     }
 
     /// Takes back a reference that new data has.
@@ -526,8 +560,8 @@ impl<'tcx> Links<'tcx> {
             self.new_refs[table].resize(len, 0);
         }
         for reloc in &self.relocs[self.counted..] {
-            if reloc.table as usize != DEFS {
-                self.new_refs[reloc.table as usize][reloc.number as usize] += 1;
+            if reloc.table() != DEFS {
+                self.new_refs[reloc.table()][reloc.number() as usize] += 1;
             }
         }
         self.counted = self.relocs.len();
@@ -542,7 +576,7 @@ impl<'tcx> EncodeContext<'tcx> {
     fn emit_ref(&mut self, table: usize, number: u32) {
         let links = self.links.as_mut().unwrap();
         let pos = (self.opaque.position() - links.base).try_into().unwrap();
-        links.relocs.push(Reloc { pos, number, table: table as u8 });
+        links.relocs.push(Reloc::new(pos, table, number));
         self.opaque.write_array(ref_bytes(number));
     }
 
@@ -608,9 +642,12 @@ impl<'tcx> EncodeContext<'tcx> {
         // The start of the parent is only used for the owner table, which is not cached.
         let span = span.data_untracked();
         // See the comment in `SpanData::encode`.
-        let ctxt = (!self.is_proc_macro && !span.ctxt.is_root())
-            .then(|| self.links().contexts.insert_full(span.ctxt).0 as u32);
-        let dummy = SpanEntry { owner: None, lo: 0, len: 0, ctxt };
+        let ctxt = if !self.is_proc_macro && !span.ctxt.is_root() {
+            self.links().contexts.insert_full(span.ctxt).0 as u32
+        } else {
+            NONE
+        };
+        let dummy = SpanEntry { owner: NONE, lo: 0, len: 0, ctxt };
         if span.is_dummy() {
             return dummy;
         }
@@ -627,7 +664,8 @@ impl<'tcx> EncodeContext<'tcx> {
             };
             let owner = Owner::ForeignFile(file.cnum, metadata_index);
             let lo = (span.lo.0 - file.start_pos.0) as i32;
-            return SpanEntry { owner: Some((owner, file_index, 0)), lo, len, ctxt };
+            let owner = self.links().span_owners.insert_full((owner, file_index, 0)).0 as u32;
+            return SpanEntry { owner, lo, len, ctxt };
         }
 
         let file_start = file.start_pos.0;
@@ -644,7 +682,8 @@ impl<'tcx> EncodeContext<'tcx> {
             _ => (Owner::File(file_index), 0),
         };
         let lo = (span.lo.0 - file_start).wrapping_sub(start) as i32;
-        SpanEntry { owner: Some((owner, file_index, start)), lo, len, ctxt }
+        let owner = self.links().span_owners.insert_full((owner, file_index, start)).0 as u32;
+        SpanEntry { owner, lo, len, ctxt }
     }
 
     fn require_source_file(&mut self, (owner, index, _): OwnerPlace) {
@@ -1254,12 +1293,12 @@ impl<'tcx> EncodeContext<'tcx> {
         links.new_refs[EXPORTS].fill(1);
         links.count_relocs();
         for reloc in &links.entry_relocs {
-            if reloc.table as usize != DEFS {
-                links.new_refs[reloc.table as usize][reloc.number as usize] += 1;
+            if reloc.table() != DEFS {
+                links.new_refs[reloc.table()][reloc.number() as usize] += 1;
             }
         }
         for span in links.spans.values() {
-            if let Some(ctxt) = span.ctxt {
+            if let Some(ctxt) = span.ctxt() {
                 links.new_refs[CONTEXTS][ctxt as usize] += 1;
             }
         }
@@ -1318,7 +1357,7 @@ impl<'tcx> EncodeContext<'tcx> {
                 match table as usize {
                     SYMBOLS => {}
                     SPANS => {
-                        if let Some(ctxt) = links.spans[i as usize].ctxt {
+                        if let Some(ctxt) = links.spans[i as usize].ctxt() {
                             links.release_new(CONTEXTS, ctxt, &mut zeros);
                         }
                     }
@@ -1354,8 +1393,8 @@ impl<'tcx> EncodeContext<'tcx> {
             }
             if let Some((_, range)) = place {
                 for reloc in &relocs[range] {
-                    if reloc.table as usize != DEFS {
-                        links.release_new(reloc.table as usize, reloc.number, &mut zeros);
+                    if reloc.table() != DEFS {
+                        links.release_new(reloc.table(), reloc.number(), &mut zeros);
                     }
                 }
             }
@@ -1380,7 +1419,7 @@ impl<'tcx> EncodeContext<'tcx> {
         let refs = &links.new_refs[SPANS];
         for (i, span) in links.spans.values().enumerate() {
             if links.incremental.is_none() || refs[i] > 0 {
-                places.extend(span.owner);
+                places.extend(links.span_owner(span));
             }
         }
         for place in places {
@@ -1533,6 +1572,17 @@ impl<'tcx> EncodeContext<'tcx> {
         refs.push(spans.refs.clone());
         merged.push(spans.merged);
         let owners = spans.owners;
+        // What only the numbering needed: freed here as the peak memory use of the whole
+        // compilation can be in the rest of linking.
+        links.spans = Default::default();
+        links.span_owners = Default::default();
+        links.symbols = Default::default();
+        links.types = Default::default();
+        links.predicates = Default::default();
+        links.contexts = Default::default();
+        links.expansions = Default::default();
+        links.allocs = Default::default();
+        links.new_refs = Default::default();
         phases.done("number spans and owners");
 
         // ---- Translations from the old and the temporary numbers to the final ones.
@@ -1567,8 +1617,8 @@ impl<'tcx> EncodeContext<'tcx> {
         };
         let patch_new = |data: &mut [u8], relocs: &[Reloc]| {
             for reloc in relocs {
-                if reloc.table as usize != DEFS {
-                    let number = merged[reloc.table as usize].new[reloc.number as usize];
+                if reloc.table() != DEFS {
+                    let number = merged[reloc.table()].new[reloc.number() as usize];
                     data[reloc.pos as usize..][..REF_LEN].copy_from_slice(&ref_bytes(number));
                 }
             }
@@ -1584,6 +1634,9 @@ impl<'tcx> EncodeContext<'tcx> {
                 }
             }
         }
+        if links.incremental.is_none() {
+            links.entry_relocs = Vec::new();
+        }
 
         let mut side = links.incremental.is_some().then(|| SideBuilder {
             old: old.as_ref().map(|old| Arc::clone(&old.files)),
@@ -1591,8 +1644,12 @@ impl<'tcx> EncodeContext<'tcx> {
         });
         let base = links.base;
         let mut directory_pos = 0;
+        let mut relocs = std::mem::take(&mut links.relocs);
         self.opaque.release(|out| {
-            patch_new(out, &links.relocs);
+            patch_new(out, &relocs);
+            if side.is_none() {
+                relocs = Vec::new();
+            }
             phases.done("patch new data");
             if let Some(incremental) = &links.incremental
                 && any_moved
@@ -1772,7 +1829,8 @@ impl<'tcx> EncodeContext<'tcx> {
 
             if let Some(side) = &mut side {
                 let incremental = links.incremental.as_ref().unwrap();
-                side.add_blocks(incremental, &links.relocs, base, old.as_ref(), &merged);
+                side.add_blocks(incremental, &relocs, base, old.as_ref(), &merged);
+                relocs = Vec::new();
                 side.refs = refs;
                 side.owners = owners
                     .iter()
@@ -1868,12 +1926,16 @@ impl<'tcx> EncodeContext<'tcx> {
         }
         // If definitions changed their order, all spans have to be sorted again.
         let in_order = owners.is_sorted_by_key(|owner| owner.key);
+        let mut owner_spans = vec![0u32; links.span_owners.len()];
         for (i, span) in links.spans.values().enumerate() {
-            if links.new_refs[SPANS][i] > 0
-                && let Some(place) = span.owner
-            {
+            if links.new_refs[SPANS][i] > 0 && span.owner != NONE {
+                owner_spans[span.owner as usize] += 1;
+            }
+        }
+        for (&place, &refs) in links.span_owners.iter().zip(&owner_spans) {
+            if refs > 0 {
                 let (key, row) = key_and_row(place);
-                owners.push(FinalOwner { key, row, refs: 1, old: NONE });
+                owners.push(FinalOwner { key, row, refs, old: NONE });
             }
         }
         // The old ones are first among the same keys.
@@ -1891,13 +1953,21 @@ impl<'tcx> EncodeContext<'tcx> {
             owner_numbers[owner.old as usize] = i as u32;
             owners_moved |= owner.old != i as u32;
         }
-        let find_owner = |place: Option<OwnerPlace>| match place {
-            Some(place) => {
+        // The final number of each of `links.span_owners`.
+        let owner_finals: Vec<u32> = links
+            .span_owners
+            .iter()
+            .zip(&owner_spans)
+            .map(|(&place, &refs)| {
+                if refs == 0 {
+                    return NONE;
+                }
                 let key = key_and_row(place).0;
                 owners.binary_search_by_key(&key, |owner| owner.key).unwrap() as u32
-            }
-            None => NO_OWNER,
-        };
+            })
+            .collect();
+        let find_owner =
+            |owner: u32| if owner == NONE { NO_OWNER } else { owner_finals[owner as usize] };
 
         // The spans that have to be put in their place: the new ones, and old ones whose position
         // can be different. Sorted by their final content.
@@ -1943,9 +2013,10 @@ impl<'tcx> EncodeContext<'tcx> {
             }
             events.extend(old.dead[SPANS].iter().map(|&i| (i, Event::Remove)));
         }
+        loose.reserve(links.spans.len());
         for (i, span) in links.spans.values().enumerate() {
             if links.new_refs[SPANS][i] > 0 {
-                let ctxt = span.ctxt.map_or(0, |ctxt| contexts.new[ctxt as usize]);
+                let ctxt = span.ctxt().map_or(0, |ctxt| contexts.new[ctxt as usize]);
                 loose.push(((find_owner(span.owner), span.lo, span.len, ctxt), false, i as u32));
             }
         }
@@ -1955,11 +2026,10 @@ impl<'tcx> EncodeContext<'tcx> {
         let mut old_refs = old.map_or(Vec::new(), |old| old.refs[SPANS].clone());
         let mut new: Vec<RawSpanKey> = Vec::new();
         let mut new_refs: Vec<u32> = Vec::new();
-        enum Place {
-            Old(usize),
-            New(usize),
-        }
-        let mut places: Vec<(bool, u32, Place)> = Vec::new();
+        // Each span with its place, 8 bytes: whether it is old in the high bit of the first, its
+        // index in the others; whether its place is in `new` in the high bit of the second.
+        const HIGH: u32 = 1 << 31;
+        let mut places: Vec<(u32, u32)> = Vec::with_capacity(loose.len());
         let mut last_owner = None;
         for group in loose.chunk_by(|a, b| a.0 == b.0) {
             let key = group[0].0;
@@ -2013,14 +2083,15 @@ impl<'tcx> EncodeContext<'tcx> {
                 .find(|&i| old_refs[range.start + i] > 0);
             let duplicates = if let Some(i) = same {
                 old_refs[range.start + i] += group_refs;
-                places.extend(
-                    group.iter().map(|&(_, is_old, j)| (is_old, j, Place::Old(range.start + i))),
-                );
+                let place = (range.start + i) as u32;
+                places
+                    .extend(group.iter().map(|&(_, is_old, j)| (j | (is_old as u32) << 31, place)));
                 group.len()
             } else {
                 events.push((position as u32, Event::Insert(new.len() as u32)));
+                let place = new.len() as u32 | HIGH;
                 places
-                    .extend(group.iter().map(|&(_, is_old, j)| (is_old, j, Place::New(new.len()))));
+                    .extend(group.iter().map(|&(_, is_old, j)| (j | (is_old as u32) << 31, place)));
                 new.push(key);
                 new_refs.push(group_refs);
                 group.len() - 1
@@ -2034,12 +2105,16 @@ impl<'tcx> EncodeContext<'tcx> {
             }
         }
 
+        drop(loose);
+
         let mut merged = merge(SPANS, old_len, new.len(), events);
         let inserted = std::mem::replace(&mut merged.new, vec![NONE; links.spans.len()]);
-        for (is_old, i, place) in places {
-            let number = match place {
-                Place::Old(i) => merged.old[i],
-                Place::New(i) => inserted[i],
+        for (i, place) in places {
+            let (is_old, i) = (i & HIGH != 0, i & !HIGH);
+            let number = if place & HIGH != 0 {
+                inserted[(place & !HIGH) as usize]
+            } else {
+                merged.old[place as usize]
             };
             if is_old {
                 merged.moved |= number != i;
@@ -2346,9 +2421,9 @@ impl SideBuilder {
         let mut rest_start = 0;
         let add_rest = |this: &mut Self, range: Range<usize>| {
             for reloc in &relocs[range] {
-                let table = reloc.table as usize;
+                let table = reloc.table();
                 if table != DEFS {
-                    let number = merged[table].new[reloc.number as usize] - first_number(table);
+                    let number = merged[table].new[reloc.number() as usize] - first_number(table);
                     this.rest_refs.push(pack_table_and_index(table, number));
                 }
             }
