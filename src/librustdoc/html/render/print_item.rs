@@ -2406,14 +2406,15 @@ fn item_fields(
             for (index, (field, struct_field)) in fields.enumerate() {
                 let field_name =
                     field.name.map_or_else(|| index.to_string(), |sym| sym.as_str().to_string());
-                links.push(Link::new(format!("structfield.{field_name}"), &field_name));
+                let id = cx.derive_id(format!("{typ}.{field_name}", typ = ItemType::StructField));
                 write!(
                     w,
-                    "<span id=\"structfield.{field_name}\" class=\"{item_type} section-header\">\
-                        <a href=\"#structfield.{field_name}\" class=\"anchor field\">§</a>\
+                    "<span id=\"{id}\" class=\"{item_type} section-header\">\
+                        <a href=\"#{id}\" class=\"anchor field\">§</a>\
                         <code>",
                     item_type = ItemType::StructField,
                 )?;
+                links.push(Link::new(id, &field_name));
                 render_attributes_in_code(w, field, "", cx)?;
                 write!(
                     w,

@@ -49,6 +49,7 @@ pub(crate) enum SidebarHeading {
     AssociatedTypes,
     AssociatedFunctions,
     Methods,
+    /// The `String` is the name of the type we're dereferencing to.
     Deref(String),
     TraitImplementations,
     AutoTraitImplementations,
