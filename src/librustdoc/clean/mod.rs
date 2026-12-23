@@ -32,7 +32,6 @@ pub(crate) mod utils;
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
-use std::mem;
 
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_attr_ir::{AttributeKind, DocAttribute, DocInline, find_attr};
@@ -1460,92 +1459,46 @@ pub(crate) fn clean_middle_assoc_item(assoc_item: &ty::AssocItem, cx: &mut DocCo
             ItemKind::AssocFunction(Box::new(AssocFunction { generics, decl, body }))
         }
         ty::AssocKind::Type { .. } => {
-            let my_name = assoc_item.name();
-
-            fn param_eq_arg(param: &GenericParamDef, arg: &GenericArg) -> bool {
-                match (&param.kind, arg) {
-                    (GenericParamDefKind::Type { .. }, GenericArg::Type(Type::Generic(ty)))
-                        if *ty == param.name =>
-                    {
-                        true
-                    }
-                    (GenericParamDefKind::Lifetime { .. }, GenericArg::Lifetime(Lifetime(lt)))
-                        if *lt == param.name =>
-                    {
-                        true
-                    }
-                    (GenericParamDefKind::Const { .. }, GenericArg::Const(c)) => match &**c {
-                        ConstantExpr::TypeSystem { expr } => **expr == *param.name.as_str(),
-                        _ => false,
-                    },
-                    _ => false,
-                }
-            }
-
-            let mut clauses = tcx.explicit_clauses_of(assoc_item.def_id).clauses;
-            if let ty::AssocContainer::Trait = assoc_item.container {
-                let bounds = tcx
-                    .explicit_item_bounds(assoc_item.def_id)
-                    .iter_identity_copied()
-                    .map(Unnormalized::skip_norm_wip);
-                clauses = tcx.arena.alloc_from_iter(bounds.chain(clauses.iter().copied()));
-            }
-            let mut generics = clean_ty_generics_inner(
-                cx,
-                tcx.generics_of(assoc_item.def_id),
-                ty::GenericClauses { parent: None, clauses },
-            );
+            let mut generics = clean_ty_generics(cx, assoc_item.def_id);
             simplify::move_bounds_to_generic_parameters(&mut generics);
 
             let (bounds, type_) = if let ty::AssocContainer::Trait = assoc_item.container {
-                // Move bounds that are (likely) directly attached to the associated type
-                // from the where-clause to the associated type.
-                // There is no guarantee that this is what the user actually wrote but we have
-                // no way of knowing.
-                let mut bounds: Vec<GenericBound> = Vec::new();
-                generics.where_predicates.retain_mut(|pred| match *pred {
-                    WherePredicate::BoundPredicate {
-                        ty:
-                            QPath(QPathData {
-                                ref assoc, ref self_type, trait_: Some(ref trait_), ..
-                            }),
-                        bounds: ref mut pred_bounds,
-                        ..
-                    } => {
-                        if assoc.name != my_name {
-                            return true;
+                let mut bounds = Vec::new();
+
+                // FIXME: Don't drop projections from other associated items on the floor in order
+                // to support associated item constraints (`TraitRef<Item: Bound>`) on the floor.
+                // Properly handling `associated_type_bounds` is sort of tracked in #126432 and
+                // #138604. Ideally, we would heavily refactor in this area: #113015.
+                tcx.explicit_item_bounds(assoc_item.def_id)
+                    .iter_identity_copied()
+                    .map(Unnormalized::skip_norm_wip)
+                    .filter(|(clause, _)| {
+                        let self_ty = match clause.kind().skip_binder() {
+                            ty::ClauseKind::Trait(clause) => clause.self_ty(),
+                            ty::ClauseKind::Projection(clause) => clause.self_ty(),
+                            ty::ClauseKind::TypeOutlives(ty::OutlivesClause(ty, _)) => ty,
+                            _ => return false,
+                        };
+                        let ty::Alias(_, alias) = self_ty.kind() else { return false };
+                        let ty::Projection { def_id } = alias.kind else { return false };
+                        assoc_item.def_id == def_id
+                    })
+                    .filter_map(|(clause, _)| clean_clause(clause.kind(), cx))
+                    .for_each(|pred| match pred {
+                        WherePredicate::BoundPredicate { bounds: mut pred_bounds, .. } => {
+                            bounds.append(&mut pred_bounds)
                         }
-                        if trait_.def_id() != assoc_item.container_id(tcx) {
-                            return true;
+                        WherePredicate::ProjectionPredicate { lhs, rhs } => {
+                            simplify::merge_bounds(
+                                tcx,
+                                &mut bounds,
+                                lhs.trait_.as_ref().unwrap().def_id(),
+                                lhs.assoc,
+                                &rhs,
+                            );
                         }
-                        if *self_type != SelfTy {
-                            return true;
-                        }
-                        match &assoc.args {
-                            GenericArgs::AngleBracketed { args, constraints } => {
-                                if !constraints.is_empty()
-                                    || generics
-                                        .params
-                                        .iter()
-                                        .zip(args.iter())
-                                        .any(|(param, arg)| !param_eq_arg(param, arg))
-                                {
-                                    return true;
-                                }
-                            }
-                            GenericArgs::Parenthesized { .. } => {
-                                // The only time this happens is if we're inside the rustdoc for Fn(),
-                                // which only has one associated type, which is not a GAT, so whatever.
-                            }
-                            GenericArgs::ReturnTypeNotation => {
-                                // Never move these.
-                            }
-                        }
-                        bounds.extend(mem::take(pred_bounds));
-                        false
-                    }
-                    _ => true,
-                });
+                        _ => {}
+                    });
 
                 bounds.retain(|b| {
                     // FIXME(sized-hierarchy): Always skip `MetaSized` bounds so that only `?Sized`
