@@ -1,15 +1,12 @@
-error[E0502]: cannot borrow `x[..]` as mutable because it is also borrowed as immutable
+error[E0510]: cannot mutably borrow `x[..]` in match guard
   --> $DIR/aggregate-eq-fake-borrows.rs:12:18
    |
 LL |     match x {
-   |           - immutable borrow occurs here
+   |           - value is immutable in match guard
 LL |         A if {
 LL |             let [ref mut first, ..] = x;
-   |                  ^^^^^^^^^^^^^ mutable borrow occurs here
-...
-LL |         } => 1,
-   |         - immutable borrow later used here
+   |                  ^^^^^^^^^^^^^ cannot mutably borrow
 
 error: aborting due to 1 previous error
 
-For more information about this error, try `rustc --explain E0502`.
+For more information about this error, try `rustc --explain E0510`.

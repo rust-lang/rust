@@ -6,14 +6,14 @@ fn main() {
     match v {
         deref!([true]) => {}
         _ if { v[0] = true; false } => {}
-        //~^ ERROR cannot borrow `v` as mutable because it is also borrowed as immutable
+        //~^ ERROR cannot mutably borrow `v` in match guard
         deref!([false]) => {}
         _ => {},
     }
     match v {
         [true] => {}
         _ if { v[0] = true; false } => {}
-        //~^ ERROR cannot borrow `v` as mutable because it is also borrowed as immutable
+        //~^ ERROR cannot mutably borrow `v` in match guard
         [false] => {}
         _ => {},
     }

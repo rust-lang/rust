@@ -17,7 +17,7 @@ fn main() {
 
         // The assignment would conflict with `x`'s borrow, so `x` can't be used thereafter.
         &mut [[ref x]] if { v[0][0] = true; true } || return => {}
-        //~^ ERROR: cannot borrow `*v` as mutable because it is also borrowed as immutable
+        //~^ ERROR: cannot mutably borrow `*v` in match guard
 
         // `x` could be used after the assignment; it would still point to the original `false`.
         &mut [[ref x]] if { v = empty; true } || return => { *x; }
