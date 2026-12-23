@@ -8,6 +8,8 @@ type LLVMRustOffloadMapperFn =
     for<'ll> unsafe extern "C" fn(Value<'ll>, Value<'ll>, *const Value<'ll>);
 type LLVMRustOffloadWrapImagesFn =
     for<'ll> unsafe extern "C" fn(Module<'ll>, *const c_char) -> bool;
+type LLVMRustLibOffloadEmbedImageFn =
+    for<'ll> unsafe extern "C" fn(Module<'ll>, *const c_char) -> bool;
 
 use rustc_session::config::host_tuple;
 use rustc_session::filesearch;
@@ -17,6 +19,7 @@ use crate::llvm;
 pub(crate) struct RustOffloadWrapper {
     LLVMRustOffloadMapper: LLVMRustOffloadMapperFn,
     LLVMRustOffloadWrapImages: LLVMRustOffloadWrapImagesFn,
+    LLVMRustLibOffloadEmbedImage: LLVMRustLibOffloadEmbedImageFn,
     // Keep the dynamic library loaded while the function pointers are used.
     _lib: libloading::Library,
 }
@@ -68,6 +71,14 @@ impl RustOffloadWrapper {
         unsafe { (self.LLVMRustOffloadWrapImages)(host_m, device_image_path.as_ptr()) }
     }
 
+    pub(crate) unsafe fn llvm_rust_liboffload_embed_image<'ll>(
+        &self,
+        host_m: Module<'ll>,
+        device_image_path: &CStr,
+    ) -> bool {
+        unsafe { (self.LLVMRustLibOffloadEmbedImage)(host_m, device_image_path.as_ptr()) }
+    }
+
     fn call_dynamic(
         sysroot: &rustc_session::config::Sysroot,
     ) -> Result<Self, RustOffloadLibraryError> {
@@ -78,10 +89,14 @@ impl RustOffloadWrapper {
             *unsafe { lib.get::<LLVMRustOffloadMapperFn>(b"LLVMRustOffloadMapper\0")? };
         let llvm_rust_offload_wrap_images =
             *unsafe { lib.get::<LLVMRustOffloadWrapImagesFn>(b"LLVMRustOffloadWrapImages\0")? };
+        let llvm_rust_liboffload_embed_image = *unsafe {
+            lib.get::<LLVMRustLibOffloadEmbedImageFn>(b"LLVMRustLibOffloadEmbedImage\0")?
+        };
 
         Ok(Self {
             LLVMRustOffloadMapper: llvm_rust_offload_wrapper,
             LLVMRustOffloadWrapImages: llvm_rust_offload_wrap_images,
+            LLVMRustLibOffloadEmbedImage: llvm_rust_liboffload_embed_image,
             _lib: lib,
         })
     }

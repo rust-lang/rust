@@ -35,7 +35,8 @@ use smallvec::SmallVec;
 use crate::abi::to_llvm_calling_convention;
 use crate::back::llvm_backend::ModuleRefs;
 use crate::back::write::to_llvm_code_model;
-use crate::builder::gpu_offload::{OffloadGlobals, OffloadKernelGlobals};
+use crate::builder::gpu_offload::OffloadGlobals;
+use crate::builder::gpu_offload::openmp::OpenMpKernelGlobals;
 use crate::callee::get_fn;
 use crate::debuginfo::metadata::apply_vcall_visibility_metadata;
 use crate::llvm::{self, FunctionSignature, Metadata, MetadataKindId, Module, Type, Value};
@@ -175,7 +176,7 @@ pub(crate) struct FullCx<'ll, 'tcx> {
     pub offload_globals: RefCell<Option<OffloadGlobals<'ll>>>,
 
     /// Cache of kernel-specific globals
-    pub offload_kernel_cache: RefCell<FxHashMap<String, OffloadKernelGlobals<'ll>>>,
+    pub offload_kernel_cache: RefCell<FxHashMap<String, OpenMpKernelGlobals<'ll>>>,
 }
 
 fn to_llvm_tls_model(tls_model: TlsModel) -> llvm::ThreadLocalMode {
