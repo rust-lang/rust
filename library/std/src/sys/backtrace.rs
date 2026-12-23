@@ -106,11 +106,20 @@ unsafe fn _print_fmt(fmt: &mut fmt::Formatter<'_>, print_fmt: PrintFmt) -> fmt::
                     // for now. Print until we see `__rust_begin_short_backtrace`.
                     if print_fmt == PrintFmt::Short {
                         if let Some(sym) = symbol.name().and_then(|s| s.as_str()) {
-                            if sym.as_bytes().array_windows().any(|w| w == b"__rust_end_short_backtrace") {
+                            if sym
+                                .as_bytes()
+                                .array_windows()
+                                .any(|w| w == b"__rust_end_short_backtrace")
+                            {
                                 print = true;
                                 return;
                             }
-                            if print && sym.as_bytes().array_windows().any(|w| w == b"__rust_begin_short_backtrace") {
+                            if print
+                                && sym
+                                    .as_bytes()
+                                    .array_windows()
+                                    .any(|w| w == b"__rust_begin_short_backtrace")
+                            {
                                 print = false;
                                 return;
                             }

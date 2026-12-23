@@ -3058,8 +3058,7 @@ impl<T: fmt::Display + ?Sized> SpecToString for T {
 #[inline]
 fn default_to_string<T: fmt::Display + ?Sized>(value: &T) -> String {
     let mut buf = String::new();
-    let mut formatter =
-        core::fmt::Formatter::new(&mut buf, core::fmt::FormattingOptions::new());
+    let mut formatter = core::fmt::Formatter::new(&mut buf, core::fmt::FormattingOptions::new());
     // Bypass format_args!() to avoid write_str with zero-length strs
     fmt::Display::fmt(value, &mut formatter)
         .expect("a Display implementation returned an error unexpectedly");
