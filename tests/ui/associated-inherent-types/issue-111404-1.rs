@@ -1,6 +1,6 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@ [current] compile-flags: -Znext-solver=coherence
+//@ [old] compile-flags: -Znext-solver=coherence
 //@ [next] compile-flags: -Znext-solver
 
 #![feature(inherent_associated_types)]
@@ -13,11 +13,11 @@ impl<'a> Foo<fn(&'a ())> {
 }
 
 fn bar(_: fn(Foo<for<'b> fn(Foo<fn(&'b ())>::Assoc)>::Assoc)) {}
-//[current]~^ ERROR mismatched types [E0308]
-//[current]~| ERROR mismatched types [E0308]
-//[current]~| ERROR higher-ranked subtype error
-//[current]~| ERROR higher-ranked subtype error
-//[current]~| ERROR higher-ranked subtype error
+//[old]~^ ERROR mismatched types [E0308]
+//[old]~| ERROR mismatched types [E0308]
+//[old]~| ERROR higher-ranked subtype error
+//[old]~| ERROR higher-ranked subtype error
+//[old]~| ERROR higher-ranked subtype error
 //[next]~^^^^^^ ERROR type mismatch resolving
 
 fn main() {}

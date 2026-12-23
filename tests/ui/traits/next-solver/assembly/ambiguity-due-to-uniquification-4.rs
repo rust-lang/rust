@@ -1,5 +1,5 @@
-//@ revisions: current next
-//@[current] compile-flags: -Znext-solver=coherence
+//@ revisions: old next
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@ ignore-compare-mode-next-solver (explicit revisions)
 //@[next] check-pass
@@ -16,7 +16,7 @@ pub trait Trait<'a> {
 }
 
 pub fn f<'a, 'b, T: Trait<'a> + Trait<'b>>(v: <T as Trait<'a>>::Type) {}
-//[current]~^ ERROR type annotations needed
-//[current]~| ERROR type annotations needed
+//[old]~^ ERROR type annotations needed
+//[old]~| ERROR type annotations needed
 
 fn main() {}

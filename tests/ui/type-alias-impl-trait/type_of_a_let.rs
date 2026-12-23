@@ -1,6 +1,6 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[next] check-pass
 
@@ -21,8 +21,8 @@ fn foo1() -> (u32, Foo) {
 fn foo2() -> (u32, Foo) {
     let x: Foo = 22_u32;
     let y: Foo = x;
-    same_type((x, y)); //[current]~ ERROR use of moved value
-    (y, todo!()) //[current]~ ERROR use of moved value
+    same_type((x, y)); //[old]~ ERROR use of moved value
+    (y, todo!()) //[old]~ ERROR use of moved value
 }
 
 fn same_type<T>(x: (T, T)) {}

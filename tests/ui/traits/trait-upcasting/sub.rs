@@ -1,7 +1,7 @@
 //@ check-pass
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 // Verify that the unsize goal can cast a higher-ranked trait goal to

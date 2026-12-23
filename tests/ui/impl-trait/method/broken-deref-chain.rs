@@ -1,6 +1,6 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[next] check-pass
 
@@ -41,7 +41,7 @@ fn trait_method() -> impl Trait {
         let x = Foo(Default::default(), trait_method());
         x.trait_method();
         let _: Foo<i32, _> = x; // Test that we did not apply the deref step
-        //[current]~^ ERROR mismatched types
+        //[old]~^ ERROR mismatched types
     }
     1i32
 }

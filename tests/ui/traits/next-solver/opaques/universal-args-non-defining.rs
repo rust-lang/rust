@@ -1,7 +1,7 @@
 //@ check-pass
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 // The recursive call to `foo` results in the opaque type use `opaque<U, T> = ?unconstrained`.

@@ -1,8 +1,8 @@
 //@ check-pass
 //@ compile-flags: --crate-type=lib
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 // Since #120752, also get alias-bound candidates from a nested self-type, so prefering

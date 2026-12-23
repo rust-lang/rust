@@ -1,8 +1,8 @@
 //@ edition: 2021
 //@ build-pass
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 fn constrain<T: AsyncFnOnce()>(t: T) -> T {

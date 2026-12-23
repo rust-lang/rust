@@ -1,9 +1,9 @@
 // Tests that using fulfillment in the trait solver means that we detect that a
 // method is impossible, leading to no ambiguity.
 //@ check-pass
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 #[derive(Default)]

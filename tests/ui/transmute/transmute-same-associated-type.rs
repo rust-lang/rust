@@ -1,7 +1,7 @@
 //! Verify transmuting is allowed when `Src` and `Dst` are the same associated type.
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@ [current] compile-flags: -Znext-solver=coherence
+//@ [old] compile-flags: -Znext-solver=coherence
 //@ [next] compile-flags: -Znext-solver
 //@ check-pass
 

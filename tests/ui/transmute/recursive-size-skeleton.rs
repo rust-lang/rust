@@ -3,9 +3,9 @@
 // through a normalizing type alias used to recurse without bound and
 // blow the stack. We now bail out via the recursion limit and emit a
 // regular error instead of ICE-ing.
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@ [current] compile-flags: -Znext-solver=coherence
+//@ [old] compile-flags: -Znext-solver=coherence
 //@ [next] compile-flags: -Znext-solver
 use std::mem::transmute;
 

@@ -1,10 +1,10 @@
 #![crate_type = "rlib"]
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
 //@ edition: 2021
-//@[current] known-bug: #155151
-//@[current] check-fail
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] known-bug: #155151
+//@[old] check-fail
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[next] check-pass
 

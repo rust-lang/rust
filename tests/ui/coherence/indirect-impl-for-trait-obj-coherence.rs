@@ -1,9 +1,9 @@
-//@ revisions: current next
-//@[current] compile-flags: -Znext-solver=coherence
+//@ revisions: old next
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] check-pass
-//@[current] known-bug: #57893
+//@[old] check-pass
+//@[old] known-bug: #57893
 
 // Should fail. Because we see an impl that uses a certain associated type, we
 // type-check assuming that impl is used. However, this conflicts with the

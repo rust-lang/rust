@@ -1,5 +1,5 @@
-//@ revisions: current next
-//@[current] compile-flags: -Znext-solver=coherence
+//@ revisions: old next
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@ ignore-compare-mode-next-solver (explicit revisions)
 //@[next] check-pass
@@ -16,7 +16,7 @@ fn mk<T>() -> T {
 fn add() -> impl Sized {
     let unconstrained = if false {
         add() + 1
-        //[current]~^ ERROR: cannot add `{integer}` to `impl Sized`
+        //[old]~^ ERROR: cannot add `{integer}` to `impl Sized`
     } else {
         let with_infer = mk();
         let _ = with_infer + 1;
@@ -30,7 +30,7 @@ fn mul_assign() -> impl Sized {
     if false {
         let mut temp = mul_assign();
         temp *= 2;
-        //[current]~^ ERROR binary assignment operation `*=` cannot be applied to type `impl Sized`
+        //[old]~^ ERROR binary assignment operation `*=` cannot be applied to type `impl Sized`
     }
 
     let mut with_infer = mk();
@@ -56,7 +56,7 @@ impl<T: DerefMut> DerefMut for DerefWrapper<T> {
 fn explicit_deref() -> DerefWrapper<impl Sized> {
     if false {
         let _rarw = &*explicit_deref();
-        //[current]~^ ERROR type `DerefWrapper<impl Sized>` cannot be dereferenced
+        //[old]~^ ERROR type `DerefWrapper<impl Sized>` cannot be dereferenced
 
         let mut with_infer = DerefWrapper(mk());
         let _rarw = &*with_infer;
@@ -68,7 +68,7 @@ fn explicit_deref() -> DerefWrapper<impl Sized> {
 fn explicit_deref_mut() -> DerefWrapper<impl Sized> {
     if false {
         *explicit_deref_mut() = 1;
-        //[current]~^ ERROR type `DerefWrapper<impl Sized>` cannot be dereferenced
+        //[old]~^ ERROR type `DerefWrapper<impl Sized>` cannot be dereferenced
 
         let mut with_infer = DerefWrapper(Default::default());
         *with_infer = 1;
@@ -93,7 +93,7 @@ impl<T: IndexMut<U>, U> IndexMut<U> for IndexWrapper<T> {
 fn explicit_index() -> IndexWrapper<impl Sized> {
     if false {
         let _y = explicit_index()[0];
-        //[current]~^ ERROR the type `impl Sized` cannot be indexed by `_`
+        //[old]~^ ERROR the type `impl Sized` cannot be indexed by `_`
 
         let with_infer = IndexWrapper(Default::default());
         let _y = with_infer[0];
@@ -105,7 +105,7 @@ fn explicit_index() -> IndexWrapper<impl Sized> {
 fn explicit_index_mut() -> IndexWrapper<impl Sized> {
     if false {
         explicit_index_mut()[0] = 1;
-        //[current]~^ ERROR the type `impl Sized` cannot be indexed by `_`
+        //[old]~^ ERROR the type `impl Sized` cannot be indexed by `_`
 
         let mut with_infer = IndexWrapper(Default::default());
         with_infer[0] = 1;

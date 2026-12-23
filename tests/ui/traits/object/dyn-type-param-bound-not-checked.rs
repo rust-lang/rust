@@ -1,10 +1,10 @@
 //@ check-pass
 // Protection against a naive fix for #152607
 
-//@ revisions: current next
+//@ revisions: old next
 
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 trait Trait<T: Sized> {}

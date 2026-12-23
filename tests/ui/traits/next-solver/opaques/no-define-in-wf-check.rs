@@ -1,6 +1,6 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[next] check-pass
 
@@ -20,7 +20,7 @@ mod ex1 {
     type Tait1 = impl Sized;
     #[define_opaque(Tait1)]
     fn foo(x: Tait1) -> impl Sized {
-        //[current]~^ ERROR item does not constrain `ex1::Tait1::{opaque#0}`
+        //[old]~^ ERROR item does not constrain `ex1::Tait1::{opaque#0}`
         let () = x;
     }
 }
@@ -30,7 +30,7 @@ mod ex2 {
     type Tait2 = impl Sized;
     #[define_opaque(Tait1, Tait2)]
     fn foo(x: Tait1) -> Tait2 {
-        //[current]~^ ERROR item does not constrain `ex2::Tait1::{opaque#0}`
+        //[old]~^ ERROR item does not constrain `ex2::Tait1::{opaque#0}`
         let () = x;
     }
 }
@@ -42,7 +42,7 @@ mod ex3 {
     type Tait2 = impl Something<Tait1>;
     #[define_opaque(Tait1, Tait2)]
     fn foo(x: Tait1) -> Tait2 {
-        //[current]~^ ERROR item does not constrain `ex3::Tait1::{opaque#0}`
+        //[old]~^ ERROR item does not constrain `ex3::Tait1::{opaque#0}`
         let () = x;
     }
 }
@@ -63,7 +63,7 @@ mod ex4 {
     type Tait2 = impl Trait<(), Assoc = impl Trait<Tait1>>;
     #[define_opaque(Tait1, Tait2)]
     fn foo(x: Tait1) -> Tait2 {
-        //[current]~^ ERROR item does not constrain `ex4::Tait1::{opaque#0}`
+        //[old]~^ ERROR item does not constrain `ex4::Tait1::{opaque#0}`
         let () = x;
     }
 }

@@ -1,6 +1,6 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[next] check-pass
 #![feature(type_alias_impl_trait)]
@@ -20,7 +20,7 @@ fn bar(b: bool) -> Bar {
         vec![42_i32]
     } else {
         std::iter::empty().collect()
-        //[current]~^ ERROR  a value of type `Bar` cannot be built from an iterator over elements of type `_`
+        //[old]~^ ERROR  a value of type `Bar` cannot be built from an iterator over elements of type `_`
     };
     x
 }

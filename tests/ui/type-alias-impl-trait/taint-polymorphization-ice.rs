@@ -1,6 +1,6 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[next] check-pass
 //@ compile-flags: -Zvalidate-mir -Zinline-mir=yes
@@ -17,7 +17,7 @@ fn set(x: &mut isize) -> isize {
 
 #[define_opaque(Two)]
 fn d(x: Two) {
-    let c1 = || set(x); //[current]~ ERROR: expected generic lifetime parameter, found `'_`
+    let c1 = || set(x); //[old]~ ERROR: expected generic lifetime parameter, found `'_`
     c1;
 }
 

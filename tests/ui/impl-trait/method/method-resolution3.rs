@@ -2,9 +2,9 @@
 //! with both `Bar<u32>` and `Bar<i32>` (in isolation), so we bail
 //! out with ambiguity.
 
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 struct Bar<T>(T);

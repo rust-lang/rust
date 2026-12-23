@@ -1,6 +1,6 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 // Regression test for trait-system-refactor-initiative#159.  We need to make sure
@@ -17,7 +17,7 @@ fn foo<T>(x: T) -> (Box<dyn Any>, impl Sized) {
     //~^ ERROR the parameter type `T` may not live long enough
     //~| ERROR the parameter type `T` may not live long enough
     //~| ERROR the parameter type `T` may not live long enough
-    //[current]~| ERROR the parameter type `T` may not live long enough
+    //[old]~| ERROR the parameter type `T` may not live long enough
 }
 
 fn main() {

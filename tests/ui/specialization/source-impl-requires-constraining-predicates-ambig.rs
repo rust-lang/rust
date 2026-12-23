@@ -1,11 +1,11 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[next] check-pass
-//@[current] known-bug: #132519
-//@[current] failure-status: 101
-//@[current] dont-check-compiler-stderr
+//@[old] known-bug: #132519
+//@[old] failure-status: 101
+//@[old] dont-check-compiler-stderr
 
 // Tests that rebasing from the concrete impl to the default impl also processes the
 // `[u32; 0]: IntoIterator<Item = ?U>` predicate to constrain the `?U` impl arg.

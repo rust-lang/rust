@@ -1,9 +1,9 @@
 // Another example from issue #84660, this time weaponized as a safe transmute: an opaque type in an
 // impl header being accepted was used to create unsoundness.
 
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 #![feature(type_alias_impl_trait)]
@@ -24,7 +24,7 @@ impl<In, Out> Trait<Bar, In> for Out {
     #[define_opaque(Bar)]
     fn convert(_i: In) -> Self::Out {
         //[next]~^  ERROR: type annotations needed
-        //[current]~^^ ERROR: item does not constrain `Bar::{opaque#0}`
+        //[old]~^^ ERROR: item does not constrain `Bar::{opaque#0}`
         unreachable!();
     }
 }

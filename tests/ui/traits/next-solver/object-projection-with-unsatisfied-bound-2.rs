@@ -1,5 +1,5 @@
-//@ revisions: current next
-//@[current] compile-flags: -Znext-solver=coherence
+//@ revisions: old next
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@ ignore-compare-mode-next-solver (explicit revisions)
 
@@ -19,13 +19,13 @@ struct Bar<T: Foo + ?Sized> {
 }
 
 impl<T: Foo> Bar<dyn Callback<T>> {
-    //[current]~^ ERROR: the trait bound `(dyn Callback<T> + 'static): Foo` is not satisfied
+    //[old]~^ ERROR: the trait bound `(dyn Callback<T> + 'static): Foo` is not satisfied
     //[next]~^^ ERROR: the trait bound `(dyn Callback<T, Output = ()> + 'static): Foo` is not satisfied
     fn event(&self) {
-        //[current]~^ ERROR: the trait bound `(dyn Callback<T> + 'static): Foo` is not satisfied
+        //[old]~^ ERROR: the trait bound `(dyn Callback<T> + 'static): Foo` is not satisfied
         //[next]~^^ ERROR: the trait bound `(dyn Callback<T, Output = ()> + 'static): Foo` is not satisfied
         (self.callback)(any(), any());
-        //[current]~^ ERROR: the trait bound `(dyn Callback<T> + 'static): Foo` is not satisfied
+        //[old]~^ ERROR: the trait bound `(dyn Callback<T> + 'static): Foo` is not satisfied
         //[next]~^^ ERROR: the trait bound `(dyn Callback<T, Output = ()> + 'static): Foo` is not satisfied
         //~| ERROR: expected function
     }

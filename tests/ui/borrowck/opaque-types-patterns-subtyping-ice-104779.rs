@@ -1,6 +1,6 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[next] check-pass
 
@@ -19,11 +19,11 @@ fn foo() -> impl Sized {
 //~^ WARN function cannot return without recursing
     loop {
         match foo() {
-        //[current]~^ ERROR higher-ranked subtype error
-        //[current]~^^ ERROR higher-ranked subtype error
+        //[old]~^ ERROR higher-ranked subtype error
+        //[old]~^^ ERROR higher-ranked subtype error
             Subtype::Bar => (),
-            //[current]~^ ERROR higher-ranked subtype error
-            //[current]~^^ ERROR higher-ranked subtype error
+            //[old]~^ ERROR higher-ranked subtype error
+            //[old]~^^ ERROR higher-ranked subtype error
             Supertype::Var(x) => {}
         }
     }

@@ -1,10 +1,10 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] compile-flags: -Znext-solver=coherence
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
-//@[current] known-bug: #125014
-//@[current] failure-status: 101
-//@[current] dont-check-compiler-stderr
+//@[old] known-bug: #125014
+//@[old] failure-status: 101
+//@[old] dont-check-compiler-stderr
 
 // Tests that we don't ICE when a `default type` is potentially used as a self-type in an impl.
 // Regression for #125014.
