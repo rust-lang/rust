@@ -64,9 +64,8 @@ fn get_function_kind<'tcx>(
     func_ty: Ty<'tcx>,
 ) -> InterpResult<'tcx, NextInstrKind> {
     use NextInstrKind::*;
-    let callee_def_id = match func_ty.kind() {
-        ty::FnDef(def_id, _args) => *def_id,
-        _ => return interp_ok(MaybeAtomic(ActionKind::Load)), // we don't know the callee, might be pthread_join
+    let ty::FnDef(callee_def_id, _) = func_ty.kind() else {
+        return interp_ok(MaybeAtomic(ActionKind::Load)); // we don't know the callee, might be pthread_join
     };
     let Some(intrinsic_def) = ecx.tcx.intrinsic(callee_def_id) else {
         if ecx.tcx.is_foreign_item(callee_def_id) {

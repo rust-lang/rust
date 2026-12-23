@@ -5,7 +5,7 @@ use genmc_sys::{
     CasOutcome, EstimationResult, GENMC_GLOBAL_ADDRESSES_MASK, GenmcHandlerResult, GenmcScalar,
     MemOrdering, MiriGenmcInterface, RMWBinOp, RmwOutcome, UniquePtr, create_genmc_driver_handle,
 };
-use rustc_abi::{Align, Size};
+use rustc_abi::{Align, Signedness, Size};
 use rustc_const_eval::interpret::{AllocId, InterpCx, InterpResult, interp_ok};
 use rustc_data_structures::fx::FxHashMap;
 use rustc_middle::{throw_ub_format, throw_unsup_format};

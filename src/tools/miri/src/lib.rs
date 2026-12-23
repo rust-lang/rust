@@ -14,6 +14,7 @@
 #![feature(array_try_from_fn)]
 #![feature(clamp_to)]
 #![feature(rustc_private)]
+#![feature(default_field_values)]
 #![feature(dirfd)]
 #![feature(f16)]
 #![feature(float_gamma)]
@@ -33,6 +34,7 @@
 #![feature(derive_coerce_pointee)]
 #![feature(arbitrary_self_types)]
 #![feature(macro_metavar_expr)]
+#![feature(macro_metavar_expr_concat)]
 #![feature(uint_carryless_mul)]
 #![feature(rename_noreplace)]
 // Configure clippy and other lints
@@ -56,6 +58,7 @@
     clippy::len_zero,
     clippy::while_let_loop,
     clippy::new_instead_of_clear,
+    clippy::needless_late_init,
     // We are not implementing queries here so it's fine
     rustc::potential_query_instability,
 )]
@@ -120,6 +123,7 @@ pub use rustc_const_eval::interpret::*;
 pub use rustc_const_eval::interpret::{self, Provenance as _};
 use rustc_data_structures::either::Either;
 use rustc_log::tracing::{self, info, trace, warn};
+use rustc_middle::ty::TyCtxt;
 use rustc_span::{bug, span_bug};
 
 #[cfg(all(feature = "native-lib", unix))]
@@ -179,10 +183,13 @@ pub use crate::machine::{
 };
 pub use crate::meta_obj::{EvalContextExt as _, MetaObj};
 pub use crate::operator::EvalContextExt as _;
-pub use crate::provenance_gc::{EvalContextExt as _, LiveAllocs, VisitProvenance, VisitWith};
+pub use crate::provenance_gc::{
+    EvalContextExt as _, LiveAllocs, ProvenanceGcState, VisitProvenance, VisitWith,
+};
 pub use crate::shims::EmulateItemResult;
 pub use crate::shims::cpu_affinity::MAX_CPUS;
 pub use crate::shims::env::{EnvVars, EvalContextExt as _};
+pub use crate::shims::extern_static::EvalContextExt as _;
 pub use crate::shims::foreign_items::{DynSym, EvalContextExt as _};
 pub use crate::shims::io_error::{EvalContextExt as _, IoError, LibcError};
 pub use crate::shims::os_str::EvalContextExt as _;

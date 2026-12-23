@@ -14,7 +14,6 @@ use ::std::prelude::rust_2015::*;
 
 use std::autodiff::{autodiff_forward, autodiff_reverse};
 
-#[rustc_autodiff]
 pub fn f1(x: &[f64], y: f64) -> f64 {
 
 
@@ -38,7 +37,6 @@ pub fn df1(x: &[f64], bx_0: &[f64], y: f64) -> (f64, f64) {
     ::core::intrinsics::autodiff(f1 as fn(_: &[f64], _: f64) -> f64, df1,
         (x, bx_0, y))
 }
-#[rustc_autodiff]
 pub fn f2(x: &[f64], y: f64) -> f64 {
     ::core::panicking::unimplemented_default_msg()
 }
@@ -47,7 +45,6 @@ pub fn df2(x: &[f64], bx_0: &[f64], y: f64) -> f64 {
     ::core::intrinsics::autodiff(f2 as fn(_: &[f64], _: f64) -> f64, df2,
         (x, bx_0, y))
 }
-#[rustc_autodiff]
 pub fn f3(x: &[f64], y: f64) -> f64 {
     ::core::panicking::unimplemented_default_msg()
 }
@@ -56,11 +53,9 @@ pub fn df3(x: &[f64], bx_0: &[f64], y: f64) -> f64 {
     ::core::intrinsics::autodiff(f3 as fn(_: &[f64], _: f64) -> f64, df3,
         (x, bx_0, y))
 }
-#[rustc_autodiff]
 pub fn f4() {}
 #[rustc_autodiff(Forward, 1, None)]
 pub fn df4() -> () { ::core::intrinsics::autodiff(f4 as fn(), df4, ()) }
-#[rustc_autodiff]
 pub fn f5(x: &[f64], y: f64) -> f64 {
     ::core::panicking::unimplemented_default_msg()
 }
@@ -80,7 +75,6 @@ pub fn df5_rev(x: &[f64], dx_0: &mut [f64], y: f64, dret: f64) -> f64 {
         (x, dx_0, y, dret))
 }
 struct DoesNotImplDefault;
-#[rustc_autodiff]
 pub fn f6() -> DoesNotImplDefault {
     ::core::panicking::unimplemented_default_msg()
 }
@@ -88,14 +82,12 @@ pub fn f6() -> DoesNotImplDefault {
 pub fn df6() -> DoesNotImplDefault {
     ::core::intrinsics::autodiff(f6 as fn() -> DoesNotImplDefault, df6, ())
 }
-#[rustc_autodiff]
 pub fn f7(x: f32) -> () {}
 #[rustc_autodiff(Forward, 1, Const, None)]
 pub fn df7(x: f32) -> () {
     ::core::intrinsics::autodiff(f7 as fn(_: f32) -> (), df7, (x,))
 }
 #[no_mangle]
-#[rustc_autodiff]
 fn f8(x: &f32) -> f32 { ::core::panicking::unimplemented_default_msg() }
 #[rustc_autodiff(Forward, 4, Dual, Dual)]
 fn f8_3(x: &f32, bx_0: &f32, bx_1: &f32, bx_2: &f32, bx_3: &f32)
@@ -114,7 +106,6 @@ fn f8_1(x: &f32, bx_0: &f32) -> f32 {
     ::core::intrinsics::autodiff(f8 as fn(_: &f32) -> f32, f8_1, (x, bx_0))
 }
 pub fn f9() {
-    #[rustc_autodiff]
     fn inner(x: f32) -> f32 { x * x }
     #[rustc_autodiff(Forward, 1, Dual, Dual)]
     fn d_inner_2(x: f32, bx_0: f32) -> (f32, f32) {
@@ -127,7 +118,6 @@ pub fn f9() {
             (x, bx_0))
     }
 }
-#[rustc_autodiff]
 pub fn f10<T: std::ops::Mul<Output = T> + Copy>(x: &T) -> T { *x * *x }
 #[rustc_autodiff(Reverse, 1, Duplicated, Active)]
 pub fn d_square<T: std::ops::Mul<Output = T> +

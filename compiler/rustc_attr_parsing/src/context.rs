@@ -253,6 +253,7 @@ attribute_parsers!(
         Single<RustcDummyParser>,
         Single<RustcDumpDefPathParser>,
         Single<RustcDumpSymbolNameParser>,
+        Single<RustcDumpTargetParser>,
         Single<RustcIfThisChangedParser>,
         Single<RustcIntrinsicParser>,
         Single<RustcLegacyConstGenericsParser>,
