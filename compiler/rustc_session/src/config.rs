@@ -305,6 +305,8 @@ pub enum AutoDiff {
     /// Enzyme's loose type debug helper (can cause incorrect gradients!!)
     /// Usable in cases where Enzyme errors with `can not deduce type of X`.
     LooseTypes,
+    /// Increases memory usage in exchange for potentially turning it into a fixed size alloc.
+    MaxCache,
     /// Runs Enzyme's aggressive inlining
     Inline,
     /// Disable Type Tree
