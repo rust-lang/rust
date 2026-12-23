@@ -3810,14 +3810,15 @@ fn add_static_crate(
         return;
     }
 
-    let dst = tmpdir.join(cratepath.file_name().unwrap());
+    // Use the stable crate ID to disambiguate rlibs with identical filenames.
+    let crate_name = crate_info.crate_name[&cnum];
+    let stable_crate_id = crate_info.stable_crate_id[&cnum];
+    let dst = tmpdir.join(format!("lib{crate_name}-{stable_crate_id:x}.rlib"));
     let name = cratepath.file_name().unwrap().to_str().unwrap();
     let name = &name[3..name.len() - 5]; // chop off lib/.rlib
     let bundled_lib_file_names = bundled_lib_file_names.clone();
 
     sess.prof.generic_activity_with_arg("link_altering_rlib", name).run(|| {
-        let upstream_rust_objects_already_included =
-            are_upstream_rust_objects_already_included(sess);
         let is_builtins = sess.target.no_builtins || !crate_info.is_no_builtins.contains(&cnum);
 
         let mut archive = archive_builder_builder.new_archive_builder(sess);
@@ -3832,10 +3833,7 @@ fn add_static_crate(
                 // file, then we don't need the object file as it's part of the
                 // LTO module. Note that `#![no_builtins]` is excluded from LTO,
                 // though, so we let that object file slide.
-                if upstream_rust_objects_already_included
-                    && entry_kind == ArchiveEntryKind::RustObj
-                    && is_builtins
-                {
+                if entry_kind == ArchiveEntryKind::RustObj && is_builtins {
                     return true;
                 }
 
