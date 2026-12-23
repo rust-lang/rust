@@ -1433,11 +1433,13 @@ fn confirm_coroutine_candidate<'cx, 'tcx>(
     let tcx = selcx.tcx();
 
     let coroutine_def_id = tcx.require_lang_item(LangItem::Coroutine, obligation.cause.span);
+    let region = obligation.predicate.trait_ref(tcx).args.region_at(1); // Coroutine<'a, R>
 
     let (trait_ref, yield_ty, return_ty) = super::util::coroutine_trait_ref_and_outputs(
         tcx,
         coroutine_def_id,
         obligation.predicate.self_ty(),
+        region,
         coroutine_sig,
     );
 

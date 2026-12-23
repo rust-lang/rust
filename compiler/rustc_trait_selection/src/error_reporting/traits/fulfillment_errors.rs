@@ -4097,7 +4097,9 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
 
         let mut not_tupled = false;
 
-        let found = match found_trait_ref.args.type_at(1).kind() {
+        // We take the last type because coroutines have a region as an arg before the input.
+        let found_ty = found_trait_ref.args.types().last().unwrap();
+        let found = match found_ty.kind() {
             ty::Tuple(tys) => vec![ArgKind::empty(); tys.len()],
             _ => {
                 not_tupled = true;
@@ -4105,7 +4107,8 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
             }
         };
 
-        let expected_ty = expected_trait_ref.args.type_at(1);
+        // We take the last type because coroutines have a region as an arg before the input.
+        let expected_ty = found_trait_ref.args.types().last().unwrap();
         let expected = match expected_ty.kind() {
             ty::Tuple(tys) => {
                 tys.iter().map(|t| ArgKind::from_expected_ty(t, Some(span))).collect()

@@ -12,7 +12,7 @@ use std::{
 };
 
 pub struct Ready<T>(Option<T>);
-impl<T: Unpin> Coroutine<()> for Ready<T> {
+impl<'a, T: 'a + Unpin> Coroutine<'a, ()> for Ready<T> {
     type Return = T;
     type Yield = ();
     fn resume(mut self: Pin<&mut Self>, _args: ()) -> CoroutineState<(), T> {
@@ -25,7 +25,7 @@ pub fn make_gen1<T>(t: T) -> Ready<T> {
 
 fn require_send(_: impl Send) {}
 
-fn make_non_send_coroutine() -> impl Coroutine<Return = Arc<RefCell<i32>>> {
+fn make_non_send_coroutine() -> impl for<'a> Coroutine<'a, Return = Arc<RefCell<i32>>> {
     make_gen1(Arc::new(RefCell::new(0)))
 }
 
@@ -38,13 +38,13 @@ fn test1() {
     //~^ ERROR coroutine cannot be sent between threads
 }
 
-pub fn make_gen2<T>(t: T) -> impl Coroutine<Return = T> {
+pub fn make_gen2<T>(t: T) -> impl for<'a> Coroutine<'a, Return = T> {
     #[coroutine] || {
         yield;
         t
     }
 }
-fn make_non_send_coroutine2() -> impl Coroutine<Return = Arc<RefCell<i32>>> {
+fn make_non_send_coroutine2() -> impl for<'a> Coroutine<'a, Return = Arc<RefCell<i32>>> {
     make_gen2(Arc::new(RefCell::new(0)))
 }
 

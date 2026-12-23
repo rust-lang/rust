@@ -3,7 +3,7 @@
 
 use std::ops::Coroutine;
 
-fn across() -> impl Coroutine {
+fn across() -> impl for<'a> Coroutine<'a> {
     #[coroutine]
     move || {
         let b: [u8] = *(Box::new([]) as Box<[u8]>);

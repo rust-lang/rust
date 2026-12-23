@@ -5,7 +5,7 @@
 
 use std::ops::Coroutine;
 
-fn test(a: impl for<'a> Coroutine<&'a mut bool>) {}
+fn test(a: impl for<'a> Coroutine<'a, &'a mut bool>) {}
 
 fn main() {
     let gen = #[coroutine] |arg: &mut bool| {
