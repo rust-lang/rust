@@ -114,6 +114,8 @@ fn typetree_from_ty_impl_inner<'tcx>(
     }
     visited.push(ty);
 
+    let typing_env = ty::TypingEnv::fully_monomorphized();
+
     let tree = match ty.kind() {
         // Direct slices are handled by `handle_indirection`. This arm describes a slice tail while
         // recursing through a prefixed DST, so its caller can add the field offset.
@@ -149,7 +151,7 @@ fn typetree_from_ty_impl_inner<'tcx>(
                         typetree_from_ty_impl_inner(tcx, tuple_ty, depth + 1, visited, false);
 
                     let element_layout = tcx
-                        .layout_of(ty::TypingEnv::fully_monomorphized().as_query_input(tuple_ty))
+                        .layout_of(typing_env.as_query_input(tuple_ty))
                         .ok()
                         .map(|layout| layout.size.bytes_usize())
                         .unwrap_or(0);
@@ -170,8 +172,7 @@ fn typetree_from_ty_impl_inner<'tcx>(
             }
         }
         ty::Adt(adt_def, args) if adt_def.is_struct() => {
-            let struct_layout =
-                tcx.layout_of(ty::TypingEnv::fully_monomorphized().as_query_input(ty));
+            let struct_layout = tcx.layout_of(typing_env.as_query_input(ty));
             if let Ok(layout) = struct_layout {
                 let mut types = Vec::new();
 
