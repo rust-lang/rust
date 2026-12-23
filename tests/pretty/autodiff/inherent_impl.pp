@@ -24,7 +24,6 @@ trait MyTrait {
 }
 
 impl MyTrait for Foo {
-    #[rustc_autodiff]
     fn f(&self, x: f64) -> f64 {
         self.a * 0.25 * (x * x - 1.0 - 2.0 * x.ln())
     }

@@ -1817,7 +1817,7 @@ fn codegen_autodiff<'ll, 'tcx>(
     let val_arr = get_args_from_tuple(bx, args[2], fn_diff);
     let diff_symbol = symbol_name_for_instance_in_crate(tcx, fn_diff, LOCAL_CRATE);
 
-    let Some(Some(mut diff_attrs)) =
+    let Some(mut diff_attrs) =
         find_attr!(tcx, fn_diff.def_id(), RustcAutodiff(attr) => attr.clone())
     else {
         bug!("could not find autodiff attrs")

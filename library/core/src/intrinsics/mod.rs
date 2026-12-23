@@ -3280,7 +3280,6 @@ pub const fn copysign<T: bounds::FloatPrimitive>(x: T, y: T) -> T {
 /// expands to:
 ///
 /// ```rust,ignore (macro example)
-/// #[rustc_autodiff]
 /// #[inline(never)]
 /// pub fn f1(x: &[f64], y: f64) -> f64 {
 ///     ::core::panicking::panic("not implemented")
