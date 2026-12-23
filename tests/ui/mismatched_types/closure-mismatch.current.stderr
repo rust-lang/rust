@@ -1,11 +1,11 @@
 error: implementation of `FnOnce` is not general enough
-  --> $DIR/closure-mismatch.rs:12:5
+  --> $DIR/closure-mismatch.rs:13:5
    |
 LL |     baz(|_| ());
    |     ^^^^^^^^^^^
    |
 note: closure with signature `fn(&'2 ())` must implement `FnOnce<(&'1 (),)>`, for any lifetime `'1`...
-  --> $DIR/closure-mismatch.rs:9:11
+  --> $DIR/closure-mismatch.rs:10:11
    |
 LL | fn baz<T: Foo>(_: T) {}
    |           ^^^ required by this bound in `baz`
@@ -16,13 +16,13 @@ LL |     baz(|_: &()| ());
    |           +++++
 
 error: implementation of `Fn` is not general enough
-  --> $DIR/closure-mismatch.rs:12:5
+  --> $DIR/closure-mismatch.rs:13:5
    |
 LL |     baz(|_| ());
    |     ^^^^^^^^^^^
    |
 note: closure with signature `fn(&'2 ())` must implement `Fn<(&'1 (),)>`, for any lifetime `'1`...
-  --> $DIR/closure-mismatch.rs:9:11
+  --> $DIR/closure-mismatch.rs:10:11
    |
 LL | fn baz<T: Foo>(_: T) {}
    |           ^^^ required by this bound in `baz`
@@ -33,13 +33,13 @@ LL |     baz(|_: &()| ());
    |           +++++
 
 error: implementation of `FnOnce` is not general enough
-  --> $DIR/closure-mismatch.rs:16:5
+  --> $DIR/closure-mismatch.rs:17:5
    |
 LL |     baz(|x| ());
    |     ^^^^^^^^^^^
    |
 note: closure with signature `fn(&'2 ())` must implement `FnOnce<(&'1 (),)>`, for any lifetime `'1`...
-  --> $DIR/closure-mismatch.rs:9:11
+  --> $DIR/closure-mismatch.rs:10:11
    |
 LL | fn baz<T: Foo>(_: T) {}
    |           ^^^ required by this bound in `baz`
@@ -50,13 +50,13 @@ LL |     baz(|x: &()| ());
    |           +++++
 
 error: implementation of `Fn` is not general enough
-  --> $DIR/closure-mismatch.rs:16:5
+  --> $DIR/closure-mismatch.rs:17:5
    |
 LL |     baz(|x| ());
    |     ^^^^^^^^^^^
    |
 note: closure with signature `fn(&'2 ())` must implement `Fn<(&'1 (),)>`, for any lifetime `'1`...
-  --> $DIR/closure-mismatch.rs:9:11
+  --> $DIR/closure-mismatch.rs:10:11
    |
 LL | fn baz<T: Foo>(_: T) {}
    |           ^^^ required by this bound in `baz`

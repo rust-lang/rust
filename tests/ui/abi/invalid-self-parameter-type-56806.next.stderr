@@ -1,5 +1,5 @@
 error[E0391]: cycle detected when checking if trait `Trait` is dyn-compatible
-  --> $DIR/invalid-self-parameter-type-56806.rs:11:1
+  --> $DIR/invalid-self-parameter-type-56806.rs:12:1
    |
 LL | pub trait Trait {
    | ^^^^^^^^^^^^^^^
@@ -7,7 +7,7 @@ LL | pub trait Trait {
    = note: ...which requires determining dyn-compatibility of trait `Trait`...
    = note: ...which again requires checking if trait `Trait` is dyn-compatible, completing the cycle
 note: cycle used when checking that `Trait::dyn_instead_of_self` is well-formed
-  --> $DIR/invalid-self-parameter-type-56806.rs:12:5
+  --> $DIR/invalid-self-parameter-type-56806.rs:13:5
    |
 LL |     fn dyn_instead_of_self(self: Box<dyn Trait>);
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

@@ -1,5 +1,5 @@
 error[E0282]: type annotations needed
-  --> $DIR/mutually-recursive-impls-hang-143018.rs:26:5
+  --> $DIR/mutually-recursive-impls-hang-143018.rs:27:5
    |
 LL |     impls_trait::<A, _>();
    |     ^^^^^^^^^^^^^^^^^^^ cannot infer type of the type parameter `V` declared on the function `impls_trait`

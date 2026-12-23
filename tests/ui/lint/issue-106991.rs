@@ -1,4 +1,5 @@
 //@revisions: current next
+//@[current] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver=globally
 
 fn foo(items: &mut Vec<u8>) {

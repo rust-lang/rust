@@ -1,5 +1,5 @@
 error[E0275]: overflow evaluating the requirement `<T as Foo>::Assoc == _`
-  --> $DIR/recursive-self-normalization.rs:12:1
+  --> $DIR/recursive-self-normalization.rs:13:1
    |
 LL | fn test<T: Foo<Assoc = <T as Foo>::Assoc>>() {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

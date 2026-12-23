@@ -1,5 +1,5 @@
 error[E0308]: `if` and `else` have incompatible types
-  --> $DIR/suggest-box-rpit-incompatible-branches.rs:14:9
+  --> $DIR/suggest-box-rpit-incompatible-branches.rs:15:9
    |
 LL | /     if true {
 LL | |         [1, 2, 3].into_iter().filter(|&x| x < 2)
@@ -14,8 +14,8 @@ LL | |
 LL | |     }
    | |_____- `if` and `else` have incompatible types
    |
-   = note: expected struct `Filter<IntoIter<{integer}, _>, {closure@$DIR/suggest-box-rpit-incompatible-branches.rs:12:38: 12:42}>`
-              found struct `Filter<IntoIter<{integer}, _>, {closure@$DIR/suggest-box-rpit-incompatible-branches.rs:14:38: 14:42}>`
+   = note: expected struct `Filter<IntoIter<{integer}, _>, {closure@$DIR/suggest-box-rpit-incompatible-branches.rs:13:38: 13:42}>`
+              found struct `Filter<IntoIter<{integer}, _>, {closure@$DIR/suggest-box-rpit-incompatible-branches.rs:15:38: 15:42}>`
    = note: no two closures, even if identical, have the same type
    = help: consider boxing your closure and/or using it as a trait object
 help: you could change the return type to be a boxed trait object
@@ -31,7 +31,7 @@ LL ~         Box::new([1, 2, 3].into_iter().filter(|&x| x > 2))
    |
 
 error[E0308]: `match` arms have incompatible types
-  --> $DIR/suggest-box-rpit-incompatible-branches.rs:22:18
+  --> $DIR/suggest-box-rpit-incompatible-branches.rs:23:18
    |
 LL | /     match b {
 LL | |         true => 1u32,

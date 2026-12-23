@@ -3,6 +3,7 @@
 
 //@ revisions: next current
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[current] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@ check-pass
 

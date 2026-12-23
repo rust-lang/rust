@@ -1,11 +1,11 @@
 error[E0207]: the type parameter `S` is not constrained by the impl trait, self type, or predicates
-  --> $DIR/incorrect-old-solver-caching-ice-148095.rs:25:6
+  --> $DIR/incorrect-old-solver-caching-ice-148095.rs:26:6
    |
 LL | impl<S> Mul<Quantity<<f32 as Mul<S>>::Output>> for f32
    |      ^ unconstrained type parameter
 
 error[E0277]: cannot multiply `f32` by `S`
-  --> $DIR/incorrect-old-solver-caching-ice-148095.rs:25:13
+  --> $DIR/incorrect-old-solver-caching-ice-148095.rs:26:13
    |
 LL | impl<S> Mul<Quantity<<f32 as Mul<S>>::Output>> for f32
    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no implementation for `f32 * S`
@@ -17,7 +17,7 @@ LL |     Quantity<Self::Output>:, f32: Mul<S>
    |                            +++++++++++++
 
 error[E0277]: cannot multiply `f32` by `S`
-  --> $DIR/incorrect-old-solver-caching-ice-148095.rs:30:5
+  --> $DIR/incorrect-old-solver-caching-ice-148095.rs:31:5
    |
 LL |     fn mul(self, _: Quantity<<f32 as Mul<S>>::Output>) {}
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no implementation for `f32 * S`
@@ -29,13 +29,13 @@ LL |     Quantity<Self::Output>:, f32: Mul<S>
    |                            +++++++++++++
 
 error[E0276]: impl has stricter requirements than trait
-  --> $DIR/incorrect-old-solver-caching-ice-148095.rs:30:5
+  --> $DIR/incorrect-old-solver-caching-ice-148095.rs:31:5
    |
 LL |     fn mul(self, _: Quantity<<f32 as Mul<S>>::Output>) {}
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ impl has extra requirement `Quantity<<f32 as Mul<S>>::Output> well-formed`
 
 error[E0277]: cannot multiply `f32` by `S`
-  --> $DIR/incorrect-old-solver-caching-ice-148095.rs:25:13
+  --> $DIR/incorrect-old-solver-caching-ice-148095.rs:26:13
    |
 LL | impl<S> Mul<Quantity<<f32 as Mul<S>>::Output>> for f32
    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no implementation for `f32 * S`
@@ -48,7 +48,7 @@ LL |     Quantity<Self::Output>:, f32: Mul<S>
    |                            +++++++++++++
 
 error[E0277]: cannot multiply `f32` by `S`
-  --> $DIR/incorrect-old-solver-caching-ice-148095.rs:30:30
+  --> $DIR/incorrect-old-solver-caching-ice-148095.rs:31:30
    |
 LL |     fn mul(self, _: Quantity<<f32 as Mul<S>>::Output>) {}
    |                              ^^^^^^^^^^^^^^^^^^^^^^^ no implementation for `f32 * S`
@@ -60,14 +60,14 @@ LL |     Quantity<Self::Output>:, f32: Mul<S>
    |                            +++++++++++++
 
 error[E0277]: cannot multiply `f32` by `Quantity<<f32 as Mul<S>>::Output>`
-  --> $DIR/incorrect-old-solver-caching-ice-148095.rs:27:5
+  --> $DIR/incorrect-old-solver-caching-ice-148095.rs:28:5
    |
 LL |     Quantity<Self::Output>:
    |     ^^^^^^^^^^^^^^^^^^^^^^ no implementation for `f32 * Quantity<<f32 as Mul<S>>::Output>`
    |
    = help: the trait `Mul<Quantity<<f32 as Mul<S>>::Output>>` is not implemented for `f32`
 note: required by a bound in `Quantity`
-  --> $DIR/incorrect-old-solver-caching-ice-148095.rs:24:17
+  --> $DIR/incorrect-old-solver-caching-ice-148095.rs:25:17
    |
 LL | struct Quantity<S>(S);
    |                 ^ required by this bound in `Quantity`
@@ -77,14 +77,14 @@ LL |     Quantity<Self::Output>:, f32: Mul<Quantity<<f32 as Mul<S>>::Output>>
    |                            +++++++++++++++++++++++++++++++++++++++++++++
 
 error[E0277]: cannot multiply `f32` by `S`
-  --> $DIR/incorrect-old-solver-caching-ice-148095.rs:27:5
+  --> $DIR/incorrect-old-solver-caching-ice-148095.rs:28:5
    |
 LL |     Quantity<Self::Output>:
    |     ^^^^^^^^^^^^^^^^^^^^^^ no implementation for `f32 * S`
    |
    = help: the trait `Mul<S>` is not implemented for `f32`
 note: required by a bound in `Quantity`
-  --> $DIR/incorrect-old-solver-caching-ice-148095.rs:24:17
+  --> $DIR/incorrect-old-solver-caching-ice-148095.rs:25:17
    |
 LL | struct Quantity<S>(S);
    |                 ^ required by this bound in `Quantity`
@@ -94,13 +94,13 @@ LL |     Quantity<Self::Output>:, f32: Mul<S>
    |                            +++++++++++++
 
 error: the type `Quantity<<f32 as Mul<S>>::Output>` is not well-formed
-  --> $DIR/incorrect-old-solver-caching-ice-148095.rs:30:21
+  --> $DIR/incorrect-old-solver-caching-ice-148095.rs:31:21
    |
 LL |     fn mul(self, _: Quantity<<f32 as Mul<S>>::Output>) {}
    |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error[E0277]: cannot multiply `f32` by `S`
-  --> $DIR/incorrect-old-solver-caching-ice-148095.rs:30:21
+  --> $DIR/incorrect-old-solver-caching-ice-148095.rs:31:21
    |
 LL |     fn mul(self, _: Quantity<<f32 as Mul<S>>::Output>) {}
    |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no implementation for `f32 * S`

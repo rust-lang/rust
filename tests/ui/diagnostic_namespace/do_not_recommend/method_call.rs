@@ -1,6 +1,7 @@
 //@aux-build:foreign_blanket_impl.rs
 //@ revisions: current next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[current] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@forbid-output: DoNotMentionThis
 extern crate foreign_blanket_impl;

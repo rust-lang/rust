@@ -1,15 +1,15 @@
 error[E0382]: use of moved value: `var`
-  --> $DIR/call-expr-incorrect-choice-diagnostics.rs:14:9
+  --> $DIR/call-expr-incorrect-choice-diagnostics.rs:15:9
    |
 LL |         let mut var = item_bound_is_too_weak();
-   |             ------- move occurs because `var` has type `{closure@$DIR/call-expr-incorrect-choice-diagnostics.rs:19:5: 19:12}`, which does not implement the `Copy` trait
+   |             ------- move occurs because `var` has type `{closure@$DIR/call-expr-incorrect-choice-diagnostics.rs:20:5: 20:12}`, which does not implement the `Copy` trait
 LL |         var();
    |         ----- `var` moved due to this call
 LL |         var();
    |         ^^^ value used here after move
    |
 note: this value implements `FnOnce`, which causes it to be moved when called
-  --> $DIR/call-expr-incorrect-choice-diagnostics.rs:13:9
+  --> $DIR/call-expr-incorrect-choice-diagnostics.rs:14:9
    |
 LL |         var();
    |         ^^^
@@ -19,7 +19,7 @@ LL |         var.clone()();
    |            ++++++++
 
 error[E0618]: expected function, found `_`
-  --> $DIR/call-expr-incorrect-choice-diagnostics.rs:24:9
+  --> $DIR/call-expr-incorrect-choice-diagnostics.rs:25:9
    |
 LL | fn opaque_type_no_impl_fn() -> impl Sized {
    | ----------------------------------------- `opaque_type_no_impl_fn` defined here returns `_`
@@ -30,7 +30,7 @@ LL |         opaque_type_no_impl_fn()();
    |         call expression requires function
 
 error[E0618]: expected function, found `_`
-  --> $DIR/call-expr-incorrect-choice-diagnostics.rs:34:9
+  --> $DIR/call-expr-incorrect-choice-diagnostics.rs:35:9
    |
 LL | fn opaque_type_no_impl_fn_incorrect() -> impl Sized {
    | --------------------------------------------------- `opaque_type_no_impl_fn_incorrect` defined here returns `_`
@@ -41,7 +41,7 @@ LL |         opaque_type_no_impl_fn_incorrect()();
    |         call expression requires function
 
 error[E0618]: expected function, found `_`
-  --> $DIR/call-expr-incorrect-choice-diagnostics.rs:44:9
+  --> $DIR/call-expr-incorrect-choice-diagnostics.rs:45:9
    |
 LL | fn opaque_type_deref_no_impl_fn() -> impl Deref<Target = impl Sized> {
    | -------------------------------------------------------------------- `opaque_type_deref_no_impl_fn` defined here returns `_`

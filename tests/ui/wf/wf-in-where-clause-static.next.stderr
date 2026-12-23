@@ -1,5 +1,5 @@
 error[E0716]: temporary value dropped while borrowed
-  --> $DIR/wf-in-where-clause-static.rs:18:18
+  --> $DIR/wf-in-where-clause-static.rs:19:18
    |
 LL |     let s = foo(&String::from("blah blah blah"));
    |             -----^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^-- temporary value is freed at the end of this statement
@@ -8,7 +8,7 @@ LL |     let s = foo(&String::from("blah blah blah"));
    |             argument requires that borrow lasts for `'static`
    |
 note: requirement that the value outlives `'static` introduced here
-  --> $DIR/wf-in-where-clause-static.rs:12:17
+  --> $DIR/wf-in-where-clause-static.rs:13:17
    |
 LL |     &'static S: Static,
    |                 ^^^^^^

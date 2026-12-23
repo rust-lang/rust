@@ -1,5 +1,5 @@
 error[E0282]: type annotations needed
-  --> $DIR/unconstrained-hidden-type-issue-146231.rs:15:24
+  --> $DIR/unconstrained-hidden-type-issue-146231.rs:16:24
    |
 LL | fn recursive_rpit() -> impl Sized {
    |                        ^^^^^^^^^^ cannot infer type

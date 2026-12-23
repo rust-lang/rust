@@ -3,6 +3,7 @@
 //@ check-pass
 //@ revisions: current next abby
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[current] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[abby] compile-flags: -Zassumptions-on-binders -Znext-solver=globally
 

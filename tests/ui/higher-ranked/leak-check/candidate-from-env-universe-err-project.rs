@@ -1,5 +1,6 @@
 //@ revisions: next current
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[current] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 // cc #119820 the behavior is inconsistent as we discard the where-bound

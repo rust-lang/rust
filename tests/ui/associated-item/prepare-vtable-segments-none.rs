@@ -2,6 +2,7 @@
 
 //@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 trait Foo: Bar<T> + Bar<u32> {}

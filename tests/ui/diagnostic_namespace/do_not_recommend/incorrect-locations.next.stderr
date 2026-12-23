@@ -1,5 +1,5 @@
 warning: the `diagnostic::do_not_recommend` attribute cannot be used on constants
-  --> $DIR/incorrect-locations.rs:7:3
+  --> $DIR/incorrect-locations.rs:8:3
    |
 LL | #[diagnostic::do_not_recommend]
    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -10,7 +10,7 @@ LL | const CONST: () = ();
    = note: `#[warn(misplaced_diagnostic_attributes)]` (part of `#[warn(unknown_or_malformed_diagnostic_attributes)]`) on by default
 
 warning: the `diagnostic::do_not_recommend` attribute cannot be used on statics
-  --> $DIR/incorrect-locations.rs:11:3
+  --> $DIR/incorrect-locations.rs:12:3
    |
 LL | #[diagnostic::do_not_recommend]
    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -20,7 +20,7 @@ LL | static STATIC: () = ();
    = help: the `diagnostic::do_not_recommend` attribute can only be applied to trait impl blocks
 
 warning: the `diagnostic::do_not_recommend` attribute cannot be used on type aliases
-  --> $DIR/incorrect-locations.rs:15:3
+  --> $DIR/incorrect-locations.rs:16:3
    |
 LL | #[diagnostic::do_not_recommend]
    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -30,7 +30,7 @@ LL | type Type = ();
    = help: the `diagnostic::do_not_recommend` attribute can only be applied to trait impl blocks
 
 warning: the `diagnostic::do_not_recommend` attribute cannot be used on enums
-  --> $DIR/incorrect-locations.rs:19:3
+  --> $DIR/incorrect-locations.rs:20:3
    |
 LL | #[diagnostic::do_not_recommend]
    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -40,7 +40,7 @@ LL | enum Enum {}
    = help: the `diagnostic::do_not_recommend` attribute can only be applied to trait impl blocks
 
 warning: the `diagnostic::do_not_recommend` attribute cannot be used on inherent impl blocks
-  --> $DIR/incorrect-locations.rs:23:3
+  --> $DIR/incorrect-locations.rs:24:3
    |
 LL | #[diagnostic::do_not_recommend]
    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -50,7 +50,7 @@ LL | impl Enum {}
    = help: the `diagnostic::do_not_recommend` attribute can only be applied to trait impl blocks
 
 warning: the `diagnostic::do_not_recommend` attribute cannot be used on foreign modules
-  --> $DIR/incorrect-locations.rs:27:3
+  --> $DIR/incorrect-locations.rs:28:3
    |
 LL | #[diagnostic::do_not_recommend]
    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -60,7 +60,7 @@ LL | extern "C" {}
    = help: the `diagnostic::do_not_recommend` attribute can only be applied to trait impl blocks
 
 warning: the `diagnostic::do_not_recommend` attribute cannot be used on functions
-  --> $DIR/incorrect-locations.rs:31:3
+  --> $DIR/incorrect-locations.rs:32:3
    |
 LL | #[diagnostic::do_not_recommend]
    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -70,7 +70,7 @@ LL | fn fun() {}
    = help: the `diagnostic::do_not_recommend` attribute can only be applied to trait impl blocks
 
 warning: the `diagnostic::do_not_recommend` attribute cannot be used on structs
-  --> $DIR/incorrect-locations.rs:35:3
+  --> $DIR/incorrect-locations.rs:36:3
    |
 LL | #[diagnostic::do_not_recommend]
    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -80,7 +80,7 @@ LL | struct Struct {}
    = help: the `diagnostic::do_not_recommend` attribute can only be applied to trait impl blocks
 
 warning: the `diagnostic::do_not_recommend` attribute cannot be used on traits
-  --> $DIR/incorrect-locations.rs:39:3
+  --> $DIR/incorrect-locations.rs:40:3
    |
 LL | #[diagnostic::do_not_recommend]
    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^

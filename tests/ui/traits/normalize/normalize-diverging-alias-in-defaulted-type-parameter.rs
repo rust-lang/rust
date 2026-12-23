@@ -7,6 +7,7 @@
 //@ check-pass
 //@ known-bug: #156271
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@ [current] compile-flags: -Znext-solver=coherence
 //@ [next] compile-flags: -Znext-solver
 
 #![feature(rustc_attrs)]

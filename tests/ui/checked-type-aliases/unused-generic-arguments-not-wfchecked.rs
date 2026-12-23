@@ -10,6 +10,7 @@
 //
 //@ revisions: current-bugged next-bugged next-fixed
 //
+//@[current-bugged] compile-flags: -Znext-solver=coherence
 //@[next-bugged] compile-flags: -Znext-solver
 //@[next-fixed] compile-flags: -Znext-solver
 //@ ignore-compare-mode-next-solver (explicit revisions)

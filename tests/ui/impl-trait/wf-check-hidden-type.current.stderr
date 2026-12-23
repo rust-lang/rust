@@ -1,5 +1,5 @@
 error: lifetime may not live long enough
-  --> $DIR/wf-check-hidden-type.rs:21:5
+  --> $DIR/wf-check-hidden-type.rs:22:5
    |
 LL | fn boom<'a, 'b>() -> impl Extend<'a, 'b> {
    |         --  -- lifetime `'b` defined here

@@ -1,5 +1,5 @@
 error[E0275]: overflow evaluating the requirement `<Bar as Trait>::Assoc2 == _`
-  --> $DIR/old-solver-caching-bug-151069.rs:17:1
+  --> $DIR/old-solver-caching-bug-151069.rs:18:1
    |
 LL | / impl Trait for Bar
 LL | | where
@@ -7,19 +7,19 @@ LL | |     <Bar as Trait>::Assoc2: Trait,
    | |__________________________________^
 
 error[E0275]: overflow evaluating the requirement `<Bar as Trait>::Assoc2 == _`
-  --> $DIR/old-solver-caching-bug-151069.rs:21:5
+  --> $DIR/old-solver-caching-bug-151069.rs:22:5
    |
 LL |     type Assoc2 = ();
    |     ^^^^^^^^^^^
 
 error[E0275]: overflow evaluating the requirement `<Bar as Trait>::Assoc2 == _`
-  --> $DIR/old-solver-caching-bug-151069.rs:24:12
+  --> $DIR/old-solver-caching-bug-151069.rs:25:12
    |
 LL |     field: <Bar as Trait>::Assoc2,
    |            ^^^^^^^^^^^^^^^^^^^^^^
 
 error[E0275]: overflow evaluating whether `<Bar as Trait>::Assoc2` is well-formed
-  --> $DIR/old-solver-caching-bug-151069.rs:24:12
+  --> $DIR/old-solver-caching-bug-151069.rs:25:12
    |
 LL |     field: <Bar as Trait>::Assoc2,
    |            ^^^^^^^^^^^^^^^^^^^^^^

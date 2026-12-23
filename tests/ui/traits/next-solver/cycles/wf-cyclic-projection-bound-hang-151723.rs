@@ -2,6 +2,7 @@
 //[current]~^ ERROR overflow evaluating the requirement
 //[next]~^^ ERROR overflow evaluating the requirement `<str as Noop>::Assoc == _`
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[current] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 // Regression test for <https://github.com/rust-lang/rust/issues/151723>.

@@ -1,5 +1,5 @@
 error: implementation of `FnOnce` is not general enough
-  --> $DIR/higher-ranked-closure-issue-41078.rs:25:5
+  --> $DIR/higher-ranked-closure-issue-41078.rs:26:5
    |
 LL |     Box::new(move |req| h.handle(req))
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ implementation of `FnOnce` is not general enough
@@ -12,7 +12,7 @@ LL |     Box::new(move |req: &mut Request<'_, '_>| h.handle(req))
    |                       ++++++++++++++++++++++
 
 error: implementation of `FnOnce` is not general enough
-  --> $DIR/higher-ranked-closure-issue-41078.rs:25:5
+  --> $DIR/higher-ranked-closure-issue-41078.rs:26:5
    |
 LL |     Box::new(move |req| h.handle(req))
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ implementation of `FnOnce` is not general enough
@@ -25,7 +25,7 @@ LL |     Box::new(move |req: &mut Request<'_, '_>| h.handle(req))
    |                       ++++++++++++++++++++++
 
 error: implementation of `FnOnce` is not general enough
-  --> $DIR/higher-ranked-closure-issue-41078.rs:25:5
+  --> $DIR/higher-ranked-closure-issue-41078.rs:26:5
    |
 LL |     Box::new(move |req| h.handle(req))
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ implementation of `FnOnce` is not general enough
@@ -38,7 +38,7 @@ LL |     Box::new(move |req: &mut Request<'_, '_>| h.handle(req))
    |                       ++++++++++++++++++++++
 
 error: implementation of `Fn` is not general enough
-  --> $DIR/higher-ranked-closure-issue-41078.rs:25:5
+  --> $DIR/higher-ranked-closure-issue-41078.rs:26:5
    |
 LL |     Box::new(move |req| h.handle(req))
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ implementation of `Fn` is not general enough
@@ -51,7 +51,7 @@ LL |     Box::new(move |req: &mut Request<'_, '_>| h.handle(req))
    |                       ++++++++++++++++++++++
 
 error: implementation of `Fn` is not general enough
-  --> $DIR/higher-ranked-closure-issue-41078.rs:25:5
+  --> $DIR/higher-ranked-closure-issue-41078.rs:26:5
    |
 LL |     Box::new(move |req| h.handle(req))
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ implementation of `Fn` is not general enough
@@ -64,7 +64,7 @@ LL |     Box::new(move |req: &mut Request<'_, '_>| h.handle(req))
    |                       ++++++++++++++++++++++
 
 error: implementation of `Fn` is not general enough
-  --> $DIR/higher-ranked-closure-issue-41078.rs:25:5
+  --> $DIR/higher-ranked-closure-issue-41078.rs:26:5
    |
 LL |     Box::new(move |req| h.handle(req))
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ implementation of `Fn` is not general enough
