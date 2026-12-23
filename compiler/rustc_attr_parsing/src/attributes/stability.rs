@@ -475,7 +475,12 @@ pub(crate) fn parse_unstability(
         None => Err(cx.emit_err(diagnostics::MissingFeature { span: cx.attr_span })),
     };
 
-    let issue = issue.ok_or_else(|| cx.emit_err(diagnostics::MissingIssue { span: cx.attr_span }));
+    // If `internal` flag is set, then `issue` is optional. Otherwise, it is required.
+    let issue = if !internal && issue.is_none() {
+        Err(cx.emit_err(diagnostics::MissingIssue { span: cx.attr_span }))
+    } else {
+        Ok(())
+    };
 
     match (feature, issue) {
         (Ok(feature), Ok(_)) => {
