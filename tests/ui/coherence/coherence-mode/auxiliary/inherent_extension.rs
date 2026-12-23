@@ -1,7 +1,5 @@
-//@ revisions: domain global binary library
-//@[binary] compile-flags: -Zcoherence-mode=domain=g
-//@[library] compile-flags: -Zcoherence-mode=domain=g
-//@[domain] compile-flags: -Zcoherence-mode=domain=g
+//@ revisions: domain global
+//@ compile-flags: -Zcoherence-mode=domain=g
 //@[global] compile-flags: -Zcoherence-mode=global
 //@ aux-build: domain_base.rs
 //@ no-prefer-dynamic

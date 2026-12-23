@@ -5,7 +5,8 @@
 //@ check-pass
 
 // If we duplicate an inherent method from a crate in the same coherence domain,
-// which may include the local crate itself, then we want to error.
+// which may include the local crate itself, then we should allow this as long
+// as we don't use the method.
 
 extern crate domain_base;
 use domain_base::Key;

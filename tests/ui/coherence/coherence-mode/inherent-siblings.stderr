@@ -1,0 +1,21 @@
+error[E0034]: multiple applicable items in scope
+  --> $DIR/inherent-siblings.rs:13:22
+   |
+LL |     domain_base::Key.added();
+   |                      ^^^^^ multiple `added` found
+   |
+   = note: candidate #1 is defined in an impl for the type `Key`
+   = note: candidate #2 is defined in an impl for the type `Key`
+
+error[E0034]: multiple applicable items in scope
+  --> $DIR/inherent-siblings.rs:15:31
+   |
+LL |     domain_base::Generic(3u8).conditional();
+   |                               ^^^^^^^^^^^ multiple `conditional` found
+   |
+   = note: candidate #1 is defined in an impl for the type `domain_base::Generic<T>`
+   = note: candidate #2 is defined in an impl for the type `domain_base::Generic<u8>`
+
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0034`.

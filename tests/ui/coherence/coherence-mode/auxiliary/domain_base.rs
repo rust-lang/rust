@@ -1,8 +1,5 @@
-//@ revisions: local domain global binary library
-//@[binary] compile-flags: -Zcoherence-mode=domain=g
-//@[library] compile-flags: -Zcoherence-mode=domain=g
-//@[local] compile-flags: -Zcoherence-mode=domain=g
-//@[domain] compile-flags: -Zcoherence-mode=domain=g
+//@ revisions: local domain global library
+//@ compile-flags: -Zcoherence-mode=domain=g
 //@[global] compile-flags: -Zcoherence-mode=global
 //@ no-prefer-dynamic
 
