@@ -42,9 +42,17 @@ impl VisitProvenance for CatchUnwindData<'_> {
 
 impl<'tcx> EvalContextExt<'tcx> for crate::MiriInterpCx<'tcx> {}
 pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
+    declare_shim! {
+        name: miri_start_unwind,
+        sig: extern "Rust" fn(*()) -> !,
+        call: |ecx, args, _dest| ecx.handle_miri_start_unwind(args),
+    }
     /// Handles the special `miri_start_unwind` intrinsic, which is called
     /// by libpanic_unwind to delegate the actual unwinding process to Miri.
-    fn handle_miri_start_unwind(&mut self, payload: &OpTy<'tcx>) -> InterpResult<'tcx> {
+    fn handle_miri_start_unwind(
+        &mut self,
+        [payload]: [&OpTy<'tcx>; 1],
+    ) -> InterpResult<'tcx, EmulateItemResult> {
         let ecx = self.eval_context_mut();
 
         trace!("miri_start_unwind: {:?}", ecx.frame().instance());
@@ -53,7 +61,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let thread = ecx.active_thread_mut();
         thread.unwind_payloads.push(payload);
 
-        interp_ok(())
+        interp_ok(EmulateItemResult::NeedsUnwind)
     }
 
     /// Handles the `catch_unwind` intrinsic.

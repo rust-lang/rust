@@ -219,7 +219,7 @@ pub trait FileDescription: std::fmt::Debug + FileDescriptionExt {
     }
 
     /// Get the current I/O readiness of the file description.
-    fn readiness(&self) -> Readiness {
+    fn readiness<'tcx>(&self, _tcx: TyCtxt<'tcx>) -> Readiness {
         panic!("FD type {} implements `readiness_watched` but not `readiness`", self.name());
     }
 }
@@ -276,7 +276,7 @@ impl FileDescription for Stdin {
         Some(&self.watched)
     }
 
-    fn readiness(&self) -> Readiness {
+    fn readiness<'tcx>(&self, _tcx: TyCtxt<'tcx>) -> Readiness {
         // Stdin is readable (we never return EWOULDBLOCK above) and also writable (since that never
         // blocks either). This matches what we see on Linux.
         let mut readiness = Readiness::EMPTY;
@@ -344,7 +344,7 @@ impl FileDescription for Stdout {
         Some(&self.watched)
     }
 
-    fn readiness(&self) -> Readiness {
+    fn readiness<'tcx>(&self, _tcx: TyCtxt<'tcx>) -> Readiness {
         // stdout can always be written (we never return EWOULDBLOCK there) and never be read.
         let mut readiness = Readiness::EMPTY;
         readiness.writable = true;
@@ -404,7 +404,7 @@ impl FileDescription for Stderr {
         Some(&self.watched)
     }
 
-    fn readiness(&self) -> Readiness {
+    fn readiness<'tcx>(&self, _tcx: TyCtxt<'tcx>) -> Readiness {
         // stderr can always be written (we never return EWOULDBLOCK there) and never be read.
         let mut readiness = Readiness::EMPTY;
         readiness.writable = true;
@@ -456,7 +456,7 @@ impl FileDescription for NullOutput {
         Some(&self.watched)
     }
 
-    fn readiness(&self) -> Readiness {
+    fn readiness<'tcx>(&self, _tcx: TyCtxt<'tcx>) -> Readiness {
         // null output can always be written (we never return EWOULDBLOCK there) and never be read.
         let mut readiness = Readiness::EMPTY;
         readiness.writable = true;
@@ -623,10 +623,15 @@ impl FileDescription for DirHandle {
     }
 }
 
+#[derive(Debug, Default, Copy, Clone)]
+pub struct FileDescriptorFlags {
+    pub is_cloexec: bool = false,
+}
+
 /// The file descriptor table
 #[derive(Debug)]
 pub struct FdTable {
-    fds: BTreeMap<FdNum, DynFileDescriptionRef>,
+    fds: BTreeMap<FdNum, (DynFileDescriptionRef, FileDescriptorFlags)>,
     /// Unique identifier for file description, used to differentiate between various file description.
     next_file_description_id: FdId,
 }
@@ -668,19 +673,24 @@ impl FdTable {
     /// Insert a new file description to the FdTable.
     pub fn insert_new(&mut self, fd: impl FileDescription) -> Option<FdNum> {
         let fd_ref = self.new_ref(fd);
-        self.insert(fd_ref)
+        self.insert(fd_ref, Default::default())
     }
 
     /// Insert an alias to an existing file description to the FdTable.
-    pub fn insert(&mut self, fd_ref: DynFileDescriptionRef) -> Option<FdNum> {
-        self.insert_with_min_num(fd_ref, 0)
+    pub fn insert(
+        &mut self,
+        fd_ref: DynFileDescriptionRef,
+        flags: FileDescriptorFlags,
+    ) -> Option<FdNum> {
+        self.insert_with_min_num(fd_ref, 0, flags)
     }
 
     /// Insert a file description, giving it a file descriptor that is at least `min_fd_num`.
     pub fn insert_with_min_num(
         &mut self,
-        file_handle: DynFileDescriptionRef,
+        desc: DynFileDescriptionRef,
         min_fd_num: FdNum,
+        flags: FileDescriptorFlags,
     ) -> Option<FdNum> {
         let mut candidate = min_fd_num;
         for (&fd_num, _) in self.fds.range(min_fd_num..) {
@@ -700,21 +710,33 @@ impl FdTable {
             return None;
         }
 
-        self.fds.try_insert(candidate, file_handle).unwrap();
+        self.fds.try_insert(candidate, (desc, flags)).unwrap();
         Some(candidate)
     }
 
     pub fn get(&self, fd_num: FdNum) -> Option<DynFileDescriptionRef> {
         let fd = self.fds.get(&fd_num)?;
-        Some(fd.clone())
+        Some(fd.0.clone())
     }
 
     pub fn remove(&mut self, fd_num: FdNum) -> Option<DynFileDescriptionRef> {
-        self.fds.remove(&fd_num)
+        self.fds.remove(&fd_num).map(|fd| fd.0)
     }
 
-    pub fn is_fd_num(&self, fd_num: FdNum) -> bool {
-        self.fds.contains_key(&fd_num)
+    pub fn get_flags(&self, fd_num: FdNum) -> Option<&FileDescriptorFlags> {
+        let fd = self.fds.get(&fd_num)?;
+        Some(&fd.1)
+    }
+
+    pub fn get_flags_mut(&mut self, fd_num: FdNum) -> Option<&mut FileDescriptorFlags> {
+        let fd = self.fds.get_mut(&fd_num)?;
+        Some(&mut fd.1)
+    }
+
+    pub fn iter(
+        &self,
+    ) -> impl Iterator<Item = (&FdNum, &(DynFileDescriptionRef, FileDescriptorFlags))> {
+        self.fds.iter()
     }
 }
 

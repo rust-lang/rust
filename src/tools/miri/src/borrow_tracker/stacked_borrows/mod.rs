@@ -678,8 +678,7 @@ trait EvalContextPrivExt<'tcx, 'ecx>: crate::MiriInterpCxExt<'tcx> {
             // attempt to use it for a non-zero-sized access.
             // Dangling slices are a common case here; it's valid to get their length but with raw
             // pointer tagging for example all calls to get_unchecked on them are invalid.
-            if let Ok((alloc_id, base_offset, orig_tag)) = ecx.ptr_try_get_alloc_id(place.ptr())
-            {
+            if let Ok((alloc_id, base_offset, orig_tag)) = ecx.ptr_try_get_alloc_id(place.ptr()) {
                 log_creation(ecx, Some((alloc_id, base_offset, orig_tag)))?;
                 // Still give it the new provenance, it got retagged after all. If this was a
                 // wildcard pointer, this will fix the AllocId and make future accesses with this
