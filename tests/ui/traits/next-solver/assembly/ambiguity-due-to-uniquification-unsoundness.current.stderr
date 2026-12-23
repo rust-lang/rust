@@ -4,7 +4,7 @@ error[E0283]: type annotations needed: cannot satisfy `Self: Tr<'a>`
 LL | trait D<'a, 'b>: Tr<'a> + Tr<'b> {}
    |                  ^^^^^^
    |
-note: multiple `impl`s or `where` clauses satisfying `Self: Tr<'a>` found
+note: multiple `where` clauses satisfying `Self: Tr<'a>` found
   --> $DIR/ambiguity-due-to-uniquification-unsoundness.rs:12:18
    |
 LL | trait D<'a, 'b>: Tr<'a> + Tr<'b> {}
