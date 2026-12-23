@@ -1,0 +1,2157 @@
+== private_field_size
+-- a
+pub struct S { _x: u32 }
+-- a
+pub struct S { _x: u32 }
+-- a
+pub struct S { _x: u64 }
+-- a
+pub struct S { _x: u64, _y: [u8; 9] }
+-- b
+pub fn probe() -> usize { size_of::<[m::S; 2]>() }
+-- b
+pub fn probe() -> usize { size_of::<m::S>() }
+-- print
+8
+-- print
+4
+-- print
+8
+-- print
+24
+== lost_send
+-- a
+pub struct S(#[allow(dead_code)] u32);
+pub fn new() -> S { S(1) }
+-- a
+pub struct S(#[allow(dead_code)] std::rc::Rc<u32>);
+pub fn new() -> S { S(std::rc::Rc::new(1)) }
+-- b
+fn needs<T: Send>(_: T) -> u32 { 1 }
+pub fn probe() -> u32 { needs(m::new()) }
+-- print
+1
+-- print
+!b
+== lost_sync
+-- a
+pub struct S(#[allow(dead_code)] u32);
+-- a
+pub struct S(#[allow(dead_code)] std::cell::Cell<u32>);
+-- b
+fn needs<T: Sync>() -> u32 { 1 }
+pub fn probe() -> u32 { needs::<m::S>() }
+-- print
+1
+-- print
+!b
+== lost_unpin
+-- a
+pub struct S(#[allow(dead_code)] u32);
+-- a
+pub struct S(#[allow(dead_code)] std::marker::PhantomPinned);
+-- b
+fn needs<T: Unpin>() -> u32 { 1 }
+pub fn probe() -> u32 { needs::<m::S>() }
+-- print
+1
+-- print
+!b
+== lost_copy
+-- a
+#[derive(Clone, Copy)]
+pub struct S(pub u32);
+-- a
+#[derive(Clone)]
+pub struct S(pub u32);
+-- b
+pub fn probe() -> u32 { let s = m::S(2); let t = s; s.0 + t.0 }
+-- print
+4
+-- print
+!b
+== niche
+-- a
+pub struct S(#[allow(dead_code)] u32);
+-- a
+pub struct S(#[allow(dead_code)] u32);
+-- a
+pub struct S(#[allow(dead_code)] std::num::NonZero<u32>);
+-- a
+pub struct S(#[allow(dead_code)] bool);
+-- b
+pub fn probe() -> usize { size_of::<(m::S, Option<m::S>)>() }
+-- b
+pub fn probe() -> usize { size_of::<Option<m::S>>() }
+-- print
+12
+-- print
+8
+-- print
+4
+-- print
+1
+== repr
+-- a
+#[repr(C)] pub struct S { pub x: u8, pub y: u32 }
+-- a
+#[repr(C)] pub struct S { pub x: u8, pub y: u32 }
+-- a
+#[repr(C, packed)] pub struct S { pub x: u8, pub y: u32 }
+-- a
+#[repr(C, align(16))] pub struct S { pub x: u8, pub y: u32 }
+-- b
+pub fn probe() -> usize { std::mem::offset_of!(m::S, y) }
+-- b
+pub fn probe() -> (usize, usize, u32) { let s = m::S { x: 1, y: 7 }; (size_of::<m::S>(), align_of::<m::S>(), { s.y }) }
+-- print
+4
+-- print
+(8, 4, 7)
+-- print
+(5, 1, 7)
+-- print
+(16, 16, 7)
+== repr_transparent
+-- a
+#[repr(transparent)] pub struct S(pub u32);
+-- a
+#[repr(transparent)] pub struct S(pub u64);
+-- b
+pub fn probe() -> usize { size_of::<m::S>() }
+-- print
+4
+-- print
+8
+== discriminants
+-- a
+#[repr(u8)] #[derive(Clone, Copy)] pub enum E { A = 1, B = 5 }
+-- a
+#[repr(u8)] #[derive(Clone, Copy)] pub enum E { A = 1, B = 5 }
+-- a
+#[repr(u8)] #[derive(Clone, Copy)] pub enum E { A = 1, B = 9 }
+-- a
+#[repr(u16)] #[derive(Clone, Copy)] pub enum E { A = 1, B = 300 }
+-- b
+pub fn probe() -> bool { matches!(m::E::B, m::E::B) && m::E::A as u8 == 1 }
+-- b
+pub fn probe() -> (u32, u32, usize) { (m::E::A as u32, m::E::B as u32, size_of::<m::E>()) }
+-- print
+true
+-- print
+(1, 5, 1)
+-- print
+(1, 9, 1)
+-- print
+(1, 300, 2)
+== union
+-- a
+pub union U { pub x: u32, pub y: u8 }
+-- a
+pub union U { pub x: u32, pub y: u8 }
+-- a
+pub union U { pub x: u32, pub y: u64 }
+-- b
+pub fn probe() -> u8 { let u = m::U { y: 4 }; unsafe { u.y } }
+-- b
+pub fn probe() -> (u32, usize) { let u = m::U { x: 3 }; (unsafe { u.x }, size_of::<m::U>()) }
+-- print
+4
+-- print
+(3, 4)
+-- print
+(3, 8)
+== struct_kinds
+-- a
+pub struct S;
+pub fn new() -> S { S }
+-- a
+pub struct S(pub u16);
+pub fn new() -> S { S(1) }
+-- a
+pub struct S { pub x: u32 }
+pub fn new() -> S { S { x: 1 } }
+-- b
+pub fn probe() -> usize { size_of_val(&m::new()) }
+-- print
+0
+-- print
+2
+-- print
+4
+== uninhabited
+-- a
+pub enum Never {}
+-- a
+pub enum Never { Inhabited }
+-- b
+pub fn probe() -> u32 { let r: Result<u32, m::Never> = Ok(6); let Ok(x) = r; x }
+-- print
+6
+-- print
+!b
+== recursive_type
+-- a
+pub enum List { Nil, Cons(u32, Box<List>) }
+-- a
+pub enum List { Nil, Cons(u32, Vec<List>) }
+-- b
+pub fn probe() -> usize { let _ = m::List::Nil; size_of::<m::List>() }
+-- print
+16
+-- print
+32
+== type_alias
+-- a
+pub type T = u32;
+-- a
+pub type T = [u8; 3];
+-- b
+pub fn probe() -> usize { size_of::<m::T>() }
+-- print
+4
+-- print
+3
+== variance
+-- a
+pub struct S<T>(pub std::marker::PhantomData<T>);
+-- a
+pub struct S<T>(pub std::marker::PhantomData<fn(T)>);
+-- b
+pub fn shorten<'a>(s: m::S<&'static u8>, _: &'a u8) -> m::S<&'a u8> { s }
+pub fn probe() -> usize { size_of_val(&shorten(m::S(std::marker::PhantomData), &1)) }
+-- print
+0
+-- print
+!b
+== non_exhaustive
+-- a
+pub enum E { A, B }
+pub fn new() -> E { let _ = E::A; E::B }
+-- a
+#[non_exhaustive] pub enum E { A, B }
+pub fn new() -> E { let _ = E::A; E::B }
+-- b
+pub fn probe() -> u32 { match m::new() { m::E::A => 1, m::E::B => 2 } }
+-- print
+2
+-- print
+!b
+== supertrait
+-- a
+pub trait T { fn t(&self) -> u32 { 1 } }
+impl T for u8 {}
+-- a
+pub trait T { fn t(&self) -> u32 { 1 } }
+impl T for u8 {}
+-- a
+pub trait T: Super { fn t(&self) -> u32 { 1 } }
+pub trait Super { fn s(&self) -> u32 { 2 } }
+impl T for u8 {}
+impl<U> Super for U {}
+-- a
+pub trait T: Super { fn t(&self) -> u32 { 1 } }
+pub trait Super { fn s(&self) -> u32 { 2 } }
+impl T for u8 {}
+impl Super for u8 {}
+-- b
+pub fn probe() -> u32 { let x: &dyn m::T = &1u8; x.t() }
+-- b
+struct S;
+impl m::T for S {}
+pub fn probe() -> u32 { m::T::t(&S) + m::T::t(&1u8) }
+-- print
+1
+-- print
+2
+-- print
+2
+-- print
+!b
+== gat
+-- a
+pub trait Lend { type Item<'a> where Self: 'a; fn lend<'a>(&'a self) -> Self::Item<'a>; }
+impl Lend for String { type Item<'a> = &'a str; fn lend(&self) -> &str { self } }
+-- a
+pub trait Lend { type Item<'a> where Self: 'a; fn lend<'a>(&'a self) -> Self::Item<'a>; }
+impl Lend for String { type Item<'a> = &'a str; fn lend(&self) -> &str { self } }
+-- a
+pub trait Lend { type Item<'a> where Self: 'a; fn lend<'a>(&'a self) -> Self::Item<'a>; }
+impl Lend for String { type Item<'a> = &'a [u8]; fn lend(&self) -> &[u8] { self.as_bytes() } }
+-- a
+pub trait Lend { type Item<'a> where Self: 'a; fn lend<'a>(&'a self) -> Self::Item<'a>; }
+impl Lend for String { type Item<'a> = usize; fn lend(&self) -> usize { self.len() } }
+-- b
+pub fn probe() -> usize { m::Lend::lend(&String::from("hi")).len() }
+-- b
+pub fn probe() -> String { format!("{:?}", m::Lend::lend(&String::from("hi"))) }
+-- print
+2
+-- print
+"\"hi\""
+-- print
+"[104, 105]"
+-- print
+"2"
+== assoc_type_default
+-- a
+pub trait T { type Out = u32; }
+-- a
+pub trait T { type Out = u32; }
+-- a
+pub trait T { type Out = u64; }
+-- b
+struct S;
+impl m::T for S { type Out = u8; }
+pub fn probe() -> usize { size_of::<<S as m::T>::Out>() }
+-- b
+struct S;
+impl m::T for S {}
+pub fn probe() -> usize { size_of::<<S as m::T>::Out>() }
+-- print
+1
+-- print
+4
+-- print
+8
+== assoc_const
+-- a
+pub trait T { const N: usize = 3; }
+impl T for u8 {}
+-- a
+pub trait T { const N: usize = 3; }
+impl T for u8 {}
+-- a
+pub trait T { const N: usize = 4; }
+impl T for u8 {}
+-- a
+pub trait T { const N: usize = 4; }
+impl T for u8 { const N: usize = 9; }
+-- b
+fn n<T: m::T>() -> usize { T::N + 1 }
+pub fn probe() -> usize { n::<u8>() }
+-- b
+pub fn probe() -> usize { size_of_val(&[0u8; <u8 as m::T>::N]) }
+-- print
+4
+-- print
+3
+-- print
+4
+-- print
+9
+== where_clause
+-- a
+pub fn f<T>(x: T) -> usize { size_of_val(&x) }
+-- a
+pub fn f<T>(x: T) -> usize { size_of_val(&x) }
+-- a
+pub fn f<T: Clone>(x: T) -> usize { size_of_val(&x.clone()) }
+-- a
+pub fn f<T>(x: T) -> usize where T: Copy + std::fmt::Display { size_of_val(&x) }
+-- b
+pub fn probe() -> usize { m::f("abc") }
+-- b
+#[derive(Clone)] struct S(#[allow(dead_code)] u16);
+pub fn probe() -> usize { m::f(S(1)) }
+-- print
+16
+-- print
+2
+-- print
+2
+-- print
+!b
+== upcasting
+-- a
+pub trait Base { fn base(&self) -> u32 { 1 } }
+pub trait Sub: Base {}
+impl Base for u8 {}
+impl Sub for u8 {}
+pub fn new() -> Box<dyn Sub> { Box::new(1u8) }
+-- a
+pub trait Base { fn base(&self) -> u32 { 1 } }
+pub trait Sub: Base {}
+impl Base for u8 {}
+impl Sub for u8 {}
+pub fn new() -> Box<dyn Sub> { Box::new(1u8) }
+-- a
+pub trait Other { fn other(&self) -> u32 { 8 } }
+pub trait Base { fn first(&self) -> u32 { 7 } fn base(&self) -> u32 { 2 } }
+pub trait Sub: Other + Base {}
+impl Other for u8 {}
+impl Base for u8 {}
+impl Sub for u8 {}
+pub fn new() -> Box<dyn Sub> { Box::new(1u8) }
+-- b
+pub fn probe() -> u32 { m::Base::base(&*m::new()) }
+-- b
+pub fn probe() -> u32 { let base: Box<dyn m::Base> = m::new(); base.base() }
+-- print
+1
+-- print
+1
+-- print
+2
+== dyn_compatible
+-- a
+pub trait T { fn f(&self) -> u32 { 1 } }
+-- a
+pub trait T { fn f(&self) -> u32 { 1 } fn g<U>(&self, _: U) {} }
+-- a
+pub trait T { fn f(&self) -> u32 { 2 } fn g<U>(&self, _: U) where Self: Sized {} }
+-- b
+struct S;
+impl m::T for S {}
+pub fn probe() -> u32 { let x: &dyn m::T = &S; x.f() }
+-- print
+1
+-- print
+!b
+-- print
+2
+== object_lifetime_default
+-- a
+pub struct R<'a, T: ?Sized>(pub &'a T);
+-- a
+pub struct R<'a, T: ?Sized + 'a>(pub &'a T);
+-- b
+pub trait Tr { fn f(&self) -> u32; }
+impl Tr for &u32 { fn f(&self) -> u32 { **self } }
+fn call(r: m::R<'_, dyn Tr + '_>) -> u32 { r.0.f() }
+pub fn probe() -> u32 { let x = 3; call(m::R(&&x)) }
+-- print
+3
+-- print
+3
+== generic_trait_impls
+-- a
+pub struct S;
+impl From<u8> for S { fn from(_: u8) -> S { S } }
+-- a
+pub struct S;
+impl From<u8> for S { fn from(_: u8) -> S { S } }
+impl From<i64> for S { fn from(_: i64) -> S { S } }
+-- b
+pub fn probe() -> usize { size_of_val(&m::S::from(7)) }
+-- print
+0
+-- print
+!b
+== operators
+-- a
+#[derive(Clone, Copy)] pub struct S(pub u32);
+impl std::ops::Add for S { type Output = u32; fn add(self, o: S) -> u32 { self.0 + o.0 } }
+-- a
+#[derive(Clone, Copy)] pub struct S(pub u32);
+impl std::ops::Add for S { type Output = u32; fn add(self, o: S) -> u32 { self.0 + o.0 } }
+-- a
+#[derive(Clone, Copy)] pub struct S(pub u32);
+impl std::ops::Add for S { type Output = String; fn add(self, o: S) -> String { format!("{}+{}", self.0, o.0) } }
+-- b
+pub fn probe() -> String { let s = m::S(1); (s + s).to_string() }
+-- b
+pub fn probe() -> String { (m::S(1) + m::S(2)).to_string() }
+-- print
+"2"
+-- print
+"3"
+-- print
+"1+2"
+== deref_method
+-- a
+pub struct Inner; impl Inner { pub fn f(&self) -> u32 { 1 } }
+pub struct Outer(pub Inner);
+impl std::ops::Deref for Outer { type Target = Inner; fn deref(&self) -> &Inner { &self.0 } }
+-- a
+pub struct Inner; impl Inner { pub fn f(&self) -> u32 { 1 } }
+pub struct Outer(pub Inner); impl Outer { pub fn f(&self) -> u32 { 2 } }
+impl std::ops::Deref for Outer { type Target = Inner; fn deref(&self) -> &Inner { &self.0 } }
+-- b
+pub fn probe() -> u32 { m::Outer(m::Inner).f() }
+-- print
+1
+-- print
+2
+== autoref_method
+-- a
+pub struct S;
+pub trait T { fn f(self) -> u32; }
+impl T for &S { fn f(self) -> u32 { 1 } }
+-- a
+pub struct S;
+pub trait T { fn f(self) -> u32; }
+impl T for &S { fn f(self) -> u32 { 1 } }
+impl T for S { fn f(self) -> u32 { 2 } }
+-- a
+pub struct S;
+pub trait T { fn f(self) -> u32; }
+impl T for &S { fn f(self) -> u32 { 1 } }
+impl S { pub fn f(self) -> u32 { 3 } }
+-- b
+#[allow(unused_imports)] use a::autoref_method::T;
+pub fn probe() -> u32 { m::S.f() }
+-- print
+1
+-- print
+2
+-- print
+3
+== builtin_type_impls
+-- a
+pub trait N { fn n(&self) -> u32 { 0 } }
+impl N for (u8, u8) {}
+impl N for [u8; 2] {}
+impl N for fn() -> u8 {}
+impl<T> N for &T {}
+-- a
+pub trait N { fn n(&self) -> u32 { 0 } }
+impl N for (u8, u8) { fn n(&self) -> u32 { 1 } }
+impl N for [u8; 2] { fn n(&self) -> u32 { 2 } }
+impl N for fn() -> u8 { fn n(&self) -> u32 { 3 } }
+impl<T> N for &T { fn n(&self) -> u32 { 4 } }
+-- b
+#[allow(unused_imports)] use a::builtin_type_impls::N;
+pub fn probe() -> [u32; 4] { fn f() -> u8 { 1 } [N::n(&(1u8, 2u8)), N::n(&[1u8, 2]), N::n(&(f as fn() -> u8)), N::n(&&5i8)] }
+-- print
+[0, 0, 0, 0]
+-- print
+[1, 2, 3, 4]
+== negative_impl
+-- a
+pub struct S;
+-- a
+pub struct S;
+impl !Send for S {}
+-- b
+fn needs<T: Send>(_: T) -> u32 { 1 }
+pub fn probe() -> u32 { needs(m::S) }
+-- print
+1
+-- print
+!b
+== specialization
+-- a
+pub trait T { fn f(&self) -> u32; }
+impl<U> T for U { default fn f(&self) -> u32 { 1 } }
+-- a
+pub trait T { fn f(&self) -> u32; }
+impl<U> T for U { default fn f(&self) -> u32 { 1 } }
+impl T for u8 { fn f(&self) -> u32 { 2 } }
+-- b
+pub fn probe() -> (u32, u32) { (m::T::f(&1u8), m::T::f(&1u16)) }
+-- print
+(1, 1)
+-- print
+(2, 1)
+== auto_trait
+-- a
+pub auto trait Plain {}
+pub struct S(#[allow(dead_code)] u8);
+pub fn new() -> S { S(1) }
+-- a
+pub auto trait Plain {}
+impl !Plain for u8 {}
+pub struct S(#[allow(dead_code)] u8);
+pub fn new() -> S { S(1) }
+-- b
+fn needs<T: m::Plain>(_: T) -> u32 { 1 }
+pub fn probe() -> u32 { needs(m::new()) }
+-- print
+1
+-- print
+!b
+== trait_alias
+-- a
+pub trait Alias = Clone;
+-- a
+pub trait Alias = Clone + Copy;
+-- b
+fn needs<T: m::Alias>(_: T) -> u32 { 1 }
+pub fn probe() -> u32 { needs(String::new()) }
+-- print
+1
+-- print
+!b
+== impl_in_body
+-- a
+pub struct S;
+pub fn f() { }
+impl S { pub fn g(&self) -> u32 { 1 } }
+-- a
+pub struct S;
+pub fn f() { impl S { pub fn g(&self) -> u32 { 2 } } }
+-- a
+pub struct S;
+pub fn f() { const { impl S { pub fn g(&self) -> u32 { 3 } } } }
+-- b
+pub fn probe() -> u32 { m::f(); m::S.g() }
+-- print
+1
+-- print
+2
+-- print
+3
+== overlap_downstream
+-- a
+pub trait T { fn f(&self) -> u32 { 1 } }
+-- a
+pub trait T { fn f(&self) -> u32 { 1 } }
+impl<U: Clone> T for U {}
+impl<U: Default> T for U {}
+-- b
+#[derive(Clone)] struct S;
+impl m::T for S {}
+pub fn probe() -> u32 { m::T::f(&S) }
+-- print
+1
+-- print
+!a
+== orphan_rule
+-- a
+pub struct S;
+-- a
+pub struct S;
+impl std::fmt::Display for Vec<S> { fn fmt(&self, _: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { Ok(()) } }
+-- b
+pub fn probe() -> usize { size_of::<m::S>() }
+-- print
+0
+-- print
+!a
+== const_fn_in_type
+-- a
+pub const fn n() -> usize { 3 }
+-- a
+pub const fn n() -> usize { 3 }
+-- a
+pub const fn n() -> usize { let mut x = 1; while x < 10 { x *= 2; } x }
+-- a
+const fn helper() -> usize { 5 }
+pub const fn n() -> usize { helper() }
+-- a
+const fn helper() -> usize { 6 }
+pub const fn n() -> usize { helper() }
+-- b
+const N: usize = m::n() * 2;
+pub fn probe() -> usize { [0u8; N].len() }
+-- b
+pub static S: [u8; m::n()] = [1; m::n()];
+pub fn probe() -> usize { S.len() }
+-- print
+6
+-- print
+3
+-- print
+16
+-- print
+5
+-- print
+6
+== const_generic_default
+-- a
+pub struct S<const N: usize = 3>;
+impl<const N: usize> S<N> { pub fn n(&self) -> usize { N } }
+-- a
+pub struct S<const N: usize = 3>;
+impl<const N: usize> S<N> { pub fn n(&self) -> usize { N } }
+-- a
+pub struct S<const N: usize = 8>;
+impl<const N: usize> S<N> { pub fn n(&self) -> usize { N } }
+-- b
+pub fn probe() -> usize { let s: m::S<7> = m::S; s.n() }
+-- b
+pub fn probe() -> usize { let s: m::S = m::S; s.n() }
+-- print
+7
+-- print
+3
+-- print
+8
+== type_param_default
+-- a
+pub struct S<T = u8>(pub T);
+-- a
+pub struct S<T = u16>(pub T);
+-- b
+pub fn probe() -> usize { let s: m::S = m::S(1); size_of_val(&s.0) }
+-- print
+1
+-- print
+2
+== inline_const_panic
+-- a
+pub fn check<T>() -> usize { const { assert!(size_of::<T>() < 100) }; size_of::<T>() }
+-- a
+pub fn check<T>() -> usize { const { assert!(size_of::<T>() < 4) }; size_of::<T>() }
+-- b
+pub fn probe() -> usize { m::check::<u64>() }
+-- print
+8
+-- print
+!b in codegen
+== const_values
+-- a
+pub const R: &[u8] = &[1, 2];
+pub const S: &str = "x";
+pub const F: fn() -> u8 = one;
+fn one() -> u8 { 1 }
+-- a
+pub const R: &[u8] = &[1, 2];
+pub const S: &str = "x";
+pub const F: fn() -> u8 = one;
+fn one() -> u8 { 1 }
+-- a
+pub const R: &[u8] = &[1, 2, 3];
+pub const S: &str = "yz";
+pub const F: fn() -> u8 = two;
+fn two() -> u8 { 2 }
+-- b
+pub fn probe() -> (u8, usize) { match m::S { "x" => (1, m::R.len()), _ => (0, 0) } }
+-- b
+pub fn probe() -> (usize, &'static str, u8) { (m::R.len(), m::S, (m::F)()) }
+-- print
+(1, 2)
+-- print
+(2, "x", 1)
+-- print
+(3, "yz", 2)
+== nested_statics
+-- a
+static INNER: u32 = 1;
+pub static OUTER: &u32 = &INNER;
+-- a
+static INNER: u32 = 2;
+pub static OUTER: &u32 = &INNER;
+-- a
+static OTHER: u32 = 3;
+pub static OUTER: &u32 = &OTHER;
+-- b
+pub fn probe() -> u32 { *m::OUTER }
+-- print
+1
+-- print
+2
+-- print
+3
+== recursive_generics
+-- a
+pub fn even<T: Copy>(n: u32, x: T) -> bool { n == 0 || odd(n - 1, x) }
+pub fn odd<T: Copy>(n: u32, x: T) -> bool { n != 0 && even(n - 1, x) }
+-- a
+pub fn even<T: Copy>(n: u32, x: T) -> bool { n == 0 || odd(n - 1, x) }
+pub fn odd<T: Copy>(n: u32, x: T) -> bool { n != 0 && even(n - 1, x) }
+-- a
+pub fn even<T: Copy>(n: u32, x: T) -> bool { n == 0 || !even(n - 1, x) }
+-- a
+pub fn even<T: Copy>(_: u32, _: T) -> bool { false }
+-- b
+pub fn probe() -> bool { m::odd(3, 'x') }
+-- b
+pub fn probe() -> (bool, bool) { (m::even(4, 1u8), m::even(5, "")) }
+-- print
+true
+-- print
+(true, false)
+-- print
+(true, false)
+-- print
+(false, false)
+== infinite_instantiation
+-- a
+pub fn f<T>(_: T) -> u32 { 1 }
+-- a
+pub fn f<T>(x: T) -> u32 { if size_of::<T>() > 1000 { 1 } else { f((x, 0u8)) } }
+-- b
+pub fn probe() -> u32 { m::f(1u8) }
+-- print
+1
+-- print
+!b in codegen
+== type_name_and_id
+-- a
+pub mod inner { pub struct S; }
+pub use inner::S;
+pub fn id() -> std::any::TypeId { std::any::TypeId::of::<S>() }
+-- a
+pub struct S;
+pub fn id() -> std::any::TypeId { std::any::TypeId::of::<S>() }
+-- b
+pub fn probe() -> (&'static str, bool) { (std::any::type_name::<m::S>(), m::id() == std::any::TypeId::of::<m::S>()) }
+-- print
+("a::type_name_and_id::inner::S", true)
+-- print
+("a::type_name_and_id::S", true)
+== returned_closure
+-- a
+pub fn f() -> impl Fn() -> u32 { let x = 1u32; move || x }
+-- a
+pub fn f() -> impl Fn() -> u32 { let x = 1u32; move || x }
+-- a
+pub fn f() -> impl Fn() -> u32 { let x = [2u32; 4]; move || x[1] }
+-- a
+pub fn f() -> impl Fn() -> u32 { || 3 }
+-- b
+pub fn probe() -> u32 { [m::f(), m::f()].iter().map(|f| f()).sum() }
+-- b
+pub fn probe() -> (u32, usize) { let f = m::f(); (f(), size_of_val(&f)) }
+-- print
+2
+-- print
+(1, 4)
+-- print
+(2, 16)
+-- print
+(3, 0)
+== closure_kind
+-- a
+pub fn f() -> impl Fn() -> u32 { || 1 }
+-- a
+pub fn f() -> impl FnMut() -> u32 { let mut x = 0; move || { x += 2; x } }
+-- a
+pub fn f() -> impl FnOnce() -> u32 { let x = String::from("abc"); move || { drop(x); 3 } }
+-- b
+fn call(f: impl FnOnce() -> u32) -> u32 { f() }
+pub fn probe() -> u32 { call(m::f()) }
+-- print
+1
+-- print
+2
+-- print
+3
+== generic_closure
+-- a
+pub fn f<T: Copy>(x: T) -> usize { (|| size_of_val(&x))() }
+-- a
+pub fn f<T: Copy>(x: T) -> usize { (|| size_of_val(&x))() }
+-- a
+pub fn f<T: Copy>(x: T) -> usize { let y = x; (move || size_of_val(&(x, y)))() }
+-- b
+pub fn probe() -> usize { m::f([1u8; 3]) }
+-- b
+pub fn probe() -> usize { m::f(1u32) }
+-- print
+3
+-- print
+4
+-- print
+8
+== async_fn_in_trait
+-- a
+pub trait T { fn go(&self) -> impl Future<Output = u32>; }
+impl T for u8 { async fn go(&self) -> u32 { 1 } }
+-- a
+pub trait T { fn go(&self) -> impl Future<Output = u32>; }
+impl T for u8 { async fn go(&self) -> u32 { let x = [2u32; 8]; std::future::ready(()).await; x[3] } }
+-- b
+pub fn probe() -> (u32, bool) { let f = m::T::go(&1u8); let big = size_of_val(&f) > 32; let mut f = std::pin::pin!(f); let mut c = std::task::Context::from_waker(std::task::Waker::noop()); match f.as_mut().poll(&mut c) { std::task::Poll::Ready(x) => (x, big), std::task::Poll::Pending => (0, big) } }
+-- print
+(1, false)
+-- print
+(2, true)
+== impl_trait_in_trait
+-- a
+pub trait T { fn it(&self) -> impl Iterator<Item = u32>; }
+impl T for u8 { fn it(&self) -> impl Iterator<Item = u32> { 0..3 } }
+-- a
+pub trait T { fn it(&self) -> impl Iterator<Item = u32>; }
+impl T for u8 { fn it(&self) -> impl Iterator<Item = u32> { 0..3 } }
+-- a
+pub trait T { fn it(&self) -> impl Iterator<Item = u32> { [7, 7].into_iter() } }
+impl T for u8 {}
+-- b
+pub fn probe() -> usize { m::T::it(&1u8).count() }
+-- b
+pub fn probe() -> Vec<u32> { m::T::it(&1u8).collect() }
+-- print
+3
+-- print
+[0, 1, 2]
+-- print
+[7, 7]
+== impl_trait_argument
+-- a
+pub fn f(x: impl Into<u64>) -> u64 { x.into() }
+-- a
+pub fn f(x: impl Into<u64>) -> u64 { x.into() }
+-- a
+pub fn f<T: Into<u64>>(x: T) -> u64 { x.into() + 1 }
+-- a
+pub fn f(x: impl Into<u64>, y: impl Into<u64>) -> u64 { x.into() + y.into() }
+-- b
+pub fn probe() -> u64 { m::f(3u8) + m::f(4u32) }
+-- b
+pub fn probe() -> u64 { m::f(3u8) }
+-- print
+7
+-- print
+3
+-- print
+4
+-- print
+!b
+== precise_capturing
+-- a
+pub fn f<'a>(_: &'a u32) -> impl Sized + use<> { 1u32 }
+-- a
+pub fn f<'a>(x: &'a u32) -> impl Sized + use<'a> { x }
+-- b
+pub fn probe() -> usize { let r = { let x = 5; m::f(&x) }; size_of_val(&r) }
+-- print
+4
+-- print
+!b
+== opaque_auto_trait
+-- a
+pub fn f() -> impl Sized { 1u32 }
+-- a
+pub fn f() -> impl Sized { std::rc::Rc::new(1u32) }
+-- b
+fn needs<T: Send>(x: T) -> usize { size_of_val(&x) }
+pub fn probe() -> usize { needs(m::f()) }
+-- print
+4
+-- print
+!b
+== async_closure
+-- a
+pub async fn call(f: impl AsyncFn(u32) -> u32) -> u32 { f(1).await }
+-- a
+pub async fn call(f: impl AsyncFn(u32) -> u32) -> u32 { f(1).await + f(5).await }
+-- b
+pub fn probe() -> u32 { let mut f = std::pin::pin!(m::call(async |x| x + 1)); let mut c = std::task::Context::from_waker(std::task::Waker::noop()); match f.as_mut().poll(&mut c) { std::task::Poll::Ready(x) => x, std::task::Poll::Pending => 0 } }
+-- print
+2
+-- print
+8
+== gen_block
+-- a
+pub fn f() -> impl Iterator<Item = u32> { gen { yield 1; yield 2; } }
+-- a
+pub fn f() -> impl Iterator<Item = u32> { gen { yield 1; yield 2; } }
+-- a
+pub fn f() -> impl Iterator<Item = u32> { gen { for x in 0..4 { yield x * x; } } }
+-- b
+pub fn probe() -> u32 { m::f().sum() }
+-- b
+pub fn probe() -> Vec<u32> { m::f().collect() }
+-- print
+3
+-- print
+[1, 2]
+-- print
+[0, 1, 4, 9]
+== coroutine
+-- a
+pub fn f() -> impl std::ops::Coroutine<Yield = u32, Return = u32> + Unpin { #[coroutine] || { yield 1; 2 } }
+-- a
+pub fn f() -> impl std::ops::Coroutine<Yield = u32, Return = u32> + Unpin { #[coroutine] || { yield 3; yield 4; 5 } }
+-- b
+pub fn probe() -> Vec<u32> { use std::ops::{Coroutine, CoroutineState}; let mut c = m::f(); let mut v = vec![]; loop { match std::pin::Pin::new(&mut c).resume(()) { CoroutineState::Yielded(x) => v.push(x), CoroutineState::Complete(x) => { v.push(x); return v; } } } }
+-- print
+[1, 2]
+-- print
+[3, 4, 5]
+== nested_futures
+-- a
+async fn inner() -> u32 { 1 }
+pub async fn outer() -> u32 { inner().await }
+-- a
+struct Noisy(std::rc::Rc<std::cell::Cell<u32>>);
+impl Drop for Noisy { fn drop(&mut self) { self.0.set(self.0.get() + 10); } }
+async fn inner() -> u32 { let c = std::rc::Rc::new(std::cell::Cell::new(0)); { let _n = Noisy(c.clone()); std::future::ready(()).await; } c.get() }
+pub async fn outer() -> u32 { inner().await + 1 }
+-- b
+pub fn probe() -> u32 { let mut f = std::pin::pin!(m::outer()); let mut c = std::task::Context::from_waker(std::task::Waker::noop()); match f.as_mut().poll(&mut c) { std::task::Poll::Ready(x) => x, std::task::Poll::Pending => 0 } }
+-- print
+1
+-- print
+11
+== proc_macro_attribute
+-- p
+#[proc_macro_attribute]
+pub fn renamed(_: TokenStream, item: TokenStream) -> TokenStream { item.to_string().replace("before", "after").parse().unwrap() }
+-- p
+#[proc_macro_attribute]
+pub fn renamed(_: TokenStream, item: TokenStream) -> TokenStream { item.to_string().replace("before", "after").replace("1", "2").parse().unwrap() }
+-- a
+#[p::renamed]
+pub fn before() -> u32 { 1 }
+-- b
+pub fn probe() -> u32 { m::after() }
+-- print
+1
+-- print
+2
+== proc_macro_function
+-- p
+#[proc_macro]
+pub fn make(_: TokenStream) -> TokenStream { "pub fn made() -> u32 { 1 }".parse().unwrap() }
+-- p
+#[proc_macro]
+pub fn make(_: TokenStream) -> TokenStream { "pub fn made() -> u32 { helper() } fn helper() -> u32 { 5 }".parse().unwrap() }
+-- p
+#[proc_macro]
+pub fn make(_: TokenStream) -> TokenStream { "compile_error!(\"no\");".parse().unwrap() }
+-- a
+p::make!();
+-- b
+pub fn probe() -> u32 { m::made() }
+-- print
+1
+-- print
+5
+-- print
+!a
+== proc_macro_helper_attribute
+-- p
+#[proc_macro_derive(Helped, attributes(helped))]
+pub fn helped(input: TokenStream) -> TokenStream { let n = input.to_string().matches("helped").count(); format!("impl Helped {{ pub fn n() -> usize {{ {n} }} }}").parse().unwrap() }
+-- a
+#[derive(p::Helped)] pub struct Helped { #[helped] pub x: u8, pub y: u8 }
+-- a
+#[derive(p::Helped)] pub struct Helped { #[helped] pub x: u8, #[helped] pub y: u8 }
+-- b
+pub fn probe() -> usize { m::Helped::n() }
+-- print
+1
+-- print
+2
+== proc_macro_reads_env
+-- p
+#[proc_macro]
+pub fn read_env(_: TokenStream) -> TokenStream { proc_macro::tracked::env_var("FUZZ_ENV").unwrap().parse().unwrap() }
+-- a
+pub fn f() -> u32 { p::read_env!() }
+-- a
+pub fn f() -> u32 { p::read_env!() + 100 }
+-- b
+pub fn probe() -> u32 { m::f() / 100 }
+-- print
+0
+-- print
+1
+== macro_defines_items
+-- a
+#[macro_export] macro_rules! define { ($n:ident) => { pub fn $n() -> u32 { 1 } } }
+-- a
+#[macro_export] macro_rules! define { ($n:ident) => { pub fn $n() -> u32 { 1 } } }
+-- a
+#[macro_export] macro_rules! define { ($n:ident) => { fn hidden() -> u32 { 2 } pub fn $n() -> u32 { hidden() } } }
+-- b
+a::define!(defined);
+a::define!(another);
+pub fn probe() -> u32 { defined() + another() }
+-- b
+a::define!(defined);
+pub fn probe() -> u32 { defined() }
+-- print
+2
+-- print
+1
+-- print
+2
+== macro_calls_macro
+-- a
+#[macro_export] macro_rules! outer_mac { ($e:expr) => { $crate::inner_mac!($e) } }
+#[macro_export] macro_rules! inner_mac { ($e:expr) => { $e + 1 } }
+-- a
+#[macro_export] macro_rules! outer_mac { ($e:expr) => { $crate::inner_mac!($e) } }
+#[macro_export] macro_rules! inner_mac { ($e:expr) => { $e + $crate::macro_calls_macro::extra() } }
+pub fn extra() -> u32 { 5 }
+-- b
+pub fn probe() -> u32 { a::outer_mac!(1) }
+-- print
+2
+-- print
+6
+== macro_hygiene
+-- a
+#[macro_export] macro_rules! hygienic { ($e:expr) => { { let x = 1; let _ = x; $e } } }
+-- a
+#[macro_export] macro_rules! hygienic { ($e:expr) => { { let x = 1; $e + x } } }
+-- b
+pub fn probe() -> u32 { let x = 10; a::hygienic!(x) }
+-- print
+10
+-- print
+11
+== macro_generates_macro
+-- a
+#[macro_export] macro_rules! generator { ($n:ident, $v:expr) => { macro_rules! $n { () => { $v } } } }
+-- a
+#[macro_export] macro_rules! generator { ($n:ident, $v:expr) => { macro_rules! $n { () => { $v * 2 } } } }
+-- b
+a::generator!(generated, 4);
+pub fn probe() -> u32 { generated!() }
+-- print
+4
+-- print
+8
+== macro_repetition
+-- a
+#[macro_export] macro_rules! count { ($($t:tt)*) => { 0 $(+ { let _ = stringify!($t); 1 })* } }
+-- a
+#[macro_export] macro_rules! count { ($($t:tt)*) => { 0 $(+ { let _ = stringify!($t); 1 })* } }
+-- a
+#[macro_export] macro_rules! count { ($($t:tt),*) => { 100 $(+ { let _ = stringify!($t); 1 })* } }
+-- b
+pub fn probe() -> u32 { a::count!(x, y, z) }
+-- b
+pub fn probe() -> u32 { a::count!(x, y) }
+-- print
+5
+-- print
+3
+-- print
+102
+== decl_macro
+-- a
+pub macro mac($e:expr) { $e + 1 }
+-- a
+pub macro mac($e:expr) { $e + 1 }
+-- a
+pub macro mac($e:expr) { $e + secret() }
+pub fn secret() -> u32 { 7 }
+-- b
+pub fn probe() -> u32 { m::mac!(m::mac!(1)) }
+-- b
+pub fn probe() -> u32 { m::mac!(1) }
+-- print
+3
+-- print
+2
+-- print
+8
+== include_file
+-- file text.txt
+41
+-- file text.txt
+42 + 1
+-- a
+pub fn f() -> u32 { include!("include_file/text.txt") }
+pub fn text() -> &'static str { include_str!("include_file/text.txt").trim() }
+-- b
+pub fn probe() -> (u32, &'static str) { (m::f(), m::text()) }
+-- print
+(41, "41")
+-- print
+(43, "42 + 1")
+== location_macros
+-- a
+pub fn f() -> (u32, &'static str, &'static str) { (line!() - line!(), module_path!(), stringify!(a + b)) }
+-- a
+
+pub fn f() -> (u32, &'static str, &'static str) {
+    (line!() - line!(), module_path!(), stringify!(a +  c)) }
+-- b
+pub fn probe() -> (u32, &'static str, &'static str) { m::f() }
+-- print
+(0, "a::location_macros", "a + b")
+-- print
+(0, "a::location_macros", "a + c")
+== env_macro
+-- a
+pub fn f() -> bool { option_env!("FUZZ_ENV").is_some() }
+-- a
+pub fn f() -> bool { env!("FUZZ_ENV").is_empty() }
+-- b
+pub fn probe() -> bool { m::f() }
+-- print
+true
+-- print
+false
+== reexport
+-- a
+mod x { pub fn f() -> u32 { 1 } }
+pub use x::f;
+-- a
+mod x { pub fn f() -> u32 { 1 } }
+pub use x::f;
+-- a
+mod x { pub fn f() -> u32 { 1 } }
+mod y { pub fn f() -> u32 { 2 } }
+pub use y::f;
+#[allow(unused_imports)] use x as _x;
+-- a
+mod x { pub fn g() -> u32 { 3 } }
+pub use x::g as f;
+-- b
+pub fn probe() -> u32 { m::f() + 1 }
+-- b
+pub fn probe() -> u32 { m::f() }
+-- print
+2
+-- print
+1
+-- print
+2
+-- print
+3
+== glob_shadowing
+-- a
+mod x { pub fn f() -> u32 { 1 } }
+pub use x::*;
+-- a
+mod x { pub fn f() -> u32 { 1 } }
+pub use x::*;
+pub fn f() -> u32 { 2 }
+-- a
+mod x { pub fn f() -> u32 { 1 } }
+mod y { pub fn f() -> u32 { 3 } }
+pub use x::*;
+pub use y::*;
+-- b
+pub fn probe() -> u32 { m::f() }
+-- print
+1
+-- print
+2
+-- print
+!b
+== downstream_glob
+-- a
+pub fn other() -> u32 { 1 }
+-- a
+pub fn other() -> u32 { 1 }
+pub fn local() -> u32 { 100 }
+-- b
+mod n { pub fn local() -> u32 { 5 } }
+use n::*;
+#[allow(unused_imports)] use a::downstream_glob::*;
+pub fn probe() -> u32 { local() + other() }
+-- print
+6
+-- print
+!b
+== prelude_shadowing
+-- a
+pub fn unrelated() {}
+-- a
+pub fn unrelated() {}
+#[allow(non_snake_case)] pub fn Some(_: u32) -> Option<u32> { None }
+-- b
+#[allow(unused_imports)] use a::prelude_shadowing::*;
+pub fn probe() -> Option<u32> { unrelated(); Some(1) }
+-- print
+Some(1)
+-- print
+None
+== reexport_chain
+-- a
+pub mod x { pub use crate::reexport_chain::y::*; }
+pub mod y { pub use crate::reexport_chain::z::f; }
+mod z { pub fn f() -> u32 { 1 } }
+-- a
+pub mod x { pub use crate::reexport_chain::y::*; }
+pub mod y { pub use crate::reexport_chain::x::*; pub use crate::reexport_chain::z::g as f; }
+mod z { pub fn g() -> u32 { 2 } }
+-- b
+pub fn probe() -> u32 { m::x::f() }
+-- print
+1
+-- print
+2
+== namespaces
+-- a
+#[allow(non_camel_case_types)] pub struct thing { pub x: u8 }
+pub fn thing() -> thing { thing { x: 1 } }
+-- a
+#[allow(non_camel_case_types)] pub struct thing(pub u8);
+-- b
+pub fn probe() -> usize { let f = m::thing; let _ = f; size_of::<m::thing>() }
+-- print
+1
+-- print
+1
+== restricted_visibility
+-- a
+pub mod x { pub fn f() -> u32 { 1 } }
+-- a
+pub mod x { pub(crate) fn f() -> u32 { 1 } }
+#[allow(dead_code)] fn g() -> u32 { x::f() }
+-- a
+pub mod x { pub(in crate::restricted_visibility) fn f() -> u32 { 1 } }
+#[allow(dead_code)] fn g() -> u32 { x::f() }
+-- b
+pub fn probe() -> u32 { m::x::f() }
+-- print
+1
+-- print
+!b
+-- print
+!b
+== private_through_public
+-- a
+mod x { pub struct S(pub u8); impl S { pub fn f(&self) -> u32 { 1 } } }
+pub fn new() -> x::S { x::S(1) }
+-- a
+mod x { pub struct S(pub u16); impl S { pub fn f(&self) -> u32 { 2 } } }
+pub fn new() -> x::S { x::S(1) }
+-- b
+pub fn probe() -> (u32, usize) { let s = m::new(); (s.f(), size_of_val(&s.0)) }
+-- print
+(1, 1)
+-- print
+(2, 2)
+== underscore_import
+-- a
+mod x { pub trait T { fn f(&self) -> u32 { 1 } } impl T for u8 {} }
+pub use x::T as _;
+-- a
+mod x { pub trait T { fn f(&self) -> u32 { 1 } } impl T for u8 {} }
+#[allow(unused_imports)] use x::T as _;
+-- b
+#[allow(unused_imports)] use a::underscore_import::*;
+pub fn probe() -> u32 { 1u8.f() }
+-- print
+1
+-- print
+!b
+== variant_import
+-- a
+pub enum E { X, Y }
+pub use E::*;
+pub fn code(e: E) -> u32 { match e { X => 1, Y => 2 } }
+-- a
+pub enum E { X, Y }
+pub use E::*;
+pub fn code(e: E) -> u32 { match e { X => 1, Y => 2 } }
+-- a
+pub enum E { Y, X }
+pub use E::*;
+pub fn code(e: E) -> u32 { e as u32 + 10 }
+-- b
+pub fn probe() -> u32 { match m::Y { m::X => 5, m::Y => 6 } }
+-- b
+pub fn probe() -> (u32, u32) { (m::code(m::X), m::code(m::Y)) }
+-- print
+6
+-- print
+(1, 2)
+-- print
+(11, 10)
+== extern_crate_alias
+-- a
+pub fn f() -> u32 { 1 }
+-- a
+pub fn f() -> u32 { 2 }
+-- b
+extern crate a as renamed;
+pub fn probe() -> u32 { renamed::extern_crate_alias::f() }
+-- print
+1
+-- print
+2
+== inline_attributes
+-- a
+pub fn f() -> u32 { 1 }
+-- a
+pub fn f() -> u32 { 1 }
+-- a
+#[inline] pub fn f() -> u32 { 2 }
+-- a
+#[inline(always)] pub fn f() -> u32 { 3 }
+-- a
+#[inline(never)] pub fn f() -> u32 { 4 }
+-- a
+#[cold] pub fn f() -> u32 { 5 }
+-- b
+pub fn probe() -> u32 { let f: fn() -> u32 = m::f; f() }
+-- b
+pub fn probe() -> u32 { m::f() }
+-- print
+1
+-- print
+1
+-- print
+2
+-- print
+3
+-- print
+4
+-- print
+5
+== inline_chain
+-- a
+#[inline] pub fn f() -> u32 { g() }
+#[inline] fn g() -> u32 { h() }
+fn h() -> u32 { 1 }
+-- a
+#[inline] pub fn f() -> u32 { g() }
+#[inline] fn g() -> u32 { h() }
+fn h() -> u32 { 1 }
+-- a
+#[inline] pub fn f() -> u32 { g() }
+#[inline] fn g() -> u32 { h() + 1 }
+fn h() -> u32 { 1 }
+-- a
+#[inline] pub fn f() -> u32 { g() }
+#[inline] fn g() -> u32 { h() + 1 }
+#[inline] fn h() -> u32 { 9 }
+-- b
+pub fn probe() -> u32 { [m::f(), m::f()].iter().sum() }
+-- b
+pub fn probe() -> u32 { m::f() }
+-- print
+2
+-- print
+1
+-- print
+2
+-- print
+10
+== thread_local
+-- a
+thread_local! { pub static X: std::cell::Cell<u32> = const { std::cell::Cell::new(1) }; }
+-- a
+thread_local! { pub static X: std::cell::Cell<u32> = const { std::cell::Cell::new(1) }; }
+-- a
+thread_local! { pub static X: std::cell::Cell<u32> = std::cell::Cell::new(String::from("ab").len() as u32); }
+-- a
+thread_local! { pub static X: std::cell::RefCell<u32> = std::cell::RefCell::new(3); }
+-- b
+pub fn probe() -> u32 { m::X.set(9); m::X.get() }
+-- b
+pub fn probe() -> u32 { m::X.with(|x| x.clone().into_inner()) }
+-- print
+9
+-- print
+1
+-- print
+2
+-- print
+3
+== mutable_statics
+-- a
+pub static mut X: u32 = 1;
+pub static Y: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+-- a
+pub static mut X: u32 = 2;
+pub static Y: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(5);
+-- b
+pub fn probe() -> (u32, u32) { unsafe { m::X += 1; (m::X, m::Y.fetch_add(1, std::sync::atomic::Ordering::SeqCst)) } }
+-- print
+(2, 1)
+-- print
+(3, 5)
+== static_zero_init
+-- a
+pub static X: [u8; 64] = [0; 64];
+-- a
+pub static X: [u8; 64] = [1; 64];
+-- b
+pub fn probe() -> u32 { m::X.iter().map(|x| u32::from(*x)).sum() }
+-- print
+0
+-- print
+64
+== exported_symbols
+-- a
+#[unsafe(no_mangle)] pub extern "C" fn fuzz_exported() -> u32 { 1 }
+-- a
+#[unsafe(no_mangle)] pub extern "C" fn fuzz_exported() -> u32 { 1 }
+-- a
+#[unsafe(export_name = "fuzz_exported")] pub extern "C" fn other_name() -> u32 { 2 }
+-- a
+mod private { #[unsafe(no_mangle)] extern "C" fn fuzz_exported() -> u32 { 3 } }
+-- b
+unsafe extern "C" { safe fn fuzz_exported() -> u32; }
+pub static F: extern "C" fn() -> u32 = fuzz_exported;
+pub fn probe() -> u32 { F() + 1 }
+-- b
+unsafe extern "C" { safe fn fuzz_exported() -> u32; }
+pub fn probe() -> u32 { fuzz_exported() }
+-- print
+2
+-- print
+1
+-- print
+2
+-- print
+3
+== foreign_abi
+-- a
+pub extern "C" fn f(x: u32) -> u32 { x + 1 }
+-- a
+pub fn f(x: u32) -> u32 { x + 2 }
+-- b
+pub fn probe() -> u32 { m::f(1) }
+-- print
+2
+-- print
+3
+== used_and_section
+-- a
+#[used] static X: u32 = 1;
+pub fn f() -> u32 { X }
+-- a
+#[used] #[cfg_attr(target_vendor = "apple", unsafe(link_section = "__DATA,__fuzz"))] #[cfg_attr(target_os = "linux", unsafe(link_section = ".fuzz"))] static X: u32 = 2;
+pub fn f() -> u32 { X }
+-- b
+pub fn probe() -> u32 { m::f() }
+-- print
+1
+-- print
+2
+== track_caller
+-- a
+pub fn f() -> bool { std::panic::Location::caller().file() != file!() }
+-- a
+#[track_caller] pub fn f() -> bool { std::panic::Location::caller().file() != file!() }
+-- b
+pub fn probe() -> bool { m::f() }
+-- print
+false
+-- print
+true
+== target_feature
+-- a
+pub fn f() -> u32 { 1 }
+-- a
+#[cfg_attr(target_arch = "aarch64", target_feature(enable = "neon"))] #[cfg_attr(target_arch = "x86_64", target_feature(enable = "sse2"))] pub fn f() -> u32 { 2 }
+-- b
+#[allow(unused_unsafe)] pub fn probe() -> u32 { unsafe { m::f() } }
+-- print
+1
+-- print
+2
+== inline_asm
+-- a
+pub fn f() -> u32 { unsafe { std::arch::asm!("") }; 1 }
+-- a
+#[inline] pub fn f() -> u32 { unsafe { std::arch::asm!("nop") }; 2 }
+-- b
+pub fn probe() -> u32 { m::f() }
+-- print
+1
+-- print
+2
+== c_variadic
+-- a
+pub unsafe extern "C" fn f(n: u32, _: ...) -> u32 { n }
+-- a
+pub unsafe extern "C" fn f(n: u32, mut args: ...) -> u32 { n + unsafe { args.next_arg::<u32>() } }
+-- b
+pub fn probe() -> u32 { unsafe { m::f(1, 5u32) } }
+-- print
+1
+-- print
+6
+== drop_order
+-- a
+pub struct D(pub u32, pub std::rc::Rc<std::cell::RefCell<Vec<u32>>>);
+impl Drop for D { fn drop(&mut self) { self.1.borrow_mut().push(self.0); } }
+pub struct Pair { pub x: D, pub y: D }
+-- a
+pub struct D(pub u32, pub std::rc::Rc<std::cell::RefCell<Vec<u32>>>);
+impl Drop for D { fn drop(&mut self) { self.1.borrow_mut().push(self.0); } }
+pub struct Pair { pub x: D, pub y: D }
+-- a
+pub struct D(pub u32, pub std::rc::Rc<std::cell::RefCell<Vec<u32>>>);
+impl Drop for D { fn drop(&mut self) { self.1.borrow_mut().push(self.0); } }
+pub struct Pair { pub y: D, pub x: D }
+-- b
+pub fn probe() -> Vec<u32> { let v = std::rc::Rc::new(std::cell::RefCell::new(vec![])); drop((m::D(1, v.clone()), m::D(2, v.clone()))); v.take() }
+-- b
+pub fn probe() -> Vec<u32> { let v = std::rc::Rc::new(std::cell::RefCell::new(vec![])); drop(m::Pair { x: m::D(1, v.clone()), y: m::D(2, v.clone()) }); v.take() }
+-- print
+[1, 2]
+-- print
+[1, 2]
+-- print
+[2, 1]
+== unwinding
+-- a
+pub fn f() -> u32 { 1 }
+-- a
+pub fn f() -> u32 { std::panic::resume_unwind(Box::new(4u32)) }
+-- b
+pub fn probe() -> u32 { std::panic::catch_unwind(m::f).unwrap_or_else(|e| *e.downcast::<u32>().unwrap()) }
+-- print
+1
+-- print
+4
+== function_pointers
+-- a
+pub fn table() -> [fn(u32) -> u32; 2] { [|x| x + 1, |x| x * 2] }
+-- a
+pub fn table() -> [fn(u32) -> u32; 2] { [|x| x + 1, |x| x * 2] }
+-- a
+fn named(x: u32) -> u32 { x + 100 }
+pub fn table() -> [fn(u32) -> u32; 2] { [named, |x| x * 3] }
+-- b
+pub fn probe() -> u32 { let [f, g] = m::table(); g(f(5)) }
+-- b
+pub fn probe() -> Vec<u32> { m::table().iter().map(|f| f(5)).collect() }
+-- print
+12
+-- print
+[6, 10]
+-- print
+[105, 15]
+== shared_vtable
+-- a
+pub fn new() -> Box<dyn std::fmt::Debug> { Box::new(Some(1u8)) }
+-- a
+#[derive(Debug)] struct S { #[allow(dead_code)] x: u8 }
+pub fn new() -> Box<dyn std::fmt::Debug> { Box::new(S { x: 2 }) }
+-- b
+pub fn probe() -> (String, String) { let local: Box<dyn std::fmt::Debug> = Box::new(Some(1u8)); (format!("{:?}", m::new()), format!("{local:?}")) }
+-- print
+("Some(1)", "Some(1)")
+-- print
+("S { x: 2 }", "Some(1)")
+== shared_generic
+-- a
+pub fn g<T: Default + std::fmt::Debug>() -> String { format!("{:?}", T::default()) }
+-- a
+pub fn g<T: Default + std::fmt::Debug>() -> String { format!("{:?}", T::default()) }
+-- a
+pub fn g<T: Default + std::fmt::Debug>() -> String { format!("{:?}", T::default()) }
+pub fn instantiate() -> String { g::<Vec<u8>>() }
+-- a
+pub fn g<T: Default + std::fmt::Debug>() -> String { format!("<{:?}>", T::default()) }
+pub fn instantiate() -> String { g::<Vec<u8>>() }
+-- b
+pub fn probe() -> String { m::g::<Option<u8>>() }
+-- b
+pub fn probe() -> String { m::g::<Vec<u8>>() }
+-- print
+"None"
+-- print
+"[]"
+-- print
+"[]"
+-- print
+"<[]>"
+== exhaustiveness
+-- a
+pub enum E { A, B }
+pub fn new() -> E { let _ = E::B; E::A }
+-- a
+pub enum E { A, B }
+pub fn new() -> E { let _ = E::B; E::A }
+-- a
+pub enum E { A, B, C }
+pub fn new() -> E { let _ = (E::B, E::C); E::A }
+-- b
+pub fn probe() -> bool { matches!(m::new(), m::E::A) }
+-- b
+pub fn probe() -> u32 { match m::new() { m::E::A => 1, m::E::B => 2 } }
+-- print
+true
+-- print
+1
+-- print
+!b
+== patterns
+-- a
+pub fn f(x: &[u32]) -> u32 { match x { [] => 0, [x] | [_, x] => *x, [first, .., last @ 5..=9] if first < last => first + last, [_, rest @ ..] => rest.len() as u32 } }
+-- a
+pub fn f(x: &[u32]) -> u32 { match x { [] => 0, [x] | [_, x] => *x, [first, .., last @ 5..=9] if first < last => first + last, [_, rest @ ..] => rest.len() as u32 } }
+-- a
+pub fn f(x: &[u32]) -> u32 { match x { [] => 0, [x] | [x, _] => *x, [first, .., last @ 5..9] if first < last => first * last, [_, rest @ ..] => 10 + rest.len() as u32 } }
+-- b
+pub fn probe() -> u32 { m::f(&[1, 2, 3, 4]) }
+-- b
+pub fn probe() -> [u32; 5] { [m::f(&[]), m::f(&[3]), m::f(&[3, 4]), m::f(&[2, 0, 9]), m::f(&[2, 0, 6])] }
+-- print
+3
+-- print
+[0, 3, 4, 11, 8]
+-- print
+[0, 3, 3, 12, 12]
+== let_else_and_chains
+-- a
+pub fn f(x: Option<u32>) -> u32 { let Some(x) = x else { return 0 }; if let 1..=5 = x && x != 3 { x } else { 100 } }
+-- a
+pub fn f(x: Option<u32>) -> u32 { let Some(x) = x else { return 0 }; if let 1..=5 = x && x != 3 { x } else { 100 } }
+-- a
+pub fn f(x: Option<u32>) -> u32 { let Some(x @ 2..) = x else { return 7 }; if x != 3 && let 1..=5 = x { x } else { 200 } }
+-- b
+pub fn probe() -> u32 { m::f(Some(2)) }
+-- b
+pub fn probe() -> [u32; 4] { [m::f(None), m::f(Some(1)), m::f(Some(3)), m::f(Some(4))] }
+-- print
+2
+-- print
+[0, 1, 100, 4]
+-- print
+[7, 7, 200, 4]
+== labeled_breaks
+-- a
+pub fn f() -> u32 { let mut n = 0; 'outer: loop { loop { n += 1; if n > 3 { break 'outer n } } } }
+-- a
+pub fn f() -> u32 { let mut n = 0; 'outer: loop { loop { n += 1; if n > 3 { break 'outer 'block: { if n == 4 { break 'block 50 } 60 } } continue 'outer } } }
+-- b
+pub fn probe() -> u32 { m::f() }
+-- print
+4
+-- print
+50
+== question_mark_conversion
+-- a
+#[derive(Debug)] pub struct E(pub u32);
+impl From<std::num::ParseIntError> for E { fn from(_: std::num::ParseIntError) -> E { E(1) } }
+-- a
+#[derive(Debug)] pub struct E(pub u32);
+impl From<std::num::ParseIntError> for E { fn from(_: std::num::ParseIntError) -> E { E(1) } }
+-- a
+#[derive(Debug)] pub struct E(pub u32);
+impl From<std::num::ParseIntError> for E { fn from(_: std::num::ParseIntError) -> E { E(2) } }
+-- a
+#[derive(Debug)] pub struct E(pub u32);
+-- b
+fn parse(x: &str) -> Result<u32, m::E> { Ok(x.parse::<u32>()?) }
+pub fn probe() -> u32 { parse("7").unwrap_or_else(|e| e.0) }
+-- b
+fn parse(x: &str) -> Result<u32, m::E> { let _ = m::E(0); Ok(x.parse::<u32>()?) }
+pub fn probe() -> u32 { parse("x").unwrap_or_else(|e| e.0) }
+-- print
+7
+-- print
+1
+-- print
+2
+-- print
+!b
+== borrow_check
+-- a
+pub fn f<'a>(x: &'a mut Vec<u32>, _: &u32) -> usize { x.len() }
+-- a
+pub fn f<'a>(x: &'a mut Vec<u32>, _: &u32) -> usize { x.len() }
+-- a
+pub fn f<'a>(x: &'a mut Vec<u32>, _: &u32) -> &'a mut u32 { &mut x[0] }
+-- b
+pub fn probe() -> usize { let mut v = vec![1]; m::f(&mut v, &0) + v.len() }
+-- b
+pub fn probe() -> u32 { let mut v = vec![1, 2]; let r = m::f(&mut v, &0); let n = v.len() as u32; let _ = r; n + 0 * size_of_val(&r) as u32 }
+-- print
+2
+-- print
+2
+-- print
+!b
+== two_phase_borrow
+-- a
+pub struct V(pub Vec<usize>); impl V { pub fn push(&mut self, x: usize) { self.0.push(x) } pub fn len(&self) -> usize { self.0.len() } }
+-- a
+pub struct V(pub Vec<usize>); impl V { pub fn push(&mut self, x: usize) { self.0.push(x) } pub fn len(&mut self) -> usize { self.0.len() } }
+-- b
+pub fn probe() -> Vec<usize> { let mut v = m::V(vec![9]); v.push(v.len()); v.0 }
+-- print
+[9, 1]
+-- print
+!b
+== local_borrow_error
+-- a
+pub fn f() -> u32 { let x = String::from("a"); let y = &x; y.len() as u32 }
+-- a
+pub fn f() -> u32 { let x = String::from("a"); let y = &x; drop(x); y.len() as u32 }
+-- b
+pub fn probe() -> u32 { m::f() }
+-- print
+1
+-- print
+!a
+== panics
+-- a
+pub fn f(x: &[u8], i: usize) -> u8 { x[i] }
+-- a
+pub fn f(x: &[u8], i: usize) -> u8 { x[0] + (i as u8 + 253) }
+-- a
+pub fn f(_: &[u8], _: usize) -> u8 { panic!("own message") }
+-- b
+pub fn probe() -> String { let hook = std::panic::take_hook(); std::panic::set_hook(Box::new(|_| {})); let r = std::panic::catch_unwind(|| m::f(&[1, 2], 1)); std::panic::set_hook(hook); match r { Ok(x) => x.to_string(), Err(_) => String::from("panicked") } }
+-- print
+"2"
+-- print
+"255"
+-- print
+"panicked"
+== format_strings
+-- a
+pub fn f() -> String { let x = 5; format!("{x:>4}|{:?}|{0:x}", 17) }
+-- a
+pub fn f() -> String { let x = 6; let w = 3; format!("{x:<w$}|{:#?}|{0:#b}", 5) }
+-- b
+pub fn probe() -> String { m::f() }
+-- print
+"   5|17|11"
+-- print
+"6  |5|0b101"
+== deprecated
+-- a
+pub fn f() -> u32 { 1 }
+-- a
+#[deprecated] pub fn f() -> u32 { 1 }
+-- a
+#[deprecated(since = "2.0", note = "use g")] pub fn f() -> u32 { 1 }
+-- b
+pub fn probe() -> u32 { m::f() }
+-- print
+1
+-- print
+1
+-- print
+1
+== must_use
+-- a
+pub fn f() -> u32 { 1 }
+-- a
+#[must_use] pub fn f() -> u32 { 1 }
+-- a
+#[must_use = "because"] pub fn f() -> u32 { 1 }
+-- b
+pub fn probe() -> u32 { m::f(); 2 }
+-- print
+2
+-- print
+2
+-- print
+2
+== must_use_type
+-- a
+pub struct S;
+pub fn f() -> S { S }
+-- a
+#[must_use] pub struct S;
+pub fn f() -> S { S }
+-- b
+pub fn probe() -> u32 { m::f(); 2 }
+-- print
+2
+-- print
+2
+== lint_levels
+-- a
+#[allow(unused_variables)] pub fn f() -> u32 { let x = 1; 1 }
+-- a
+pub fn f() -> u32 { let x = 1; 1 }
+-- a
+#[expect(unused_variables)] pub fn f() -> u32 { let x = 1; 1 }
+-- a
+#[expect(unused_variables)] pub fn f() -> u32 { 1 }
+-- a
+#[deny(unused_variables)] pub fn f() -> u32 { let x = 1; 1 }
+-- b
+pub fn probe() -> u32 { m::f() }
+-- print
+1
+-- print
+1
+-- print
+1
+-- print
+1
+-- print
+!a
+== downstream_denied_lint
+-- a
+pub fn f() -> u32 { 1 }
+-- a
+#[deprecated] pub fn f() -> u32 { 1 }
+-- b
+#[deny(deprecated)] pub fn probe() -> u32 { m::f() }
+-- print
+1
+-- print
+!b
+== type_error
+-- a
+pub fn f() -> u32 { 1 }
+-- a
+pub fn f() -> u32 { "x" }
+-- a
+pub fn f() -> &'static str { "x" }
+-- b
+pub fn probe() -> u32 { let x: u32 = m::f(); x }
+-- print
+1
+-- print
+!a
+-- print
+!b
+== trait_error
+-- a
+pub fn f() -> u32 { fn n<T: Iterator>(_: T) {} n(0..1); 1 }
+-- a
+pub fn f() -> u32 { fn n<T: Iterator>(_: T) {} n(0); 1 }
+-- b
+pub fn probe() -> u32 { m::f() }
+-- print
+1
+-- print
+!a
+== syntax_error
+-- a
+pub fn f() -> u32 { 1 }
+-- a
+pub fn f() -> u32 { 1 + }
+-- b
+pub fn probe() -> u32 { m::f() }
+-- print
+1
+-- print
+!a
+== private_field_error
+-- a
+pub struct S { pub x: u32 }
+impl S { pub fn new() -> S { S { x: 1 } } }
+-- a
+pub struct S { x: u32 }
+impl S { pub fn new() -> S { let s = S { x: 1 }; let _ = s.x; s } }
+-- b
+pub fn probe() -> u32 { m::S::new().x }
+-- print
+1
+-- print
+!b
+== on_unimplemented
+-- a
+#[diagnostic::on_unimplemented(message = "first")] pub trait T {}
+impl T for u16 {}
+-- a
+#[diagnostic::on_unimplemented(message = "second")] pub trait T {}
+-- a
+#[diagnostic::on_unimplemented(message = "third", note = "n")] pub trait T {}
+-- b
+fn needs<U: m::T>(_: U) -> u32 { 1 }
+pub fn probe() -> u32 { needs(1u16) }
+-- print
+1
+-- print
+!b
+-- print
+!b
+== cfg_items
+-- a
+#[cfg(any())] pub fn f() -> u32 { 1 }
+#[cfg(not(any()))] pub fn f() -> u32 { 2 }
+-- a
+#[cfg(any())] pub fn f() -> u32 { 1 }
+#[cfg(not(any()))] pub fn f() -> u32 { 2 }
+-- a
+#[cfg(all())] pub fn f() -> u32 { 1 }
+#[cfg(not(all()))] pub fn f() -> u32 { 2 }
+-- a
+#[cfg(any())] pub fn f() -> u32 { 1 }
+-- b
+pub fn probe() -> u32 { m::f() * 10 }
+-- b
+pub fn probe() -> u32 { m::f() }
+-- print
+20
+-- print
+2
+-- print
+1
+-- print
+!b
+== doc_attributes
+-- a
+/// First.
+pub fn f() -> u32 { 1 }
+-- a
+/// Second.
+///
+/// More.
+pub fn f() -> u32 { 1 }
+-- a
+#[doc(hidden)] pub fn f() -> u32 { 1 }
+-- b
+pub fn probe() -> u32 { m::f() }
+-- print
+1
+-- print
+1
+-- print
+1
+== argument_types
+-- a
+pub fn f(x: u8) -> usize { size_of_val(&x) }
+-- a
+pub fn f(x: u64) -> usize { size_of_val(&x) }
+-- a
+pub fn f(x: &u8) -> usize { size_of_val(&x) }
+-- b
+pub fn probe() -> usize { m::f(1) }
+-- print
+1
+-- print
+8
+-- print
+!b
+== unsafe_function
+-- a
+pub fn f() -> u32 { 1 }
+-- a
+pub unsafe fn f() -> u32 { 1 }
+-- b
+pub fn probe() -> u32 { m::f() }
+-- print
+1
+-- print
+!b
+== elided_lifetimes
+-- a
+pub fn f<'a>(x: &'a str, _: &str) -> &'a str { x }
+-- a
+pub fn f<'a>(x: &'a str, y: &'a str) -> &'a str { if x.is_empty() { y } else { x } }
+-- b
+pub fn probe() -> String { let r; let x = String::from("x"); { let y = String::from("y"); r = m::f(&x, &y); } r.to_string() }
+-- print
+"x"
+-- print
+!b
+== derived_order
+-- a
+#[derive(PartialEq, Eq, PartialOrd, Ord, Hash, Default, Debug, Clone)] pub struct S { pub x: u8, pub y: u8 }
+-- a
+#[derive(PartialEq, Eq, PartialOrd, Ord, Hash, Default, Debug, Clone)] pub struct S { pub x: u8, pub y: u8 }
+-- a
+#[derive(PartialEq, Eq, PartialOrd, Ord, Hash, Default, Debug, Clone)] pub struct S { pub y: u8, pub x: u8 }
+-- b
+pub fn probe() -> bool { let s = m::S::default(); s.clone() == s }
+-- b
+pub fn probe() -> (bool, String) { (m::S { x: 1, y: 2 } < m::S { x: 2, y: 1 }, format!("{:?}", m::S::default())) }
+-- print
+true
+-- print
+(true, "S { x: 0, y: 0 }")
+-- print
+(false, "S { y: 0, x: 0 }")
+== path_attribute
+-- file first.rs
+pub fn f() -> u32 { 1 }
+-- file first.rs
+pub fn f() -> u32 { 2 }
+-- file second.rs
+pub fn f() -> u32 { 3 }
+-- a
+#[path = "first.rs"] mod inner;
+pub use inner::f;
+-- a
+#[path = "first.rs"] mod inner;
+pub use inner::f;
+-- a
+#[path = "second.rs"] mod inner;
+pub use inner::f;
+-- b
+pub fn probe() -> u32 { m::f() }
+-- print
+1
+-- print
+2
+-- print
+3
+== path_attribute_shared_file
+-- file shared.rs
+pub static X: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+-- file shared.rs
+pub static X: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(5);
+-- a
+#[path = "shared.rs"] pub mod x;
+#[path = "shared.rs"] pub mod y;
+-- b
+pub fn probe() -> (u32, u32) { use std::sync::atomic::Ordering::SeqCst; m::x::X.store(9, SeqCst); (m::x::X.load(SeqCst), m::y::X.load(SeqCst)) }
+-- print
+(9, 1)
+-- print
+(9, 5)
+== module_folders
+-- file inner.rs
+pub mod leaf;
+-- file inner.rs
+(absent)
+-- file inner.rs
+pub mod leaf { pub fn f() -> (u32, &'static str) { (3, module_path!()) } }
+-- file inner/mod.rs
+(absent)
+-- file inner/mod.rs
+pub mod leaf;
+-- file inner/mod.rs
+(absent)
+-- file inner/leaf.rs
+pub fn f() -> (u32, &'static str) { (1, module_path!()) }
+-- file inner/leaf.rs
+pub fn f() -> (u32, &'static str) { (1, module_path!()) }
+-- file inner/leaf.rs
+(absent)
+-- a
+pub mod inner;
+-- b
+pub fn probe() -> (u32, &'static str) { m::inner::leaf::f() }
+-- print
+(1, "a::module_folders::inner::leaf")
+-- print
+(1, "a::module_folders::inner::leaf")
+-- print
+(3, "a::module_folders::inner::leaf")
+== missing_module_file
+-- file inner.rs
+pub fn f() -> u32 { 1 }
+-- file inner.rs
+(absent)
+-- a
+pub mod inner;
+-- b
+pub fn probe() -> u32 { m::inner::f() }
+-- print
+1
+-- print
+!a
+== custom_prelude
+-- a
+pub trait Ext { fn ext(&self) -> u32 { 1 } }
+impl Ext for u8 {}
+pub mod prelude { pub use crate::custom_prelude::Ext; }
+-- a
+pub trait Ext { fn ext(&self) -> u32 { 1 } }
+pub trait Better { fn ext(&self) -> u32 { 2 } }
+impl Ext for u8 {}
+impl Better for u8 {}
+pub mod prelude { pub use crate::custom_prelude::Better; }
+-- a
+pub trait Ext { fn ext(&self) -> u32 { 1 } }
+pub trait Better { fn ext(&self) -> u32 { 2 } }
+impl Ext for u8 {}
+impl Better for u8 {}
+pub mod prelude { pub use crate::custom_prelude::{Better, Ext}; }
+-- b
+#[allow(unused_imports)] use a::custom_prelude::prelude::*;
+pub fn probe() -> u32 { 1u8.ext() }
+-- print
+1
+-- print
+2
+-- print
+!b
+== prelude_replaces_std
+-- a
+pub mod prelude { pub fn unrelated() {} }
+-- a
+pub mod prelude { pub fn unrelated() {} pub type Result<T> = std::result::Result<T, u8>; }
+-- b
+#[allow(unused_imports)] use a::prelude_replaces_std::prelude::*;
+pub fn probe() -> usize { unrelated(); size_of::<Result<u32, u64>>() }
+-- print
+16
+-- print
+!b
+== no_implicit_prelude
+-- a
+pub mod x { pub fn f() -> Option<u32> { Some(1) } }
+-- a
+#[no_implicit_prelude] pub mod x { pub fn f() -> ::std::option::Option<u32> { ::std::option::Option::Some(2) } }
+-- a
+#[no_implicit_prelude] pub mod x { pub fn f() -> Option<u32> { Some(3) } }
+-- b
+pub fn probe() -> Option<u32> { m::x::f() }
+-- print
+Some(1)
+-- print
+Some(2)
+-- print
+!a

@@ -31,6 +31,9 @@ build_helper = { path = "../../build_helper" }
 # Shared with rustdoc
 rustdoc-json-types = { path = "../../rustdoc-json-types" }
 
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.4", default-features = false, features = ["std", "process"] }
+
 [target.'cfg(windows)'.dependencies.windows]
 version = "0.62"
 features = [
