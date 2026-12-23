@@ -1,4 +1,4 @@
-//@ check-pass
+//@[library] check-pass
 //@ revisions: local domain global library
 //@[library] compile-flags: --crate-type=rlib
 //@[local] compile-flags: -Zcoherence-mode=crate
@@ -15,3 +15,5 @@ extern crate value_u8;
 extern crate conflicting_value_u8;
 
 fn main() {}
+
+//[local,domain,global]~? ERROR conflicting implementations of trait `domain_base::Value` for type `u8`

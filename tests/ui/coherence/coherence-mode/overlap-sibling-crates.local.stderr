@@ -1,0 +1,12 @@
+error[E0119]: conflicting implementations of trait `domain_base::Value` for type `u8`
+  --> $DIR/auxiliary/value_u8.rs:13:1
+   |
+LL | impl domain_base::Value for u8 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: conflicting implementation in crate `conflicting_value_u8`:
+           - impl domain_base::Value for u8;
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0119`.

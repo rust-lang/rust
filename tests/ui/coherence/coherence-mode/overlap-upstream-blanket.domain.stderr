@@ -1,0 +1,13 @@
+error[E0119]: conflicting implementations of trait `Foo` for type `Key`
+  --> $DIR/auxiliary/blanket_key.rs:10:1
+   |
+LL | impl blanket_impls::Foo for Key {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: conflicting implementation in crate `blanket_impls`:
+           - impl<T> Foo for T
+             where T: blanket_impls::Bound;
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0119`.

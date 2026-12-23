@@ -241,7 +241,7 @@ where
 
 #[extension(pub trait GraphExt<'tcx>)]
 impl<'tcx> Graph {
-    /// Insert a local impl into the specialization graph. If an existing impl
+    /// Insert an impl into the specialization graph. If an existing impl
     /// conflicts with it (has overlap, but neither specializes the other),
     /// information about the area of overlap is returned in the `Err`.
     fn insert(
@@ -251,8 +251,6 @@ impl<'tcx> Graph {
         overlap_mode: OverlapMode,
         trivially_ground_self_tys_map: &DefIdMap<Ty<'tcx>>,
     ) -> Result<Option<FutureCompatOverlapError<'tcx>>, OverlapError<'tcx>> {
-        assert!(impl_def_id.is_local());
-
         // FIXME: use `EarlyBinder` in `self.children`
         let trait_ref = tcx.impl_trait_ref(impl_def_id).skip_binder();
         let trait_def_id = trait_ref.def_id;

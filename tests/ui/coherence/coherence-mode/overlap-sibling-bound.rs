@@ -1,5 +1,3 @@
-//@ check-pass
-//@ known-bug: unknown
 //@ revisions: local domain global
 //@[local] compile-flags: -Zcoherence-mode=crate
 //@[domain] compile-flags: -Zcoherence-mode=domain=g
@@ -21,3 +19,6 @@ fn main() {
     by_trait::<u8>();
     by_type::<domain_base::DomainType>();
 }
+
+//~? ERROR conflicting implementations of trait `ByTrait`
+//~? ERROR conflicting implementations of trait `ByType`

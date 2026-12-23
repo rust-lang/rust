@@ -1,0 +1,6 @@
+error: coherence domains currently support only `rlib` and executable outputs
+   |
+   = note: native libraries can be combined without a shared Rust coherence check
+
+error: aborting due to 1 previous error
+

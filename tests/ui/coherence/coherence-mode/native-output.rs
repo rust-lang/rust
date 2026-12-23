@@ -1,8 +1,10 @@
-//@ revisions: local domain global inherited
+//@ revisions: local domain global cdylib mixed inherited
 //@[local] compile-flags: -Zcoherence-mode=crate --crate-type=staticlib
 //@[domain] compile-flags: -Zcoherence-mode=domain=g --crate-type=staticlib
-//@[global] compile-flags: -Zcoherence-mode=global --crate-type=cdylib
-//@[inherited] compile-flags: --crate-type=rlib,staticlib
+//@[global] compile-flags: -Zcoherence-mode=global --crate-type=staticlib
+//@[cdylib] compile-flags: -Zcoherence-mode=domain=g --crate-type=cdylib
+//@[mixed] compile-flags: -Zcoherence-mode=domain=g --crate-type=rlib,staticlib
+//@[inherited] compile-flags: -Zcoherence-mode=crate --crate-type=staticlib
 //@[inherited] aux-build: other_domain.rs
 //@[local] check-pass
 
@@ -13,4 +15,4 @@
 #[cfg(inherited)]
 extern crate other_domain;
 
-//[domain,global,inherited]~? ERROR coherence domains currently support only
+//[domain,global,cdylib,mixed,inherited]~? ERROR coherence domains currently support only
