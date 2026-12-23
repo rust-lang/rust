@@ -95,31 +95,22 @@ LL |     let add_one_v2 = |x: u32| -> u32 { x + 1 };
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error: autodiff requires at least a name and mode
-  --> $DIR/autodiff_illegal.rs:63:1
+  --> $DIR/autodiff_illegal.rs:62:1
    |
-LL | / pub fn f7(x: f64) {
-LL | |
-LL | |     unimplemented!()
-LL | | }
-   | |_^
+LL | #[autodiff_forward]
+   | ^^^^^^^^^^^^^^^^^^^
 
 error: autodiff requires at least a name and mode
-  --> $DIR/autodiff_illegal.rs:70:1
+  --> $DIR/autodiff_illegal.rs:69:1
    |
-LL | / pub fn f8(x: f64) {
-LL | |
-LL | |     unimplemented!()
-LL | | }
-   | |_^
+LL | #[autodiff_forward()]
+   | ^^^^^^^^^^^^^^^^^^^^^
 
 error: autodiff requires at least a name and mode
-  --> $DIR/autodiff_illegal.rs:77:1
+  --> $DIR/autodiff_illegal.rs:76:1
    |
-LL | / pub fn f9(x: f64) {
-LL | |
-LL | |     unimplemented!()
-LL | | }
-   | |_^
+LL | #[autodiff_forward = ""]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^
 
 error[E0428]: the name `fn_exists` is defined multiple times
   --> $DIR/autodiff_illegal.rs:85:1

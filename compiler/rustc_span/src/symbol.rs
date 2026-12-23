@@ -344,7 +344,6 @@ symbols! {
         Slice,
         SliceIndex,
         Some,
-        Source,
         StdinLock,
         Str,
         String,
