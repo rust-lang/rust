@@ -262,7 +262,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         } else {
             Allocation::try_new(size, align, init, mutability, params)?
         };
-        self.insert_allocation(alloc, kind)
+        self.insert_allocation(alloc, kind, |_id| {})
     }
 
     pub fn allocate_bytes_ptr(
@@ -274,13 +274,16 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
     ) -> InterpResult<'tcx, Pointer<M::Provenance>> {
         let params = self.machine.get_default_alloc_params();
         let alloc = Allocation::from_bytes(bytes, align, mutability, params);
-        self.insert_allocation(alloc, kind)
+        self.insert_allocation(alloc, kind, |_id| {})
     }
 
+    /// Inserts allocation into memory. The callback function is invoked after the allocation
+    /// got inserted into memory and before `adjust_alloc_root_pointer` is called.
     pub fn insert_allocation(
         &mut self,
         alloc: Allocation<M::Provenance, (), M::Bytes>,
         kind: MemoryKind<M::MemoryKind>,
+        cb: impl FnOnce(AllocId),
     ) -> InterpResult<'tcx, Pointer<M::Provenance>> {
         assert!(alloc.size() <= self.max_size_of_val());
         let id = self.tcx.reserve_alloc_id();
@@ -294,6 +297,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         let extra = M::init_local_allocation(self, id, kind, alloc.size(), alloc.align)?;
         let alloc = alloc.with_extra(extra);
         self.memory.alloc_map.insert(id, (kind, alloc));
+        cb(id);
         M::adjust_alloc_root_pointer(self, Pointer::from(id), Some(kind))
     }
 
