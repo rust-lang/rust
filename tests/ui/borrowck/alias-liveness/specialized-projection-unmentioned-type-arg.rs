@@ -1,8 +1,8 @@
 //@ edition: 2024
 //@ ignore-compare-mode-polonius (explicit revisions)
 //@ revisions: nll polonius
-//@ [nll] compile-flags: -Znext-solver=globally -Zassumptions-on-binders -Zpolonius=off
-//@ [polonius] compile-flags: -Znext-solver=globally -Zassumptions-on-binders -Zpolonius=next
+//@ [nll] compile-flags: -Znext-solver=globally -Zpolonius=off
+//@ [polonius] compile-flags: -Znext-solver=globally -Zpolonius=next
 
 // Unlike `specialized-projection-hidden-lifetime.rs`, this test doesn't have a
 // where clause that allows us to easily mark `P` as live.
@@ -35,10 +35,7 @@ impl<'a, 'b, 'c: 'a + 'b> Select<'a, 'b> for Carrier<'c> {
 }
 
 fn hide<'a, 'b, P>(p: P) -> impl Debug + 'a + 'b {
-    //~^ ERROR one or more lifetime errors were found in this item
     <P as Select<'a, 'b>>::make(p)
-    //~^ ERROR lifetime may not live long enough
-    //~| ERROR lifetime may not live long enough
 }
 
 fn control<'a, 'b, P>(_: P) -> impl Debug + 'a + 'b {
@@ -53,6 +50,7 @@ fn dangle() {
     }
     let reused = vec![7];
     println!("escaped = {escaped:?}, reused = {reused:?}");
+    //~^ ERROR: does not live long enough
 }
 
 fn main() {

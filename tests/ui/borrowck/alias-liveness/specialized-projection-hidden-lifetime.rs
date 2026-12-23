@@ -1,8 +1,8 @@
 //@ edition: 2024
 //@ ignore-compare-mode-polonius (explicit revisions)
 //@ revisions: nll polonius
-//@ [nll] compile-flags: -Znext-solver=globally -Zassumptions-on-binders -Zpolonius=off
-//@ [polonius] compile-flags: -Znext-solver=globally -Zassumptions-on-binders -Zpolonius=next
+//@ [nll] compile-flags: -Znext-solver=globally -Zpolonius=off
+//@ [polonius] compile-flags: -Znext-solver=globally -Zpolonius=next
 
 // This is similar in spirit to `projection-higher-ranked-bounds.rs`, but throws
 // in the added wrinkle that the *base* impl does not contain the outlives bound,
@@ -52,4 +52,5 @@ fn generic<T: for<'a, 'b, 'c> Tr<'a, 'b, 'c>>() {
 
 fn main() {
     generic::<Special>();
+    //~^ ERROR: lifetime bound not satisfied
 }
