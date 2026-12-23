@@ -51,6 +51,7 @@ fn main() {
     test_sendto();
     test_readv();
     test_writev();
+    test_sendmsg_vectored();
 
     test_getsockname_ipv4_connect();
 
@@ -641,17 +642,35 @@ fn test_writev() {
     net::connect_ipv4(client_sockfd, addr).unwrap();
     let (peerfd, _) = net::accept_ipv4(server_sockfd).unwrap();
 
-    let mut write_buffer = TEST_BYTES.to_owned();
-    let (buffer1, buffer2) = write_buffer.split_at_mut(3);
+    let (buffer1, buffer2) = TEST_BYTES.split_at(3);
+
+    // A vectored write where the `iov` array is a nullptr and the `iovcnt` is zero
+    // should be a NOP and write zero bytes.
+    let res = unsafe { errno_result(libc::writev(client_sockfd, ptr::null(), 0 as libc::c_int)) };
+    if !cfg!(miri) && cfg!(target_os = "macos") {
+        // On native macOS it actually fails with EINVAL. Since this is not documented,
+        // we don't reflect this behavior in the shim.
+        let err = res.unwrap_err();
+        assert_os_err!(err, libc::EINVAL);
+    } else {
+        let num = res.unwrap();
+        assert_eq!(num, 0);
+    }
+
+    // A vectored write where the `iov` array is a nullptr but the `iovcnt` is non-zero
+    // should fail with EFAULT.
+    unsafe {
+        errno_check_err!(libc::writev(client_sockfd, ptr::null(), 10 as libc::c_int), libc::EFAULT)
+    }
 
     let iov = [
         libc::iovec { iov_base: ptr::null_mut::<libc::c_void>(), iov_len: 0 as libc::size_t },
         libc::iovec {
-            iov_base: buffer1.as_mut_ptr().cast::<libc::c_void>(),
+            iov_base: buffer1.as_ptr().cast::<libc::c_void>().cast_mut(),
             iov_len: buffer1.len() as libc::size_t,
         },
         libc::iovec {
-            iov_base: buffer2.as_mut_ptr().cast::<libc::c_void>(),
+            iov_base: buffer2.as_ptr().cast::<libc::c_void>().cast_mut(),
             iov_len: buffer2.len() as libc::size_t,
         },
     ];
@@ -666,6 +685,83 @@ fn test_writev() {
     // The vectored write should write the entire buffer because we don't have
     // short writes on sockets.
     assert_eq!(&buffer, TEST_BYTES);
+}
+
+/// Test sending vectored data using `sendmsg`.
+fn test_sendmsg_vectored() {
+    let (server_sockfd, addr) = net::make_tcp_listener_ipv4().unwrap();
+    let client_sockfd =
+        unsafe { errno_result(libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0)).unwrap() };
+
+    net::connect_ipv4(client_sockfd, addr).unwrap();
+    let (peerfd, _) = net::accept_ipv4(server_sockfd).unwrap();
+
+    let (buffer1, buffer2) = TEST_BYTES.split_at(3);
+
+    // A vectored write where the `msg_iov` array is a nullptr and the `msg_iovlen` is zero
+    // should be a NOP and write zero bytes.
+    let message = libc::msghdr {
+        msg_iov: ptr::null_mut(),
+        msg_iovlen: 0,
+        // List all the fields Miri handles so we know we did not miss any.
+        msg_name: ptr::null_mut(),
+        msg_namelen: 0,
+        msg_control: ptr::null_mut(),
+        msg_controllen: 0,
+        msg_flags: 0,
+    };
+    let res = unsafe {
+        errno_result(libc::sendmsg(client_sockfd, &message, /* flags */ 0))
+    };
+    if !cfg!(miri) && cfg!(target_os = "macos") {
+        // macOS fails with EMSGSIZE in this case. We don't reflect this behavior
+        // in the shim.
+        let err = res.unwrap_err();
+        assert_os_err!(err, libc::EMSGSIZE);
+    } else {
+        let num = res.unwrap();
+        assert_eq!(num, 0);
+    }
+
+    // A vectored write where the `iov` array is a nullptr but the `iovcnt` is non-zero
+    // should fail with EFAULT.
+    let message =
+        libc::msghdr { msg_iov: ptr::null_mut(), msg_iovlen: 10, ..unsafe { std::mem::zeroed() } };
+    unsafe {
+        errno_check_err!(libc::sendmsg(client_sockfd, &message, /* flags */ 0), libc::EFAULT);
+    }
+
+    let iov = [
+        libc::iovec { iov_base: ptr::null_mut::<libc::c_void>(), iov_len: 0 as libc::size_t },
+        libc::iovec {
+            iov_base: buffer1.as_ptr().cast::<libc::c_void>().cast_mut(),
+            iov_len: buffer1.len() as libc::size_t,
+        },
+        libc::iovec {
+            iov_base: buffer2.as_ptr().cast::<libc::c_void>().cast_mut(),
+            iov_len: buffer2.len() as libc::size_t,
+        },
+    ];
+
+    let message = libc::msghdr {
+        msg_iov: iov.as_ptr().cast_mut(),
+        // On some platforms `msg_iovlen` is `libc::c_int` (BSDs, Solarish), while on others
+        // it's a `libc::size_t` (Linux). We thus implicitly convert this `usize` into the
+        // appropriate type for the current target.
+        msg_iovlen: iov.len().try_into().unwrap(),
+        ..unsafe { std::mem::zeroed() }
+    };
+    let num = unsafe {
+        errno_result(libc::sendmsg(client_sockfd, &message, /* flags */ 0)).unwrap()
+    };
+    assert_eq!(num as usize, TEST_BYTES.len());
+
+    unsafe { errno_check(libc::close(client_sockfd)) }
+
+    let buffer = libc_utils::read_to_end(peerfd).unwrap();
+    // The vectored write should write the entire buffer because we don't have
+    // short writes on sockets.
+    assert_eq!(*buffer, *TEST_BYTES);
 }
 
 /// Test the `getsockname` syscall on a connected IPv4 socket.

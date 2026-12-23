@@ -44,7 +44,10 @@ use crate::{MPlaceTy, MiriInterpCx, OpTy, StrictPointer, VisitProvenance};
 
 /// Populate the shims table with function shims.
 fn register_shims<'tcx>(tcx: TyCtxt<'tcx>, shims: &mut ShimTable<'tcx>) {
+    // unwind.rs
     MiriInterpCx::register_miri_start_unwind(tcx, shims);
+    MiriInterpCx::register__Unwind_RaiseException(tcx, shims);
+    // foreign_items.rs
     MiriInterpCx::register_strlen(tcx, shims);
 
     // Platform-specific shims
@@ -215,10 +218,27 @@ impl<'tcx> VisitProvenance for ShimTable<'tcx> {
 ///
 /// - `only_in_std`: A boolean "field" which specifies whether a shim is only available when being called
 ///   from the standard library. By default, this is [`false`].
+///
+/// - `link_name`: Some shim symbol names aren't valid Rust identifiers, thus passing their name via the `name` field
+///   is not possible. For those cases, the `link_name` field can be used to specify the name of the shim's symbol as
+///   a string literal. The `name` field is still used to generate the registration function and to determine the name
+///   of the shim implementation function.
+///   ```rust
+///   // Rust identifiers aren't allowed to contain a `$`, we thus specify the symbol name in the `link_name` field.
+///   declare_shim! {
+///       name: fstat_inode64,
+///       sig: extern "C" fn(i32, *libc::stat) -> i32,
+///       link_name: "fstat$INODE64",
+///       available_on: |tcx| matches!(tcx.sess.target.os, Os::MacOs),
+///   }
+///   // When the shim is called, `ecx.fstat_inode64` will be invoked.
+///   // The registration function is still generated using the value of the `name` field:
+///   MiriInterpCx::register_fstat_inode64(tcx, shims);
+///   ```
 #[macro_export]
 macro_rules! declare_shim {
     (name: $name:ident, sig: $($rest:tt)*) => {
-        declare_shim! { @sig $name [] [ /* placeholder `call` */ [] [_tcx /* available_on */ true] [/* only_in_std */ false]] ; $($rest)* }
+        declare_shim! { @sig $name [] [ /* placeholder `call` */ [] [_tcx /* available_on */ true] [/* only_in_std */ false] [/* link_name */ stringify!($name)]] ; $($rest)* }
     };
 
     // Since signatures can contain arbitrary token trees, we need to have a TT-mangler for them.
@@ -289,11 +309,15 @@ macro_rules! declare_shim {
     (@emit $name:ident $variadic:tt $sig:tt [$call:tt $available_on:tt $_only_in_std:tt $($defaults:tt)*] ; only_in_std: $only_in_std:literal $(, $($rest:tt)*)?) => {
         declare_shim! { @emit $name $variadic $sig [$call $available_on [$only_in_std] $($defaults)*] ; $($($rest)*)? }
     };
+    // Handle the "link_name" field.
+    (@emit $name:ident $variadic:tt $sig:tt [$call:tt $available_on:tt $only_in_std:tt $_link_name:tt $($defaults:tt)*] ; link_name: $link_name:literal $(, $($rest:tt)*)?) => {
+        declare_shim! { @emit $name $variadic $sig [$call $available_on $only_in_std [$link_name] $($defaults)*] ; $($($rest)*)? }
+    };
 
     // When all "fields" are populated, we can emit the actual registration function.
     // The `sig` token trees are passed to the `shim_sig!` macro.
 
-    (@emit $name:ident $variadic:tt [$($sig:tt)*] [[$ecx:ident $($args:tt)*] [$tcx:ident $available_on:expr] [$only_in_std:literal]] ; ) => {
+    (@emit $name:ident $variadic:tt [$($sig:tt)*] [[$ecx:ident $($args:tt)*] [$tcx:ident $available_on:expr] [$only_in_std:literal] [$link_name:expr]] ; ) => {
         #[allow(non_snake_case)]
         fn ${concat(register_, $name)}<'a>(
             #[allow(unused)] tcx: ::rustc_middle::ty::TyCtxt<'a>,
@@ -310,7 +334,7 @@ macro_rules! declare_shim {
                 shim_sig!($($sig)*);
 
             shims.register_function(
-                ::rustc_span::Symbol::intern(stringify!($name)),
+                ::rustc_span::Symbol::intern($link_name),
                 ::std::rc::Rc::new(move |$ecx, call| {
                     let shim_sig = cell.get_or_init(|| eval_shim_sig($ecx));
 

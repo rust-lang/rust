@@ -1,0 +1,8 @@
+error: expected one of: `*`, `+`, or `?`
+  --> $DIR/missing-repetition-token.rs:2:36
+   |
+LL |     ( $first:expr $(, $rest:expr ) $(,)? ) => {
+   |                                    ^
+
+error: aborting due to 1 previous error
+

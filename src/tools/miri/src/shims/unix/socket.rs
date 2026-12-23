@@ -8,6 +8,7 @@ use rustc_target::spec::Os;
 use crate::helpers::Flags;
 use crate::shims::files::{FdNum, FileDescriptorFlags};
 use crate::shims::unix::UnixFileDescription;
+use crate::shims::unix::fd::EvalContextExt as _;
 use crate::shims::unix::socket_address::EvalContextExt as _;
 use crate::shims::unix::tcp_socket::TcpSocket;
 use crate::shims::unix::udp_socket::UdpSocket;
@@ -507,48 +508,91 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             return ecx.set_errno_and_return_neg1(LibcError("ENOTSOCK"), dest);
         };
 
-        let mut is_non_block = false;
-
-        // Interpret the flags.
-        let mut flags = Flags(flags);
-        if matches!(
-            ecx.tcx.sess.target.os,
-            Os::Linux | Os::Android | Os::FreeBsd | Os::Solaris | Os::Illumos
-        ) {
-            // MSG_NOSIGNAL and MSG_DONTWAIT only exist on Linux, Android, FreeBSD,
-            // Solaris, and Illumos targets.
-            if flags.take(ecx.eval_libc_i32("MSG_NOSIGNAL")) {
-                // This is only needed to ensure that no EPIPE signal is sent when
-                // trying to send into a stream which is no longer connected.
-                // Since we don't support signals, we can ignore this.
-            }
-            if flags.take(ecx.eval_libc_i32("MSG_DONTWAIT")) {
-                is_non_block = true;
-            }
-        }
-        flags.check_empty("`send`")?;
-
-        let dest = dest.clone();
-
-        socket.send(
-            ecx.machine.communicate(),
-            buffer_ptr,
-            length,
-            is_non_block,
-            dest_addr,
-            ecx,
-            callback!(
-                @capture<'tcx> {
-                    dest: MPlaceTy<'tcx>,
-                } |ecx, result: Result<u64, IoError>| {
-                    match result {
-                        Ok(bytes_sent) =>
-                            ecx.write_scalar(Scalar::from_target_isize(bytes_sent.try_into().unwrap(), ecx), &dest),
-                        Err(e) => ecx.set_errno_and_return_neg1(e, &dest)
-                    }
-                }
-            )
+        ecx.send_shared(
+            socket, buffer_ptr, length, flags, dest_addr, dest, /* cleanup */ None, "`send`",
         )
+    }
+
+    declare_shim! {
+        name: sendmsg,
+        sig: extern "C" fn(i32, *libc::msghdr, i32) -> libc::ssize_t,
+    }
+    declare_shim! {
+        name: __xnet_sendmsg,
+        sig: extern "C" fn(i32, *libc::msghdr, i32) -> libc::ssize_t,
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Illumos | Os::Solaris),
+        call: |ecx, args, dest| ecx.sendmsg(args, dest)
+    }
+    fn sendmsg(
+        &mut self,
+        [socket, message, flags]: [&OpTy<'tcx>; 3],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
+        let ecx = self.eval_context_mut();
+
+        let socket = ecx.read_scalar(socket)?.to_i32()?;
+        let message = ecx.deref_pointer(message)?;
+        let flags = ecx.read_scalar(flags)?.to_i32()?;
+
+        let dest_addr_ptr_mplace = ecx.project_field_named(&message, "msg_name")?;
+        let dest_addr_ptr = ecx.read_pointer(&dest_addr_ptr_mplace)?;
+        let dest_addr_len_mplace = ecx.project_field_named(&message, "msg_namelen")?;
+        let dest_addr_len = ecx.read_int::<u64>(&dest_addr_len_mplace)?;
+
+        if !ecx.ptr_is_null(dest_addr_ptr)? || dest_addr_len != 0 {
+            // FIXME: Currently we don't have an use-case to support explicit destination
+            // addresses, thus it's unsupported until someone files an issue.
+            throw_unsup_format!("sendmsg: specifying a destination address is unsupported")
+        }
+
+        let iov_ptr_mplace = ecx.project_field_named(&message, "msg_iov")?;
+        let iov_ptr = ecx.read_pointer(&iov_ptr_mplace)?;
+        let iov_len_mplace = ecx.project_field_named(&message, "msg_iovlen")?;
+        let iov_len = ecx.read_int::<i128>(&iov_len_mplace)?;
+
+        let Ok(iov_len) = u64::try_from(iov_len) else {
+            return ecx.set_errno_and_return_neg1(LibcError("EMSGSIZE"), dest);
+        };
+        let buffers = match ecx.read_iovec_array(iov_ptr, iov_len)? {
+            Ok(buffers_and_total_bytes) => buffers_and_total_bytes,
+            Err(e) => return ecx.set_errno_and_return_neg1(e, dest),
+        };
+
+        let control_ptr_mplace = ecx.project_field_named(&message, "msg_control")?;
+        let control_ptr = ecx.read_pointer(&control_ptr_mplace)?;
+        let control_len_mplace = ecx.project_field_named(&message, "msg_controllen")?;
+        let control_len = ecx.read_int::<u64>(&control_len_mplace)?;
+
+        if !ecx.ptr_is_null(control_ptr)? || control_len != 0 {
+            // FIXME: Currently we don't have an use-case to support ancillary data, thus
+            // it's unsupported until someone files an issue.
+            throw_unsup_format!("sendmsg: ancillary data is not supported")
+        }
+
+        let flags_mplace = ecx.project_field_named(&message, "msg_flags")?;
+        // POSIX specifies that the `msg_flags` field should be ignored.
+        let _flags = ecx.read_scalar(&flags_mplace)?.to_i32()?;
+
+        // Get the file handle.
+        let Some(fd) = ecx.machine.fds.get(socket) else {
+            return ecx.set_errno_and_return_neg1(LibcError("EBADF"), dest);
+        };
+        let Some(socket) = fd.as_unix().as_socket() else {
+            return ecx.set_errno_and_return_neg1(LibcError("ENOTSOCK"), dest);
+        };
+
+        ecx.write_vectored_helper(buffers, |ecx, buffer_ptr, buffer_len, cleanup| {
+            ecx.send_shared(
+                socket,
+                buffer_ptr,
+                buffer_len,
+                flags,
+                /* dest_addr */ None,
+                dest,
+                Some(cleanup),
+                "`sendmsg`",
+            )
+        })
     }
 
     fn recv(
@@ -1253,6 +1297,70 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         }
 
         throw_unsup_format!("getsockopt: option {option:#x} is unsupported for level IPPROTO_IPV6",);
+    }
+}
+
+impl<'tcx> EvalContextPrivExt<'tcx> for crate::MiriInterpCx<'tcx> {}
+trait EvalContextPrivExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
+    /// A shared `send` implementation which can be used by the `send` and `sendmsg` shims.
+    fn send_shared(
+        &mut self,
+        socket: FileDescriptionRef<dyn UnixSocketFileDescription>,
+        buffer: Pointer,
+        buffer_len: u64,
+        flags: i32,
+        dest_addr: Option<SocketAddr>,
+        dest: &MPlaceTy<'tcx>,
+        cleanup: Option<DynMachineCallback<'tcx, ()>>,
+        foreign_name: &'static str,
+    ) -> InterpResult<'tcx> {
+        let ecx = self.eval_context_mut();
+
+        let mut is_non_block = false;
+
+        let mut flags = Flags(flags);
+        if matches!(
+            ecx.tcx.sess.target.os,
+            Os::Linux | Os::Android | Os::FreeBsd | Os::Solaris | Os::Illumos
+        ) {
+            // MSG_NOSIGNAL and MSG_DONTWAIT only exist on Linux, Android, FreeBSD,
+            // Solaris, and Illumos targets.
+            if flags.take(ecx.eval_libc_i32("MSG_NOSIGNAL")) {
+                // This is only needed to ensure that no EPIPE signal is sent when
+                // trying to send into a stream which is no longer connected.
+                // Since we don't support signals, we can ignore this.
+            }
+            if flags.take(ecx.eval_libc_i32("MSG_DONTWAIT")) {
+                is_non_block = true;
+            }
+        }
+        flags.check_empty(foreign_name)?;
+
+        let dest = dest.clone();
+
+        socket.send(
+            ecx.machine.communicate(),
+            buffer,
+            buffer_len,
+            is_non_block,
+            dest_addr,
+            ecx,
+            callback!(
+                @capture<'tcx> {
+                    dest: MPlaceTy<'tcx>,
+                    cleanup: Option<DynMachineCallback<'tcx, ()>>,
+                } |ecx, result: Result<u64, IoError>| {
+                    if let Some(cleanup) = cleanup {
+                        cleanup.call(ecx, ())?;
+                    }
+                    match result {
+                        Ok(bytes_sent) =>
+                            ecx.write_scalar(Scalar::from_target_isize(bytes_sent.try_into().unwrap(), ecx), &dest),
+                        Err(e) => ecx.set_errno_and_return_neg1(e, &dest),
+                    }
+                }
+            )
+        )
     }
 }
 

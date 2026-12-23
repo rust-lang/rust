@@ -566,13 +566,39 @@ trait EvalContextExtPrivate<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
 impl<'tcx> EvalContextExt<'tcx> for crate::MiriInterpCx<'tcx> {}
 pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
+    declare_shim! {
+        name: open,
+        // `open` is variadic, the third argument is only present when the second argument
+        // has O_CREAT (or on linux O_TMPFILE, but miri doesn't support that) set.
+        sig: extern "C" fn(*_, i32, ...) -> i32,
+        call: |ecx, args, varargs, dest| ecx.open(/* dirfd */ None, args, varargs, dest),
+    }
+    declare_shim! {
+        name: openat,
+        sig: extern "C" fn(i32, *_, i32, ...) -> i32,
+        call: |ecx, [dirfd, args @ ..], varargs, dest| ecx.open(Some(dirfd), args, varargs, dest),
+    }
+    declare_shim! {
+        // "open64" means that the file is opened with O_LARGEFILE, which we always do.
+        name: open64,
+        sig: extern "C" fn(*_, i32, ...) -> i32,
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux),
+        call: |ecx, args, varargs, dest| ecx.open(/* dirfd */ None, args, varargs, dest),
+    }
+    declare_shim! {
+        // "openat64" means that the file is opened with O_LARGEFILE, which we always do.
+        name: openat64,
+        sig: extern "C" fn(i32, *_, i32, ...) -> i32,
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux),
+        call: |ecx, [dirfd, args @ ..], varargs, dest| ecx.open(Some(dirfd), args, varargs, dest),
+    }
     fn open(
         &mut self,
         dirfd: Option<&OpTy<'tcx>>,
-        path_raw: &OpTy<'tcx>,
-        flags: &OpTy<'tcx>,
+        [path_raw, flags]: [&OpTy<'tcx>; 2],
         varargs: Varargs<'tcx, '_>,
-    ) -> InterpResult<'tcx, Scalar> {
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
         #[cfg(unix)]
         use std::os::unix::fs::OpenOptionsExt;
         #[cfg(windows)]
@@ -706,7 +732,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 )?;
 
                 // We don't currently support this, error gracefully.
-                return ecx.set_errno_and_return_neg1_i32(LibcError("EOPNOTSUPP"));
+                return ecx.set_errno_and_return_neg1(LibcError("EOPNOTSUPP"), dest);
             }
         }
         want_directory = flags.take(ecx.eval_libc_i32("O_DIRECTORY"));
@@ -744,7 +770,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
             if want_directory {
                 // O_CREAT + O_DIRECTORY is invalid.
-                return ecx.set_errno_and_return_neg1_i32(LibcError("EINVAL"));
+                return ecx.set_errno_and_return_neg1(LibcError("EINVAL"), dest);
             }
 
             // O_EXCL is only allowed if O_CREAT is set.
@@ -788,12 +814,12 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         // Reject if isolation is enabled.
         if let IsolatedOp::Reject(reject_with) = ecx.machine.isolated_op {
             ecx.reject_in_isolation(&format!("`{open_name}`"), reject_with)?;
-            return ecx.set_errno_and_return_neg1_i32(ErrorKind::PermissionDenied);
+            return ecx.set_errno_and_return_neg1(ErrorKind::PermissionDenied, dest);
         }
 
         let dir = match ecx.get_dir(dirfd, &path) {
             Ok(dir) => dir,
-            Err(err) => return ecx.set_errno_and_return_neg1_i32(err),
+            Err(err) => return ecx.set_errno_and_return_neg1(err, dest),
         };
         // Windows does not support "." relative to a `Dir` handle, but the empty path works.
         // (https://github.com/rust-lang/rust/issues/163032)
@@ -811,30 +837,30 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             options.custom_flags(custom_flags),
         );
         match f_or_d {
-            Err(err) => ecx.set_errno_and_return_neg1_i32(err),
+            Err(err) => ecx.set_errno_and_return_neg1(err, dest),
             Ok((Either::Right(dir), _file_type)) => {
                 if writable {
                     // On Windows, opening a folder writable can succeed.
                     // But here we want it to always fail.
-                    return ecx.set_errno_and_return_neg1_i32(LibcError("EISDIR"));
+                    return ecx.set_errno_and_return_neg1(LibcError("EISDIR"), dest);
                 }
 
                 let fd = ecx.machine.fds.new_ref(DirHandle { dir });
                 let Some(fd) = ecx.machine.fds.insert(fd, fd_flags) else {
-                    return ecx.set_errno_and_return_neg1_i32(LibcError("EMFILE"));
+                    return ecx.set_errno_and_return_neg1(LibcError("EMFILE"), dest);
                 };
-                interp_ok(Scalar::from_i32(fd))
+                ecx.write_int(fd, dest)
             }
             Ok((Either::Left(file), file_type)) => {
                 if want_directory {
-                    return ecx.set_errno_and_return_neg1_i32(LibcError("ENOTDIR"));
+                    return ecx.set_errno_and_return_neg1(LibcError("ENOTDIR"), dest);
                 }
                 #[cfg(bootstrap)]
                 if file.metadata().unwrap().is_symlink() {
                     if nofollow {
                         // On Windows, FILE_FLAG_OPEN_REPARSE_POINT makes opening still succeed, it
                         // just opens the symlink rather than the target. Turn that into an error.
-                        return ecx.set_errno_and_return_neg1_i32(LibcError("ELOOP"));
+                        return ecx.set_errno_and_return_neg1(LibcError("ELOOP"), dest);
                     }
                     panic!("we should not get a symlink here");
                 }
@@ -847,21 +873,33 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     append,
                 });
                 let Some(fd) = ecx.machine.fds.insert(fd, fd_flags) else {
-                    return ecx.set_errno_and_return_neg1_i32(LibcError("EMFILE"));
+                    return ecx.set_errno_and_return_neg1(LibcError("EMFILE"), dest);
                 };
-                interp_ok(Scalar::from_i32(fd))
+                ecx.write_int(fd, dest)
             }
         }
     }
 
+    declare_shim! {
+        name: lseek,
+        sig: extern "C" fn(i32, libc::off_t, i32) -> libc::off_t,
+    }
+    declare_shim! {
+        name: lseek64,
+        sig: extern "C" fn(i32, libc::off64_t, i32) -> libc::off64_t,
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux | Os::Android),
+        call: |ecx, args, dest| ecx.lseek(args, dest),
+    }
     fn lseek(
         &mut self,
-        fd_num: i32,
-        offset: i64,
-        whence: i32,
+        [fd, offset, whence]: [&OpTy<'tcx>; 3],
         dest: &MPlaceTy<'tcx>,
     ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
+
+        let fd = ecx.read_scalar(fd)?.to_i32()?;
+        let offset = ecx.read_int::<i64>(offset)?;
+        let whence = ecx.read_scalar(whence)?.to_i32()?;
 
         // Isolation check is done via `FileDescription` trait.
 
@@ -881,7 +919,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         let communicate = ecx.machine.communicate();
 
-        let Some(fd) = ecx.machine.fds.get(fd_num) else {
+        let Some(fd) = ecx.machine.fds.get(fd) else {
             return ecx.set_errno_and_return_neg1(LibcError("EBADF"), dest);
         };
         let result = fd.seek(communicate, seek_from)?.map(|offset| i64::try_from(offset).unwrap());
@@ -1089,15 +1127,32 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         interp_ok(Scalar::from_i32(ecx.write_stat_buf(metadata, buf_op)?))
     }
 
-    fn fstat(&mut self, fd_op: &OpTy<'tcx>, buf_op: &OpTy<'tcx>) -> InterpResult<'tcx, Scalar> {
+    declare_shim! {
+        name: fstat,
+        sig: extern "C" fn(i32, *libc::stat) -> i32,
+        // The `stat` type varies a lot so we only support OSes we checked.
+        available_on: |tcx|
+            matches!(tcx.sess.target.os, Os::MacOs | Os::FreeBsd | Os::Solaris | Os::Illumos | Os::Linux | Os::Android),
+    }
+    declare_shim! {
+        name: fstat64,
+        sig: extern "C" fn(i32, *libc::stat64) -> i32,
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux | Os::Android),
+        call: |ecx, args, dest| ecx.fstat(args, dest),
+    }
+    declare_shim! {
+        name: fstat_inode64,
+        sig: extern "C" fn(i32, *libc::stat) -> i32,
+        link_name: "fstat$INODE64",
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::MacOs),
+        call: |ecx, args, dest| ecx.fstat(args, dest),
+    }
+    fn fstat(
+        &mut self,
+        [fd_op, buf_op]: [&OpTy<'tcx>; 2],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
-
-        if !matches!(
-            &ecx.tcx.sess.target.os,
-            Os::MacOs | Os::FreeBsd | Os::Solaris | Os::Illumos | Os::Linux | Os::Android
-        ) {
-            panic!("`fstat` should not be called on {}", ecx.tcx.sess.target.os);
-        }
 
         let fd = ecx.read_scalar(fd_op)?.to_i32()?;
 
@@ -1105,14 +1160,15 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         if let IsolatedOp::Reject(reject_with) = ecx.machine.isolated_op {
             ecx.reject_in_isolation("`fstat`", reject_with)?;
             // Set error code as "EBADF" (bad fd); "EACCESS" does not make much sense here.
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EBADF"));
+            return ecx.set_errno_and_return_neg1(LibcError("EBADF"), dest);
         }
 
         let metadata = match FileMetadata::from_fd_num(ecx, fd)? {
             Ok(metadata) => metadata,
-            Err(err) => return ecx.set_errno_and_return_neg1_i32(err),
+            Err(err) => return ecx.set_errno_and_return_neg1(err, dest),
         };
-        interp_ok(Scalar::from_i32(ecx.write_stat_buf(metadata, buf_op)?))
+        let result = ecx.write_stat_buf(metadata, buf_op)?;
+        ecx.write_int(result, dest)
     }
 
     fn fstatat(
@@ -1635,20 +1691,34 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         }
     }
 
+    declare_shim! {
+        name: readdir,
+        sig: extern "C" fn(*_) -> *_,
+        // The `dirent` type varies a lot so we only support OSes we checked.
+        available_on: |tcx|
+            matches!(tcx.sess.target.os, Os::Linux | Os::Android | Os::Solaris | Os::Illumos | Os::FreeBsd | Os::MacOs),
+        call: |ecx, args, dest| ecx.readdir(args, dest, "dirent"),
+    }
+    declare_shim! {
+        name: readdir64,
+        sig: extern "C" fn(*_) -> *_,
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux),
+        call: |ecx, args, dest| ecx.readdir(args, dest, "dirent64"),
+    }
+    declare_shim! {
+        name: readdir_inode64,
+        sig: extern "C" fn(*_) -> *_,
+        link_name: "readdir$INODE64",
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::MacOs),
+        call: |ecx, args, dest| ecx.readdir(args, dest, "dirent"),
+    }
     fn readdir(
         &mut self,
-        dirp_op: &OpTy<'tcx>,
+        [dirp_op]: [&OpTy<'tcx>; 1],
         dest: &MPlaceTy<'tcx>,
         buf_type: &'static str,
     ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
-
-        if !matches!(
-            &ecx.tcx.sess.target.os,
-            Os::Linux | Os::Android | Os::Solaris | Os::Illumos | Os::FreeBsd | Os::MacOs
-        ) {
-            throw_unsup_format!("`readdir` is not yet supported on {}", ecx.tcx.sess.target.os);
-        }
 
         let dirp = ecx.read_target_usize(dirp_op)?;
 
@@ -1837,71 +1907,121 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         interp_ok(Scalar::from_i32(0))
     }
 
-    fn ftruncate64(&mut self, fd_num: i32, length: i64) -> InterpResult<'tcx, Scalar> {
+    declare_shim! {
+        name: ftruncate,
+        sig: extern "C" fn(i32, libc::off_t) -> i32,
+    }
+    declare_shim! {
+        name: ftruncate64,
+        sig: extern "C" fn(i32, libc::off64_t) -> i32,
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux | Os::Android),
+        call: |ecx, args, dest| ecx.ftruncate(args, dest),
+    }
+    fn ftruncate(
+        &mut self,
+        [fd, length]: [&OpTy<'tcx>; 2],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
 
-        let Some(fd) = ecx.machine.fds.get(fd_num) else {
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EBADF"));
+        let fd = ecx.read_scalar(fd)?.to_i32()?;
+        let length = ecx.read_int::<i64>(length)?;
+
+        let Some(fd) = ecx.machine.fds.get(fd) else {
+            return ecx.set_errno_and_return_neg1(LibcError("EBADF"), dest);
         };
         let Some(file) = fd.downcast::<FileHandle>() else {
             // The docs say that EINVAL is returned when the FD "does not reference a regular file
             // or a POSIX shared memory object" (and we don't support shmem objects).
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EINVAL"));
+            return ecx.set_errno_and_return_neg1(LibcError("EINVAL"), dest);
         };
         if !file.writable {
             // man page says "EBADF or EINVAL", Linux seems to use EINVAL.
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EINVAL"));
+            return ecx.set_errno_and_return_neg1(LibcError("EINVAL"), dest);
         }
         assert!(ecx.machine.communicate(), "isolation should have prevented even opening a file");
 
         if let Ok(length) = length.try_into() {
             let result = file.file.set_len(length);
             let result = ecx.try_unwrap_io_result(result.map(|_| 0i32))?;
-            interp_ok(Scalar::from_i32(result))
+            ecx.write_int(result, dest)
         } else {
-            ecx.set_errno_and_return_neg1_i32(LibcError("EINVAL"))
+            ecx.set_errno_and_return_neg1(LibcError("EINVAL"), dest)
         }
     }
 
+    declare_shim! {
+        name: posix_fallocate,
+        sig: extern "C" fn(i32, libc::off_t, libc::off_t) -> i32,
+        // posix_fallocate is not supported by macOS.
+        available_on: |tcx|
+            matches!(tcx.sess.target.os, Os::Linux | Os::FreeBsd | Os::Solaris | Os::Illumos | Os::Android),
+    }
+    declare_shim! {
+        name: posix_fallocate64,
+        sig: extern "C" fn(i32, libc::off64_t, libc::off64_t) -> i32,
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux),
+        call: |ecx, args, dest| ecx.posix_fallocate(args, dest),
+    }
     /// NOTE: According to the man page of `possix_fallocate`, it returns the error code instead
     /// of setting `errno`.
     fn posix_fallocate(
         &mut self,
-        fd_num: i32,
-        offset: i64,
-        len: i64,
-    ) -> InterpResult<'tcx, Scalar> {
+        [fd, offset, len]: [&OpTy<'tcx>; 3],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
+
+        let fd = ecx.read_scalar(fd)?.to_i32()?;
+        // We don't support platforms which have libc::off_t bigger than 64 bits.
+        let offset = ecx.read_int::<i64>(offset)?;
+        let len = ecx.read_int::<i64>(len)?;
 
         // Reject if isolation is enabled.
         if let IsolatedOp::Reject(reject_with) = ecx.machine.isolated_op {
             ecx.reject_in_isolation("`posix_fallocate`", reject_with)?;
             // Return error code "EBADF" (bad fd).
-            return interp_ok(ecx.eval_libc("EBADF"));
+            return ecx.write_scalar(ecx.eval_libc("EBADF"), dest);
         }
 
-        match ecx.fallocate_impl(fd_num, offset, len)? {
-            Ok(()) => interp_ok(Scalar::from_i32(0)),
-            Err(e) => ecx.io_error_to_errnum(e),
-        }
+        let result = match ecx.fallocate_impl(fd, offset, len)? {
+            Ok(()) => Scalar::from_i32(0),
+            Err(e) => ecx.io_error_to_errnum(e)?,
+        };
+        ecx.write_scalar(result, dest)
     }
 
+    declare_shim! {
+        name: fallocate,
+        sig: extern "C" fn(i32, i32, libc::off_t, libc::off_t) -> i32,
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux),
+        call: |ecx, args, dest| ecx.linux_fallocate(args, dest),
+    }
+    declare_shim! {
+        name: fallocate64,
+        sig: extern "C" fn(i32, i32, libc::off64_t, libc::off64_t) -> i32,
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux),
+        call: |ecx, args, dest| ecx.linux_fallocate(args, dest),
+    }
     fn linux_fallocate(
         &mut self,
-        fd: i32,
-        mode: i32,
-        offset: i64,
-        size: i64,
-    ) -> InterpResult<'tcx, Scalar> {
+        [fd, mode, offset, len]: [&OpTy<'tcx>; 4],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
         // This is mostly a copy of `posix_fallocate` except that errors are returned via errno.
         let ecx = self.eval_context_mut();
-        ecx.assert_target_os_is_linux_like("fallocate");
+
+        let fd = ecx.read_scalar(fd)?.to_i32()?;
+        let mode = ecx.read_scalar(mode)?.to_i32()?;
+        // We don't support platforms which have libc::off_t bigger than 64 bits.
+        let offset = ecx.read_int::<i64>(offset)?;
+        let len = ecx.read_int::<i64>(len)?;
 
         // Reject if isolation is enabled.
         if let IsolatedOp::Reject(reject_with) = ecx.machine.isolated_op {
             ecx.reject_in_isolation("`fallocate`", reject_with)?;
             // Set error code "EBADF" (bad fd).
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EBADF"));
+            return ecx.set_errno_and_return_neg1(LibcError("EBADF"), dest);
         }
 
         // We only support `fallocate` as a replacement for `posix_fallocate` on linux,
@@ -1910,9 +2030,9 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             throw_unsup_format!("unsupported flags for `fallocate` in `mode` argument: {mode:#x}")
         }
 
-        match ecx.fallocate_impl(fd, offset, size)? {
-            Ok(()) => interp_ok(Scalar::from_i32(0)),
-            Err(e) => ecx.set_errno_and_return_neg1_i32(e),
+        match ecx.fallocate_impl(fd, offset, len)? {
+            Ok(()) => ecx.write_int(0, dest),
+            Err(e) => ecx.set_errno_and_return_neg1(e, dest),
         }
     }
 
@@ -2114,15 +2234,18 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         ecx.write_int(result, dest)
     }
 
+    declare_shim! {
+        name: sync_file_range,
+        sig: extern "C" fn(i32, libc::off64_t, libc::off64_t, u32) -> i32,
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux),
+        call: |ecx, args, dest| ecx.linux_sync_file_range(args, dest),
+    }
     fn linux_sync_file_range(
         &mut self,
-        fd_op: &OpTy<'tcx>,
-        offset_op: &OpTy<'tcx>,
-        nbytes_op: &OpTy<'tcx>,
-        flags_op: &OpTy<'tcx>,
-    ) -> InterpResult<'tcx, Scalar> {
+        [fd_op, offset_op, nbytes_op, flags_op]: [&OpTy<'tcx>; 4],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
-        ecx.assert_target_os_is_linux_like("sync_file_range");
 
         let fd = ecx.read_scalar(fd_op)?.to_i32()?;
         let offset = ecx.read_scalar(offset_op)?.to_i64()?;
@@ -2130,18 +2253,18 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let flags = ecx.read_scalar(flags_op)?.to_i32()?;
 
         if offset < 0 || nbytes < 0 {
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EINVAL"));
+            return ecx.set_errno_and_return_neg1(LibcError("EINVAL"), dest);
         }
         // We ignore these flags and always do a full sync anyway.
         let allowed_flags = ecx.eval_libc_i32("SYNC_FILE_RANGE_WAIT_BEFORE")
             | ecx.eval_libc_i32("SYNC_FILE_RANGE_WRITE")
             | ecx.eval_libc_i32("SYNC_FILE_RANGE_WAIT_AFTER");
         if flags & allowed_flags != flags {
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EINVAL"));
+            return ecx.set_errno_and_return_neg1(LibcError("EINVAL"), dest);
         }
 
         let Some(fd) = ecx.machine.fds.get(fd) else {
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EBADF"));
+            return ecx.set_errno_and_return_neg1(LibcError("EBADF"), dest);
         };
         // Only regular files support synchronization.
         let file = fd.downcast::<FileHandle>().ok_or_else(|| {
@@ -2150,7 +2273,8 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         assert!(ecx.machine.communicate(), "isolation should have prevented even opening a file");
 
         let io_result = maybe_sync_file(&file, File::sync_data);
-        interp_ok(Scalar::from_i32(ecx.try_unwrap_io_result(io_result)?))
+        let result = ecx.try_unwrap_io_result(io_result)?;
+        ecx.write_int(result, dest)
     }
 
     fn readlink(
