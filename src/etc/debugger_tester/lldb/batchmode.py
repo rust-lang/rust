@@ -270,10 +270,12 @@ def main():
     breakpoint_index = 0
     all_ok = True
 
-    try:
-        script_file = open(script_path, "r")
 
-        for line in script_file:
+    try:
+        with open(script_path, "r") as script_file:
+            lines = script_file.readlines()
+
+        for line in lines:
             command = line.strip()
             if (
                 command == "run"
@@ -373,5 +375,3 @@ the test data by overwriting the data in {path} with the following:")
                 )
 
             flush_all(debugger)
-    finally:
-        script_file.close()
