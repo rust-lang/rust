@@ -315,7 +315,7 @@ fn guess_start_of_code(dox: &str, range: Range<usize>) -> Option<usize> {
                 braces -= 1;
             }
             ch if ch.is_whitespace() && braces == 0 => {
-                guess = idx + 1;
+                guess = idx + ch.len_utf8();
                 break;
             }
             _ => (),
