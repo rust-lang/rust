@@ -1041,6 +1041,7 @@ impl<K: Ord, V> Ord for KeyAndValue<K, V> {
 #[doc(alias = "<=")]
 #[doc(alias = ">=")]
 #[stable(feature = "rust1", since = "1.0.0")]
+#[lang = "ord"]
 #[rustc_diagnostic_item = "Ord"]
 #[rustc_const_unstable(feature = "const_cmp", issue = "143800")]
 pub const trait Ord: [const] Eq + [const] PartialOrd<Self> + PointeeSized {

@@ -3,7 +3,7 @@
 
 use rustc_ast::node_id::NodeMap;
 use rustc_ast::{self as ast, NodeId};
-use rustc_attr_ir::{LanguageItems, StrippedCfgItem};
+use rustc_attr_ir::{LangItem, LanguageItems, StrippedCfgItem};
 use rustc_data_structures::fx::{FxIndexMap, FxIndexSet};
 use rustc_data_structures::steal::Steal;
 use rustc_data_structures::unord::{UnordMap, UnordSet};
@@ -13,7 +13,7 @@ use rustc_hir::def_id::{CrateNum, DefId, LocalDefId, LocalDefIdMap, LocalModId, 
 use rustc_hir::definitions::PerParentDisambiguatorState;
 use rustc_hir::{MissingLifetimeKind, TraitCandidate};
 use rustc_macros::{StableHash, TyDecodable, TyEncodable};
-use rustc_span::{ExpnId, Ident, ParentlessSpan, Span, Symbol};
+use rustc_span::{ExpnId, Ident, ParentlessSpan, Span, Symbol, kw, sym};
 use smallvec::SmallVec;
 
 use crate::middle::privacy::EffectiveVisibilities;
@@ -155,6 +155,69 @@ pub struct ModChild {
 pub struct AmbigModChild {
     pub main: ModChild,
     pub second: ModChild,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, StableHash)]
+pub enum FakeDeriveTrait {
+    Copy,
+    Clone,
+    TrivialClone,
+    Default,
+    Debug,
+    Hash,
+    Ord,
+    PartialOrd,
+    Eq,
+    PartialEq,
+    StructuralPartialEq,
+}
+
+impl FakeDeriveTrait {
+    pub fn lang_item(self) -> LangItem {
+        match self {
+            Self::Copy => LangItem::Copy,
+            Self::Clone => LangItem::Clone,
+            Self::TrivialClone => LangItem::TrivialClone,
+            Self::Default => LangItem::Default,
+            Self::Debug => LangItem::Debug,
+            Self::Hash => LangItem::Hash,
+            Self::Ord => LangItem::Ord,
+            Self::PartialOrd => LangItem::PartialOrd,
+            Self::Eq => LangItem::Eq,
+            Self::PartialEq => LangItem::PartialEq,
+            Self::StructuralPartialEq => LangItem::StructuralPeq,
+        }
+    }
+
+    pub fn method_name(self) -> Option<Symbol> {
+        match self {
+            Self::Copy | Self::TrivialClone | Self::StructuralPartialEq => None,
+            Self::Clone => Some(sym::clone),
+            Self::Default => Some(kw::Default),
+            Self::Debug => Some(sym::fmt),
+            Self::Hash => Some(sym::hash),
+            Self::Ord => Some(sym::cmp),
+            Self::PartialOrd => Some(sym::partial_cmp),
+            Self::Eq => Some(sym::assert_fields_are_eq),
+            Self::PartialEq => Some(sym::eq),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, StableHash)]
+pub struct FakeDeriveImpl {
+    pub adt: LocalDefId,
+    pub trait_kind: FakeDeriveTrait,
+    pub trait_id: DefId,
+    pub method: Option<LocalDefId>,
+    pub is_const: bool,
+}
+
+#[derive(Clone, Copy, Debug, StableHash)]
+pub struct FakeDeriveMethod {
+    pub impl_id: LocalDefId,
+    pub trait_kind: FakeDeriveTrait,
+    pub name: Symbol,
 }
 
 #[derive(Debug, StableHash)]

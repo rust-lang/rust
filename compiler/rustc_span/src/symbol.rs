@@ -1565,6 +1565,7 @@ symbols! {
         options,
         or,
         or_patterns,
+        ord,
         ord_cmp_method,
         other,
         out,
