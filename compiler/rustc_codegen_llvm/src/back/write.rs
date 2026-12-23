@@ -12,7 +12,7 @@ use rustc_codegen_ssa::back::write::{
 };
 use rustc_codegen_ssa::base::wants_wasm_eh;
 use rustc_codegen_ssa::traits::*;
-use rustc_codegen_ssa::{CompiledModule, ModuleCodegen, ModuleKind};
+use rustc_codegen_ssa::{CompiledModule, ModuleCodegen, ModuleKind, SymbolExport};
 use rustc_data_structures::profiling::SelfProfilerRef;
 use rustc_data_structures::small_c_str::SmallCStr;
 use rustc_errors::{DiagCtxt, DiagCtxtHandle, Level};
@@ -21,7 +21,7 @@ use rustc_middle::ty::TyCtxt;
 use rustc_session::Session;
 use rustc_session::config::{self, Lto, Passes, SplitDwarfKind, SwitchWithOptPath};
 use rustc_session::output::OutputType;
-use rustc_span::{BytePos, DUMMY_SP, InnerSpan, Pos, RemapPathScopeComponents};
+use rustc_span::{BytePos, DUMMY_SP, InnerSpan, Pos, RemapPathScopeComponents, bug};
 use rustc_structures::CrateType;
 use rustc_target::spec::{CodeModel, FloatAbi, RelocModel, SanitizerSet, SplitDebuginfo, TlsModel};
 use tracing::{debug, trace};
@@ -99,6 +99,117 @@ fn write_output_file<'ll>(
     }
 
     result.into_result().unwrap_or_else(|()| llvm_err(dcx, LlvmError::WriteOutput { path: output }))
+}
+
+// Calls that BPF code generation may create. `compiler_builtins` defines them.
+pub(crate) const BPF_LIBCALLS: [&CStr; 8] = [
+    c"memcpy",
+    c"memset",
+    c"memmove",
+    c"__multi3",
+    c"__divti3",
+    c"__modti3",
+    c"__udivti3",
+    c"__umodti3",
+];
+
+pub(crate) fn link_bpf_bitcode(
+    sess: &Session,
+    inputs: &[(String, Vec<u8>)],
+    exports: &[SymbolExport],
+    output: &Path,
+) {
+    let dcx = sess.dcx();
+    let config = TargetMachineFactoryConfig { split_dwarf_file: None, output_obj_file: None };
+    let tm = target_machine_factory(sess, sess.opts.optimize)(dcx, config);
+    let load_error = |name: &str| LlvmError::LoadBitcode { name: CString::new(name).unwrap() };
+    unsafe {
+        let llcx_raw = llvm::LLVMContextCreate();
+        let llcx = llvm::wrap_llcx(llcx_raw);
+        // LLVM's default handler exits the process on errors, so report them through `sess`.
+        let old_handler = llvm::LLVMRustContextTakeDiagnosticHandler(llcx);
+        llvm::LLVMRustContextConfigureDiagnosticHandler(
+            llcx,
+            bpf_link_diagnostic,
+            ptr::from_ref(sess).cast_mut().cast(),
+            false,
+            ptr::null(),
+            0,
+            ptr::null(),
+            false,
+        );
+
+        let [(name, bitcode), rest @ ..] = inputs else { bug!("no BPF bitcode to link") };
+        let id = SmallCStr::new(name);
+        let Some(llmod) =
+            llvm::LLVMRustParseBitcodeForLTO(llcx, bitcode.as_ptr(), bitcode.len(), id.as_ptr())
+        else {
+            llvm_err(dcx, load_error(name))
+        };
+        let linker = llvm::LLVMRustLinkerNew(llmod);
+        for (name, bitcode) in rest {
+            if !llvm::LLVMRustLinkerAdd(linker, bitcode.as_ptr(), bitcode.len()) {
+                llvm::LLVMRustLinkerFree(linker);
+                llvm_err(dcx, load_error(name))
+            }
+        }
+        llvm::LLVMRustLinkerFree(linker);
+
+        // Only the BPF loader uses the object. `compiler_builtins` defines many library calls,
+        // but BPF code generation fails on most of them, so only those it may call are kept.
+        let exports: Vec<_> = exports.iter().map(|sym| SmallCStr::new(&sym.name)).collect();
+        let exports: Vec<_> = exports.iter().map(|sym| sym.as_ptr()).collect();
+        let libcalls = BPF_LIBCALLS.map(CStr::as_ptr);
+        llvm::LLVMRustPruneBPFLinkedModule(
+            llmod,
+            exports.as_ptr(),
+            exports.len(),
+            libcalls.as_ptr(),
+            libcalls.len(),
+        );
+        llvm::LLVMRustOptimizeBPFLinkedModule(
+            llmod,
+            tm.raw(),
+            to_pass_builder_opt_level(sess.opts.optimize),
+            sess.target.no_builtins,
+        );
+
+        if sess.opts.cg.save_temps {
+            let path = path_to_c_string(&output.with_extension("linked.bc"));
+            llvm::LLVMWriteBitcodeToFile(llmod, path.as_ptr());
+        }
+        write_output_file(
+            dcx,
+            tm.raw(),
+            sess.target.no_builtins,
+            llmod,
+            output,
+            None,
+            llvm::FileType::ObjectFile,
+            &sess.prof,
+            sess.verify_llvm_ir(),
+        );
+        llvm::LLVMRustContextSetDiagnosticHandler(llcx, old_handler);
+        drop(tm);
+        llvm::LLVMContextDispose(llcx_raw);
+    }
+    dcx.abort_if_errors();
+}
+
+unsafe extern "C" fn bpf_link_diagnostic(info: &DiagnosticInfo, sess: *mut c_void) {
+    let sess = unsafe { &*sess.cast::<Session>() };
+    let message =
+        llvm::build_string(|s| unsafe { llvm::LLVMRustWriteDiagnosticInfoToString(info, s) })
+            .expect("non-UTF8 diagnostic");
+    match info.severity() {
+        llvm::DiagnosticSeverity::Error => {
+            sess.dcx().emit_err(FromLlvmDiag { message });
+        }
+        llvm::DiagnosticSeverity::Warning => {
+            sess.dcx().emit_warn(FromLlvmDiag { message });
+        }
+        _ => {}
+    }
 }
 
 pub(crate) fn create_informational_target_machine(sess: &Session) -> OwnedTargetMachine {

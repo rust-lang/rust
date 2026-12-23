@@ -1,5 +1,6 @@
 use std::any::Any;
 use std::hash::Hash;
+use std::path::Path;
 
 use rustc_ast::expand::allocator::AllocatorMethod;
 use rustc_data_structures::sync::{DynSend, DynSync};
@@ -16,7 +17,7 @@ use rustc_structures::CrateType;
 use super::CodegenObject;
 use crate::back::archive::ArArchiveBuilderBuilder;
 use crate::back::link::link_binary;
-use crate::{CompiledModules, CrateInfo, ModuleCodegen, TargetConfig};
+use crate::{CompiledModules, CrateInfo, ModuleCodegen, SymbolExport, TargetConfig};
 
 pub trait BackendTypes {
     type Function: CodegenObject;
@@ -35,7 +36,17 @@ pub trait BackendTypes {
     type DIVariable: Copy;
 }
 
-pub trait CodegenBackend {
+pub trait AsDynCodegenBackend {
+    fn as_dyn(&self) -> &dyn CodegenBackend;
+}
+
+impl<T: CodegenBackend> AsDynCodegenBackend for T {
+    fn as_dyn(&self) -> &dyn CodegenBackend {
+        self
+    }
+}
+
+pub trait CodegenBackend: AsDynCodegenBackend {
     fn name(&self) -> &'static str;
 
     fn init(&mut self, _sess: &EarlySession) -> (CodegenBackendInit, TargetConfig) {
@@ -139,8 +150,18 @@ pub trait CodegenBackend {
             crate_info,
             metadata,
             outputs,
-            self.name(),
+            self.as_dyn(),
         );
+    }
+
+    fn link_bpf_bitcode(
+        &self,
+        sess: &Session,
+        _inputs: &[(String, Vec<u8>)],
+        _exports: &[SymbolExport],
+        _output: &Path,
+    ) {
+        sess.dcx().emit_fatal(crate::diagnostics::BpfLinkNeedsLlvm)
     }
 }
 

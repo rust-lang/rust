@@ -686,6 +686,10 @@ pub(crate) struct IncompatibleArchiveFormat {
 pub(crate) struct BpfStaticlibNotSupported;
 
 #[derive(Diagnostic)]
+#[diag("linking BPF in rustc requires the LLVM codegen backend")]
+pub(crate) struct BpfLinkNeedsLlvm;
+
+#[derive(Diagnostic)]
 #[diag(
     "-Zstaticlib-hide-internal-symbols only supports ELF and Mach-O targets, but the target uses `{$binary_format}`"
 )]

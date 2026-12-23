@@ -64,7 +64,7 @@ use super::{apple, rmeta_link, symbol_export, versioned_llvm_target};
 use crate::base::needs_allocator_shim_for_linking;
 use crate::{
     CodegenLintLevelSpecs, CompiledModule, CompiledModules, CrateInfo, NativeLib, SymbolExport,
-    diagnostics,
+    diagnostics, traits,
 };
 
 pub fn ensure_removed(dcx: DiagCtxtHandle<'_>, path: &Path) {
@@ -309,7 +309,7 @@ pub fn link_binary(
     crate_info: CrateInfo,
     metadata: EncodedMetadata,
     outputs: &OutputFilenames,
-    codegen_backend: &'static str,
+    codegen_backend: &dyn traits::CodegenBackend,
 ) {
     let _timer = sess.timer("link_binary");
     let mut tempfiles_for_stdout_output: Vec<PathBuf> = Vec::new();
@@ -393,7 +393,7 @@ pub fn link_binary(
                         &metadata,
                         tmpdir.as_ref(),
                         outputs,
-                        codegen_backend,
+                        codegen_backend.name(),
                     );
                 }
             }
