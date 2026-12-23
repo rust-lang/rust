@@ -18,9 +18,11 @@ This restriction only applies across
 crate boundaries, unstable items may be used within the crate that defines them.
 
 The `issue` field specifies the associated GitHub [issue number].
-This field is required,
-and all unstable features should have an associated tracking issue.
+This field is required unless the feature is marked as `internal`,
+and all non-internal unstable features should have an associated tracking issue.
 In rare cases where there is no sensible value, `issue = "none"` is used.
+If the feature is marked as `internal`, the `issue` field may be omitted
+(a tracking issue can still be provided if one exists).
 
 The `unstable` attribute infects all sub-items, where the attribute doesn't
 have to be reapplied.
