@@ -19,8 +19,8 @@
 //@ ignore-compare-mode-polonius (explicit revisions)
 //@ ignore-compare-mode-next-solver (explicit revisions)
 //@ revisions: nll polonius next
-//@ [nll] compile-flags: -Z polonius=off
-//@ [polonius] compile-flags: -Z polonius=next
+//@ [nll] compile-flags: -Znext-solver=coherence -Z polonius=off
+//@ [polonius] compile-flags: -Znext-solver=coherence -Z polonius=next
 //@ [next] compile-flags: -Z next-solver -Z polonius=next
 
 use std::fmt::Display;

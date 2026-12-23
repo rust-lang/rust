@@ -2,6 +2,8 @@
 //@ ignore-compare-mode-next-solver (explicit revisions)
 //@[edition2015] edition:2015
 //@[edition2024] edition:2024
+//@[edition2015] compile-flags: -Znext-solver=coherence
+//@[edition2024] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[next] check-pass
 #![feature(impl_trait_in_fn_trait_return)]

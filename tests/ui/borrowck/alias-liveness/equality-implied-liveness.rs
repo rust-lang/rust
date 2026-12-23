@@ -2,9 +2,9 @@
 //@ ignore-compare-mode-polonius (explicit revisions)
 //@ edition: 2024
 //@ revisions: nll_current nll_next polonius_current polonius_next
-//@ [nll_current] compile-flags: -Zpolonius=off
+//@ [nll_current] compile-flags: -Znext-solver=coherence -Zpolonius=off
 //@ [nll_next] compile-flags: -Znext-solver=globally -Zpolonius=off
-//@ [polonius_current] compile-flags: -Zpolonius=next
+//@ [polonius_current] compile-flags: -Znext-solver=coherence -Zpolonius=next
 //@ [polonius_next] compile-flags: -Znext-solver=globally -Zpolonius=next
 
 // `Equal<'a, 'b>` has implied `'a: 'b` and `'b: 'a` bounds, therefore `make`
