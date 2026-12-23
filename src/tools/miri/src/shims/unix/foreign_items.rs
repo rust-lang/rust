@@ -1383,34 +1383,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let len = ecx.read_target_usize(len)?;
                 ecx.gen_random(ptr, len)?;
             }
-            "_Unwind_RaiseException" => {
-                // This is not formally part of POSIX, but it is very wide-spread on POSIX systems.
-                // It was originally specified as part of the Itanium C++ ABI:
-                // https://itanium-cxx-abi.github.io/cxx-abi/abi-eh.html#base-throw.
-                // On Linux it is
-                // documented as part of the LSB:
-                // https://refspecs.linuxfoundation.org/LSB_5.0.0/LSB-Core-generic/LSB-Core-generic/baselib--unwind-raiseexception.html
-                // Basically every other UNIX uses the exact same api though. Arm also references
-                // back to the Itanium C++ ABI for the definition of `_Unwind_RaiseException` for
-                // arm64:
-                // https://github.com/ARM-software/abi-aa/blob/main/cppabi64/cppabi64.rst#toc-entry-35
-                // For arm32 they did something custom, but similar enough that the same
-                // `_Unwind_RaiseException` impl in miri should work:
-                // https://github.com/ARM-software/abi-aa/blob/main/ehabi32/ehabi32.rst
-                ecx.check_target_os(
-                    &[Os::Linux, Os::FreeBsd, Os::Illumos, Os::Solaris, Os::Android, Os::MacOs],
-                    link_name,
-                )?;
-
-                // This function looks and behaves exactly like miri_start_unwind.
-                let [payload] = &ecx.check_shim_sig(
-                    // Look up the return type via `panic_unwind::`, not via `unwind::`, as
-                    // the latter it not always unique.
-                    shim_sig!(extern "C" fn(*_) -> panic_unwind::imp::uw::_Unwind_Reason_Code),
-                    (link_name, abi, args),
-                )?;
-                return ecx.handle_miri_start_unwind([payload]);
-            }
             "getuid" | "geteuid" => {
                 let [] = &ecx.check_shim_sig(
                     shim_sig!(extern "C" fn() -> libc::uid_t),
