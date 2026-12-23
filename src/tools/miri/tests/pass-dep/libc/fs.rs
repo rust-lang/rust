@@ -96,8 +96,7 @@ fn main() {
     test_utimensat();
     test_isatty();
     test_getfl();
-    #[cfg(target_os = "macos")]
-    test_ioctl();
+    test_cloexec();
     #[cfg(target_os = "linux")]
     test_statx();
     #[cfg(target_os = "linux")]
@@ -914,12 +913,16 @@ fn test_dup() {
 
 fn test_fcntl_getfd() {
     // This should succeed for FDs that exist and fail for those that do not.
-    // Miri always reports CLOEXEC.
-    std::assert_matches!(
-        errno_result(unsafe { libc::fcntl(0, libc::F_GETFD) }).unwrap(),
-        0 | libc::FD_CLOEXEC,
-    );
+    assert_eq!(errno_result(unsafe { libc::fcntl(0, libc::F_GETFD) }).unwrap(), 0);
     errno_check_err!(unsafe { libc::fcntl(1337, libc::F_GETFD) }, libc::EBADF);
+
+    // It should also reflect whether CLOEXEC was set.
+    let path = utils::prepare_with_content("miri-test-getfd.txt", &[]);
+    let cpath = utils::into_c_string(&path);
+    for (open_flag, fd_flag) in [(0, 0), (libc::O_CLOEXEC, libc::FD_CLOEXEC)] {
+        let fd = errno_result(unsafe { libc::open(cpath.as_ptr(), open_flag) }).unwrap();
+        assert_eq!(errno_result(unsafe { libc::fcntl(fd, libc::F_GETFD) }).unwrap(), fd_flag);
+    }
 }
 
 fn test_canonicalize_too_long() {
@@ -1284,6 +1287,7 @@ fn test_posix_mkstemp() {
     // There seems to be no `as_mut_ptr` on `CString` so we need to use `into_raw`.
     let ptr = CString::new(valid_template).unwrap().into_raw();
     let fd = errno_result(unsafe { libc::mkstemp(ptr) }).unwrap();
+    // Check the filename.
     // Take ownership back in Rust to not leak memory.
     let slice = unsafe { CString::from_raw(ptr) };
     let osstr = OsStr::from_bytes(slice.to_bytes());
@@ -1296,6 +1300,8 @@ fn test_posix_mkstemp() {
         name.chars().skip(3).filter(char::is_ascii_alphanumeric).collect::<Vec<char>>().len(),
         6
     );
+    // Check the file.
+    assert_eq!(unsafe { errno_result(libc::fcntl(fd, libc::F_GETFD)).unwrap() }, 0); // no CLOEXEC
     let file = unsafe { File::from_raw_fd(fd) };
     assert!(file.set_len(0).is_ok());
     // Cleanup. Also checks that the filename actually exists.
@@ -2162,7 +2168,8 @@ fn test_getfl() {
     let cpath = utils::into_c_string(&path);
 
     // Flags that only have an effect when the file is opened are typically not preserved for GETFL.
-    // However, Linux preserves NOFOLLOW and DIRECTORY, and nobody preserves CLOEXEC?!?
+    // However, Linux preserves NOFOLLOW and DIRECTORY, and nobody preserves CLOEXEC (because that
+    // is a per-file-descriptor flag for GETFD, not GETFL).
     // POSIX seems silent on the matter, so we match the BSDs and preserve as little as necessary.
     let non_preserved_flags = libc::O_CREAT
         | libc::O_EXCL
@@ -2190,12 +2197,12 @@ fn test_getfl() {
         flag_with_str!(libc::O_RDONLY | libc::O_NOFOLLOW),
     ];
     #[allow(unused_parens)]
-    let relevant_bits = if cfg!(all(not(miri), any(target_os = "linux", target_vendor = "apple"))) {
+    let relevant_bits = if cfg!(any(target_os = "linux", target_vendor = "apple")) {
         // On Linux and macOS, the flags returned by GETFL contain "junk" that std/the kernel adds:
-        // - On Linux x86_32, std uses `open64` which sets O_LARGEFILE so we always see that.
-        // - On Linux x86_64, we see an 0x8000. Apparently that's the kernel value for O_LARGEFILE,
-        //   even though glibc says O_LARGEFILE is 0 as it is enabled by default.
-        // - On macOS aarch64, we see an 0x10000. No idea what that is.
+        // - On Linux x86_32, Miri always uses largefile mode, so we see that flag.
+        // - On native Linux x86_64, we see an 0x8000. Apparently that's the kernel value for
+        //   O_LARGEFILE, even though glibc says O_LARGEFILE is 0 as it is enabled by default.
+        // - On native macOS aarch64, we see an 0x10000. No idea what that is.
         // So we do not check the full flag, just the bits that correspond to the named options used
         // above. For that purpose, compute a bitwise `|` of all flags in the list.
         test_flags
@@ -2239,6 +2246,16 @@ fn test_getfl() {
         );
         errno_check(unsafe { libc::close(fd) });
     }
+
+    // We can only test explicit O_LARGEFILE handling on 32bit Linux (because the constant is 0
+    // on 64bit Linux but a flag is added anyway).
+    #[cfg(all(target_arch = "x86", target_os = "linux"))]
+    {
+        let flag = libc::O_RDWR | libc::O_LARGEFILE;
+        let fd = errno_result(unsafe { libc::open(cpath.as_ptr(), flag) }).unwrap();
+        let got_flags = errno_result(unsafe { libc::fcntl(fd, libc::F_GETFL) }).unwrap();
+        assert_eq!(flag, got_flags);
+    }
 }
 
 fn test_read_and_uninit() {
@@ -2280,18 +2297,57 @@ fn test_read_and_uninit() {
     }
 }
 
-#[cfg(target_os = "macos")]
-fn test_ioctl() {
+fn test_cloexec() {
     let path = utils::prepare_with_content("miri_test_libc_ioctl.txt", &[]);
     let name = utils::into_c_string(path);
 
     unsafe {
-        // 100 surely is an invalid FD.
-        let err = errno_result(libc::ioctl(100, libc::FIOCLEX)).unwrap_err();
-        assert_eq!(err.raw_os_error().unwrap(), libc::EBADF);
-
         let fd = errno_result(libc::open(name.as_ptr(), libc::O_RDONLY)).unwrap();
-        errno_check(libc::ioctl(fd, libc::FIOCLEX));
+        assert_eq!(errno_result(libc::fcntl(fd, libc::F_GETFD)).unwrap(), 0);
+        // Toggle flag via SETFD.
+        errno_check(libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC));
+        assert_eq!(errno_result(libc::fcntl(fd, libc::F_GETFD)).unwrap(), libc::FD_CLOEXEC);
+        errno_check(libc::fcntl(fd, libc::F_SETFD, 0));
+        assert_eq!(errno_result(libc::fcntl(fd, libc::F_GETFD)).unwrap(), 0);
+        // Toogle flag via ioctl. Not supported on Solarish.
+        if !cfg!(any(target_os = "illumos", target_os = "solaris")) {
+            errno_check(libc::ioctl(fd, libc::FIOCLEX));
+            assert_eq!(errno_result(libc::fcntl(fd, libc::F_GETFD)).unwrap(), libc::FD_CLOEXEC);
+            errno_check(libc::ioctl(fd, libc::FIONCLEX));
+            assert_eq!(errno_result(libc::fcntl(fd, libc::F_GETFD)).unwrap(), 0);
+        }
+
+        // Ensure that the flag is per file descriptor, not per file description.
+        errno_check(libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC));
+        let fd2 = errno_result(libc::dup(fd)).unwrap();
+        // Initially this is unset even if the original had it set.
+        assert_eq!(errno_result(libc::fcntl(fd, libc::F_GETFD)).unwrap(), libc::FD_CLOEXEC);
+        assert_eq!(errno_result(libc::fcntl(fd2, libc::F_GETFD)).unwrap(), 0);
+        // Toggle fd2.
+        errno_check(libc::fcntl(fd2, libc::F_SETFD, libc::FD_CLOEXEC));
+        assert_eq!(errno_result(libc::fcntl(fd2, libc::F_GETFD)).unwrap(), libc::FD_CLOEXEC);
+        errno_check(libc::fcntl(fd2, libc::F_SETFD, 0));
+        assert_eq!(errno_result(libc::fcntl(fd2, libc::F_GETFD)).unwrap(), 0);
+        // fd is unchanged.
+        assert_eq!(errno_result(libc::fcntl(fd, libc::F_GETFD)).unwrap(), libc::FD_CLOEXEC);
+
+        // Via fcntl we can control CLOEXEC for the new FD.
+        let fd3 = errno_result(libc::fcntl(fd, libc::F_DUPFD, 0)).unwrap();
+        assert_eq!(errno_result(libc::fcntl(fd3, libc::F_GETFD)).unwrap(), 0);
+        let fd4 = errno_result(libc::fcntl(fd, libc::F_DUPFD_CLOEXEC, 0)).unwrap();
+        assert_eq!(errno_result(libc::fcntl(fd4, libc::F_GETFD)).unwrap(), libc::FD_CLOEXEC);
+
+        errno_check(libc::close(fd));
+        errno_check(libc::close(fd2));
+        errno_check(libc::close(fd3));
+        errno_check(libc::close(fd4));
+
+        // Test bad FD. 100 surely is an invalid FD.
+        errno_check_err!(libc::fcntl(100, libc::F_GETFD), libc::EBADF);
+        errno_check_err!(libc::fcntl(100, libc::F_SETFD, 0), libc::EBADF);
+        if !cfg!(any(target_os = "illumos", target_os = "solaris")) {
+            errno_check_err!(libc::ioctl(100, libc::FIOCLEX), libc::EBADF);
+        }
     }
 }
 
@@ -2553,7 +2609,8 @@ fn test_readv() {
 
     // The total length of the buffers must fit in `ssize_t`.
     // Since we do a deref check in `readv`, we can only really test this on 32bit targets.
-    if cfg!(target_pointer_width = "32") {
+    // Also 32bit Linux on 64bit hosts does not seem to check this either, so we only check in Miri.
+    if cfg!(miri) && cfg!(target_pointer_width = "32") {
         const CHUNKS: usize = 32;
         let mut buffer = vec![0u8; (isize::MAX as usize) / CHUNKS];
         let mut iov = vec![];
@@ -2724,8 +2781,8 @@ fn test_writev() {
     assert_eq!(err.raw_os_error(), Some(libc::EINVAL));
 
     // The total length of the buffers must fit in `ssize_t`.
-    // Since we do a deref check in `readv`, we can only really test this on 32bit targets.
-    if cfg!(target_pointer_width = "32") {
+    // Also 32bit Linux on 64bit hosts does not seem to check this either, so we only check in Miri.
+    if cfg!(miri) && cfg!(target_pointer_width = "32") {
         const CHUNKS: usize = 32;
         let mut buffer = vec![0u8; (isize::MAX as usize) / CHUNKS];
         let mut iov = vec![];

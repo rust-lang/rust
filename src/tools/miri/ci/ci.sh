@@ -73,7 +73,7 @@ function run_tests {
   ## ui test suite
   if (( $TEST_TIER <= 0 )); then
     # We set this only for  the `./miri test`, not the rest
-    MIRIFLAGS_EXTRA="-Zmiri-provenance-gc=1"
+    MIRIFLAGS_EXTRA="-Zmiri-provenance-gc=1 -Zmiri-provenance-gc-visits=0 -Zmiri-provenance-gc-min-size=0"
   fi
   time MIRIFLAGS="${MIRIFLAGS-} ${MIRIFLAGS_EXTRA-}" ./miri test $FEATURES $TARGET_FLAG
   unset MIRIFLAGS_EXTRA

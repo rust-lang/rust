@@ -4,7 +4,8 @@ use std::io;
 use std::io::ErrorKind;
 
 use crate::concurrency::VClock;
-use crate::shims::files::{FileDescription, FileDescriptionRef};
+use crate::helpers::Flags;
+use crate::shims::files::{FileDescription, FileDescriptionRef, FileDescriptorFlags};
 use crate::shims::unix::UnixFileDescription;
 use crate::*;
 
@@ -106,7 +107,7 @@ impl FileDescription for EventFd {
         Some(&self.watched)
     }
 
-    fn readiness(&self) -> Readiness {
+    fn readiness<'tcx>(&self, _tcx: TyCtxt<'tcx>) -> Readiness {
         // We only check the "readable" and "writable" readiness for eventfd. If other event flags
         // need to be supported in the future, the check should be added here.
 
@@ -126,6 +127,11 @@ impl UnixFileDescription for EventFd {}
 
 impl<'tcx> EvalContextExt<'tcx> for crate::MiriInterpCx<'tcx> {}
 pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
+    declare_shim! {
+        name: eventfd,
+        sig: extern "C" fn(u32, i32) -> i32,
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux | Os::Android | Os::Illumos),
+    }
     /// This function creates an `Event` that is used as an event wait/notify mechanism by
     /// user-space applications, and by the kernel to notify user-space applications of events.
     /// The `Event` contains an `u64` counter maintained by the kernel. The counter is initialized
@@ -142,49 +148,37 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     /// `EFD_SEMAPHORE` - miri does not support semaphore-like semantics.
     ///
     /// <https://linux.die.net/man/2/eventfd>
-    fn eventfd(&mut self, val: &OpTy<'tcx>, flags: &OpTy<'tcx>) -> InterpResult<'tcx, Scalar> {
+    fn eventfd(
+        &mut self,
+        [val, flags]: [&OpTy<'tcx>; 2],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
 
         let val = ecx.read_scalar(val)?.to_u32()?;
-        let mut flags = ecx.read_scalar(flags)?.to_i32()?;
+        let flags = ecx.read_scalar(flags)?.to_i32()?;
 
-        let efd_cloexec = ecx.eval_libc_i32("EFD_CLOEXEC");
-        let efd_nonblock = ecx.eval_libc_i32("EFD_NONBLOCK");
-        let efd_semaphore = ecx.eval_libc_i32("EFD_SEMAPHORE");
-
-        if flags & efd_semaphore == efd_semaphore {
-            throw_unsup_format!("eventfd: EFD_SEMAPHORE is unsupported");
-        }
-
-        let mut is_nonblock = false;
-        // Unset the flag that we support.
-        // After unloading, flags != 0 means other flags are used.
-        if flags & efd_cloexec == efd_cloexec {
-            // cloexec is ignored because Miri does not support exec.
-            flags &= !efd_cloexec;
-        }
-        if flags & efd_nonblock == efd_nonblock {
-            flags &= !efd_nonblock;
-            is_nonblock = true;
-        }
-        if flags != 0 {
-            throw_unsup_format!("eventfd: encountered unknown unsupported flags {:#x}", flags);
-        }
+        // Interpret the flags.
+        let mut flags = Flags(flags);
+        let is_nonblock = flags.take(ecx.eval_libc_i32("EFD_NONBLOCK"));
+        let is_cloexec = flags.take(ecx.eval_libc_i32("EFD_CLOEXEC"));
+        flags.check_empty("`eventfd`")?;
 
         let fds = &mut ecx.machine.fds;
 
-        let Some(fd_value) = fds.insert_new(EventFd {
+        let fd = fds.new_ref(EventFd {
             counter: Cell::new(val.into()),
             is_nonblock,
             clock: RefCell::new(VClock::default()),
             blocked_read_tid: RefCell::new(Vec::new()),
             blocked_write_tid: RefCell::new(Vec::new()),
             watched: ReadinessWatched::default(),
-        }) else {
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EMFILE"));
+        });
+        let Some(fd_value) = fds.insert(fd, FileDescriptorFlags { is_cloexec }) else {
+            return ecx.set_errno_and_return_neg1(LibcError("EMFILE"), dest);
         };
 
-        interp_ok(Scalar::from_i32(fd_value))
+        ecx.write_int(fd_value, dest)
     }
 }
 

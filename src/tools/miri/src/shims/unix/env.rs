@@ -347,17 +347,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         interp_ok(Scalar::from_u32(ecx.get_pid()))
     }
 
-    /// The `gettid`-like function for Unix platforms that take no parameters and return a 32-bit
-    /// integer. It is not always named "gettid".
-    fn unix_gettid(&mut self, link_name: &str) -> InterpResult<'tcx, Scalar> {
-        let ecx = self.eval_context_ref();
-        ecx.assert_target_os_is_unix(link_name);
-
-        // For most platforms the return type is an `i32`, but some are unsigned. The TID
-        // will always be positive so we don't need to differentiate.
-        interp_ok(Scalar::from_u32(ecx.get_tid(ecx.active_thread())))
-    }
-
     /// `fields_size`, if present, says how large each field of the struct is.
     fn uname(
         &mut self,
