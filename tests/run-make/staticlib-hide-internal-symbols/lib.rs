@@ -1,5 +1,3 @@
-#![crate_type = "staticlib"]
-
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
