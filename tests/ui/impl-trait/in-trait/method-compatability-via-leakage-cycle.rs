@@ -3,8 +3,9 @@
 //
 //@ revisions: current-unwind current-abort next-unwind next-abort
 //@[current-unwind] needs-unwind
-//@[current-abort] compile-flags: -C panic=abort
+//@[current-abort] compile-flags: -Znext-solver=coherence -C panic=abort
 //@[next-unwind] needs-unwind
+//@[current-unwind] compile-flags: -Znext-solver=coherence
 //@[next-unwind] compile-flags: -Znext-solver
 //@[next-abort] compile-flags: -Znext-solver -C panic=abort
 //@ ignore-compare-mode-next-solver (explicit revisions)

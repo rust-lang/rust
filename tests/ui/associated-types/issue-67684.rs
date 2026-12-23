@@ -11,7 +11,7 @@
 //@[next_ice] needs-rustc-debug-assertions
 //@[next_ice] compile-flags: -Zmir-opt-level=3 --emit=mir
 //@[build] build-pass
-//@[build] compile-flags: -Zmir-opt-level=3 --emit=mir
+//@[build] compile-flags: -Znext-solver=coherence -Zmir-opt-level=3 --emit=mir
 
 #![allow(dead_code)]
 
