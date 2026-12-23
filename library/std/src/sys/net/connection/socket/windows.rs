@@ -426,6 +426,34 @@ impl Socket {
         Ok(raw != 0)
     }
 
+    pub fn set_keepalive_idle_time(&self, idle_time: Duration) -> io::Result<()> {
+        let value: u32 = super::duration_to_u32_keepalive_units(idle_time)?;
+        unsafe { setsockopt(self, c::IPPROTO_TCP, c::TCP_KEEPIDLE, value) }
+    }
+
+    pub fn keepalive_idle_time(&self) -> io::Result<Duration> {
+        let raw: u32 = unsafe { getsockopt(self, c::IPPROTO_TCP, c::TCP_KEEPIDLE)? };
+        Ok(super::keepalive_units_to_duration(raw))
+    }
+
+    pub fn set_keepalive_interval(&self, interval: Duration) -> io::Result<()> {
+        let value: u32 = super::duration_to_u32_keepalive_units(interval)?;
+        unsafe { setsockopt(self, c::IPPROTO_TCP, c::TCP_KEEPINTVL, value) }
+    }
+
+    pub fn keepalive_interval(&self) -> io::Result<Duration> {
+        let raw: u32 = unsafe { getsockopt(self, c::IPPROTO_TCP, c::TCP_KEEPINTVL)? };
+        Ok(super::keepalive_units_to_duration(raw))
+    }
+
+    pub fn set_keepalive_retries(&self, retries: u32) -> io::Result<()> {
+        unsafe { setsockopt(self, c::IPPROTO_TCP, c::TCP_KEEPCNT, retries) }
+    }
+
+    pub fn keepalive_retries(&self) -> io::Result<u32> {
+        unsafe { getsockopt(self, c::IPPROTO_TCP, c::TCP_KEEPCNT) }
+    }
+
     pub fn set_nodelay(&self, nodelay: bool) -> io::Result<()> {
         unsafe { setsockopt(self, c::IPPROTO_TCP, c::TCP_NODELAY, nodelay as c::BOOL) }
     }
