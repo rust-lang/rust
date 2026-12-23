@@ -221,7 +221,7 @@ fn expand_with_mode(
     let meta_item_vec: ThinVec<MetaItemInner> = match meta_item.kind {
         ast::MetaItemKind::List(ref vec) => vec.clone(),
         _ => {
-            dcx.emit_err(diagnostics::AutoDiffMissingConfig { span: item.span() });
+            dcx.emit_err(diagnostics::AutoDiffMissingConfig { span: meta_item.span });
             return vec![item];
         }
     };
@@ -233,7 +233,7 @@ fn expand_with_mode(
     let mut ts: Vec<TokenTree> = vec![];
     if meta_item_vec.is_empty() {
         // At the bare minimum, we need a fnc name.
-        dcx.emit_err(diagnostics::AutoDiffMissingConfig { span: item.span() });
+        dcx.emit_err(diagnostics::AutoDiffMissingConfig { span: meta_item.span });
         return vec![item];
     }
 
