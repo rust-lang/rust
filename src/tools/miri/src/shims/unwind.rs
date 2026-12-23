@@ -45,13 +45,39 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     declare_shim! {
         name: miri_start_unwind,
         sig: extern "Rust" fn(*()) -> !,
-        call: |ecx, args, _dest| ecx.handle_miri_start_unwind(args),
+    }
+    declare_shim! {
+        name: _Unwind_RaiseException,
+        // Look up the return type via `panic_unwind::`, not via `unwind::`, as
+        // the latter it not always unique.
+        sig: extern "C" fn(*_) -> panic_unwind::imp::uw::_Unwind_Reason_Code,
+        // This is not formally part of POSIX, but it is very wide-spread on POSIX systems.
+        // It was originally specified as part of the Itanium C++ ABI:
+        // https://itanium-cxx-abi.github.io/cxx-abi/abi-eh.html#base-throw.
+        // On Linux it is
+        // documented as part of the LSB:
+        // https://refspecs.linuxfoundation.org/LSB_5.0.0/LSB-Core-generic/LSB-Core-generic/baselib--unwind-raiseexception.html
+        // Basically every other UNIX uses the exact same api though. Arm also references
+        // back to the Itanium C++ ABI for the definition of `_Unwind_RaiseException` for
+        // arm64:
+        // https://github.com/ARM-software/abi-aa/blob/main/cppabi64/cppabi64.rst#toc-entry-35
+        // For arm32 they did something custom, but similar enough that the same
+        // `_Unwind_RaiseException` impl in miri should work:
+        // https://github.com/ARM-software/abi-aa/blob/main/ehabi32/ehabi32.rst
+        // MinGW implements _Unwind_RaiseException on top of SEH exceptions.
+        available_on: |tcx| {
+            matches!(tcx.sess.target.os, Os::Linux | Os::FreeBsd | Os::Illumos | Os::Solaris | Os::Android | Os::MacOs) ||
+            (tcx.sess.target.os == Os::Windows && tcx.sess.target.env == Env::Gnu)
+        },
+        // This function looks and behaves exactly like miri_start_unwind.
+        call: |ecx, args, dest| ecx.miri_start_unwind(args, dest)
     }
     /// Handles the special `miri_start_unwind` intrinsic, which is called
     /// by libpanic_unwind to delegate the actual unwinding process to Miri.
-    fn handle_miri_start_unwind(
+    fn miri_start_unwind(
         &mut self,
         [payload]: [&OpTy<'tcx>; 1],
+        _dest: &MPlaceTy<'tcx>,
     ) -> InterpResult<'tcx, EmulateItemResult> {
         let ecx = self.eval_context_mut();
 

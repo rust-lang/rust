@@ -44,7 +44,10 @@ use crate::{MPlaceTy, MiriInterpCx, OpTy, StrictPointer, VisitProvenance};
 
 /// Populate the shims table with function shims.
 fn register_shims<'tcx>(tcx: TyCtxt<'tcx>, shims: &mut ShimTable<'tcx>) {
+    // unwind.rs
     MiriInterpCx::register_miri_start_unwind(tcx, shims);
+    MiriInterpCx::register__Unwind_RaiseException(tcx, shims);
+    // foreign_items.rs
     MiriInterpCx::register_strlen(tcx, shims);
 
     // Platform-specific shims

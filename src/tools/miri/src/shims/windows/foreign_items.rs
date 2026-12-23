@@ -6,7 +6,6 @@ use rustc_ast::Mutability;
 use rustc_middle::ty::Ty;
 use rustc_span::Symbol;
 use rustc_target::callconv::FnAbi;
-use rustc_target::spec::Env;
 
 use self::shims::windows::handle::{Handle, PseudoHandle};
 use crate::eval::{ExitType, ProgramExitHandler};
@@ -692,26 +691,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 }
                 // The return value is the number of characters stored *excluding* the null terminator.
                 ecx.write_int(length.strict_sub(1), dest)?;
-            }
-
-            "_Unwind_RaiseException" => {
-                // This is not formally part of POSIX, but it is very wide-spread on POSIX systems.
-                // It was originally specified as part of the Itanium C++ ABI:
-                // https://itanium-cxx-abi.github.io/cxx-abi/abi-eh.html#base-throw.
-                // MinGW implements _Unwind_RaiseException on top of SEH exceptions.
-                if ecx.tcx.sess.target.env != Env::Gnu {
-                    throw_unsup_format!(
-                        "`_Unwind_RaiseException` is not supported on non-MinGW Windows",
-                    );
-                }
-                // This function looks and behaves exactly like miri_start_unwind.
-                let [payload] = &ecx.check_shim_sig(
-                    // Look up the return type via `panic_unwind::`, not via `unwind::`, as
-                    // the latter it not always unique.
-                    shim_sig!(extern "C" fn(*_) -> panic_unwind::imp::uw::_Unwind_Reason_Code),
-                    (link_name, abi, args),
-                )?;
-                return ecx.handle_miri_start_unwind([payload]);
             }
 
             // Incomplete shims that we "stub out" just to get std to work.
