@@ -690,6 +690,13 @@ pub(crate) struct BpfStaticlibNotSupported;
 pub(crate) struct BpfLinkNeedsLlvm;
 
 #[derive(Diagnostic)]
+#[diag("failed to read `{$path}` to link BPF: {$error}")]
+pub(crate) struct BpfReadInput<'a> {
+    pub path: &'a Path,
+    pub error: String,
+}
+
+#[derive(Diagnostic)]
 #[diag(
     "-Zstaticlib-hide-internal-symbols only supports ELF and Mach-O targets, but the target uses `{$binary_format}`"
 )]

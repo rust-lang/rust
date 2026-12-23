@@ -1,3 +1,5 @@
+// ignore-tidy-file-filelength
+
 mod raw_dylib;
 
 use std::collections::BTreeSet;
@@ -60,7 +62,7 @@ use super::linker::{self, Linker};
 use super::metadata::{MetadataPosition, create_wrapper_file};
 use super::rmeta_link::RmetaLinkCache;
 use super::rpath::{self, RPathConfig};
-use super::{apple, rmeta_link, symbol_export, versioned_llvm_target};
+use super::{apple, bpf, rmeta_link, symbol_export, versioned_llvm_target};
 use crate::base::needs_allocator_shim_for_linking;
 use crate::{
     CodegenLintLevelSpecs, CompiledModule, CompiledModules, CrateInfo, NativeLib, SymbolExport,
@@ -379,6 +381,16 @@ pub fn link_binary(
                         &metadata,
                         &out_filename,
                         &tmpdir,
+                    );
+                }
+                _ if bpf::links_in_rustc(sess, &crate_info) => {
+                    bpf::link(
+                        sess,
+                        codegen_backend,
+                        crate_type,
+                        &out_filename,
+                        &compiled_modules,
+                        &crate_info,
                     );
                 }
                 _ => {
@@ -3870,7 +3882,7 @@ fn add_dynamic_crate(cmd: &mut dyn Linker, sess: &Session, cratepath: &Path) {
     cmd.link_dylib_by_path(&rehome_lib_path(sess, cratepath), true);
 }
 
-fn relevant_lib(sess: &Session, lib: &NativeLib) -> bool {
+pub(crate) fn relevant_lib(sess: &Session, lib: &NativeLib) -> bool {
     match lib.cfg {
         Some(ref cfg) => eval_config_entry(sess, cfg).as_bool(),
         None => true,
