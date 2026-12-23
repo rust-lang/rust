@@ -1,6 +1,8 @@
 use rustc_span::Span;
+use rustc_type_ir::Obligation;
 use rustc_type_ir::elaborate::Elaboratable;
 
+use crate::traits::ObligationCauseCode;
 use crate::ty::{self, TyCtxt};
 
 impl<'tcx> Elaboratable<TyCtxt<'tcx>> for (ty::Predicate<'tcx>, Span) {
@@ -40,5 +42,47 @@ impl<'tcx> Elaboratable<TyCtxt<'tcx>> for (ty::Clause<'tcx>, Span) {
         _index: usize,
     ) -> Self {
         (clause, self.1)
+    }
+}
+
+type PredicateObligation<'tcx> = Obligation<TyCtxt<'tcx>, ty::Predicate<'tcx>>;
+
+/// For [`Obligation`], a sub-obligation is combined with the current obligation's
+/// param-env and cause code.
+impl<'tcx> Elaboratable<TyCtxt<'tcx>> for PredicateObligation<'tcx> {
+    fn predicate(&self) -> ty::Predicate<'tcx> {
+        self.predicate
+    }
+
+    fn child(&self, clause: ty::Clause<'tcx>) -> Self {
+        Obligation {
+            cause: self.cause.clone(),
+            param_env: self.param_env,
+            recursion_depth: 0,
+            predicate: clause.as_predicate(),
+        }
+    }
+
+    fn child_with_derived_cause(
+        &self,
+        clause: ty::Clause<'tcx>,
+        span: Span,
+        parent_trait_pred: ty::PolyTraitClause<'tcx>,
+        index: usize,
+    ) -> Self {
+        let cause = self.cause.clone().derived_cause(parent_trait_pred, |derived| {
+            ObligationCauseCode::ImplDerived(Box::new(crate::traits::ImplDerivedCause {
+                derived,
+                impl_or_alias_def_id: parent_trait_pred.def_id(),
+                impl_def_clause_index: Some(index),
+                span,
+            }))
+        });
+        Obligation {
+            cause,
+            param_env: self.param_env,
+            recursion_depth: 0,
+            predicate: clause.as_predicate(),
+        }
     }
 }
