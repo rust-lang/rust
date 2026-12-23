@@ -42,6 +42,7 @@ pub(crate) fn maybe_create_entry_wrapper(
         ignore_lang_start_wrapper: bool,
         sigpipe: u8,
     ) {
+        let typing_env = ty::TypingEnv::fully_monomorphized();
         let main_ret_ty = tcx.fn_sig(rust_main_def_id).no_bound_vars().unwrap().output();
         // Given that `main()` has no arguments,
         // then its return type cannot have
@@ -49,7 +50,7 @@ pub(crate) fn maybe_create_entry_wrapper(
         // regions must appear in the argument
         // listing.
         let main_ret_ty = tcx.normalize_erasing_regions(
-            ty::TypingEnv::fully_monomorphized(),
+            typing_env,
             Unnormalized::new_wip(main_ret_ty.no_bound_vars().unwrap()),
         );
 
@@ -113,7 +114,7 @@ pub(crate) fn maybe_create_entry_wrapper(
                     .unwrap();
                 let report = Instance::expect_resolve(
                     tcx,
-                    ty::TypingEnv::fully_monomorphized(),
+                    typing_env,
                     report.def_id,
                     tcx.mk_args(&[GenericArg::from(main_ret_ty)]),
                     DUMMY_SP,
@@ -139,7 +140,7 @@ pub(crate) fn maybe_create_entry_wrapper(
                 let start_def_id = tcx.require_lang_item(LangItem::Start, DUMMY_SP);
                 let start_instance = Instance::expect_resolve(
                     tcx,
-                    ty::TypingEnv::fully_monomorphized(),
+                    typing_env,
                     start_def_id,
                     tcx.mk_args(&[main_ret_ty.into()]),
                     DUMMY_SP,
