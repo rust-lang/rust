@@ -1,5 +1,6 @@
 //@compile-flags: -Zmiri-disable-isolation
 //@ignore-target: windows android # No posix_spawnp
+//@ignore-target: solaris # `std::process::Command::spawn` implemented without `posix_spawnp`, might have a reason
 //@normalize-stderr-test: "\[0x[a-fx\d.]+\]" -> "[RANGE]"
 //@normalize-stderr-test: "ALLOC\+0x[a-f0-9]+" -> "ALLOC+$$OFFSET"
 //@normalize-stderr-test: "\d+ bytes" -> "$$SIZE bytes"

@@ -48,13 +48,14 @@ impl<'tcx> MiriMachine<'tcx> {
     /// Extern statics that are initialized with function pointers to the symbols of the same name.
     fn weak_fn_symbols(ecx: &mut MiriInterpCx<'tcx>, names: &[&str]) -> InterpResult<'tcx> {
         for name in names {
-            let shim = ecx.machine.shims.get(Symbol::intern(name));
+            let name = Symbol::intern(name);
+            let shim = ecx.machine.shims.get(name);
             assert!(
-                ecx.is_dyn_sym(name) || matches!(shim, Some(ShimmedSymbol::Function(_))),
+                matches!(shim, Some(ShimmedSymbol::Function(_))),
                 "{name} is not a dynamically invokable function"
             );
-            let ptr = ecx.fn_ptr(FnVal::Other(DynSym::from_str(name)));
-            Self::add_weak_symbol(ecx, name, ptr.into())?;
+            let ptr = ecx.fn_ptr(FnVal::Other(DynSym(name)));
+            Self::add_weak_symbol(ecx, name.as_str(), ptr.into())?;
         }
         interp_ok(())
     }

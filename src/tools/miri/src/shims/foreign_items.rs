@@ -28,14 +28,7 @@ use crate::*;
 
 /// Type of dynamic symbols (for `dlsym` et al)
 #[derive(Debug, Copy, Clone)]
-pub struct DynSym(Symbol);
-
-#[expect(clippy::should_implement_trait)]
-impl DynSym {
-    pub fn from_str(name: &str) -> Self {
-        DynSym(Symbol::intern(name))
-    }
-}
+pub struct DynSym(pub Symbol);
 
 impl<'tcx> EvalContextExt<'tcx> for crate::MiriInterpCx<'tcx> {}
 pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
@@ -98,14 +91,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 os = ecx.tcx.sess.target.os,
             )));
         })
-    }
-
-    fn is_dyn_sym(&self, name: &str) -> bool {
-        let ecx = self.eval_context_ref();
-        match &ecx.tcx.sess.target.os {
-            Os::Windows => shims::windows::foreign_items::is_dyn_sym(name),
-            _ => false,
-        }
     }
 
     /// Emulates a call to a `DynSym`.

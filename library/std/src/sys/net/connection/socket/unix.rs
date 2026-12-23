@@ -364,24 +364,20 @@ impl Socket {
 
     pub fn write_vectored(&self, bufs: &[IoSlice<'_>]) -> io::Result<usize> {
         cfg_select! {
-            all(
-                any(
-                    target_os = "linux",
-                    target_os = "android",
-                    target_os = "hurd",
-                    target_os = "dragonfly",
-                    target_os = "freebsd",
-                    target_os = "openbsd",
-                    target_os = "netbsd",
-                    target_os = "solaris",
-                    target_os = "illumos",
-                    target_os = "haiku",
-                    target_os = "nto",
-                    target_os = "qnx",
-                    target_os = "cygwin",
-                ),
-                // FIXME(https://github.com/rust-lang/miri/issues/5762): sendmsg does not work in Miri
-                not(miri),
+            any(
+                target_os = "linux",
+                target_os = "android",
+                target_os = "hurd",
+                target_os = "dragonfly",
+                target_os = "freebsd",
+                target_os = "openbsd",
+                target_os = "netbsd",
+                target_os = "solaris",
+                target_os = "illumos",
+                target_os = "haiku",
+                target_os = "nto",
+                target_os = "qnx",
+                target_os = "cygwin",
             ) => {
                 let mut msg: libc::msghdr = unsafe { mem::zeroed() };
                 msg.msg_iov = bufs.as_ptr() as *mut libc::iovec;
