@@ -193,8 +193,9 @@ def flush_all(debugger: lldb.SBDebugger):
     debugger.GetErrorFile().Flush()
     sys.stdout.flush()
     sys.stderr.flush()
-    lldb.debugger.GetOutputFile().Flush()
-    lldb.debugger.GetErrorFile().Flush()
+    if lldb.debugger is not None:
+        lldb.debugger.GetOutputFile().Flush()
+        lldb.debugger.GetErrorFile().Flush()
 
 
 def quit_with_error(debugger: lldb.SBDebugger):
@@ -270,7 +271,6 @@ def main():
     breakpoint_index = 0
     all_ok = True
 
-
     try:
         with open(script_path, "r") as script_file:
             lines = script_file.readlines()
@@ -315,15 +315,6 @@ def main():
             elif command != "":
                 execute_command(command_interpreter, command)
 
-    except IOError as e:
-        print(f"Could not read debugging script '{script_path}'.")
-        traceback.print_exception(type(e), e, e.__traceback__, file=sys.stdout)
-        print("Aborting.")
-        quit_with_error(debugger)
-    except Exception as e:
-        traceback.print_exception(type(e), e, e.__traceback__, file=sys.stdout)
-        quit_with_error(debugger)
-    else:  # Executes if the `try` block throws no exceptions.
         if repr_cmd_run:
             # We save importing these until we actually see a repr command. This prevents us
             # from trying to load input data from tests that don't use `repr` commands.
@@ -375,3 +366,11 @@ the test data by overwriting the data in {path} with the following:")
                 )
 
             flush_all(debugger)
+    except IOError as e:
+        print(f"Could not read debugging script '{script_path}'.")
+        traceback.print_exception(type(e), e, e.__traceback__, file=sys.stdout)
+        print("Aborting.")
+        quit_with_error(debugger)
+    except Exception as e:
+        traceback.print_exception(type(e), e, e.__traceback__, file=sys.stdout)
+        quit_with_error(debugger)
