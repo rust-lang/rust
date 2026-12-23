@@ -447,11 +447,11 @@ fn clean_where_predicate<'tcx>(
                 // Hide where-clause when there is only a `[const] Destruct` bound (e.g. core::mem::drop)
                 return None;
             }
-            WherePredicate::BoundPredicate {
+            WherePredicate::BoundPredicate(BoundPredicate {
                 ty: clean_ty(wbp.bounded_ty, cx),
                 bounds,
                 bound_params,
-            }
+            })
         }
         hir::WherePredicateKind::RegionPredicate(wrp) => WherePredicate::RegionPredicate {
             lifetime: clean_lifetime(wrp.lifetime, cx),
@@ -465,11 +465,12 @@ pub(crate) fn clean_clause<'tcx>(
     cx: &mut DocContext<'tcx>,
 ) -> Option<WherePredicate> {
     match bound_clause.skip_binder() {
-        ty::ClauseKind::Trait(pred) => clean_poly_trait_predicate(bound_clause.rebind(pred), cx),
+        ty::ClauseKind::Trait(pred) => clean_poly_trait_clause(bound_clause.rebind(pred), cx)
+            .map(WherePredicate::BoundPredicate),
         ty::ClauseKind::RegionOutlives(pred) => Some(clean_region_outlives_clause(pred, cx.tcx)),
-        ty::ClauseKind::TypeOutlives(pred) => {
-            Some(clean_type_outlives_clause(bound_clause.rebind(pred), cx))
-        }
+        ty::ClauseKind::TypeOutlives(pred) => Some(WherePredicate::BoundPredicate(
+            clean_type_outlives_clause(bound_clause.rebind(pred), cx),
+        )),
         ty::ClauseKind::Projection(pred) => {
             Some(clean_projection_predicate(bound_clause.rebind(pred), cx))
         }
@@ -484,10 +485,10 @@ pub(crate) fn clean_clause<'tcx>(
     }
 }
 
-fn clean_poly_trait_predicate<'tcx>(
+fn clean_poly_trait_clause<'tcx>(
     pred: ty::PolyTraitClause<'tcx>,
     cx: &mut DocContext<'tcx>,
-) -> Option<WherePredicate> {
+) -> Option<BoundPredicate> {
     // `T: [const] Destruct` is hidden because `T: Destruct` is a no-op.
     // FIXME(const_trait_impl) check constness
     if Some(pred.skip_binder().def_id()) == cx.tcx.lang_items().destruct_trait() {
@@ -495,10 +496,10 @@ fn clean_poly_trait_predicate<'tcx>(
     }
 
     let poly_trait_ref = pred.map_bound(|pred| pred.trait_ref);
-    Some(WherePredicate::BoundPredicate {
+    Some(BoundPredicate {
+        bound_params: Vec::new(),
         ty: clean_middle_ty(poly_trait_ref.self_ty(), cx, None, None),
         bounds: vec![clean_poly_trait_ref_with_constraints(cx, poly_trait_ref, ThinVec::new())],
-        bound_params: Vec::new(),
     })
 }
 
@@ -519,15 +520,15 @@ fn clean_region_outlives_clause<'tcx>(
 fn clean_type_outlives_clause<'tcx>(
     clause: ty::Binder<'tcx, ty::TypeOutlivesClause<'tcx>>,
     cx: &mut DocContext<'tcx>,
-) -> WherePredicate {
+) -> BoundPredicate {
     let ty::OutlivesClause(ty, lt) = clause.skip_binder();
 
-    WherePredicate::BoundPredicate {
+    BoundPredicate {
+        bound_params: Vec::new(),
         ty: clean_middle_ty(clause.rebind(ty), cx, None, None),
         bounds: vec![GenericBound::Outlives(
             clean_middle_region(lt, cx.tcx).expect("failed to clean lifetimes"),
         )],
-        bound_params: Vec::new(),
     }
 }
 
@@ -798,7 +799,7 @@ pub(crate) fn clean_generics<'tcx>(
     let mut eq_predicates = ThinVec::default();
     for pred in gens.predicates.iter().filter_map(|x| clean_where_predicate(x, cx)) {
         match pred {
-            WherePredicate::BoundPredicate { ty, bounds, bound_params } => {
+            WherePredicate::BoundPredicate(BoundPredicate { ty, bounds, bound_params }) => {
                 match bound_predicates.entry(ty) {
                     IndexEntry::Vacant(v) => {
                         v.insert((bounds, bound_params));
@@ -879,10 +880,8 @@ pub(crate) fn clean_generics<'tcx>(
         params,
         where_predicates: bound_predicates
             .into_iter()
-            .map(|(ty, (bounds, bound_params))| WherePredicate::BoundPredicate {
-                ty,
-                bounds,
-                bound_params,
+            .map(|(ty, (bounds, bound_params))| {
+                WherePredicate::BoundPredicate(BoundPredicate { ty, bounds, bound_params })
             })
             .chain(
                 region_predicates
@@ -935,50 +934,42 @@ fn clean_ty_generics_inner<'tcx>(
     let where_clauses = gen_clauses
         .clauses
         .iter()
-        .flat_map(|(clause, _)| {
-            let mut proj_pred = None;
-            let param_idx = {
-                let bound_c = clause.kind();
-                match bound_c.skip_binder() {
-                    ty::ClauseKind::Trait(pred) if let ty::Param(param) = pred.self_ty().kind() => {
-                        Some(param.index)
-                    }
-                    ty::ClauseKind::TypeOutlives(ty::OutlivesClause(ty, _reg))
-                        if let ty::Param(param) = ty.kind() =>
-                    {
-                        Some(param.index)
-                    }
-                    ty::ClauseKind::Projection(p)
-                        if let ty::Param(param) = p.projection_term.self_ty().kind() =>
-                    {
-                        proj_pred = Some(bound_c.rebind(p));
-                        Some(param.index)
-                    }
-                    _ => None,
+        .filter(|(clause, _)| {
+            let kind = clause.kind();
+            match kind.skip_binder() {
+                ty::ClauseKind::Trait(clause)
+                    if let ty::Param(param) = clause.self_ty().kind()
+                        && let Some(bounds) = impl_trait.get_mut(&param.index) =>
+                {
+                    if let Some(mut pred) = clean_poly_trait_clause(kind.rebind(clause), cx) {
+                        bounds.append(&mut pred.bounds);
+                    };
+                    false
                 }
-            };
-
-            if let Some(param_idx) = param_idx
-                && let Some(bounds) = impl_trait.get_mut(&param_idx)
-            {
-                let clause = clean_clause(clause.kind(), cx)?;
-
-                bounds.extend(clause.get_bounds().into_iter().flatten().cloned());
-
-                if let Some(pred) = proj_pred {
-                    let lhs = clean_projection(pred.map_bound(|p| p.projection_term), cx, None);
-                    impl_trait_proj.entry(param_idx).or_default().push((
+                ty::ClauseKind::TypeOutlives(pred @ ty::OutlivesClause(ty, _))
+                    if let ty::Param(param) = ty.kind()
+                        && let Some(bounds) = impl_trait.get_mut(&param.index) =>
+                {
+                    let mut pred = clean_type_outlives_clause(kind.rebind(pred), cx);
+                    bounds.append(&mut pred.bounds);
+                    false
+                }
+                ty::ClauseKind::Projection(pred)
+                    if let ty::Param(param) = pred.projection_term.self_ty().kind()
+                        && impl_trait.contains_key(&param.index) =>
+                {
+                    let lhs = clean_projection(kind.rebind(pred.projection_term), cx, None);
+                    impl_trait_proj.entry(param.index).or_default().push((
                         lhs.trait_.unwrap().def_id(),
                         lhs.assoc,
-                        pred.map_bound(|p| p.term),
+                        kind.rebind(pred.term),
                     ));
+                    false
                 }
-
-                return None;
+                _ => true,
             }
-
-            Some(clause)
         })
+        .map(|(clause, _)| clause)
         .collect::<Vec<_>>();
 
     for (idx, mut bounds) in impl_trait {
@@ -1485,9 +1476,7 @@ pub(crate) fn clean_middle_assoc_item(assoc_item: &ty::AssocItem, cx: &mut DocCo
                     })
                     .filter_map(|(clause, _)| clean_clause(clause.kind(), cx))
                     .for_each(|pred| match pred {
-                        WherePredicate::BoundPredicate { bounds: mut pred_bounds, .. } => {
-                            bounds.append(&mut pred_bounds)
-                        }
+                        WherePredicate::BoundPredicate(mut pred) => bounds.append(&mut pred.bounds),
                         WherePredicate::ProjectionPredicate { lhs, rhs } => {
                             simplify::merge_bounds(
                                 tcx,
