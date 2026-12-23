@@ -287,12 +287,9 @@ fn data_id_for_static(
         assert!(!definition);
         assert!(!tcx.is_mutable_static(def_id));
 
-        let ty = instance.ty(tcx, ty::TypingEnv::fully_monomorphized());
-        let align = tcx
-            .layout_of(ty::TypingEnv::fully_monomorphized().as_query_input(ty))
-            .unwrap()
-            .align
-            .bytes();
+        let typing_env = ty::TypingEnv::fully_monomorphized();
+        let ty = instance.ty(tcx, typing_env);
+        let align = tcx.layout_of(typing_env.as_query_input(ty)).unwrap().align.bytes();
 
         let linkage = if import_linkage == rustc_attr_ir::Linkage::ExternalWeak
             || import_linkage == rustc_attr_ir::Linkage::WeakAny
