@@ -651,6 +651,8 @@ pub(crate) struct ProcMacroDeriveResolutionFallback {
     "macro-expanded `macro_export` macros from the current crate cannot be referred to by absolute paths"
 )]
 pub(crate) struct MacroExpandedMacroExportsAccessedByAbsolutePaths {
+    #[primary_span]
+    pub span: Span,
     #[note("the macro is defined here")]
     pub definition: Span,
 }
