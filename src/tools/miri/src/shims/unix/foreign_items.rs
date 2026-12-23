@@ -1527,7 +1527,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 ecx.write_uninit(&pwd)?;
 
                 // We only set the home_dir field.
-                #[allow(deprecated)]
                 let home_dir = std::env::home_dir().unwrap();
                 let (written, _) = ecx.write_path_to_c_str(&home_dir, buf, buflen)?;
                 let pw_dir = ecx.project_field_named(&pwd, "pw_dir")?;
