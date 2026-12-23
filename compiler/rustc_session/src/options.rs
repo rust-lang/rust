@@ -3121,6 +3121,8 @@ written to standard error output)"),
     #[rustc_lint_opt_deny_field_access("use `Session::unstable_options` instead of this field")]
     unstable_options: bool = (false, parse_no_value, [TRACKED_NO_CRATE_HASH],
         "adds unstable command line options to rustc interface (default: no)"),
+    unstable_target_features: bool = (false, parse_no_value, [TRACKED],
+        "allows the use of unstable target features in `-Ctarget-feature` (default: no)"),
     use_ctors_section: Option<bool> = (None, parse_opt_bool, [TRACKED],
         "use legacy .ctors section for initializers rather than .init_array"),
     use_sync_unwind: Option<bool> = (None, parse_opt_bool, [TRACKED],

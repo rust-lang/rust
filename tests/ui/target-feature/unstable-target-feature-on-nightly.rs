@@ -4,8 +4,10 @@
 
 //@ compile-flags: -Ctarget-feature=+x87 --crate-type=rlib
 //@ check-pass
-//@ revisions: stable nightly
+//@ revisions: stable nightly_without nightly_with
 //@[stable] act-as-stable
-//@[nightly] only-nightly
+//@[nightly_without] only-nightly
+//@[nightly_with] only-nightly
+//@[nightly_with] compile-flags: -Zunstable-target-features
 
-//[stable]~? WARNING unstable feature specified for `-Ctarget-feature`: `x87`
+//[stable,nightly_without]~? WARNING unstable feature specified for `-Ctarget-feature`: `x87`
