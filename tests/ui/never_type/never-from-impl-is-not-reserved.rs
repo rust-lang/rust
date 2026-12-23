@@ -4,7 +4,8 @@
 //
 //@ revisions: current next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[next] compile-flags: -Znext-solver=coherence
+//@[current] compile-flags: -Znext-solver=coherence
+//@[next] compile-flags: -Znext-solver
 
 pub struct MyFoo;
 pub trait MyTrait {}
