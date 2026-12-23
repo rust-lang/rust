@@ -61,6 +61,7 @@ impl<'tcx> Interner for TyCtxt<'tcx> {
     type InherentAssocConstId = DefId;
     type InherentAssocTermId = DefId;
     type Span = Span;
+    type ObligationCause = crate::traits::ObligationCause<'tcx>;
 
     type GenericArgs = ty::GenericArgs<'tcx>;
 
@@ -902,4 +903,16 @@ bidirectional_lang_item_map! {
     Unpin,
     Unsize,
 // tidy-alphabetical-end
+}
+
+impl<'tcx> rustc_type_ir::inherent::ObligationCause<TyCtxt<'tcx>>
+    for crate::traits::ObligationCause<'tcx>
+{
+    fn misc(span: Span, body_def_id: LocalDefId) -> Self {
+        crate::traits::ObligationCause::misc(span, body_def_id)
+    }
+
+    fn debug_with_internals() -> bool {
+        ty::tls::with(|tcx| tcx.sess.verbose_internals())
+    }
 }

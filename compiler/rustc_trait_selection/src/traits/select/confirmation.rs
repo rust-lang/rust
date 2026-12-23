@@ -267,7 +267,10 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
         };
         let types = self.infcx.enter_forall_and_leak_universe(types);
 
-        let cause = obligation.derived_cause(ObligationCauseCode::BuiltinDerived);
+        let cause = obligation
+            .cause
+            .clone()
+            .derived_cause(obligation.predicate, ObligationCauseCode::BuiltinDerived);
         self.collect_predicates_for_types(
             obligation.param_env,
             cause,
@@ -340,7 +343,10 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
         let constituents = self.constituent_types_for_auto_trait(self_ty)?;
         let constituents = self.infcx.enter_forall_and_leak_universe(constituents);
 
-        let cause = obligation.derived_cause(ObligationCauseCode::BuiltinDerived);
+        let cause = obligation
+            .cause
+            .clone()
+            .derived_cause(obligation.predicate, ObligationCauseCode::BuiltinDerived);
         let mut obligations = self.collect_predicates_for_types(
             obligation.param_env,
             cause.clone(),
@@ -567,7 +573,10 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
 
         let mut nested =
             self.equate_trait_refs(obligation.with(tcx, placeholder_predicate), trait_ref)?;
-        let cause = obligation.derived_cause(ObligationCauseCode::BuiltinDerived);
+        let cause = obligation
+            .cause
+            .clone()
+            .derived_cause(obligation.predicate, ObligationCauseCode::BuiltinDerived);
 
         // Confirm the `type Output: Sized;` bound that is present on `FnOnce`
         let output_ty = normalize_with_depth_to(
@@ -869,7 +878,10 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
         } else {
             nested.push(Obligation::new(
                 self.tcx(),
-                obligation.derived_cause(ObligationCauseCode::BuiltinDerived),
+                obligation
+                    .cause
+                    .clone()
+                    .derived_cause(obligation.predicate, ObligationCauseCode::BuiltinDerived),
                 obligation.param_env,
                 ty::TraitRef::new(
                     self.tcx(),
