@@ -163,20 +163,15 @@ fn get_stack() -> libc::stack_t {
     // OpenBSD requires this flag for stack mapping
     // otherwise the said mapping will fail as a no-op on most systems
     // and has a different meaning on FreeBSD
-    #[cfg(any(
-        target_os = "openbsd",
-        target_os = "netbsd",
-        target_os = "linux",
-        target_os = "dragonfly",
-    ))]
-    let flags = MAP_PRIVATE | MAP_ANON | libc::MAP_STACK;
-    #[cfg(not(any(
-        target_os = "openbsd",
-        target_os = "netbsd",
-        target_os = "linux",
-        target_os = "dragonfly",
-    )))]
-    let flags = MAP_PRIVATE | MAP_ANON;
+    let flags = cfg_select! {
+        any(
+            target_os = "openbsd",
+            target_os = "netbsd",
+            target_os = "linux",
+            target_os = "dragonfly",
+        ) => MAP_PRIVATE | MAP_ANON | libc::MAP_STACK,
+        _ => MAP_PRIVATE | MAP_ANON,
+    };
 
     let sigstack_size = sigstack_size();
     let page_size = PAGE_SIZE.load(Ordering::Relaxed);

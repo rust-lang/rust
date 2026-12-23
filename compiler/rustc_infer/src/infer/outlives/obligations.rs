@@ -380,6 +380,16 @@ impl<'tcx> InferCtxt<'tcx> {
         );
 
         if self.tcx.assumptions_on_binders_any() {
+            assert!(
+                self.inner
+                    .borrow()
+                    .region_constraint_storage
+                    .as_ref()
+                    .unwrap()
+                    .legacy_data
+                    .constraints
+                    .is_empty()
+            );
             self.destructure_solver_region_constraints_for_regionck(outlives_env);
         }
 
@@ -771,20 +781,8 @@ impl<'cx, 'tcx> TypeOutlivesDelegate<'tcx> for &'cx InferCtxt<'tcx> {
         b: ty::Region<'tcx>,
         _constraint_category: ConstraintCategory<'tcx>,
     ) {
-        // FIXME(-Zassumptions-on-binders): this branching will be moved into
-        // `sub_regions` soon.
-        if self.tcx.assumptions_on_binders_any() {
-            self.register_solver_region_constraint(
-                SolverRegionConstraint::new_leaf(
-                    rustc_type_ir::region_constraint::LeafRegionConstraint::RegionOutlives(b, a),
-                    origin.span(),
-                ),
-                ty::VisibleForLeakCheck::Unreachable,
-            );
-        } else {
-            // We don't do leak check in lexical region resolution
-            self.sub_regions(origin, a, b, ty::VisibleForLeakCheck::Unreachable)
-        }
+        // We don't do leak check in lexical region resolution
+        self.sub_regions(origin, a, b, ty::VisibleForLeakCheck::Unreachable)
     }
 
     fn push_verify(

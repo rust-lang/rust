@@ -37,6 +37,7 @@ LL +     let c: i32 = 1i32;
 error[E0308]: mismatched types
   --> $DIR/const-scope.rs:6:17
    |
+LL |     let c: i32 = 1i8;
 LL |     let d: i8 = c;
    |            --   ^ expected `i8`, found `i32`
    |            |
@@ -59,6 +60,7 @@ LL +     let c: i32 = 1i32;
 error[E0308]: mismatched types
   --> $DIR/const-scope.rs:11:17
    |
+LL |     let c: i32 = 1i8;
 LL |     let d: i8 = c;
    |            --   ^ expected `i8`, found `i32`
    |            |
