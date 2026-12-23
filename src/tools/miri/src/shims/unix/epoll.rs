@@ -39,12 +39,21 @@ impl UnixFileDescription for Epoll {}
 
 impl<'tcx> EvalContextExt<'tcx> for crate::MiriInterpCx<'tcx> {}
 pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
+    declare_shim! {
+        name: epoll_create1,
+        sig: extern "C" fn(i32) -> i32,
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux | Os::Android | Os::Illumos),
+    }
     /// This function returns a file descriptor referring to the new `Epoll` instance. This file
     /// descriptor is used for all subsequent calls to the epoll interface. If the `flags` argument
     /// is 0, then this function is the same as `epoll_create()`.
     ///
     /// <https://linux.die.net/man/2/epoll_create1>
-    fn epoll_create1(&mut self, flags: &OpTy<'tcx>) -> InterpResult<'tcx, Scalar> {
+    fn epoll_create1(
+        &mut self,
+        [flags]: [&OpTy<'tcx>; 1],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
 
         let flags = ecx.read_scalar(flags)?.to_i32()?;
@@ -55,11 +64,16 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         let fd = ecx.machine.fds.new_ref(Epoll { watcher: Rc::new(ReadinessWatcher::default()) });
         let Some(fd) = ecx.machine.fds.insert(fd, FileDescriptorFlags { is_cloexec }) else {
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EMFILE"));
+            return ecx.set_errno_and_return_neg1(LibcError("EMFILE"), dest);
         };
-        interp_ok(Scalar::from_i32(fd))
+        ecx.write_int(fd, dest)
     }
 
+    declare_shim! {
+        name: epoll_ctl,
+        sig: extern "C" fn(i32, i32, i32, *libc::epoll_event) -> i32,
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux | Os::Android | Os::Illumos),
+    }
     /// This function performs control operations on the `Epoll` instance referred to by the file
     /// descriptor `epfd`. It requests that the operation `op` be performed for the target file
     /// descriptor, `fd`.
@@ -75,11 +89,9 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     /// <https://linux.die.net/man/2/epoll_ctl>
     fn epoll_ctl(
         &mut self,
-        epfd: &OpTy<'tcx>,
-        op: &OpTy<'tcx>,
-        fd: &OpTy<'tcx>,
-        event: &OpTy<'tcx>,
-    ) -> InterpResult<'tcx, Scalar> {
+        [epfd, op, fd, event]: [&OpTy<'tcx>; 4],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
 
         let epfd_value = ecx.read_scalar(epfd)?.to_i32()?;
@@ -93,19 +105,19 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         // Throw EFAULT if epfd and fd have the same value.
         if epfd_value == fd {
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EFAULT"));
+            return ecx.set_errno_and_return_neg1(LibcError("EFAULT"), dest);
         }
 
         // Check if epfd is a valid epoll file descriptor.
         let Some(epfd) = ecx.machine.fds.get(epfd_value) else {
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EBADF"));
+            return ecx.set_errno_and_return_neg1(LibcError("EBADF"), dest);
         };
         let epfd = epfd
             .downcast::<Epoll>()
             .ok_or_else(|| err_unsup_format!("non-epoll FD passed to `epoll_ctl`"))?;
 
         let Some(fd_ref) = ecx.machine.fds.get(fd) else {
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EBADF"));
+            return ecx.set_errno_and_return_neg1(LibcError("EBADF"), dest);
         };
         let id = fd_ref.id();
         let interest_key = (id, fd);
@@ -140,7 +152,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     epfd.watcher.add_interest(fd, relevant, is_edge_triggered, data, ecx)?;
                 if result.is_err() {
                     // We already had an interest in this.
-                    return ecx.set_errno_and_return_neg1_i32(LibcError("EEXIST"));
+                    return ecx.set_errno_and_return_neg1(LibcError("EEXIST"), dest);
                 }
             } else {
                 // Modify the existing interest.
@@ -151,21 +163,26 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 })?;
                 if result.is_none() {
                     // There is no interest registered for the specified key.
-                    return ecx.set_errno_and_return_neg1_i32(LibcError("ENOENT"));
+                    return ecx.set_errno_and_return_neg1(LibcError("ENOENT"), dest);
                 }
             }
         } else if op == epoll_ctl_del {
             if epfd.watcher.remove_interest(interest_key).is_none() {
                 // We did not have interest in this.
-                return ecx.set_errno_and_return_neg1_i32(LibcError("ENOENT"));
+                return ecx.set_errno_and_return_neg1(LibcError("ENOENT"), dest);
             };
         } else {
             throw_unsup_format!("unsupported epoll_ctl operation: {op}");
         }
 
-        interp_ok(Scalar::from_i32(0))
+        ecx.write_int(0, dest)
     }
 
+    declare_shim! {
+        name: epoll_wait,
+        sig: extern "C" fn(i32, *libc::epoll_event, i32, i32) -> i32,
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux | Os::Android | Os::Illumos),
+    }
     /// The `epoll_wait()` system call waits for events on the `Epoll`
     /// instance referred to by the file descriptor `epfd`. The buffer
     /// pointed to by `events` is used to return information from the ready
@@ -200,10 +217,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     /// <https://man7.org/linux/man-pages/man2/epoll_wait.2.html>
     fn epoll_wait(
         &mut self,
-        epfd: &OpTy<'tcx>,
-        events_op: &OpTy<'tcx>,
-        maxevents: &OpTy<'tcx>,
-        timeout: &OpTy<'tcx>,
+        [epfd, events_op, maxevents, timeout]: [&OpTy<'tcx>; 4],
         dest: &MPlaceTy<'tcx>,
     ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();

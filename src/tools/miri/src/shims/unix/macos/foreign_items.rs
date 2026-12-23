@@ -52,14 +52,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let result = ecx.lstat(path, buf)?;
                 ecx.write_scalar(result, dest)?;
             }
-            "fstat$INODE64" => {
-                let [fd, buf] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *libc::stat) -> i32),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.fstat(fd, buf)?;
-                ecx.write_scalar(result, dest)?;
-            }
             "fstatat$INODE64" => {
                 let [dirfd, path, buf, flags] = &ecx.check_shim_sig(
                     shim_sig!(extern "C" fn(i32, *_, *libc::stat, i32) -> i32),
@@ -73,11 +65,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     .check_shim_sig(shim_sig!(extern "C" fn(*_) -> *_), (link_name, abi, args))?;
                 let result = ecx.opendir(name)?;
                 ecx.write_scalar(result, dest)?;
-            }
-            "readdir$INODE64" => {
-                let [dirp] = &ecx
-                    .check_shim_sig(shim_sig!(extern "C" fn(*_) -> *_), (link_name, abi, args))?;
-                ecx.readdir(dirp, dest, "dirent")?;
             }
             "realpath$DARWIN_EXTSN" => {
                 let [path, resolved_path] = &ecx.check_shim_sig(

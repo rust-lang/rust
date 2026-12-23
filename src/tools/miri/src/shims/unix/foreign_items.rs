@@ -316,51 +316,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             }
 
             // File descriptors
-            "read" => {
-                let [fd, buf, count] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *_, usize) -> isize),
-                    (link_name, abi, args),
-                )?;
-                let fd = ecx.read_scalar(fd)?.to_i32()?;
-                let buf = ecx.read_pointer(buf)?;
-                let count = ecx.read_target_usize(count)?;
-                ecx.read(fd, buf, count, None, dest)?;
-            }
-            "write" => {
-                let [fd, buf, n] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *_, usize) -> isize),
-                    (link_name, abi, args),
-                )?;
-                let fd = ecx.read_scalar(fd)?.to_i32()?;
-                let buf = ecx.read_pointer(buf)?;
-                let count = ecx.read_target_usize(n)?;
-                trace!("Called write({:?}, {:?}, {:?})", fd, buf, count);
-                ecx.write(fd, buf, count, None, dest)?;
-            }
-            "pread" => {
-                let [fd, buf, count, offset] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *_, usize, libc::off_t) -> isize),
-                    (link_name, abi, args),
-                )?;
-                let fd = ecx.read_scalar(fd)?.to_i32()?;
-                let buf = ecx.read_pointer(buf)?;
-                let count = ecx.read_target_usize(count)?;
-                let offset = ecx.read_int::<i64>(offset)?;
-                ecx.read(fd, buf, count, Some(offset), dest)?;
-            }
-            "pwrite" => {
-                let [fd, buf, n, offset] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *_, usize, libc::off_t) -> isize),
-                    (link_name, abi, args),
-                )?;
-                let fd = ecx.read_scalar(fd)?.to_i32()?;
-                let buf = ecx.read_pointer(buf)?;
-                let count = ecx.read_target_usize(n)?;
-                let offset = ecx.read_int::<i64>(offset)?;
-                trace!("Called pwrite({:?}, {:?}, {:?}, {:?})", fd, buf, count, offset);
-                ecx.write(fd, buf, count, Some(offset), dest)?;
-            }
-
             "close" => {
                 let [fd] = &ecx
                     .check_shim_sig(shim_sig!(extern "C" fn(i32) -> i32), (link_name, abi, args))?;
@@ -422,24 +377,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             }
 
             // File and file system access
-            "open" => {
-                // `open` is variadic, the third argument is only present when the second argument
-                // has O_CREAT (or on linux O_TMPFILE, but miri doesn't support that) set
-                let ([path_raw, flag], varargs) = ecx.check_shim_sig_variadic(
-                    shim_sig!(extern "C" fn(*_, i32, ...) -> i32),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.open(None, &path_raw, &flag, varargs)?;
-                ecx.write_scalar(result, dest)?;
-            }
-            "openat" => {
-                let ([dirfd, path_raw, flag], varargs) = ecx.check_shim_sig_variadic(
-                    shim_sig!(extern "C" fn(i32, *_, i32, ...) -> i32),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.open(Some(&dirfd), &path_raw, &flag, varargs)?;
-                ecx.write_scalar(result, dest)?;
-            }
             "unlink" => {
                 let [path] = &ecx
                     .check_shim_sig(shim_sig!(extern "C" fn(*_) -> i32), (link_name, abi, args))?;
@@ -468,14 +405,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     (link_name, abi, args),
                 )?;
                 let result = ecx.linkat(oldfd, oldpath, newfd, newpath, flags)?;
-                ecx.write_scalar(result, dest)?;
-            }
-            "fstat" => {
-                let [fd, buf] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *libc::stat) -> i32),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.fstat(fd, buf)?;
                 ecx.write_scalar(result, dest)?;
             }
             "lstat" => {
@@ -558,35 +487,10 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let result = ecx.closedir(dirp)?;
                 ecx.write_scalar(result, dest)?;
             }
-            "readdir" => {
-                let [dirp] = &ecx
-                    .check_shim_sig(shim_sig!(extern "C" fn(*_) -> *_), (link_name, abi, args))?;
-                ecx.readdir(dirp, dest, "dirent")?;
-            }
             "dirfd" => {
                 let [dirp] = &ecx
                     .check_shim_sig(shim_sig!(extern "C" fn(*_) -> i32), (link_name, abi, args))?;
                 ecx.dirfd(dirp, dest)?;
-            }
-            "lseek" => {
-                let [fd, offset, whence] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, libc::off_t, i32) -> libc::off_t),
-                    (link_name, abi, args),
-                )?;
-                let fd = ecx.read_scalar(fd)?.to_i32()?;
-                let offset = ecx.read_int::<i64>(offset)?;
-                let whence = ecx.read_scalar(whence)?.to_i32()?;
-                ecx.lseek(fd, offset, whence, dest)?;
-            }
-            "ftruncate" => {
-                let [fd, length] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, libc::off_t) -> i32),
-                    (link_name, abi, args),
-                )?;
-                let fd = ecx.read_scalar(fd)?.to_i32()?;
-                let length = ecx.read_int::<i64>(length)?;
-                let result = ecx.ftruncate64(fd, length)?;
-                ecx.write_scalar(result, dest)?;
             }
             "fsync" => {
                 let [fd] = &ecx
@@ -624,27 +528,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 ecx.read_scalar(advice)?.to_i32()?;
                 // fadvise is only informational, we can ignore it.
                 ecx.write_int(0, dest)?;
-            }
-
-            "posix_fallocate" => {
-                // posix_fallocate is not supported by macos.
-                ecx.check_target_os(
-                    &[Os::Linux, Os::FreeBsd, Os::Solaris, Os::Illumos, Os::Android],
-                    link_name,
-                )?;
-
-                let [fd, offset, len] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, libc::off_t, libc::off_t) -> i32),
-                    (link_name, abi, args),
-                )?;
-
-                let fd = ecx.read_scalar(fd)?.to_i32()?;
-                // We don't support platforms which have libc::off_t bigger than 64 bits.
-                let offset = ecx.read_int::<i64>(offset)?;
-                let len = ecx.read_int::<i64>(len)?;
-
-                let result = ecx.posix_fallocate(fd, offset, len)?;
-                ecx.write_scalar(result, dest)?;
             }
 
             "realpath" => {
