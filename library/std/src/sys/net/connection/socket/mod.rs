@@ -347,6 +347,72 @@ fn to_ipv6mr_interface(value: u32) -> crate::ffi::c_uint {
     value as crate::ffi::c_uint
 }
 
+#[cfg(not(any(
+    target_os = "haiku",
+    target_os = "hermit",
+    target_os = "netbsd",
+    target_os = "nuttx",
+    target_os = "openbsd",
+    target_os = "solid_asp3",
+    target_env = "nto70",
+    target_env = "nto71",
+)))]
+pub(crate) fn duration_to_u32_keepalive_units(d: Duration) -> io::Result<u32> {
+    let s = d.as_secs();
+    if s == 0 && d.subsec_nanos() != 0 {
+        // Don't turn non-zero `Duration` values into zero. Zero produces an error on some platforms
+        // and has a special meaning on others.
+        return Ok(1);
+    }
+    s.try_into().map_err(|_| io::const_error!(io::ErrorKind::InvalidInput, "duration out of range"))
+}
+
+#[cfg(not(any(
+    target_os = "haiku",
+    target_os = "hermit",
+    target_os = "netbsd",
+    target_os = "nuttx",
+    target_os = "openbsd",
+    target_os = "solid_asp3",
+    target_env = "nto70",
+    target_env = "nto71",
+)))]
+pub(crate) fn keepalive_units_to_duration(ku: u32) -> Duration {
+    Duration::from_secs(ku.into())
+}
+
+cfg_select! {
+    target_os = "netbsd" => {
+        const UNIT_MS: u32 = 500; // "slow ticks"
+        const MULT_S: u32 = 1000 / UNIT_MS;
+    }
+    target_os = "nuttx" => {
+        const UNIT_MS: u32 = 100; // deciseconds
+        const MULT_S: u32 = 1000 / UNIT_MS;
+    }
+    _ => {}
+}
+
+#[cfg(any(target_os = "netbsd", target_os = "nuttx"))]
+pub(crate) fn duration_to_u32_keepalive_units(d: Duration) -> io::Result<u32> {
+    let s = d.as_secs();
+    let ms = d.subsec_millis();
+    if s == 0 && !d.is_zero() && ms <= UNIT_MS {
+        // Don't turn non-zero `Duration` values into zero. Zero produces an error on some platforms
+        // and has a special meaning on others.
+        return Ok(1);
+    }
+    const RANGE_ERR: io::Error =
+        io::const_error!(io::ErrorKind::InvalidInput, "duration out of range");
+    let s: u32 = s.try_into().map_err(|_| RANGE_ERR)?;
+    s.checked_mul(MULT_S).ok_or(RANGE_ERR)?.checked_add(ms / UNIT_MS).ok_or(RANGE_ERR)
+}
+
+#[cfg(any(target_os = "netbsd", target_os = "nuttx"))]
+pub(crate) fn keepalive_units_to_duration(ku: u32) -> Duration {
+    Duration::from_millis(u64::from(ku) * u64::from(UNIT_MS))
+}
+
 ////////////////////////////////////////////////////////////////////////////////
 // lookup_host
 ////////////////////////////////////////////////////////////////////////////////
@@ -537,6 +603,30 @@ impl TcpStream {
 
     pub fn keepalive(&self) -> io::Result<bool> {
         self.inner.keepalive()
+    }
+
+    pub fn set_keepalive_idle_time(&self, idle_time: Duration) -> io::Result<()> {
+        self.inner.set_keepalive_idle_time(idle_time)
+    }
+
+    pub fn keepalive_idle_time(&self) -> io::Result<Duration> {
+        self.inner.keepalive_idle_time()
+    }
+
+    pub fn set_keepalive_interval(&self, interval: Duration) -> io::Result<()> {
+        self.inner.set_keepalive_interval(interval)
+    }
+
+    pub fn keepalive_interval(&self) -> io::Result<Duration> {
+        self.inner.keepalive_interval()
+    }
+
+    pub fn set_keepalive_retries(&self, retries: u32) -> io::Result<()> {
+        self.inner.set_keepalive_retries(retries)
+    }
+
+    pub fn keepalive_retries(&self) -> io::Result<u32> {
+        self.inner.keepalive_retries()
     }
 
     pub fn set_nodelay(&self, nodelay: bool) -> io::Result<()> {
