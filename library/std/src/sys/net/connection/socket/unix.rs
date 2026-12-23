@@ -578,21 +578,24 @@ impl Socket {
 
     pub fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
         cfg_select! {
-            any(target_os = "solaris", target_os = "illumos") => {
-                // FIONBIO is inadequate for sockets on illumos/Solaris, so use the
-                // fcntl(F_[GS]ETFL)-based method provided by FileDesc instead.
-                self.0.set_nonblocking(nonblocking)
-            }
             target_os = "vita" => {
                 let option = nonblocking as libc::c_int;
                 unsafe { setsockopt(self, libc::SOL_SOCKET, libc::SO_NONBLOCK, option) }
             }
-            _ => {
-                // Where possible we prefer a single atomic syscall.
+            any(
+                target_os = "espidf",
+                target_os = "horizon",
+                target_os = "vxworks",
+                target_os = "wasi",
+                target_os = "web",
+            ) => {
+                // On these targets `FIONBIO` works on sockets even though
+                // `FileDesc::set_nonblocking` uses `fcntl`.
                 let mut nonblocking = nonblocking as libc::c_int;
                 cvt(unsafe { libc::ioctl(self.as_raw_fd(), libc::FIONBIO, &mut nonblocking) })
                     .map(drop)
             }
+            _ => self.0.set_nonblocking(nonblocking),
         }
     }
 
