@@ -522,7 +522,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let ecx = self.eval_context_mut();
 
         let fd = ecx.read_scalar(fd)?.to_i32()?;
-        let iov = ecx.deref_pointer(iov)?;
+        let iov = ecx.read_pointer(iov)?;
         let iovcnt = ecx.read_scalar(iovcnt)?.to_i32()?;
 
         // `readv` is the same as `preadv` without an offset.
@@ -538,8 +538,9 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             return ecx.set_errno_and_return_neg1(LibcError("EBADF"), dest);
         };
 
-        let Some((buffers, total_bytes)) = ecx.read_iovec_array(&iov, iovcnt)? else {
-            return ecx.set_errno_and_return_neg1(LibcError("EINVAL"), dest);
+        let (buffers, total_bytes) = match ecx.read_iovec_array(iov, iovcnt)? {
+            Ok(buffers_and_total_bytes) => buffers_and_total_bytes,
+            Err(e) => return ecx.set_errno_and_return_neg1(e, dest),
         };
         // `read_iovec_array` also ensures that the total length fits in a target isize.
 
@@ -632,7 +633,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let ecx = self.eval_context_mut();
 
         let fd = ecx.read_scalar(fd)?.to_i32()?;
-        let iov = ecx.deref_pointer(iov)?;
+        let iov = ecx.read_pointer(iov)?;
         let iovcnt = ecx.read_scalar(iovcnt)?.to_i32()?;
         // `writev` is the same as `pwritev` without an offset.
         let offset =
@@ -641,21 +642,121 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let Ok(iovcnt) = u64::try_from(iovcnt) else {
             return ecx.set_errno_and_return_neg1(LibcError("EINVAL"), dest);
         };
+        let buffers = match ecx.read_iovec_array(iov, iovcnt)? {
+            Ok(buffers_and_total_bytes) => buffers_and_total_bytes,
+            Err(e) => return ecx.set_errno_and_return_neg1(e, dest),
+        };
+        // `read_iovec_array` also ensures that the total length fits in a target isize.
 
         // Check that the FD exists.
         let Some(fd) = ecx.machine.fds.get(fd) else {
             return ecx.set_errno_and_return_neg1(LibcError("EBADF"), dest);
         };
 
-        let Some((buffers, total_bytes)) = ecx.read_iovec_array(&iov, iovcnt)? else {
-            return ecx.set_errno_and_return_neg1(LibcError("EINVAL"), dest);
+        let dest = dest.clone();
+        ecx.write_vectored_helper(
+            buffers,
+            |ecx, buffer_ptr, buffer_len, cleanup| {
+                ecx.write_to_fd(
+                    fd,
+                    buffer_ptr,
+                    buffer_len,
+                    offset,
+                    callback!(
+                        @capture<'tcx> {
+                            dest: MPlaceTy<'tcx>,
+                            cleanup: DynMachineCallback<'tcx, ()>,
+                        } |ecx, result: Result<u64, IoError>| {
+                            cleanup.call(ecx, ())?;
+                            match result {
+                                Ok(size) => ecx.write_scalar(Scalar::from_target_isize(size.try_into().unwrap(), ecx), &dest),
+                                Err(e) => ecx.set_errno_and_return_neg1(e, &dest),
+                            }
+                        }
+                    ),
+                )
+            }
+        )
+    }
+
+    /// Read the first `iovcnt` entries of the `iovec` array `iov`.
+    /// Returns the `(iov_base, iov_len)` pair of every entry together with the sum of all
+    /// `iov_len` values, after checking that every buffer is valid memory.
+    /// Returns [`Err`] with EINVAL should that sum not fit in the target's `ssize_t`, and
+    /// [`Err`] with EFAULT should `iovcnt` be non-zero but `iov` be a nullptr.
+    fn read_iovec_array(
+        &mut self,
+        iov: Pointer,
+        iovcnt: u64,
+    ) -> InterpResult<'tcx, Result<(Vec<(Pointer, u64)>, u64), IoError>> {
+        let ecx = self.eval_context_mut();
+        let ssize_max = u64::try_from(ecx.target_isize_max()).unwrap();
+
+        if ecx.ptr_is_null(iov)? {
+            if iovcnt == 0 {
+                // The `iov` array is empty; there's nothing to read.
+                return interp_ok(Ok((Vec::new(), 0)));
+            } else {
+                // We got a nullptr array but a non-zero length.
+                return interp_ok(Err(LibcError("EFAULT")));
+            }
         };
-        // `read_iovec_array` also ensures that the total length fits in a target isize.
+
+        let iov_layout = ecx.libc_ty_layout("iovec");
+        let iov_mplace = ecx.ptr_to_mplace(iov, iov_layout);
+
+        let mut buffers = Vec::new();
+        let mut total_bytes: u64 = 0;
+        for idx in 0..iovcnt {
+            let iov_elem = ecx.project_c_array_field(&iov_mplace, idx)?;
+            let len_field = ecx.project_field_named(&iov_elem, "iov_len")?;
+            let len = ecx.read_target_usize(&len_field)?;
+            let base_field = ecx.project_field_named(&iov_elem, "iov_base")?;
+            let base_ptr = ecx.read_pointer(&base_field)?;
+
+            // Check that the buffer is valid memory, like `read` and `write` do. This also means
+            // that every `iov_len` is bounded by the size of a real allocation, so callers do not
+            // have to deal with arbitrarily large lengths.
+            ecx.check_ptr_access(base_ptr, Size::from_bytes(len), CheckInAllocMsg::MemoryAccess)?;
+
+            // POSIX functions taking an `iovec` array, such as `readv` and `writev`, "shall fail"
+            // with EINVAL if "the sum of the iov_len values in the iov array overflowed an
+            // ssize_t". This also covers a single `iov_len` that is larger than `SSIZE_MAX`.
+            match total_bytes.checked_add(len) {
+                Some(sum) if sum <= ssize_max => total_bytes = sum,
+                _ => return interp_ok(Err(LibcError("EINVAL"))),
+            }
+            buffers.push((base_ptr, len));
+        }
+
+        interp_ok(Ok((buffers, total_bytes)))
+    }
+
+    /// Perform a single write operation with the data from the buffers contained in the array
+    /// pointed to by `iov`.
+    /// `iovcnt` contains length of the `iov` array (i.e., the amount of buffers we have).
+    ///
+    /// To ensure that the write operation occurs "atomically", the bytes from all buffers of `iov`
+    /// are first copied into a temporary buffer which has their combined size. Then `cb` is invoked
+    /// with a result containing the temporary buffer, its length and a cleanup callback.
+    /// **`cb` is required to invoke the cleanup callback in order for the temporary buffer to get
+    /// deallocated!**
+    fn write_vectored_helper(
+        &mut self,
+        (buffers, total_size): (Vec<(Pointer, u64)>, u64),
+        cb: impl FnOnce(
+            /* ecx */ &mut MiriInterpCx<'tcx>,
+            /* buffer_ptr */ Pointer,
+            /* buffer_len */ u64,
+            /* cleanup */ DynMachineCallback<'tcx, ()>,
+        ) -> InterpResult<'tcx>,
+    ) -> InterpResult<'tcx> {
+        let ecx = self.eval_context_mut();
 
         // Allocate a temporary buffer which has the combined size of all buffers provided in `iov`.
         let tmp_ptr: Pointer = ecx
             .allocate_ptr(
-                Size::from_bytes(total_bytes),
+                Size::from_bytes(total_size),
                 Align::ONE,
                 MemoryKind::Stack,
                 AllocInit::Uninit,
@@ -664,7 +765,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             .into();
 
         // Copy the bytes from all buffers provided in `iov` into the temporary buffer.
-        // We start at the first buffer and then continue buffer by buffer.
         let mut bytes_copied: u64 = 0;
         for (buffer_ptr, buffer_len) in buffers {
             // Offset temporary buffer by the amount of bytes we already copied from previous buffers.
@@ -684,25 +784,18 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             bytes_copied = bytes_copied.strict_add(buffer_len);
         }
 
-        let dest = dest.clone();
-        // Write bytes from the temporary buffer. This ensures the write is atomic.
-        ecx.write_to_fd(
-            fd,
+        cb(
+            ecx,
             tmp_ptr,
-            total_bytes,
-            offset,
+            total_size,
             callback!(
                 @capture<'tcx> {
                     tmp_ptr: Pointer,
-                    dest: MPlaceTy<'tcx>,
+                } |ecx, _unit: ()| {
+                    // Deallocate the temporary buffer.
+                    ecx.deallocate_ptr(tmp_ptr, None, MemoryKind::Stack)
                 }
-                |ecx, result: Result<u64, IoError>| {
-                    ecx.deallocate_ptr(tmp_ptr, None, MemoryKind::Stack)?;
-                    match result {
-                        Ok(size) => ecx.write_scalar(Scalar::from_target_isize(size.try_into().unwrap(), ecx), &dest),
-                        Err(e) => ecx.set_errno_and_return_neg1(e, &dest)
-                    }
-            }),
+            ),
         )
     }
 }
@@ -828,45 +921,5 @@ trait EvalContextPrivExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             | ecx.eval_libc_i32("O_EXCL")
             | ecx.eval_libc_i32("O_NOCTTY")
             | ecx.eval_libc_i32("O_TRUNC")
-    }
-
-    /// Read the first `iovcnt` entries of the `iovec` array `iov`.
-    /// Returns the `(iov_base, iov_len)` pair of every entry together with the sum of all
-    /// `iov_len` values, after checking that every buffer is valid memory.
-    /// If that sum does not fit in the target's `ssize_t`, [`None`] is returned instead, and
-    /// the caller should fail with `EINVAL`.
-    fn read_iovec_array(
-        &mut self,
-        iov: &MPlaceTy<'tcx>,
-        iovcnt: u64,
-    ) -> InterpResult<'tcx, Option<(Vec<(Pointer, u64)>, u64)>> {
-        let ecx = self.eval_context_mut();
-        let ssize_max = u64::try_from(ecx.target_isize_max()).unwrap();
-
-        let mut buffers = Vec::new();
-        let mut total_bytes: u64 = 0;
-        for idx in 0..iovcnt {
-            let iov_elem = ecx.project_c_array_field(iov, idx)?;
-            let len_field = ecx.project_field_named(&iov_elem, "iov_len")?;
-            let len = ecx.read_target_usize(&len_field)?;
-            let base_field = ecx.project_field_named(&iov_elem, "iov_base")?;
-            let base_ptr = ecx.read_pointer(&base_field)?;
-
-            // Check that the buffer is valid memory, like `read` and `write` do. This also means
-            // that every `iov_len` is bounded by the size of a real allocation, so callers do not
-            // have to deal with arbitrarily large lengths.
-            ecx.check_ptr_access(base_ptr, Size::from_bytes(len), CheckInAllocMsg::MemoryAccess)?;
-
-            // POSIX functions taking an `iovec` array, such as `readv` and `writev`, "shall fail"
-            // with EINVAL if "the sum of the iov_len values in the iov array overflowed an
-            // ssize_t". This also covers a single `iov_len` that is larger than `SSIZE_MAX`.
-            match total_bytes.checked_add(len) {
-                Some(sum) if sum <= ssize_max => total_bytes = sum,
-                _ => return interp_ok(None),
-            }
-            buffers.push((base_ptr, len));
-        }
-
-        interp_ok(Some((buffers, total_bytes)))
     }
 }
