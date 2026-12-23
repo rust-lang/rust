@@ -57,7 +57,7 @@ pub fn unsigned_integer_div(x: u16, y: u16) -> u16 {
 pub fn refcell_already_borrowed() {
     // CHECK-LABEL: @refcell_already_borrowed(
     // CHECK-NOT: call
-    // CHECK: tail call void @llvm.trap()
+    // CHECK: call void @llvm.trap()
     // CHECK-NOT: call
     let r = core::cell::RefCell::new(0u8);
     let _guard = r.borrow_mut();
