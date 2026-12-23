@@ -28,6 +28,7 @@ use crate::lang_items::LangItem;
 use crate::lint::LintCheck;
 use crate::pretty_printing::PrintAttribute;
 use crate::stability::{DefaultBodyStability, PartialConstStability, Stability};
+use crate::target::Target;
 
 #[derive(Copy, Clone, Debug, StableHash, Encodable, Decodable, PrintAttribute)]
 pub enum EiiImplResolution {
@@ -1335,6 +1336,13 @@ pub enum AttributeKind {
 
     /// Represents the [`rustc_dump_symbol_name`](./attribute.rustc_dump_symbol_name.html) attribute.
     RustcDumpSymbolName(Span),
+
+    /// Represents the [`rustc_dump_target`](./attribute.rustc_dump_target.html) attribute.
+    RustcDumpTarget {
+        span: Span,
+        attr_target: Target,
+        ast_target: String,
+    },
 
     /// Represents `#[rustc_dump_user_args]`
     RustcDumpUserArgs,

@@ -436,3 +436,14 @@ const _: () = ();
 ///
 /// [`diagnostic::on_unimplemented`]: https://doc.rust-lang.org/nightly/reference/attributes/diagnostics.html#the-diagnosticon_unimplemented-attribute
 const _: () = ();
+
+#[cfg(not(bootstrap))]
+#[doc(attribute = "rustc_dump_target")]
+/// Dumps the target of this attribute.
+///
+/// See [`AttributeKind::RustcDumpTarget`] for the internal representation of this attribute.
+///
+/// # Example
+///
+#[doc = include_example!("rustc_dump_target")]
+const _: () = ();
