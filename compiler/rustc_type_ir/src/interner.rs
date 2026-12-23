@@ -124,6 +124,7 @@ pub trait Interner:
     type InherentAssocConstId: SpecificDefId<Self> + Into<Self::InherentAssocTermId>;
     type InherentAssocTermId: SpecificDefId<Self>;
     type Span: Span<Self>;
+    type ObligationCause: crate::inherent::ObligationCause<Self>;
 
     type GenericArgs: GenericArgs<Self>;
     type GenericArgsSlice<'a>: Copy + Debug + Hash + Eq + SliceLike<Item = Self::GenericArg>

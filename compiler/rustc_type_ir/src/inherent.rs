@@ -544,6 +544,15 @@ pub trait Span<I: Interner>: Copy + Debug + Hash + Eq + TypeFoldable<I> {
 }
 
 #[rust_analyzer::prefer_underscore_import]
+pub trait ObligationCause<I: Interner<ObligationCause = Self>>: Clone + Debug {
+    fn misc(span: I::Span, body_def_id: I::LocalDefId) -> Self;
+
+    fn debug_with_internals() -> bool {
+        false
+    }
+}
+
+#[rust_analyzer::prefer_underscore_import]
 pub trait OpaqueTypeStorageEntries: Debug + Copy + Default {
     /// Whether the number of opaques has changed in a way that necessitates
     /// reevaluating a goal. For now, this is only when the number of non-duplicated
