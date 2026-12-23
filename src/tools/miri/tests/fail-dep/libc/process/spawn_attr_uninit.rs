@@ -1,5 +1,6 @@
 //@compile-flags: -Zmiri-disable-isolation
 //@ignore-target: windows android # No posix_spawnp
+//@ignore-target: solaris # `std::process::Command::spawn` implemented without `posix_spawnp`, might have a reason
 
 use std::mem::MaybeUninit;
 use std::ptr;
