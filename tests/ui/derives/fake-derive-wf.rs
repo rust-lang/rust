@@ -1,3 +1,5 @@
+//@ revisions: current next
+//@[next] compile-flags: -Znext-solver
 //@ compile-flags: --crate-type=lib
 //@ dont-check-compiler-stderr
 
@@ -21,7 +23,9 @@ impl Default for Invariant<'static> {
 }
 
 #[derive(Default)]
-pub struct BadLifetime<'a>(pub Invariant<'a>); //~ ERROR E0478
+pub struct BadLifetime<'a>(pub Invariant<'a>);
+//[current]~^ ERROR E0308
+//[next]~^^ ERROR E0478
 
 #[derive(Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub enum BadVariant {
