@@ -1702,6 +1702,7 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
             &borrow_msg,
             &value_msg,
         );
+        self.detect_nested_lifetime_in_fn_definition(&mut err, borrow);
         self.note_due_to_edition_2024_opaque_capture_rules(borrow, &mut err);
 
         borrow_spans.var_path_only_subdiag(&mut err, crate::InitializationRequiringAction::Borrow);
@@ -1767,6 +1768,7 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
             borrow_span,
             &self.describe_any_place(borrow.borrowed_place.as_ref()),
         );
+        self.detect_nested_lifetime_in_fn_definition(&mut err, borrow);
         self.note_due_to_edition_2024_opaque_capture_rules(borrow, &mut err);
 
         borrow_spans.var_subdiag(&mut err, Some(borrow.kind), |kind, var_span| {
@@ -3184,6 +3186,7 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
                 explanation,
             ),
         };
+        self.detect_nested_lifetime_in_fn_definition(&mut err, borrow);
         self.note_due_to_edition_2024_opaque_capture_rules(borrow, &mut err);
 
         self.buffer_error(err);
@@ -4031,6 +4034,7 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
         }
 
         let mut err = self.cannot_assign_to_borrowed(span, loan_span, &descr_place);
+        self.detect_nested_lifetime_in_fn_definition(&mut err, loan);
         self.note_due_to_edition_2024_opaque_capture_rules(loan, &mut err);
 
         loan_spans.var_subdiag(&mut err, Some(loan.kind), |kind, var_span| {
@@ -4694,7 +4698,7 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
                             span,
                             format!(
                                 "`{ty}` shares a lifetime between an inner and an outer reference, \
-                                which is rarely desired unless you're building an Arena",
+                                 which is rarely desired unless you're building an Arena",
                             ),
                         );
                     };
@@ -4702,6 +4706,11 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
                         for arg in args {
                             if let Some(ty) = arg.as_type()
                                 && let ty::Ref(lt_inner, _, _mutbl) = ty.kind()
+                                && lt_outer == lt_inner
+                            {
+                                same_lt();
+                            }
+                            if let Some(lt_inner) = arg.as_region()
                                 && lt_outer == lt_inner
                             {
                                 same_lt();

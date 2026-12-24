@@ -8,6 +8,12 @@ LL |     foo.insert();
    |     |
    |     second mutable borrow occurs here
    |     first borrow later used here
+   |
+help: `&'a mut Foo<'a>` shares a lifetime between an inner and an outer reference, which is rarely desired unless you're building an Arena
+  --> $DIR/hrtb-debruijn-in-receiver.rs:12:23
+   |
+LL |     fn insert(&'a mut self) { }
+   |                       ^^^^
 
 error: aborting due to 1 previous error
 
