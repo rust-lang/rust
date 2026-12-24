@@ -143,9 +143,9 @@ dependencies = [
 
 [[package]]
 name = "hermit-abi"
-version = "0.5.3"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e17592d60ebacc7d5e169f4663c5f84f9161cc90328abcfe8456f41e4dfcb284"
+checksum = "cc8cea5593beb2b71aeb55c5c34058d9ca81c2a6abef9b2fc2d32254e99cb5cd"
 dependencies = [
  "rustc-std-workspace-alloc",
  "rustc-std-workspace-core",
