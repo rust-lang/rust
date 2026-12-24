@@ -545,6 +545,8 @@ pub trait Span<I: Interner>: Copy + Debug + Hash + Eq + TypeFoldable<I> {
 
 #[rust_analyzer::prefer_underscore_import]
 pub trait ObligationCause<I: Interner<ObligationCause = Self>>: Clone + Debug {
+    fn span(&self) -> I::Span;
+
     fn misc(span: I::Span, body_def_id: I::LocalDefId) -> Self;
 
     fn debug_with_internals() -> bool {

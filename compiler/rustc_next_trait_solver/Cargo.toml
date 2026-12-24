@@ -9,6 +9,7 @@ derive-where = "1.2.7"
 rustc_data_structures = { path = "../rustc_data_structures", optional = true }
 rustc_index = { path = "../rustc_index", default-features = false }
 rustc_macros = { path = "../rustc_macros", optional = true }
+rustc_structures = { path = "../rustc_structures", optional = true }
 rustc_type_ir = { path = "../rustc_type_ir", default-features = false }
 rustc_type_ir_macros = { path = "../rustc_type_ir_macros" }
 thin-vec = "0.2.21"
@@ -22,6 +23,7 @@ nightly = [
     "dep:rustc_data_structures",
     "dep:rustc_macros",
     "rustc_index/nightly",
+    "dep:rustc_structures",
     "rustc_type_ir/nightly",
 ]
 # tidy-alphabetical-end
