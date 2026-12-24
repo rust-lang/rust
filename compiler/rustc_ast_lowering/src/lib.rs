@@ -1656,7 +1656,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
                             // We can safely ignore constness here since AST validation
                             // takes care of rejecting invalid modifier combinations and
                             // const trait bounds in trait object types.
-                            GenericBound::Trait(ty) => {
+                            GenericBound::Trait(ty, _) => {
                                 let trait_ref = this.lower_poly_trait_ref(
                                     ty,
                                     RelaxedBoundPolicy::forbidden(
@@ -2279,7 +2279,11 @@ impl<'hir> LoweringContext<'_, 'hir> {
         itctx: ImplTraitContext,
     ) -> hir::GenericBound<'hir> {
         match tpb {
-            GenericBound::Trait(p) => {
+            GenericBound::Trait(p, attrs) => {
+                if !attrs.is_empty() {
+                    self.dcx().span_err(p.span, "no attributes on bounds are supported yet");
+                }
+
                 hir::GenericBound::Trait(self.lower_poly_trait_ref(p, rbp, itctx))
             }
             GenericBound::Outlives(lifetime) => hir::GenericBound::Outlives(self.lower_lifetime(

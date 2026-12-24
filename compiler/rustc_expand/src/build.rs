@@ -237,7 +237,7 @@ impl<'a> ExtCtxt<'a> {
     }
 
     pub fn trait_bound(&self, path: Path, is_const: bool) -> ast::GenericBound {
-        ast::GenericBound::Trait(self.poly_trait_ref(path.span, path, is_const))
+        ast::GenericBound::Trait(self.poly_trait_ref(path.span, path, is_const), AttrVec::new())
     }
 
     pub fn lifetime(&self, span: Span, ident: Ident) -> ast::Lifetime {

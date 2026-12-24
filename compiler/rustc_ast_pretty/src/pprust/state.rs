@@ -2114,7 +2114,8 @@ impl<'a> State<'a> {
             }
 
             match bound {
-                GenericBound::Trait(tref) => {
+                GenericBound::Trait(tref, attrs) => {
+                    self.print_outer_attributes_inline(attrs);
                     self.print_poly_trait_ref(tref);
                 }
                 GenericBound::Outlives(lt) => self.print_lifetime(*lt),

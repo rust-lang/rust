@@ -1857,7 +1857,7 @@ impl Visitor<'_> for AstValidator<'_> {
                     if !bound_pred.bound_generic_params.is_empty() {
                         for bound in &bound_pred.bounds {
                             match bound {
-                                GenericBound::Trait(t) => {
+                                GenericBound::Trait(t, _ ) => {
                                     if !t.bound_generic_params.is_empty() {
                                         self.dcx().emit_err(diagnostics::NestedLifetimes {
                                             span: t.span,
@@ -1878,7 +1878,7 @@ impl Visitor<'_> for AstValidator<'_> {
 
     fn visit_param_bound(&mut self, bound: &GenericBound, ctxt: BoundKind) {
         match bound {
-            GenericBound::Trait(trait_ref) => {
+            GenericBound::Trait(trait_ref, _) => {
                 match (ctxt, trait_ref.modifiers.constness, trait_ref.modifiers.polarity) {
                     (
                         BoundKind::TraitObject,

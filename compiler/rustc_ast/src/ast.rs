@@ -403,7 +403,7 @@ impl TraitBoundModifiers {
 
 #[derive(Clone, Encodable, Decodable, Debug, Walkable)]
 pub enum GenericBound {
-    Trait(PolyTraitRef),
+    Trait(PolyTraitRef, AttrVec),
     Outlives(#[visitable(extra = LifetimeCtxt::Bound)] Lifetime),
     /// Precise capturing syntax: `impl Sized + use<'a>`
     Use(ThinVec<PreciseCapturingArg>, Span),
@@ -1491,13 +1491,16 @@ impl Expr {
 
     pub fn to_bound(&self) -> Option<GenericBound> {
         match &self.kind {
-            ExprKind::Path(None, path) => Some(GenericBound::Trait(PolyTraitRef::new(
-                ThinVec::new(),
-                path.clone(),
-                TraitBoundModifiers::NONE,
-                self.span,
-                Parens::No,
-            ))),
+            ExprKind::Path(None, path) => Some(GenericBound::Trait(
+                PolyTraitRef::new(
+                    ThinVec::new(),
+                    path.clone(),
+                    TraitBoundModifiers::NONE,
+                    self.span,
+                    Parens::No,
+                ),
+                AttrVec::new(), // FIXME: should this take attrs from self?...
+            )),
             _ => None,
         }
     }
@@ -4723,7 +4726,7 @@ mod size_asserts {
     static_assert_size!(ForeignItemKind, 16);
     static_assert_size!(GenericArg, 24);
     static_assert_size!(GenericArgs, 40);
-    static_assert_size!(GenericBound, 80);
+    static_assert_size!(GenericBound, 88);
     static_assert_size!(GenericParam, 80);
     static_assert_size!(Generics, 40);
     static_assert_size!(Impl, 80);

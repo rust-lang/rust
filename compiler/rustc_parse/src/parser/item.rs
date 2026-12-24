@@ -768,7 +768,7 @@ impl<'a> Parser<'a> {
                     other => {
                         if let TyKind::ImplTrait(_, bounds) = other
                             && let [bound] = bounds.as_slice()
-                            && let GenericBound::Trait(poly_trait_ref) = bound
+                            && let GenericBound::Trait(poly_trait_ref, _) = bound
                         {
                             // Suggest removing extra `impl` keyword:
                             // `impl<T: Default> impl Default for Wrapper<T>`
@@ -2866,7 +2866,7 @@ impl<'a> Parser<'a> {
         let mut rhs = None;
         for bound in bounds {
             match bound {
-                GenericBound::Trait(poly_trait_ref) => {
+                GenericBound::Trait(poly_trait_ref, _) => {
                     self.dcx().span_err(poly_trait_ref.span, "trait bounds aren't supported here");
                 }
                 GenericBound::Use(_, span) => {

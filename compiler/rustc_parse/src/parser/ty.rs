@@ -1,9 +1,9 @@
 use rustc_ast::token::{self, Case, IdentKind, MetaVarKind, Token, TokenKind};
 use rustc_ast::{
-    self as ast, BoundAsyncness, BoundConstness, BoundPolarity, DUMMY_NODE_ID, FnPtrTy, FnRetTy,
-    GenericBound, GenericBounds, GenericParam, Generics, Lifetime, MacCall, Mutability, Path,
-    Pinnedness, PolyTraitRef, PreciseCapturingArg, TraitBoundModifiers, TraitObjectSyntax, Ty,
-    TyKind, TyPatKind, UnsafeBinderTy,
+    self as ast, AttrVec, BoundAsyncness, BoundConstness, BoundPolarity, DUMMY_NODE_ID, FnPtrTy,
+    FnRetTy, GenericBound, GenericBounds, GenericParam, Generics, Lifetime, MacCall, Mutability,
+    Path, Pinnedness, PolyTraitRef, PreciseCapturingArg, TraitBoundModifiers, TraitObjectSyntax,
+    Ty, TyKind, TyPatKind, UnsafeBinderTy,
 };
 use rustc_errors::{Applicability, Diag, E0516, PResult};
 use rustc_span::{ErrorGuaranteed, Ident, Span, kw, sym};
@@ -16,7 +16,7 @@ use crate::diagnostics::{
     InvalidDynKeyword, LifetimeAfterMut, NeedPlusAfterTraitObjectLifetime, NestedCVariadicType,
     ReturnTypesUseThinArrow,
 };
-use crate::parser::{FnContext, FnParseMode, FrontMatterParsingMode};
+use crate::parser::{FnContext, FnParseMode, FrontMatterParsingMode, UsePreAttrPos};
 use crate::{exp, maybe_recover_from_interpolated_ty_qpath};
 
 /// Signals whether parsing a type should allow `+`.
@@ -352,13 +352,16 @@ impl<'a> Parser<'a> {
                     let (kw, _) = self.prev_token.ident().unwrap();
                     let removal_span = kw.span.with_hi(self.token.span.lo());
                     let path = self.parse_path(PathStyle::Type)?;
-                    let mut bounds = thin_vec![GenericBound::Trait(PolyTraitRef::new(
-                        bound_vars,
-                        path,
-                        TraitBoundModifiers::NONE,
-                        lo.to(self.prev_token.span),
-                        ast::Parens::No,
-                    ))];
+                    let mut bounds = thin_vec![GenericBound::Trait(
+                        PolyTraitRef::new(
+                            bound_vars,
+                            path,
+                            TraitBoundModifiers::NONE,
+                            lo.to(self.prev_token.span),
+                            ast::Parens::No,
+                        ),
+                        AttrVec::new()
+                    )];
                     if allow_plus == AllowPlus::Yes && self.check_plus() {
                         self.eat_plus();
                         bounds.append(&mut self.parse_generic_bounds()?);
@@ -518,8 +521,9 @@ impl<'a> Parser<'a> {
                 TyKind::TraitObject(mut bounds, TraitObjectSyntax::None)
                     if outside_has_eligible_trailing_plus
                         && !inside_has_trailing_plus
-                        && let [ast::GenericBound::Trait(_) | ast::GenericBound::Outlives(_)] =
-                            bounds.as_slice() =>
+                        && let [
+                            ast::GenericBound::Trait(_, _) | ast::GenericBound::Outlives(_),
+                        ] = bounds.as_slice() =>
                 {
                     self.eat_plus();
                     bounds.append(&mut self.parse_generic_bounds()?);
@@ -610,13 +614,16 @@ impl<'a> Parser<'a> {
         parse_plus: bool,
         parens: ast::Parens,
     ) -> PResult<'a, TyKind> {
-        let mut bounds = thin_vec![GenericBound::Trait(PolyTraitRef::new(
-            generic_params,
-            path,
-            TraitBoundModifiers::NONE,
-            lo.to(self.prev_token.span),
-            parens,
-        ))];
+        let mut bounds = thin_vec![GenericBound::Trait(
+            PolyTraitRef::new(
+                generic_params,
+                path,
+                TraitBoundModifiers::NONE,
+                lo.to(self.prev_token.span),
+                parens,
+            ),
+            AttrVec::new()
+        )];
         if parse_plus {
             self.eat_plus();
             bounds.append(&mut self.parse_generic_bounds()?);
@@ -1154,6 +1161,7 @@ impl<'a> Parser<'a> {
 
         self.check_path()
             || self.check_lifetime()
+            || self.check(exp!(Pound))
             || self.check(exp!(Bang))
             || self.check(exp!(Question))
             || self.check(exp!(Tilde))
@@ -1383,119 +1391,135 @@ impl<'a> Parser<'a> {
         parens: ast::Parens,
         leading_token: &Token,
     ) -> PResult<'a, GenericBound> {
-        let (mut bound_vars, binder_span) = self.parse_higher_ranked_binder()?;
+        let attrs = self.parse_outer_attributes()?;
 
-        let modifiers_lo = self.token.span;
-        let modifiers = self.parse_trait_bound_modifiers()?;
-        let modifiers_span = modifiers_lo.to(self.prev_token.span);
+        self.collect_tokens(None, attrs, super::ForceCollect::No, |this, attrs| {
+            let (mut bound_vars, binder_span) = this.parse_higher_ranked_binder()?;
 
-        if let Some(binder_span) = binder_span {
-            match modifiers.polarity {
-                BoundPolarity::Negative(polarity_span) | BoundPolarity::Maybe(polarity_span) => {
-                    self.dcx().emit_err(diagnostics::BinderAndPolarity {
-                        binder_span,
-                        polarity_span,
-                        polarity: modifiers.polarity.as_str(),
-                    });
+            let modifiers_lo = this.token.span;
+            let modifiers = this.parse_trait_bound_modifiers()?;
+            let modifiers_span = modifiers_lo.to(this.prev_token.span);
+
+            if let Some(binder_span) = binder_span {
+                match modifiers.polarity {
+                    BoundPolarity::Negative(polarity_span)
+                    | BoundPolarity::Maybe(polarity_span) => {
+                        this.dcx().emit_err(diagnostics::BinderAndPolarity {
+                            binder_span,
+                            polarity_span,
+                            polarity: modifiers.polarity.as_str(),
+                        });
+                    }
+                    BoundPolarity::Positive => {}
                 }
-                BoundPolarity::Positive => {}
             }
-        }
 
-        // Recover erroneous lifetime bound with modifiers or binder.
-        // e.g. `T: for<'a> 'a` or `T: [const] 'a`.
-        if self.token.is_lifetime() {
-            let _: ErrorGuaranteed = self.error_lt_bound_with_modifiers(modifiers, binder_span);
-            return self.parse_lifetime_bound(lo, parens);
-        }
+            // Recover erroneous lifetime bound with modifiers or binder.
+            // e.g. `T: for<'a> 'a` or `T: [const] 'a`.
+            if this.token.is_lifetime() {
+                let _: ErrorGuaranteed = this.error_lt_bound_with_modifiers(modifiers, binder_span);
+                return Ok((
+                    this.parse_lifetime_bound(lo, parens)?,
+                    Trailing::No,
+                    UsePreAttrPos::No,
+                ));
+            }
 
-        if let (more_bound_vars, Some(binder_span)) = self.parse_higher_ranked_binder()? {
-            bound_vars.extend(more_bound_vars);
-            self.dcx().emit_err(diagnostics::BinderBeforeModifiers { binder_span, modifiers_span });
-        }
+            if let (more_bound_vars, Some(binder_span)) = this.parse_higher_ranked_binder()? {
+                bound_vars.extend(more_bound_vars);
+                this.dcx()
+                    .emit_err(diagnostics::BinderBeforeModifiers { binder_span, modifiers_span });
+            }
 
-        let mut path = if self.token.is_keyword(kw::Fn)
-            && self.look_ahead(1, |t| *t == TokenKind::OpenParen)
-            && let Some(path) = self.recover_path_from_fn()
-        {
-            path
-        } else if !self.token.is_path_start() && self.token.can_begin_type() {
-            let ty = self.parse_ty_no_plus()?;
-            // Instead of finding a path (a trait), we found a type.
-            let mut err = self.dcx().struct_span_err(ty.span, "expected a trait, found type");
+            let mut path = if this.token.is_keyword(kw::Fn)
+                && this.look_ahead(1, |t| *t == TokenKind::OpenParen)
+                && let Some(path) = this.recover_path_from_fn()
+            {
+                path
+            } else if !this.token.is_path_start() && this.token.can_begin_type() {
+                let ty = this.parse_ty_no_plus()?;
+                // Instead of finding a path (a trait), we found a type.
+                let mut err = this.dcx().struct_span_err(ty.span, "expected a trait, found type");
 
-            // If we can recover, try to extract a path from the type. Note
-            // that we do not use the try operator when parsing the type because
-            // if it fails then we get a parser error which we don't want (we're trying
-            // to recover from errors, not make more).
-            let path = if self.may_recover() {
-                let (span, message, sugg, path, applicability) = match &ty.kind {
-                    TyKind::Ptr(..) | TyKind::Ref(..)
-                        if let TyKind::Path(_, path) = &ty.peel_refs().kind =>
-                    {
-                        (
-                            ty.span.until(path.span),
-                            "consider removing the indirection",
-                            "",
-                            path,
-                            Applicability::MaybeIncorrect,
-                        )
-                    }
-                    TyKind::ImplTrait(_, bounds)
-                        if let [GenericBound::Trait(tr, ..), ..] = bounds.as_slice() =>
-                    {
-                        (
-                            ty.span.until(tr.span),
-                            "use the trait bounds directly",
-                            "",
-                            &tr.trait_ref.path,
-                            Applicability::MachineApplicable,
-                        )
-                    }
-                    _ => return Err(err),
+                // If we can recover, try to extract a path from the type. Note
+                // that we do not use the try operator when parsing the type because
+                // if it fails then we get a parser error which we don't want (we're trying
+                // to recover from errors, not make more).
+                let path = if this.may_recover() {
+                    let (span, message, sugg, path, applicability) = match &ty.kind {
+                        TyKind::Ptr(..) | TyKind::Ref(..)
+                            if let TyKind::Path(_, path) = &ty.peel_refs().kind =>
+                        {
+                            (
+                                ty.span.until(path.span),
+                                "consider removing the indirection",
+                                "",
+                                path,
+                                Applicability::MaybeIncorrect,
+                            )
+                        }
+                        TyKind::ImplTrait(_, bounds)
+                            if let [GenericBound::Trait(tr, ..), ..] = bounds.as_slice() =>
+                        {
+                            (
+                                ty.span.until(tr.span),
+                                "use the trait bounds directly",
+                                "",
+                                &tr.trait_ref.path,
+                                Applicability::MachineApplicable,
+                            )
+                        }
+                        _ => return Err(err),
+                    };
+
+                    err.span_suggestion_verbose(span, message, sugg, applicability);
+
+                    path.clone()
+                } else {
+                    return Err(err);
                 };
 
-                err.span_suggestion_verbose(span, message, sugg, applicability);
+                err.emit();
 
-                path.clone()
+                path
             } else {
-                return Err(err);
+                this.parse_path(PathStyle::Type)?
             };
 
-            err.emit();
-
-            path
-        } else {
-            self.parse_path(PathStyle::Type)?
-        };
-
-        if self.may_recover() && self.token == TokenKind::OpenParen {
-            self.recover_fn_trait_with_lifetime_params(&mut path, &mut bound_vars)?;
-        }
-
-        if let ast::Parens::Yes = parens {
-            // Someone has written something like `&dyn (Trait + Other)`. The correct code
-            // would be `&(dyn Trait + Other)`
-            if self.token.is_like_plus() && leading_token.is_keyword(kw::Dyn) {
-                self.eat_plus();
-                self.parse_generic_bounds()?;
-                self.expect(exp!(CloseParen))?;
-
-                self.dcx().emit_err(diagnostics::IncorrectParensTraitBounds {
-                    span: vec![lo, self.prev_token.span],
-                    sugg: diagnostics::IncorrectParensTraitBoundsSugg {
-                        wrong_span: leading_token.span.shrink_to_hi().to(lo),
-                        new_span: leading_token.span.shrink_to_lo(),
-                    },
-                });
-            } else {
-                self.expect(exp!(CloseParen))?;
+            if this.may_recover() && this.token == TokenKind::OpenParen {
+                this.recover_fn_trait_with_lifetime_params(&mut path, &mut bound_vars)?;
             }
-        }
 
-        let poly_trait =
-            PolyTraitRef::new(bound_vars, path, modifiers, lo.to(self.prev_token.span), parens);
-        Ok(GenericBound::Trait(poly_trait))
+            if let ast::Parens::Yes = parens {
+                // Someone has written something like `&dyn (Trait + Other)`. The correct code
+                // would be `&(dyn Trait + Other)`
+                if this.token.is_like_plus() && leading_token.is_keyword(kw::Dyn) {
+                    this.eat_plus();
+                    this.parse_generic_bounds()?;
+                    this.expect(exp!(CloseParen))?;
+
+                    this.dcx().emit_err(diagnostics::IncorrectParensTraitBounds {
+                        span: vec![lo, this.prev_token.span],
+                        sugg: diagnostics::IncorrectParensTraitBoundsSugg {
+                            wrong_span: leading_token.span.shrink_to_hi().to(lo),
+                            new_span: leading_token.span.shrink_to_lo(),
+                        },
+                    });
+                } else {
+                    this.expect(exp!(CloseParen))?;
+                }
+            }
+
+            let poly_trait =
+                PolyTraitRef::new(bound_vars, path, modifiers, lo.to(this.prev_token.span), parens);
+
+            if !attrs.is_empty() {
+                // FIXME: span?
+                this.psess.gated_spans.gate(sym::trait_bound_attributes, poly_trait.span);
+            }
+
+            Ok(((GenericBound::Trait(poly_trait, attrs)), Trailing::No, UsePreAttrPos::No))
+        })
     }
 
     // recovers a `Fn(..)` parenthesized-style path from `fn(..)`

@@ -135,7 +135,7 @@ impl<'a> PostExpansionVisitor<'a> {
         for param in params {
             if !param.bounds.is_empty() {
                 let spans: Vec<_> = param.bounds.iter().map(|b| b.span()).collect();
-                if param.bounds.iter().any(|bound| matches!(bound, GenericBound::Trait(_))) {
+                if param.bounds.iter().any(|bound| matches!(bound, GenericBound::Trait(_, _))) {
                     // Issue #149695
                     // Abort immediately otherwise items defined in complex bounds will be lowered into HIR,
                     // which will cause ICEs when errors of the items visit unlowered parents.
@@ -485,6 +485,7 @@ pub fn check_crate(krate: &ast::Crate, sess: &Session, features: &Features) {
         "call as func((a, ...)) instead"
     );
     gate_all!(super_let, "`super let` is experimental");
+    gate_all!(trait_bound_attributes, "attributes on trait bounds are experimental");
     gate_all!(try_blocks_heterogeneous, "`try bikeshed` expression is experimental");
     gate_all!(unnamed_enum_variants, "unnamed enum variants are experimental");
     gate_all!(unsafe_binders, "unsafe binder types are experimental");
