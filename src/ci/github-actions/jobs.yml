@@ -1,3 +1,4 @@
+
 # This file contains definitions of CI job parameters that are loaded
 # dynamically in CI from ci.yml.
 runners:
@@ -802,14 +803,24 @@ auto:
     required_python_version: '3.11'
     env:
       SCRIPT: make ci-mingw-x
-      RUST_CONFIGURE_ARGS: --build=x86_64-pc-windows-gnu --target=i686-pc-windows-gnu --set target.i686-pc-windows-gnu.linker=i686-w64-mingw32-gcc
+      RUST_CONFIGURE_ARGS: >-
+        --build=x86_64-pc-windows-gnu
+        --target=i686-pc-windows-gnu
+        --set target.i686-pc-windows-gnu.cc=i686-w64-mingw32-gcc
+        --set target.i686-pc-windows-gnu.cxx=i686-w64-mingw32-g++
+        --set target.i686-pc-windows-gnu.linker=i686-w64-mingw32-gcc
       LLDB_PATH: ./citools/clang-rust/bin/lldb.exe
     <<: *job-windows
 
   - name: test-i686-mingw-2
     env:
       SCRIPT: make ci-mingw-bootstrap
-      RUST_CONFIGURE_ARGS: --build=x86_64-pc-windows-gnu --target=i686-pc-windows-gnu --set target.i686-pc-windows-gnu.linker=i686-w64-mingw32-gcc
+      RUST_CONFIGURE_ARGS: >-
+        --build=x86_64-pc-windows-gnu
+        --target=i686-pc-windows-gnu
+        --set target.i686-pc-windows-gnu.cc=i686-w64-mingw32-gcc
+        --set target.i686-pc-windows-gnu.cxx=i686-w64-mingw32-g++
+        --set target.i686-pc-windows-gnu.linker=i686-w64-mingw32-gcc
     <<: *job-windows
 
   - name: dist-x86_64-msvc
