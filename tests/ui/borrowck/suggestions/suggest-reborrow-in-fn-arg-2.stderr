@@ -1,0 +1,19 @@
+error[E0382]: use of moved value: `a`
+  --> $DIR/suggest-reborrow-in-fn-arg-2.rs:9:17
+   |
+LL | fn foo(a: &mut i32) {
+   |        - move occurs because `a` has type `&mut i32`, which does not implement the `Copy` trait
+...
+LL |     no_reborrow(a); // works
+   |                 - value moved here
+LL |     no_reborrow(a);
+   |                 ^ value used here after move
+   |
+help: consider creating a fresh reborrow of `a` here
+   |
+LL |     no_reborrow(&mut *a); // works
+   |                 ++++++
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0382`.

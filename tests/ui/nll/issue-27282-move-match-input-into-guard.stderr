@@ -10,9 +10,14 @@ LL |         _ if { (|| { let bar = b; *bar = false; })();
    |                 --             - variable moved due to use in closure
    |                 |
    |                 value moved into closure here
+   |
+help: consider creating a fresh reborrow of `b` here
+   |
+LL |         _ if { (|| { let bar = &mut *b; *bar = false; })();
+   |                                ++++++
 
 error[E0382]: use of moved value: `b`
-  --> $DIR/issue-27282-move-match-input-into-guard.rs:22:5
+  --> $DIR/issue-27282-move-match-input-into-guard.rs:23:5
    |
 LL |     let b = &mut true;
    |         - move occurs because `b` has type `&mut bool`, which does not implement the `Copy` trait
@@ -23,6 +28,11 @@ LL |             (|| { let bar = b; *bar = false; })();
    |              --             - variable moved due to use in closure
    |              |
    |              value moved into closure here
+   |
+help: consider creating a fresh reborrow of `b` here
+   |
+LL |             (|| { let bar = &mut *b; *bar = false; })();
+   |                             ++++++
 
 error: aborting due to 2 previous errors
 

@@ -536,6 +536,8 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
                             ),
                         );
                     }
+                } else {
+                    self.suggest_reborrow(err, expr.span, moved_place);
                 }
                 if let hir::Node::Expr(parent_expr) = parent
                     && let hir::ExprKind::Call(call_expr, _) = parent_expr.kind
@@ -639,6 +641,11 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
         span: Span,
         moved_place: PlaceRef<'tcx>,
     ) {
+        let ty::Ref(_, _, hir::Mutability::Mut) =
+            self.body.local_decls[moved_place.local].ty.kind()
+        else {
+            return;
+        };
         err.span_suggestion_verbose(
             span.shrink_to_lo(),
             format!(

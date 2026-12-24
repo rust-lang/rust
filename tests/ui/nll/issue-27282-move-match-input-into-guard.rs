@@ -12,6 +12,7 @@ fn main() {
     match b {
         //~^ ERROR use of moved value: `b` [E0382]
         &mut false => {},
+        // FIXME: We shouldn't suggest reborrowing `b` in a match arm guard.
         _ if { (|| { let bar = b; *bar = false; })();
                      false } => { },
         &mut true => { println!("You might think we should get here"); },
