@@ -1559,6 +1559,13 @@ rustc_queries! {
         feedable
     }
 
+    /// Where a definition of another crate starts that spans from its metadata are relative to,
+    /// without a parent. `None` for local definitions and if no span is relative to it.
+    query foreign_span_parent(def_id: DefId) -> Option<Span> {
+        desc { "looking up where `{}` starts", tcx.def_path_str(def_id) }
+        separate_provide_extern
+    }
+
     /// Gets the span for the identifier of the definition.
     query def_ident_span(def_id: DefId) -> Option<Span> {
         desc { "looking up span for `{}`'s identifier", tcx.def_path_str(def_id) }

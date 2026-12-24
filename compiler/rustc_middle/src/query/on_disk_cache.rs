@@ -22,7 +22,8 @@ use rustc_span::hygiene::{
 };
 use rustc_span::{
     BlobDecoder, BytePos, ByteSymbol, CachingSourceMapView, ExpnData, ExpnHash, RelativeBytePos,
-    SourceFile, Span, SpanDecoder, SpanEncoder, Spanned, StableSourceFileId, Symbol, bug,
+    SourceFile, Span, SpanData, SpanDecoder, SpanEncoder, SpanParent, Spanned, StableSourceFileId,
+    Symbol, bug,
 };
 
 use crate::dep_graph::{DepKind, DepNode, DepNodeIndex, QuerySideEffect, SerializedDepNodeIndex};
@@ -904,7 +905,16 @@ impl<'a, 'tcx> SpanDecoder for CacheDecoder<'a, 'tcx> {
 
     fn decode_span(&mut self) -> Span {
         let ctxt = SyntaxContext::decode(self);
-        let parent = Option::<LocalDefId>::decode(self);
+        let (parent, foreign_lo) = match Option::<DefId>::decode(self) {
+            None => (None, None),
+            Some(def_id) => match def_id.as_local() {
+                Some(def_id) => (Some(SpanParent::local(def_id)), None),
+                None => {
+                    let (parent, lo) = foreign_span_parent(self.tcx, def_id);
+                    (Some(parent), Some(lo))
+                }
+            },
+        };
         let tag: u8 = Decodable::decode(self);
 
         let (lo, hi) = match tag {
@@ -913,12 +923,13 @@ impl<'a, 'tcx> SpanDecoder for CacheDecoder<'a, 'tcx> {
                 let dlo = u32::decode(self);
                 let dto = u32::decode(self);
 
-                let enclosing = self
-                    .source_span_cache
-                    .lookup(parent.unwrap(), &self.tcx.untracked().source_span);
+                let enclosing_lo = foreign_lo.unwrap_or_else(|| {
+                    let parent = parent.unwrap().as_local().unwrap();
+                    self.source_span_cache.lookup(parent, &self.tcx.untracked().source_span).lo
+                });
                 (
-                    BytePos(enclosing.lo.0.wrapping_add(dlo)),
-                    BytePos(enclosing.lo.0.wrapping_add(dto)),
+                    BytePos(enclosing_lo.0.wrapping_add(dlo)),
+                    BytePos(enclosing_lo.0.wrapping_add(dto)),
                 )
             }
             TAG_FULL_SPAN => {
@@ -1207,6 +1218,32 @@ impl<'tcx> CacheEncoder<'tcx> {
     }
 }
 
+/// A definition of another crate as the parent of spans, and where it starts. This does not record
+/// a dependency: like for local parents, reading the position of the span does.
+fn foreign_span_parent(tcx: TyCtxt<'_>, def_id: DefId) -> (SpanParent, BytePos) {
+    SpanParent::find_foreign(def_id).unwrap_or_else(|| {
+        let span = tcx.dep_graph.with_ignore(|| tcx.foreign_span_parent(def_id));
+        let lo = span.map_or(BytePos(0), |span| span.data_untracked().lo);
+        (SpanParent::new_foreign(def_id, lo), lo)
+    })
+}
+
+impl<'tcx> CacheEncoder<'tcx> {
+    /// A span relative to a definition of another crate, which is always in the same file.
+    #[cold]
+    #[inline(never)]
+    fn encode_foreign_relative_span(&mut self, span_data: SpanData, parent: SpanParent) {
+        let (def_id, parent_lo) = parent.foreign();
+        Some(def_id).encode(self);
+        if span_data.is_dummy() {
+            return TAG_PARTIAL_SPAN.encode(self);
+        }
+        TAG_RELATIVE_SPAN.encode(self);
+        (span_data.lo.0.wrapping_sub(parent_lo.0)).encode(self);
+        (span_data.hi.0.wrapping_sub(parent_lo.0)).encode(self);
+    }
+}
+
 impl<'tcx> SpanEncoder for CacheEncoder<'tcx> {
     fn encode_syntax_context(&mut self, syntax_context: SyntaxContext) {
         self.hygiene_context.borrow_mut().enqueue_syntax_context_for_encoding(syntax_context);
@@ -1222,14 +1259,21 @@ impl<'tcx> SpanEncoder for CacheEncoder<'tcx> {
     fn encode_span(&mut self, span: Span) {
         let span_data = span.data_untracked();
         span_data.ctxt.encode(self);
-        span_data.parent.encode(self);
+        let parent = match span_data.parent {
+            None => None,
+            Some(parent) => match parent.as_local() {
+                Some(parent) => Some(parent),
+                None => return self.encode_foreign_relative_span(span_data, parent),
+            },
+        };
+        // The same as an `Option<DefId>`.
+        parent.encode(self);
 
         if span_data.is_dummy() {
             return TAG_PARTIAL_SPAN.encode(self);
         }
 
-        let parent = span_data
-            .parent
+        let parent = parent
             .map(|parent| self.source_span_cache.lookup(parent, &self.tcx.untracked().source_span));
         if let Some(parent) = parent
             && parent.contains(span_data)

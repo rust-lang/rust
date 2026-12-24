@@ -61,7 +61,7 @@ pub mod def_id;
 use def_id::{CrateNum, DefId, DefIndex, LOCAL_CRATE, LocalDefId, StableCrateId};
 pub mod edit_distance;
 mod span_encoding;
-pub use span_encoding::{DUMMY_SP, OrdSpan, ParentlessSpan, Span};
+pub use span_encoding::{DUMMY_SP, OrdSpan, ParentlessSpan, Span, SpanParent};
 
 pub mod symbol;
 pub use symbol::{
@@ -695,7 +695,9 @@ pub struct SpanData {
     /// Information about where the macro came from, if this piece of
     /// code was created by a macro expansion.
     pub ctxt: SyntaxContext,
-    pub parent: Option<LocalDefId>,
+    /// The definition that the span is relative to in incremental compilation. Can be a
+    /// definition of another crate for spans from its metadata.
+    pub parent: Option<SpanParent>,
 }
 
 // `SyntaxContext` and `LocalDefId` aren't orderable. See the equivalent negative impls for `Span`
@@ -723,7 +725,7 @@ impl SpanData {
     }
     /// Avoid if possible, `Span::with_parent` should be preferred.
     #[inline]
-    fn with_parent(&self, parent: Option<LocalDefId>) -> Span {
+    fn with_parent(&self, parent: Option<SpanParent>) -> Span {
         Span::new_ordered(self.lo, self.hi, self.ctxt, parent)
     }
     /// Returns `true` if this is a dummy span with any hygienic context.
@@ -1173,7 +1175,7 @@ impl Span {
     fn prepare_to_combine(
         a_orig: Span,
         b_orig: Span,
-    ) -> Result<(SpanData, SpanData, Option<LocalDefId>), Span> {
+    ) -> Result<(SpanData, SpanData, Option<SpanParent>), Span> {
         // Spans relative to the same definition keep their order when it moves, so combining
         // them does not depend on its position.
         let (a, b) = (a_orig.data_untracked(), b_orig.data_untracked());
@@ -2882,6 +2884,8 @@ pub struct FileLines {
 pub static SPAN_TRACK: AtomicRef<fn(LocalDefId)> = AtomicRef::new(&((|_| {}) as fn(_)));
 /// Called when a call site is read that can move without a definition to depend on.
 pub static CALL_SITE_TRACK: AtomicRef<fn()> = AtomicRef::new(&((|| {}) as fn()));
+/// Like `SPAN_TRACK`, for spans that are relative to a definition of another crate.
+pub static FOREIGN_SPAN_TRACK: AtomicRef<fn(DefId)> = AtomicRef::new(&((|_| {}) as fn(_)));
 
 // _____________________________________________________________________________
 // SpanLinesError, SpanSnippetError, DistinctSources, MalformedSourceMapPositions

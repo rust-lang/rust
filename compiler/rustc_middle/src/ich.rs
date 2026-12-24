@@ -114,15 +114,42 @@ impl<'a> StableHashCtxt for StableHashState<'a> {
         let span = Span::from_raw_span(raw_span);
         let span = span.data_untracked();
         span.ctxt.stable_hash(self, hasher);
-        span.parent.stable_hash(self, hasher);
+        // Like `Option<LocalDefId>` for local parents, which only hashes the local part.
+        // Like `Option<LocalDefId>` for local parents, which only hashes the local part.
+        let local_parent = match span.parent {
+            None => {
+                hasher.write_u8(0);
+                None
+            }
+            Some(parent) => match parent.as_local() {
+                Some(parent) => {
+                    hasher.write_u8(1);
+                    parent.stable_hash(self, hasher);
+                    Some(parent)
+                }
+                None => {
+                    let (def_id, parent_lo) = parent.foreign();
+                    hasher.write_u8(2);
+                    def_id.stable_hash(self, hasher);
+                    if span.is_dummy() {
+                        hasher.write_u8(TAG_INVALID_SPAN);
+                    } else {
+                        // Relative to a definition of another crate, in the same file.
+                        hasher.write_u8(TAG_RELATIVE_SPAN);
+                        hasher.write_u32(span.lo.0.wrapping_sub(parent_lo.0));
+                        hasher.write_u32(span.hi.0.wrapping_sub(parent_lo.0));
+                    }
+                    return;
+                }
+            },
+        };
 
         if span.is_dummy() {
             hasher.write_u8(TAG_INVALID_SPAN);
             return;
         }
 
-        let parent = span
-            .parent
+        let parent = local_parent
             .map(|parent| self.source_span_cache.lookup(parent, &self.untracked.source_span));
         if let Some(parent) = parent
             && parent.contains(span)

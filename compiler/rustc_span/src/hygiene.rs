@@ -47,7 +47,7 @@ use crate::def_id::{CRATE_DEF_ID, CrateNum, DefId, LOCAL_CRATE, LocalDefId, ModI
 use crate::edition::Edition;
 use crate::source_map::SourceMap;
 use crate::symbol::{Symbol, kw, sym};
-use crate::{BytePos, DUMMY_SP, Span, SpanDecoder, SpanEncoder, with_session_globals};
+use crate::{BytePos, DUMMY_SP, Span, SpanDecoder, SpanEncoder, SpanParent, with_session_globals};
 
 rustc_index::newtype_index! {
     /// A `SyntaxContext` represents a chain of pairs `(ExpnId, Transparency)` named "marks".
@@ -661,7 +661,7 @@ impl HygieneData {
             // definition around the item. Not `with_parent`, which would record a read of it.
             Some(&Some(def_id)) => {
                 let data = call_site.data_untracked();
-                Span::new(data.lo, data.hi, data.ctxt, Some(def_id))
+                Span::new(data.lo, data.hi, data.ctxt, Some(SpanParent::local(def_id)))
             }
             _ => call_site,
         }

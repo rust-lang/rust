@@ -45,8 +45,9 @@ use super::encoder::EncodeContext;
 pub(super) const REF_LEN: usize = 3;
 /// `owner` (3), `lo` relative to the owner (4), length (3), `SyntaxContext` (3).
 const SPAN_LEN: usize = 13;
-/// Crate number, index of the source file, `lo` of the owner in the file (4 bytes each).
-const OWNER_LEN: usize = 12;
+/// Crate number, index of the source file, `lo` of the owner in the file, index of the owner
+/// definition or `NONE` (4 bytes each).
+const OWNER_LEN: usize = 16;
 /// The owner of dummy spans. They only have a context.
 const NO_OWNER: u32 = 0xff_ffff;
 
@@ -671,7 +672,7 @@ impl<'tcx> EncodeContext<'tcx> {
         let file_start = file.start_pos.0;
         // This has to be the condition under which the stable hash of a span is relative to its
         // parent: then a block with this span stays green if the parent moves.
-        let (owner, start) = match span.parent {
+        let (owner, start) = match span.parent.and_then(|parent| parent.as_local()) {
             Some(parent)
                 if let Some(parent_span) = self.tcx.untracked().source_span.get(parent)
                     && let parent_span = parent_span.data_untracked()
@@ -1812,6 +1813,7 @@ impl<'tcx> EncodeContext<'tcx> {
                 }
             }
             directory.push(merged[SPANS].len as u64);
+            directory.push(owners.len() as u64);
             if stats_enabled() {
                 eprintln!(
                     "RMETA-LINK spans {}, references in them patched {patched}, owners {}",
@@ -1898,19 +1900,19 @@ impl<'tcx> EncodeContext<'tcx> {
         refs: &mut [Vec<u32>],
     ) -> MergedSpans {
         let files = old.map(|old| &*old.files);
-        let key_and_row = |(owner, file, start): OwnerPlace| -> (OwnerKey, [u32; 3]) {
+        let key_and_row = |(owner, file, start): OwnerPlace| -> (OwnerKey, [u32; 4]) {
             match owner {
                 Owner::Item(def_id) => {
-                    let index = self.local_defs_remapping.map_local_def_id(def_id).index;
-                    let row = [LOCAL_CRATE.as_u32(), links.file_order[&file], start];
-                    ((0, index.as_u32(), 0), row)
+                    let index = self.local_defs_remapping.map_local_def_id(def_id).index.as_u32();
+                    let row = [LOCAL_CRATE.as_u32(), links.file_order[&file], start, index];
+                    ((0, index, 0), row)
                 }
                 Owner::File(file) => {
                     let file = links.file_order[&file];
-                    ((1, file, 0), [LOCAL_CRATE.as_u32(), file, 0])
+                    ((1, file, 0), [LOCAL_CRATE.as_u32(), file, 0, NONE])
                 }
                 Owner::ForeignFile(cnum, file) => {
-                    ((2, cnum.as_u32(), file), [cnum.as_u32(), file, 0])
+                    ((2, cnum.as_u32(), file), [cnum.as_u32(), file, 0, NONE])
                 }
             }
         };
@@ -2240,7 +2242,7 @@ type RawSpanKey = (u32, i32, u32, u32);
 
 struct FinalOwner {
     key: OwnerKey,
-    row: [u32; 3],
+    row: [u32; 4],
     /// Number of spans.
     refs: u32,
     /// Its number in the previous session, or `NONE`.
@@ -2627,6 +2629,7 @@ pub(super) struct LinkTables {
     tables: [(usize, usize); ENTRY_TABLES + 1],
     spans: usize,
     owners: usize,
+    owner_count: usize,
     /// Number of entries.
     counts: [usize; TABLES - 1],
 }
@@ -2641,12 +2644,15 @@ struct RawSpan {
 pub(super) struct LinkedSpan {
     /// Crate number in the metadata, index of the file, `lo` in the file.
     pub(super) place: Option<(u32, u32, u32)>,
+    /// The index of the definition of this crate that the span is relative to.
+    pub(super) parent: Option<u32>,
     pub(super) len: u32,
     pub(super) ctxt: u32,
 }
 
 impl LinkTables {
-    const DIRECTORY_LEN: usize = (TABLES - 1) * 3;
+    /// The positions and counts of the tables, then the number of span owners.
+    const DIRECTORY_LEN: usize = (TABLES - 1) * 3 + 1;
 
     /// Reads the directory and the hash of a metadata file. `None` if it is not linked.
     fn open(data: &[u8]) -> Option<(LinkTables, [u8; 16])> {
@@ -2669,6 +2675,7 @@ impl LinkTables {
             tables: std::array::from_fn(|table| (at(table * 3), at(table * 3 + 1))),
             spans: at(SPANS * 3),
             owners: at(SPANS * 3 + 1),
+            owner_count: at((TABLES - 1) * 3),
             counts: std::array::from_fn(|table| at(table * 3 + 2)),
         })
     }
@@ -2734,11 +2741,25 @@ impl LinkTables {
 
     pub(super) fn span(&self, data: &[u8], number: u32) -> LinkedSpan {
         let span = self.raw_span(data, number);
+        let mut parent = None;
         let place = (span.owner != NO_OWNER).then(|| {
             let owner = self.owners + span.owner as usize * OWNER_LEN;
             let start = read_u32(data, owner + 8);
+            parent = Some(read_u32(data, owner + 12)).filter(|&def| def != NONE);
             (read_u32(data, owner), read_u32(data, owner + 4), start.wrapping_add(span.lo))
         });
-        LinkedSpan { place, len: span.len, ctxt: span.ctxt }
+        LinkedSpan { place, parent, len: span.len, ctxt: span.ctxt }
+    }
+
+    /// Definition, file and start of every definition that spans are relative to, sorted.
+    pub(super) fn span_parent_places(&self, data: &[u8]) -> Vec<(u32, (u32, u32))> {
+        // Owners are sorted by their key, which starts with the definitions.
+        (0..self.owner_count)
+            .map(|i| self.owners + i * OWNER_LEN)
+            .map(|row| {
+                (read_u32(data, row + 12), (read_u32(data, row + 4), read_u32(data, row + 8)))
+            })
+            .take_while(|&(def, _)| def != NONE)
+            .collect()
     }
 }

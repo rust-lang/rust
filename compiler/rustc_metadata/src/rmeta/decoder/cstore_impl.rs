@@ -253,6 +253,7 @@ provide! { tcx, def_id, other, cdata,
     promoted_mir => { table }
     def_span => { table }
     def_ident_span => { table }
+    foreign_span_parent => { cdata.foreign_span_parent(tcx, def_id.index) }
     lookup_stability => { table }
     lookup_const_stability => { table }
     lookup_default_body_stability => { table }

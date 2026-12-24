@@ -47,6 +47,17 @@ fn track_call_site() {
     })
 }
 
+/// Like `track_span_parent`, for a parent in another crate.
+fn track_foreign_span_parent(def_id: rustc_span::def_id::DefId) {
+    tls::with_context_opt(|icx| {
+        if let Some(icx) = icx
+            && let TaskDepsRef::Allow(..) = icx.task_deps
+        {
+            let _span = icx.tcx.foreign_span_parent(def_id);
+        }
+    })
+}
+
 /// This is a callback from `rustc_errors` as it cannot access the implicit state
 /// in `rustc_middle` otherwise. It is used when diagnostic messages are
 /// emitted and stores them in the current query, if there is one.
@@ -126,6 +137,7 @@ fn emit_bug_diagnostic(
 pub fn setup_callbacks() {
     rustc_span::SPAN_TRACK.swap(&(track_span_parent as fn(_)));
     rustc_span::CALL_SITE_TRACK.swap(&(track_call_site as fn()));
+    rustc_span::FOREIGN_SPAN_TRACK.swap(&(track_foreign_span_parent as fn(_)));
     rustc_hir::def_id::DEF_ID_DEBUG.swap(&(def_id_debug as fn(_, &mut fmt::Formatter<'_>) -> _));
     rustc_errors::TRACK_DIAGNOSTIC.swap(&(track_diagnostic as _));
     rustc_feature::TRACK_FEATURE.swap(&(track_feature as _));

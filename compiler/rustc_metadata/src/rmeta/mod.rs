@@ -320,6 +320,8 @@ pub(crate) struct CrateRoot {
     syntax_contexts: SyntaxContextTable,
     expn_data: ExpnDataTable,
     expn_hashes: ExpnHashTable,
+    /// Definition, file and start of every definition that spans are relative to, sorted.
+    span_parents: LazyArray<(u32, (u32, u32))>,
 
     def_path_hash_map: LazyValue<DefPathHashMapRef<'static>>,
 

@@ -1,16 +1,16 @@
 use std::cmp::Ordering;
 use std::hash::Hash;
 
-use rustc_data_structures::fx::FxIndexSet;
+use rustc_data_structures::fx::{FxIndexMap, FxIndexSet};
 use rustc_data_structures::stable_hash::RawSpan;
 use rustc_macros::StableHash;
 // This code is very hot and uses lots of arithmetic, avoid overflow checks for performance.
 // See https://github.com/rust-lang/rust/pull/119440#issuecomment-1874255727
 use rustc_serialize::int_overflow::DebugStrictAdd;
 
-use crate::def_id::{DefIndex, LocalDefId};
+use crate::def_id::{DefId, DefIndex, LocalDefId};
 use crate::hygiene::SyntaxContext;
-use crate::{BytePos, SPAN_TRACK, SpanData};
+use crate::{BytePos, FOREIGN_SPAN_TRACK, SPAN_TRACK, SpanData};
 
 /// A compressed span.
 ///
@@ -48,7 +48,20 @@ use crate::{BytePos, SPAN_TRACK, SpanData};
 ///
 /// - Interned format (all cases not covered above):
 ///
-///     `[ prefix=111 | ctxt:29 | index:32 ]`
+///     `[ prefix=1110 | ctxt:28 | index:32 ]`
+///
+/// - Foreign-root format (parent in another crate, requires 11-bit length, root context, and a
+///   16-bit number of the parent in the table of foreign parents):
+///
+///     `[ prefix=11110 | len:11 | parent:16 | lo:32 ]`
+///
+/// - Foreign-pair format (parent in another crate, requires 24-bit lo, 7-bit length, 14-bit
+///   context, and 14-bit parent number):
+///
+///     `[ prefix=11111 | len:7 | ctxt:14 | parent:14 | lo:24 ]`
+///
+/// The foreign formats are listed after the interned one because they come from the interned
+/// prefix space, but they are tried before it.
 ///
 /// Notes about this design.
 ///
@@ -69,7 +82,7 @@ use crate::{BytePos, SPAN_TRACK, SpanData};
 ///   these limits.
 ///
 /// - The ctxt is stored inline in every format (Every ctxt must fit in
-///   29 bits; if we ever hit that we'd have many gigabytes of contexts, and
+///   28 bits; if we ever hit that we'd have many gigabytes of contexts, and
 ///   certainly would have OOM'd anyway.) This means reading the ctxt never
 ///   requires checking the interner. This is good because the ctxt is often
 ///   consulted by itself. It also means we don't need to store the ctxt in the
@@ -184,6 +197,21 @@ struct Interned {
     index: u32,
 }
 
+#[derive(Clone, Copy)]
+struct ForeignRoot {
+    lo: u32,
+    len: u32,
+    parent: u32,
+}
+
+#[derive(Clone, Copy)]
+struct ForeignPair {
+    lo: u32,
+    len: u32,
+    ctxt: u32,
+    parent: u32,
+}
+
 impl InlineCtxt {
     const PREFIX_VALUE: u32 = 0b0;
     const PREFIX: SpanField = SpanField::top(1);
@@ -259,7 +287,7 @@ impl InlineParent {
             lo: BytePos(self.lo),
             hi: BytePos(self.lo.debug_strict_add(self.len)),
             ctxt: SyntaxContext::root(),
-            parent: Some(LocalDefId { local_def_index: DefIndex::from_u32(self.parent) }),
+            parent: Some(SpanParent::from_u32(self.parent)),
         }
     }
 
@@ -305,7 +333,7 @@ impl InlinePair {
             lo: BytePos(self.lo),
             hi: BytePos(self.lo.debug_strict_add(self.len)),
             ctxt: SyntaxContext::from_u32(self.ctxt),
-            parent: Some(LocalDefId { local_def_index: DefIndex::from_u32(self.parent) }),
+            parent: Some(SpanParent::from_u32(self.parent)),
         }
     }
 
@@ -323,9 +351,9 @@ impl InlinePair {
 const _: () = InlinePair::LO.assert_is_bottom();
 
 impl Interned {
-    const PREFIX_VALUE: u32 = 0b111;
-    const PREFIX: SpanField = SpanField::top(3);
-    const CTXT: SpanField = Self::PREFIX.below(29);
+    const PREFIX_VALUE: u32 = 0b1110;
+    const PREFIX: SpanField = SpanField::top(4);
+    const CTXT: SpanField = Self::PREFIX.below(28);
     const INDEX: SpanField = Self::CTXT.below(32);
 
     #[inline]
@@ -353,6 +381,96 @@ impl Interned {
 }
 const _: () = Interned::INDEX.assert_is_bottom();
 
+impl ForeignRoot {
+    const PREFIX_VALUE: u32 = 0b11110;
+    const PREFIX: SpanField = SpanField::top(5);
+    const LEN: SpanField = Self::PREFIX.below(11);
+    const PARENT: SpanField = Self::LEN.below(16);
+    const LO: SpanField = Self::PARENT.below(32);
+
+    #[inline]
+    fn try_new_span(lo: u32, len: u32, ctxt: u32, parent: u32) -> Option<Span> {
+        if Self::LEN.too_big(len) | ctxt | Self::PARENT.too_big(parent) == 0 {
+            Some(Span(
+                Self::PREFIX.set(Self::PREFIX_VALUE)
+                    | Self::LEN.set(len)
+                    | Self::PARENT.set(parent)
+                    | Self::LO.set(lo),
+            ))
+        } else {
+            None
+        }
+    }
+
+    #[inline]
+    fn data(self) -> SpanData {
+        SpanData {
+            lo: BytePos(self.lo),
+            hi: BytePos(self.lo.debug_strict_add(self.len)),
+            ctxt: SyntaxContext::root(),
+            parent: Some(SpanParent::from_foreign_number(self.parent)),
+        }
+    }
+
+    #[inline]
+    fn from_span(span: Span) -> ForeignRoot {
+        let u = span.0;
+        Self { lo: Self::LO.get(u), len: Self::LEN.get(u), parent: Self::PARENT.get(u) }
+    }
+}
+const _: () = ForeignRoot::LO.assert_is_bottom();
+
+impl ForeignPair {
+    const PREFIX_VALUE: u32 = 0b11111;
+    const PREFIX: SpanField = SpanField::top(5);
+    const LEN: SpanField = Self::PREFIX.below(7);
+    const CTXT: SpanField = Self::LEN.below(14);
+    const PARENT: SpanField = Self::CTXT.below(14);
+    const LO: SpanField = Self::PARENT.below(24);
+
+    #[inline]
+    fn try_new_span(lo: u32, len: u32, ctxt: u32, parent: u32) -> Option<Span> {
+        if Self::LO.too_big(lo)
+            | Self::LEN.too_big(len)
+            | Self::CTXT.too_big(ctxt)
+            | Self::PARENT.too_big(parent)
+            == 0
+        {
+            Some(Span(
+                Self::PREFIX.set(Self::PREFIX_VALUE)
+                    | Self::LEN.set(len)
+                    | Self::CTXT.set(ctxt)
+                    | Self::PARENT.set(parent)
+                    | Self::LO.set(lo),
+            ))
+        } else {
+            None
+        }
+    }
+
+    #[inline]
+    fn data(self) -> SpanData {
+        SpanData {
+            lo: BytePos(self.lo),
+            hi: BytePos(self.lo.debug_strict_add(self.len)),
+            ctxt: SyntaxContext::from_u32(self.ctxt),
+            parent: Some(SpanParent::from_foreign_number(self.parent)),
+        }
+    }
+
+    #[inline]
+    fn from_span(span: Span) -> ForeignPair {
+        let u = span.0;
+        Self {
+            lo: Self::LO.get(u),
+            len: Self::LEN.get(u),
+            ctxt: Self::CTXT.get(u),
+            parent: Self::PARENT.get(u),
+        }
+    }
+}
+const _: () = ForeignPair::LO.assert_is_bottom();
+
 /// Values of this type should never actually be materialized, because they are just temporaries
 /// and `Span::kind` is inlined.
 enum SpanKind {
@@ -360,6 +478,8 @@ enum SpanKind {
     InlineParent(InlineParent),
     InlinePair(InlinePair),
     Interned(Interned),
+    ForeignRoot(ForeignRoot),
+    ForeignPair(ForeignPair),
 }
 
 /// The dummy span has zero position, length, and context, and no parent.
@@ -374,7 +494,7 @@ impl Span {
         mut lo: BytePos,
         mut hi: BytePos,
         ctxt: SyntaxContext,
-        parent: Option<LocalDefId>,
+        parent: Option<SpanParent>,
     ) -> Self {
         if lo > hi {
             std::mem::swap(&mut lo, &mut hi);
@@ -390,11 +510,11 @@ impl Span {
         lo: BytePos,
         hi: BytePos,
         ctxt: SyntaxContext,
-        parent: Option<LocalDefId>,
+        parent: Option<SpanParent>,
     ) -> Self {
         #[cold]
         #[inline(never)]
-        fn interned(lo: BytePos, hi: BytePos, ctxt: u32, parent: Option<LocalDefId>) -> Span {
+        fn interned(lo: BytePos, hi: BytePos, ctxt: u32, parent: Option<SpanParent>) -> Span {
             // Interned.
             assert_eq!(Interned::CTXT.too_big(ctxt), 0); // this is a hard limit, with no fallback
             let index =
@@ -407,8 +527,13 @@ impl Span {
         let lo32 = lo.0;
         let (len, ctxt32) = (hi.0 - lo32, ctxt.as_u32());
         if let Some(parent) = parent {
-            if let Some(span) = Span::try_new_span_with_parent(lo32, len, ctxt32, parent) {
+            // Parents in other crates have the top bit set and never fit.
+            if let Some(span) = Span::try_new_span_with_parent(lo32, len, ctxt32, parent.as_u32()) {
                 // InlineParent or InlinePair.
+                return span;
+            }
+            if let Some(span) = Span::try_new_span_with_foreign_parent(lo32, len, ctxt32, parent) {
+                // ForeignRoot or ForeignPair.
                 return span;
             }
         } else if let Some(span) = InlineCtxt::try_new_span(lo32, len, ctxt32) {
@@ -422,10 +547,22 @@ impl Span {
     /// Tries to create an `InlineParent` or `InlinePair` format span. Returns `None` if the fields
     /// won't fit.
     #[inline]
-    fn try_new_span_with_parent(lo: u32, len: u32, ctxt: u32, parent: LocalDefId) -> Option<Self> {
-        let parent = parent.local_def_index.as_u32();
+    fn try_new_span_with_parent(lo: u32, len: u32, ctxt: u32, parent: u32) -> Option<Self> {
         InlineParent::try_new_span(lo, len, ctxt, parent)
             .or_else(|| InlinePair::try_new_span(lo, len, ctxt, parent))
+    }
+
+    /// Tries to create a `ForeignRoot` or `ForeignPair` format span.
+    #[inline]
+    fn try_new_span_with_foreign_parent(
+        lo: u32,
+        len: u32,
+        ctxt: u32,
+        parent: SpanParent,
+    ) -> Option<Self> {
+        let number = parent.foreign_number()?;
+        ForeignRoot::try_new_span(lo, len, ctxt, number)
+            .or_else(|| ForeignPair::try_new_span(lo, len, ctxt, number))
     }
 
     #[inline]
@@ -437,8 +574,12 @@ impl Span {
             SpanKind::InlineParent(InlineParent::from_span(self))
         } else if InlinePair::PREFIX.get(span64) == InlinePair::PREFIX_VALUE {
             SpanKind::InlinePair(InlinePair::from_span(self))
-        } else {
+        } else if Interned::PREFIX.get(span64) == Interned::PREFIX_VALUE {
             SpanKind::Interned(Interned::from_span(self))
+        } else if ForeignRoot::PREFIX.get(span64) == ForeignRoot::PREFIX_VALUE {
+            SpanKind::ForeignRoot(ForeignRoot::from_span(self))
+        } else {
+            SpanKind::ForeignPair(ForeignPair::from_span(self))
         }
     }
 
@@ -446,7 +587,7 @@ impl Span {
     pub fn data(self) -> SpanData {
         let data = self.data_untracked();
         if let Some(parent) = data.parent {
-            (*SPAN_TRACK)(parent);
+            track_parent(parent);
         }
         data
     }
@@ -460,6 +601,8 @@ impl Span {
             SpanKind::InlineParent(span) => span.data(),
             SpanKind::InlinePair(span) => span.data(),
             SpanKind::Interned(span) => span.data(),
+            SpanKind::ForeignRoot(span) => span.data(),
+            SpanKind::ForeignPair(span) => span.data(),
         }
     }
 
@@ -478,6 +621,8 @@ impl Span {
             SpanKind::InlineParent(span) => span.lo == 0 && span.len == 0,
             SpanKind::InlinePair(span) => span.lo == 0 && span.len == 0,
             SpanKind::Interned(span) => span.data().is_dummy(),
+            SpanKind::ForeignRoot(span) => span.lo == 0 && span.len == 0,
+            SpanKind::ForeignPair(span) => span.lo == 0 && span.len == 0,
         }
     }
 
@@ -498,6 +643,8 @@ impl Span {
             SpanKind::InlineParent(span) => span.data(),
             SpanKind::InlinePair(span) => span.data(),
             SpanKind::Interned(span) => span.data(),
+            SpanKind::ForeignRoot(span) => span.data(),
+            SpanKind::ForeignPair(span) => span.data(),
         };
 
         data.with_ctxt(map(data.ctxt))
@@ -512,6 +659,8 @@ impl Span {
             SpanKind::InlineParent(_span) => return SyntaxContext::root(),
             SpanKind::InlinePair(span) => span.ctxt,
             SpanKind::Interned(span) => span.ctxt,
+            SpanKind::ForeignRoot(_span) => return SyntaxContext::root(),
+            SpanKind::ForeignPair(span) => span.ctxt,
         })
     }
 
@@ -525,7 +674,10 @@ impl Span {
                     None => return self,
                     Some(parent)
                         if let Some(span) = Span::try_new_span_with_parent(
-                            span.lo, span.len, span.ctxt, parent,
+                            span.lo,
+                            span.len,
+                            span.ctxt,
+                            parent.local_def_index.as_u32(),
                         ) =>
                     {
                         return span;
@@ -536,22 +688,26 @@ impl Span {
             SpanKind::InlineParent(span) => span.data(),
             SpanKind::InlinePair(span) => span.data(),
             SpanKind::Interned(span) => span.data(),
+            SpanKind::ForeignRoot(span) => span.data(),
+            SpanKind::ForeignPair(span) => span.data(),
         };
 
         if let Some(old_parent) = data.parent {
-            (*SPAN_TRACK)(old_parent);
+            track_parent(old_parent);
         }
-        data.with_parent(parent)
+        data.with_parent(parent.map(SpanParent::local))
     }
 
     #[inline]
-    pub fn parent(self) -> Option<LocalDefId> {
-        let to_parent = |parent| Some(LocalDefId { local_def_index: DefIndex::from_u32(parent) });
+    pub fn parent(self) -> Option<SpanParent> {
+        let to_parent = |parent| Some(SpanParent::from_u32(parent));
         match self.kind() {
             SpanKind::InlineCtxt(_span) => None,
             SpanKind::InlineParent(span) => to_parent(span.parent),
             SpanKind::InlinePair(span) => to_parent(span.parent),
             SpanKind::Interned(span) => span.data().parent,
+            SpanKind::ForeignRoot(span) => Some(SpanParent::from_foreign_number(span.parent)),
+            SpanKind::ForeignPair(span) => Some(SpanParent::from_foreign_number(span.parent)),
         }
     }
 
@@ -621,12 +777,103 @@ impl ParentlessSpan {
 struct SpanDataNoCtxt {
     lo: BytePos,
     hi: BytePos,
-    parent: Option<LocalDefId>,
+    parent: Option<SpanParent>,
 }
 
 #[derive(Default)]
 pub(crate) struct SpanInterner {
     spans: FxIndexSet<SpanDataNoCtxt>,
+    /// Definitions of other crates that spans are relative to, with their start.
+    foreign_parents: FxIndexMap<DefId, BytePos>,
+}
+
+/// Records a dependency on the position of the definition that a span is relative to.
+#[inline]
+fn track_parent(parent: SpanParent) {
+    #[cold]
+    #[inline(never)]
+    fn foreign(parent: SpanParent) {
+        (*FOREIGN_SPAN_TRACK)(parent.def_id())
+    }
+
+    match parent.as_local() {
+        Some(parent) => (*SPAN_TRACK)(parent),
+        None => foreign(parent),
+    }
+}
+
+// `SpanData` is returned in registers by `Span::data`.
+const _: () = assert!(size_of::<SpanData>() == 16);
+
+rustc_index::newtype_index! {
+    /// The definition that a span is relative to in incremental compilation. A local definition
+    /// is its index. With the top bit set, it is the number of a definition of another crate in
+    /// the table of the session. 4 bytes, so that `SpanData` stays 16 bytes.
+    #[debug_format = "SpanParent({})"]
+    pub struct SpanParent {}
+}
+
+impl SpanParent {
+    const FOREIGN: u32 = 1 << 31;
+
+    #[inline]
+    pub fn local(def_id: LocalDefId) -> SpanParent {
+        let index = def_id.local_def_index.as_u32();
+        debug_assert!(index & Self::FOREIGN == 0);
+        SpanParent::from_u32(index)
+    }
+
+    #[inline]
+    fn from_foreign_number(number: u32) -> SpanParent {
+        SpanParent::from_u32(number | Self::FOREIGN)
+    }
+
+    /// The number in the table of definitions of other crates.
+    #[inline]
+    fn foreign_number(self) -> Option<u32> {
+        let value = self.as_u32();
+        (value & Self::FOREIGN != 0).then_some(value & !Self::FOREIGN)
+    }
+
+    #[inline]
+    pub fn as_local(self) -> Option<LocalDefId> {
+        let index = self.as_u32();
+        (index & Self::FOREIGN == 0)
+            .then(|| LocalDefId { local_def_index: DefIndex::from_u32(index) })
+    }
+
+    pub fn def_id(self) -> DefId {
+        match self.as_local() {
+            Some(def_id) => def_id.to_def_id(),
+            None => self.foreign().0,
+        }
+    }
+
+    /// The definition of another crate and where it starts.
+    pub fn foreign(self) -> (DefId, BytePos) {
+        let number = (self.as_u32() & !Self::FOREIGN) as usize;
+        with_span_interner(|interner| {
+            let (&def_id, &lo) = interner.foreign_parents.get_index(number).unwrap();
+            (def_id, lo)
+        })
+    }
+
+    /// Records where a definition of another crate starts that spans are relative to.
+    pub fn new_foreign(def_id: DefId, lo: BytePos) -> SpanParent {
+        with_span_interner(|interner| {
+            let (number, old) = interner.foreign_parents.insert_full(def_id, lo);
+            debug_assert!(old.is_none_or(|old| old == lo));
+            SpanParent::from_u32(number as u32 | Self::FOREIGN)
+        })
+    }
+
+    /// A definition of another crate that spans were made relative to, and where it starts.
+    pub fn find_foreign(def_id: DefId) -> Option<(SpanParent, BytePos)> {
+        with_span_interner(|interner| {
+            let (number, _, &lo) = interner.foreign_parents.get_full(&def_id)?;
+            Some((SpanParent::from_u32(number as u32 | Self::FOREIGN), lo))
+        })
+    }
 }
 
 impl SpanInterner {

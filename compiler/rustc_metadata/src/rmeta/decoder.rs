@@ -35,7 +35,7 @@ use rustc_span::def_id::ModId;
 use rustc_span::hygiene::HygieneDecodeContext;
 use rustc_span::{
     BlobDecoder, BytePos, ByteSymbol, DUMMY_SP, Pos, RemapPathScopeComponents, SpanData,
-    SpanDecoder, Symbol, SyntaxContext, bug, kw,
+    SpanDecoder, SpanParent, Symbol, SyntaxContext, bug, kw,
 };
 use tracing::debug;
 
@@ -132,6 +132,11 @@ pub(crate) struct CrateMetadata {
     def_path_hash_map: DefPathHashMapRef<'static>,
     /// Likewise for ExpnHash.
     expn_hash_map: OnceLock<UnhashMap<ExpnHash, ExpnIndex>>,
+    /// The `SpanParent` plus one of every definition that decoded spans are relative to, zero for
+    /// the others.
+    span_parents: OnceLock<Box<[OnceLock<(SpanParent, u32, u32)>]>>,
+    /// Definition, file and start of every definition that spans are relative to, sorted.
+    span_parent_places: OnceLock<Box<[(u32, (u32, u32))]>>,
     /// Used for decoding interpret::AllocIds in a cached & thread-safe manner.
     alloc_decoding_state: AllocDecodingState,
     /// Caches decoded `DefKey`s.
@@ -429,7 +434,10 @@ impl<'a, 'tcx> MetadataDecodeContext<'a, 'tcx> {
             CStore::from_tcx(tcx).get_crate_data(cnum).imported_source_file(tcx, file)
         };
         let lo = file.translated_source_file.start_pos + BytePos(lo);
-        SpanData { lo, hi: lo + BytePos(span.len), ctxt, parent: None }.span()
+        // Spans relative to a definition of their crate stay the same for the incremental engine
+        // when only the definition moves.
+        let parent = span.parent.map(|index| cdata.span_parent(tcx, index).0);
+        SpanData { lo, hi: lo + BytePos(span.len), ctxt, parent }.span()
     }
 }
 
@@ -721,6 +729,39 @@ impl<'a> BlobDecoder for BlobDecodeContext<'a> {
     }
 }
 
+impl CrateMetadata {
+    /// The file and the start in it of a definition that spans are relative to.
+    fn span_parent_place(&self, tcx: TyCtxt<'_>, index: u32) -> Option<(u32, u32)> {
+        let places = self.span_parent_places.get_or_init(|| match self.blob.links() {
+            Some(links) => links.span_parent_places(&self.blob).into(),
+            None => self.root.span_parents.decode((self, tcx)).collect(),
+        });
+        let i = places.binary_search_by_key(&index, |&(def, _)| def).ok()?;
+        Some(places[i].1)
+    }
+
+    /// A definition of this crate as the parent of decoded spans, its file and its start in it.
+    fn span_parent(&self, tcx: TyCtxt<'_>, index: u32) -> (SpanParent, u32, u32) {
+        let parents = self
+            .span_parents
+            .get_or_init(|| (0..self.num_def_ids()).map(|_| OnceLock::new()).collect());
+        *parents[index as usize].get_or_init(|| {
+            let (file, start) = self.span_parent_place(tcx, index).unwrap();
+            let file_start = self.imported_source_file(tcx, file).translated_source_file.start_pos;
+            let def_id = DefId { krate: self.cnum, index: DefIndex::from_u32(index) };
+            (SpanParent::new_foreign(def_id, file_start + BytePos(start)), file, start)
+        })
+    }
+
+    /// Where a definition starts that spans are relative to, `None` if none is.
+    pub(crate) fn foreign_span_parent(&self, tcx: TyCtxt<'_>, index: DefIndex) -> Option<Span> {
+        let (file, start) = self.span_parent_place(tcx, index.as_u32())?;
+        let file = self.imported_source_file(tcx, file);
+        let lo = file.translated_source_file.start_pos + BytePos(start);
+        Some(Span::new(lo, lo, SyntaxContext::root(), None))
+    }
+}
+
 impl<'a, 'tcx> Decodable<MetadataDecodeContext<'a, 'tcx>> for SpanData {
     fn decode(decoder: &mut MetadataDecodeContext<'a, 'tcx>) -> SpanData {
         let tag = SpanTag::decode(decoder);
@@ -732,14 +773,24 @@ impl<'a, 'tcx> Decodable<MetadataDecodeContext<'a, 'tcx>> for SpanData {
 
         debug_assert!(tag.kind() == SpanKind::Local || tag.kind() == SpanKind::Foreign);
 
-        let lo = BytePos::decode(decoder);
+        let mut lo = BytePos::decode(decoder);
         let len = tag.length().unwrap_or_else(|| BytePos::decode(decoder));
-        let hi = lo + len;
 
         let tcx = decoder.tcx;
 
-        // Index of the file in the corresponding crate's list of encoded files.
-        let metadata_index = u32::decode(decoder);
+        // Index of the file in the corresponding crate's list of encoded files. With the lowest bit
+        // set, it is the index of the definition that the span is relative to instead, which is
+        // in the same file. Then `lo` is relative to its start.
+        let index = u32::decode(decoder);
+        let (metadata_index, parent) = if index & 1 != 0 {
+            let (parent, file, start) = decoder.cdata.span_parent(tcx, index >> 1);
+            let offset = (lo.0 >> 1).cast_signed() ^ -((lo.0 & 1) as i32);
+            lo = BytePos(start.wrapping_add_signed(offset));
+            (file, Some(parent))
+        } else {
+            (index >> 1, None)
+        };
+        let hi = lo + len;
 
         // There are two possibilities here:
         // 1. This is a 'local span', which is located inside a `SourceFile`
@@ -816,8 +867,9 @@ impl<'a, 'tcx> Decodable<MetadataDecodeContext<'a, 'tcx>> for SpanData {
         let lo = lo + source_file.translated_source_file.start_pos;
         let hi = hi + source_file.translated_source_file.start_pos;
 
-        // Do not try to decode parent for foreign spans (it wasn't encoded in the first place).
-        SpanData { lo, hi, ctxt, parent: None }
+        // Spans relative to a definition of their crate stay the same for the incremental engine
+        // when only the definition moves.
+        SpanData { lo, hi, ctxt, parent }
     }
 }
 
@@ -2176,6 +2228,8 @@ impl CrateMetadata {
             source_map_import_info: Lock::new(Vec::new()),
             def_path_hash_map,
             expn_hash_map: Default::default(),
+            span_parents: Default::default(),
+            span_parent_places: Default::default(),
             alloc_decoding_state,
             cnum,
             cnum_map,

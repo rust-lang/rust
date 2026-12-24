@@ -79,6 +79,9 @@ pub(super) struct EncodeContext<'tcx> {
     // The order inside the `FxIndexSet` is used as on-disk
     // order of `SourceFiles`, and encoded inside `Span`s.
     pub(super) required_source_files: Option<FxIndexSet<usize>>,
+    /// File and start of the definitions that spans are relative to, by index. The file is
+    /// `u32::MAX` for the others.
+    pub(super) span_parents: Vec<(u32, u32)>,
     pub(super) is_proc_macro: bool,
     pub(super) hygiene_ctxt: Rc<RefCell<HygieneEncodeContext>>,
     // Used for both `Symbol`s and `ByteSymbol`s.
@@ -415,18 +418,52 @@ impl<'tcx> Encodable<EncodeContext<'tcx>> for SpanData {
         // from the variable-length integer encoding that we use.
         let len = self.hi - self.lo;
 
+        // This has to be the condition under which the stable hash of a span is relative to its
+        // parent: then the decoded span stays the same if only the parent moves.
+        let parent = if kind == SpanKind::Local && !s.is_proc_macro {
+            self.parent.and_then(|parent| parent.as_local()).and_then(|parent| {
+                let parent_lo = s.tcx.untracked().source_span.get(parent)?.data_untracked().lo;
+                let index = s.local_defs_remapping.map_local_def_id(parent).index.as_u32();
+                let source_file = &s.source_file_cache.0;
+                source_file
+                    .contains(parent_lo)
+                    .then(|| (index, (parent_lo - source_file.start_pos).0))
+            })
+        } else {
+            None
+        };
+
         let tag = SpanTag::new(kind, ctxt, len.0 as usize);
         tag.encode(s);
         if tag.context().is_none() {
             ctxt.encode(s);
         }
-        lo.encode(s);
+        // Relative to the parent, which is in the same file. Zigzag encoded, as spans like those of
+        // attributes can start before the parent.
+        match parent {
+            Some((_, start)) => {
+                let offset = lo.0.wrapping_sub(start) as i32;
+                ((offset << 1) ^ (offset >> 31)).cast_unsigned().encode(s)
+            }
+            None => lo.encode(s),
+        }
         if tag.length().is_none() {
             len.encode(s);
         }
 
-        // Encode the index of the `SourceFile` for the span, in order to make decoding faster.
-        metadata_index.encode(s);
+        // Encode the index of the `SourceFile` for the span, in order to make decoding faster. The
+        // lowest bit says whether it is the index of the parent instead, whose file is the same.
+        match parent {
+            Some((index, start)) => {
+                (index << 1 | 1).encode(s);
+                let index = index as usize;
+                if index >= s.span_parents.len() {
+                    s.span_parents.resize(index + 1, (u32::MAX, 0));
+                }
+                s.span_parents[index] = (metadata_index, start);
+            }
+            None => (metadata_index << 1).encode(s),
+        }
 
         if kind == SpanKind::Foreign {
             // This needs to be two lines to avoid holding the `s.source_file_cache`
@@ -865,6 +902,15 @@ impl<'tcx> EncodeContext<'tcx> {
         stat!("link-entries", || self.encode_link_entries());
         let (syntax_contexts, expn_data, expn_hashes) = stat!("hygiene", || self.encode_hygiene());
 
+        // After everything that encodes spans.
+        let span_parents = stat!("span-parents", || {
+            let parents: Vec<(u32, (u32, u32))> = (0..)
+                .zip(self.span_parents.iter().copied())
+                .filter(|&(_, (file, _))| file != u32::MAX)
+                .collect();
+            self.lazy_array(parents)
+        });
+
         let def_path_hash_map = stat!("def-path-hash-map", || self.encode_def_path_hash_map());
 
         // Encode source_map. This needs to be done last, because encoding `Span`s tells us which
@@ -930,6 +976,7 @@ impl<'tcx> EncodeContext<'tcx> {
                 syntax_contexts,
                 expn_data,
                 expn_hashes,
+                span_parents,
                 def_path_hash_map,
                 specialization_enabled_in: tcx.specialization_enabled_in(LOCAL_CRATE),
             })
@@ -3031,6 +3078,7 @@ fn with_encode_metadata_header(
         source_file_cache,
         interpret_allocs: Default::default(),
         required_source_files,
+        span_parents: Default::default(),
         is_proc_macro: tcx.crate_types().contains(&CrateType::ProcMacro),
         hygiene_ctxt: Default::default(),
         symbol_index_table: Default::default(),
