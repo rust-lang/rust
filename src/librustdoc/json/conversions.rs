@@ -1094,6 +1094,7 @@ fn maybe_from_hir_attr(
         AK::NoMangle(_) => Attribute::NoMangle,
         AK::NonExhaustive(_) => Attribute::NonExhaustive,
         AK::AutomaticallyDerived => Attribute::AutomaticallyDerived,
+        AK::PreludeImport => Attribute::PreludeImport,
         AK::Doc(d) => {
             fn toggle_attr(ret: &mut Vec<Attribute>, name: &str, v: &Option<rustc_span::Span>) {
                 if v.is_some() {

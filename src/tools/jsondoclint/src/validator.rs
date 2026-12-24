@@ -2,11 +2,11 @@ use std::collections::HashSet;
 use std::hash::Hash;
 
 use rustdoc_json_types::{
-    AssocItemConstraint, AssocItemConstraintKind, Constant, Crate, DynTrait, Enum, Function,
-    FunctionPointer, FunctionSignature, GenericArg, GenericArgs, GenericBound, GenericParamDef,
-    Generics, Id, Impl, ItemEnum, ItemSummary, Module, Path, Primitive, ProcMacro, Static, Struct,
-    StructKind, Term, Trait, TraitAlias, Type, TypeAlias, Union, Use, Variant, VariantKind,
-    WherePredicate,
+    AssocItemConstraint, AssocItemConstraintKind, Attribute, Constant, Crate, DynTrait, Enum,
+    Function, FunctionPointer, FunctionSignature, GenericArg, GenericArgs, GenericBound,
+    GenericParamDef, Generics, Id, Impl, Item, ItemEnum, ItemSummary, Module, Path, Primitive,
+    ProcMacro, Static, Struct, StructKind, Term, Trait, TraitAlias, Type, TypeAlias, Union, Use,
+    Variant, VariantKind, WherePredicate,
 };
 use serde_json::Value;
 
@@ -78,6 +78,17 @@ impl<'a> Validator<'a> {
 
         for item in items {
             if !visited_ids.insert(item) {
+                // Glob imports with the `#[prelude_import]` attribute appear
+                // multiple times (once per namespace) in modules' `items` list.
+                //
+                // `#[prelude_import]` is a Rust-internal attribute that rustdoc consumers
+                // may primarily find useful for resolving names in standard library code.
+                // This is not a failure mode we expect to hit in normal user code.
+                // Special-case the duplication to allow it for now.
+                // https://rust-lang.zulipchat.com/#narrow/channel/266220-t-rustdoc/topic/rustdoc.20JSON.20and.20.60.23.5Bprelude_import.5D.60/near/650578640
+                if self.krate.index.get(item).is_some_and(is_prelude_import) {
+                    continue;
+                }
                 self.fail(
                     id,
                     ErrorKind::Custom(format!("Duplicated entry in `items` field: `{item:?}`")),
@@ -91,7 +102,7 @@ impl<'a> Validator<'a> {
             item.links.values().for_each(|id| self.add_any_id(id));
 
             match &item.inner {
-                ItemEnum::Use(x) => self.check_use(x),
+                ItemEnum::Use(x) => self.check_use(item, x),
                 ItemEnum::Union(x) => self.check_union(x),
                 ItemEnum::Struct(x) => self.check_struct(x),
                 ItemEnum::StructField(x) => self.check_struct_field(x),
@@ -157,9 +168,26 @@ impl<'a> Validator<'a> {
         module.items.iter().for_each(|i| self.add_mod_item_id(i));
     }
 
-    fn check_use(&mut self, x: &'a Use) {
+    fn check_use(&mut self, item: &'a Item, x: &'a Use) {
         if x.is_glob {
-            self.add_glob_import_item_id(x.id.as_ref().unwrap());
+            if let Some(id) = &x.id {
+                self.add_glob_import_item_id(id);
+            } else {
+                // `#[prelude_import]` is a Rust-internal attribute used in the standard library
+                // whose special treatment means its glob imports do not have a target `Id`.
+                // Special-case it here.
+                // https://rust-lang.zulipchat.com/#narrow/channel/266220-t-rustdoc/topic/rustdoc.20JSON.20and.20.60.23.5Bprelude_import.5D.60/near/650578640
+                //
+                // It's otherwise an error for a glob `use` item to not have a target `Id`.
+                if !is_prelude_import(item) {
+                    self.fail(
+                        &item.id,
+                        ErrorKind::Custom(format!(
+                            "glob `use` item does not list the id of the imported target: {x:?}"
+                        )),
+                    );
+                }
+            }
         } else if let Some(id) = &x.id {
             self.add_import_item_id(id);
         }
@@ -528,6 +556,11 @@ impl<'a> Validator<'a> {
             self.krate.paths.get(id).map(Kind::from_summary)
         }
     }
+}
+
+fn is_prelude_import(item: &Item) -> bool {
+    matches!(item.inner, ItemEnum::Use(Use { is_glob: true, .. }))
+        && item.attrs.contains(&Attribute::PreludeImport)
 }
 
 fn set_remove<T: Hash + Eq + Clone>(set: &mut HashSet<T>) -> Option<T> {
