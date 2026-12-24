@@ -589,8 +589,8 @@ impl Socket {
                 target_os = "wasi",
                 target_os = "web",
             ) => {
-                // On these targets `FIONBIO` works on sockets even though
-                // `FileDesc::set_nonblocking` uses `fcntl`.
+                // On these targets `FIONBIO` works on sockets but not
+                // on other FDs, so `FileDesc::set_nonblocking` would be worse.
                 let mut nonblocking = nonblocking as libc::c_int;
                 cvt(unsafe { libc::ioctl(self.as_raw_fd(), libc::FIONBIO, &mut nonblocking) })
                     .map(drop)
