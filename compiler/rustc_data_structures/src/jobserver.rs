@@ -1,3 +1,4 @@
+use std::io;
 use std::sync::{Arc, OnceLock};
 
 pub use jobserver_crate::Acquired;
@@ -101,7 +102,7 @@ pub struct Proxy {
 }
 
 impl Proxy {
-    pub fn new() -> Arc<Self> {
+    pub fn new() -> Result<Arc<Self>, io::Error> {
         let proxy = Arc::new(Proxy {
             client: client(),
             // Assume that the main thread is actively doing work when it creates the proxy.
@@ -115,30 +116,26 @@ impl Proxy {
         // when token is not returned, as the last strong reference may be held by this
         // thread meaning it may not be dropped before rustc exits (see #165854).
         let proxy_ = Arc::clone(&proxy);
-        let helper = proxy
-            .client
-            .clone()
-            .into_helper_thread(move |token| {
-                // Reminder: this callback runs when the helper acquires a token.
-                if let Ok(token) = token {
-                    let mut data = proxy_.data.lock();
-                    if data.pending > 0 {
-                        // The token is still needed, give it to one of the waiting threads.
-                        token.drop_without_releasing();
-                        assert!(data.used > 0);
-                        data.used += 1;
-                        data.pending -= 1;
-                        proxy_.wake_pending.notify_one();
-                    } else {
-                        // The token is no longer needed, release it by dropping.
-                        drop(data);
-                        drop(token);
-                    }
+        let helper = proxy.client.clone().into_helper_thread(move |token| {
+            // Reminder: this callback runs when the helper acquires a token.
+            if let Ok(token) = token {
+                let mut data = proxy_.data.lock();
+                if data.pending > 0 {
+                    // The token is still needed, give it to one of the waiting threads.
+                    token.drop_without_releasing();
+                    assert!(data.used > 0);
+                    data.used += 1;
+                    data.pending -= 1;
+                    proxy_.wake_pending.notify_one();
+                } else {
+                    // The token is no longer needed, release it by dropping.
+                    drop(data);
+                    drop(token);
                 }
-            })
-            .expect("failed to spawn helper thread");
+            }
+        })?;
         *proxy.helper.lock() = Some(helper);
-        proxy
+        Ok(proxy)
     }
 
     /// Acquires a token, possibly using some buffered tokens as an optimization.

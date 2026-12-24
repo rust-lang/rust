@@ -1008,14 +1008,18 @@ fn do_thin_lto<B: WriteBackendMethods>(
     // Note that using `jobserver::Proxy` is not necessary here, the code below always acquires
     // tokens before releasing them, so we can never accidentally release the last token
     // permanently held by rustc process.
-    let jobserver_helper = cgcx.parallel.map(|_| {
-        let coordinator_send2 = coordinator_send.clone();
-        jobserver::client()
-            .into_helper_thread(move |token| {
+    let jobserver_helper = match cgcx.parallel {
+        Some(_) => {
+            let coordinator_send2 = coordinator_send.clone();
+            match jobserver::client().into_helper_thread(move |token| {
                 drop(coordinator_send2.send(ThinLtoMessage::Token(token)));
-            })
-            .expect("failed to spawn helper thread")
-    });
+            }) {
+                Ok(helper) => Some(helper),
+                Err(error) => fatal_failed_spawn(&dcx, "jobserver helper", error),
+            }
+        }
+        None => None,
+    };
 
     let mut work_items = vec![];
 
@@ -1230,14 +1234,24 @@ fn start_executing_work<B: WriteBackendMethods>(
         JobsMode::Parallel(n) if backend.supports_parallel() => Some(n),
         _ => None,
     };
-    let jobserver_helper = parallel.map(|_| {
-        let coordinator_send2 = coordinator_send.clone();
-        jobserver::client()
-            .into_helper_thread(move |token| {
+    let jobserver_helper = match parallel {
+        Some(_) => {
+            let coordinator_send2 = coordinator_send.clone();
+            match jobserver::client().into_helper_thread(move |token| {
                 drop(coordinator_send2.send(Message::Token::<B>(token)));
-            })
-            .expect("failed to spawn helper thread")
-    });
+            }) {
+                Ok(helper) => Some(helper),
+                Err(error) => {
+                    let mut diag = sess
+                        .dcx()
+                        .struct_fatal(format!("failed to spawn jobserver helper thread: {error}"));
+                    diag.help("the operating system may have reached a process or thread limit");
+                    diag.emit_fatal();
+                }
+            }
+        }
+        None => None,
+    };
 
     let remark_dir = if let Some(ref dir) = sess.opts.unstable_opts.remark_dir {
         let result = fs::create_dir_all(dir).and_then(|_| dir.canonicalize());
@@ -1775,10 +1789,15 @@ fn start_executing_work<B: WriteBackendMethods>(
             }),
         }))
     };
-    return std::thread::Builder::new()
-        .name("coordinator".to_owned())
-        .spawn(f)
-        .expect("failed to spawn coordinator thread");
+    match std::thread::Builder::new().name("coordinator".to_owned()).spawn(f) {
+        Ok(handle) => return handle,
+        Err(error) => {
+            let mut diag =
+                sess.dcx().struct_fatal(format!("failed to spawn coordinator thread: {error}"));
+            diag.help("the operating system may have reached a process or thread limit");
+            diag.emit_fatal();
+        }
+    };
 
     // A heuristic that determines if we have enough LLVM WorkItems in the
     // queue so that the main thread can do LLVM work instead of codegen
@@ -1842,6 +1861,23 @@ fn start_executing_work<B: WriteBackendMethods>(
 #[must_use]
 pub(crate) struct WorkerFatalError;
 
+fn fatal_failed_spawn(dcx: &DiagCtxtHandle<'_>, what: &str, error: io::Error) -> ! {
+    let mut diag = dcx.struct_fatal(format!("failed to spawn {what} thread: {error}"));
+    diag.help("the operating system may have reached a process or thread limit");
+    diag.emit_fatal()
+}
+
+fn spawn_named(
+    name: String,
+    stack_size: usize,
+    f: impl FnOnce() + Send + 'static,
+    on_spawn_error: impl FnOnce(io::Error),
+) {
+    if let Err(error) = std::thread::Builder::new().name(name).stack_size(stack_size).spawn(f) {
+        on_spawn_error(error);
+    }
+}
+
 fn spawn_work<'a, B: WriteBackendMethods>(
     cgcx: &CodegenContext,
     prof: &'a SelfProfilerRef,
@@ -1863,6 +1899,8 @@ fn spawn_work<'a, B: WriteBackendMethods>(
     let prof = prof.clone();
 
     let name = work.short_description();
+    let shared_emitter2 = shared_emitter.clone();
+    let coordinator_send2 = coordinator_send.clone();
     let f = move || {
         let _profiler = if cgcx.time_trace { B::thread_profiler() } else { Box::new(()) };
 
@@ -1893,11 +1931,16 @@ fn spawn_work<'a, B: WriteBackendMethods>(
         };
         drop(coordinator_send.send(msg));
     };
-    std::thread::Builder::new()
-        .name(name)
-        .stack_size(stack_size)
-        .spawn(f)
-        .expect("failed to spawn work thread");
+
+    spawn_named(name, stack_size, f, move |error| {
+        shared_emitter2.fatal_with_help(
+            &format!("failed to spawn codegen worker thread: {error}"),
+            "the operating system may have reached a process or thread limit",
+        );
+        drop(
+            coordinator_send2.send(Message::WorkItem::<B> { result: Err(Some(WorkerFatalError)) }),
+        );
+    });
 }
 
 fn spawn_thin_lto_work<B: WriteBackendMethods>(
@@ -1914,6 +1957,8 @@ fn spawn_thin_lto_work<B: WriteBackendMethods>(
     let prof = prof.clone();
 
     let name = work.short_description();
+    let shared_emitter2 = shared_emitter.clone();
+    let coordinator_send2 = coordinator_send.clone();
     let f = move || {
         let _profiler = if cgcx.time_trace { B::thread_profiler() } else { Box::new(()) };
 
@@ -1945,17 +1990,24 @@ fn spawn_thin_lto_work<B: WriteBackendMethods>(
         };
         drop(coordinator_send.send(msg));
     };
-    std::thread::Builder::new()
-        .name(name)
-        .stack_size(stack_size)
-        .spawn(f)
-        .expect("failed to spawn work thread");
+
+    spawn_named(name, stack_size, f, move |error| {
+        shared_emitter2.fatal_with_help(
+            &format!("failed to spawn thin LTO worker thread: {error}"),
+            "the operating system may have reached a process or thread limit",
+        );
+        drop(
+            coordinator_send2
+                .send(ThinLtoMessage::WorkItem { result: Err(Some(WorkerFatalError)) }),
+        );
+    });
 }
 
 enum SharedEmitterMessage {
     Diagnostic(DiagInner),
     InlineAsmError(InlineAsmError),
     Fatal(String),
+    FatalWithHelp(String, String),
 }
 
 pub struct InlineAsmError {
@@ -1992,6 +2044,13 @@ impl SharedEmitter {
 
     fn fatal(&self, msg: &str) {
         drop(self.sender.send(SharedEmitterMessage::Fatal(msg.to_string())));
+    }
+
+    fn fatal_with_help(&self, msg: &str, help: &str) {
+        drop(
+            self.sender
+                .send(SharedEmitterMessage::FatalWithHelp(msg.to_string(), help.to_string())),
+        );
     }
 }
 
@@ -2055,6 +2114,11 @@ impl SharedEmitterMain {
                 }
                 Ok(SharedEmitterMessage::Fatal(msg)) => {
                     sess.dcx().fatal(msg);
+                }
+                Ok(SharedEmitterMessage::FatalWithHelp(msg, help)) => {
+                    let mut diag = sess.dcx().struct_fatal(msg);
+                    diag.help(help);
+                    diag.emit_fatal();
                 }
                 Err(_) => {
                     break;
@@ -2265,11 +2329,15 @@ impl<B: WriteBackendMethods> PendingLto<B> {
         });
 
         shared_emitter_main.check(sess, true);
-
         sess.dcx().abort_if_errors();
 
-        let mut compiled_modules =
-            compiled_modules.expect("fatal error emitted but not sent to SharedEmitter");
+        let mut compiled_modules = match compiled_modules {
+            Ok(compiled_modules) => compiled_modules,
+            Err(FatalError) => {
+                sess.dcx().abort_if_errors();
+                FatalError.raise()
+            }
+        };
 
         // Regardless of what order these modules completed in, report them to
         // the backend in the same order every time to ensure that we're handing

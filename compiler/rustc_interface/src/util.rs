@@ -197,6 +197,7 @@ fn init_stack_size(early_dcx: &EarlyDiagCtxt) -> usize {
 }
 
 fn run_in_thread_with_globals<F: FnOnce(CurrentGcx) -> R + Send, R: Send>(
+    early_dcx: &EarlyDiagCtxt,
     thread_stack_size: usize,
     edition: Edition,
     sm_inputs: SourceMapInputs,
@@ -214,19 +215,19 @@ fn run_in_thread_with_globals<F: FnOnce(CurrentGcx) -> R + Send, R: Send>(
     // We build the session globals and run `f` on the spawned thread, because
     // `SessionGlobals` does not impl `Send` in the non-parallel compiler.
     thread::scope(|s| {
-        // `unwrap` is ok here because `spawn_scoped` only panics if the thread
-        // name contains null bytes.
-        let r = builder
-            .spawn_scoped(s, move || {
-                rustc_span::create_session_globals_then(
-                    edition,
-                    extra_symbols,
-                    Some(sm_inputs),
-                    || f(CurrentGcx::new()),
-                )
+        let r = match builder.spawn_scoped(s, move || {
+            rustc_span::create_session_globals_then(edition, extra_symbols, Some(sm_inputs), || {
+                f(CurrentGcx::new())
             })
-            .unwrap()
-            .join();
+        }) {
+            Ok(handle) => handle.join(),
+            Err(error) => {
+                let mut diag = early_dcx
+                    .early_struct_fatal(format!("failed to spawn compiler thread: {error}"));
+                diag.help("the operating system may have reached a process or thread limit");
+                diag.emit_fatal()
+            }
+        };
 
         match r {
             Ok(v) => v,
@@ -236,7 +237,7 @@ fn run_in_thread_with_globals<F: FnOnce(CurrentGcx) -> R + Send, R: Send>(
 }
 
 pub(crate) fn run_in_thread_pool_with_globals<F: FnOnce(CurrentGcx) -> R + Send, R: Send>(
-    thread_builder_diag: &EarlyDiagCtxt,
+    early_dcx: &EarlyDiagCtxt,
     edition: Edition,
     jobs: Jobs,
     extra_symbols: &[&'static str],
@@ -249,7 +250,7 @@ pub(crate) fn run_in_thread_pool_with_globals<F: FnOnce(CurrentGcx) -> R + Send,
     use rustc_middle::ty::tls;
     use rustc_query_impl::break_query_cycle;
 
-    let thread_stack_size = init_stack_size(thread_builder_diag);
+    let thread_stack_size = init_stack_size(early_dcx);
 
     let jobs_frontend = jobs.frontend.limit();
     let registry = sync::Registry::new(jobs_frontend);
@@ -257,6 +258,7 @@ pub(crate) fn run_in_thread_pool_with_globals<F: FnOnce(CurrentGcx) -> R + Send,
     let Some(proof) = sync::check_dyn_thread_safe() else {
         assert_eq!(jobs_frontend.get(), 1);
         return run_in_thread_with_globals(
+            early_dcx,
             thread_stack_size,
             edition,
             sm_inputs,
@@ -273,7 +275,15 @@ pub(crate) fn run_in_thread_pool_with_globals<F: FnOnce(CurrentGcx) -> R + Send,
     let current_gcx = proof.derive(CurrentGcx::new());
     let current_gcx2 = current_gcx.clone();
 
-    let proxy = Proxy::new();
+    let proxy = match Proxy::new() {
+        Ok(proxy) => proxy,
+        Err(error) => {
+            let mut diag = early_dcx
+                .early_struct_fatal(format!("failed to spawn jobserver helper thread: {error}"));
+            diag.help("the operating system may have reached a process or thread limit");
+            diag.emit_fatal()
+        }
+    };
 
     // Explicitly drop and join helper thread before rustc exits,
     // so all job server tokens are returned.
@@ -298,7 +308,7 @@ pub(crate) fn run_in_thread_pool_with_globals<F: FnOnce(CurrentGcx) -> R + Send,
             let session_globals = rustc_span::with_session_globals(|session_globals| {
                 session_globals as *const SessionGlobals as usize
             });
-            thread::Builder::new()
+            let spawn_result = thread::Builder::new()
                 .name("rustc query cycle handler".to_string())
                 .spawn(move || {
                     let on_panic = defer(|| {
@@ -338,8 +348,14 @@ internal compiler error: query cycle handler thread panicked, aborting process";
                     });
 
                     on_panic.disable();
-                })
-                .unwrap();
+                });
+            if let Err(error) = spawn_result {
+                // Cannot recover without this handler, and no diagnostic context is available here.
+                eprintln!(
+                    "fatal error: failed to spawn query cycle handler thread: {error}. The operating system may have reached a process or thread limit."
+                );
+                process::abort();
+            }
         })
         .stack_size(thread_stack_size);
 
@@ -367,7 +383,7 @@ internal compiler error: query cycle handler thread panicked, aborting process";
                     },
                 )
                 .unwrap_or_else(|err| {
-                    let mut diag = thread_builder_diag.early_struct_fatal(format!(
+                    let mut diag = early_dcx.early_struct_fatal(format!(
                         "failed to spawn compiler thread pool: could not create {jobs_frontend} threads ({err})",
                     ));
                     diag.help(
