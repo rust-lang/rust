@@ -767,13 +767,13 @@ pub(crate) enum WorkItemResult<B: WriteBackendMethods> {
 }
 
 pub enum FatLtoInput<B: WriteBackendMethods> {
-    Serialized { name: String, bitcode_path: TempPath },
+    OnDisk { name: String, bitcode_path: TempPath },
     InMemory(ModuleCodegen<B::Module>),
 }
 
 pub enum ThinLtoInput<B: WriteBackendMethods> {
-    Red { name: String, path: Option<TempPath>, buffer: SerializedModule<B::ModuleBuffer> },
-    Green { name: String, bitcode_path: TempPath },
+    OnDisk { name: String, bitcode_path: TempPath },
+    Serialized { name: String, path: Option<TempPath>, buffer: SerializedModule<B::ModuleBuffer> },
 }
 
 /// Actual LTO type we end up choosing based on multiple factors.
@@ -861,7 +861,7 @@ fn execute_optimize_work_item<B: WriteBackendMethods>(
                 fs::write(&path, buffer.data()).unwrap_or_else(|e| {
                     panic!("Error writing pre-lto-bitcode file `{}`: {}", path.display(), e);
                 });
-                WorkItemResult::NeedsFatLto(FatLtoInput::Serialized {
+                WorkItemResult::NeedsFatLto(FatLtoInput::OnDisk {
                     name: module.name,
                     bitcode_path: path,
                 })
@@ -1684,7 +1684,7 @@ fn start_executing_work<B: WriteBackendMethods>(
                         }
                         Ok(WorkItemResult::NeedsThinLto(name, path, thin_buffer)) => {
                             assert!(needs_fat_lto.is_empty());
-                            needs_thin_lto.push(ThinLtoInput::Red {
+                            needs_thin_lto.push(ThinLtoInput::Serialized {
                                 name,
                                 path,
                                 buffer: SerializedModule::Local(thin_buffer),
@@ -1732,7 +1732,7 @@ fn start_executing_work<B: WriteBackendMethods>(
             }
 
             for (bitcode_path, name) in lto_import_only_modules {
-                needs_fat_lto.push(FatLtoInput::Serialized { name, bitcode_path })
+                needs_fat_lto.push(FatLtoInput::OnDisk { name, bitcode_path })
             }
 
             return Ok(MaybeLtoModules::Lto(LtoModules::FatLto { cgcx, needs_fat_lto }));
@@ -1741,7 +1741,7 @@ fn start_executing_work<B: WriteBackendMethods>(
             assert!(needs_fat_lto.is_empty());
 
             for (bitcode_path, name) in lto_import_only_modules {
-                needs_thin_lto.push(ThinLtoInput::Green { name, bitcode_path })
+                needs_thin_lto.push(ThinLtoInput::OnDisk { name, bitcode_path })
             }
 
             let allocator_module = if let Some(allocator_module) = allocator_module {
@@ -1755,7 +1755,7 @@ fn start_executing_work<B: WriteBackendMethods>(
                     ))
                 } else {
                     let thin_buffer = B::serialize_module(allocator_module.module_llvm, true);
-                    needs_thin_lto.push(ThinLtoInput::Red {
+                    needs_thin_lto.push(ThinLtoInput::Serialized {
                         name: allocator_module.name,
                         path: None,
                         buffer: SerializedModule::Local(thin_buffer),
@@ -2155,8 +2155,8 @@ impl<B: WriteBackendMethods> OngoingCodegen<B> {
                         if let Some(incr_comp_session) = incr_comp_session {
                             for module in needs_thin_lto {
                                 match module {
-                                    ThinLtoInput::Green { name, bitcode_path }
-                                    | ThinLtoInput::Red {
+                                    ThinLtoInput::OnDisk { name, bitcode_path }
+                                    | ThinLtoInput::Serialized {
                                         name,
                                         path: Some(bitcode_path),
                                         buffer: _,
@@ -2168,7 +2168,7 @@ impl<B: WriteBackendMethods> OngoingCodegen<B> {
                                             &[(PRE_LTO_BC_EXT, bitcode_path)],
                                         );
                                     }
-                                    ThinLtoInput::Red { path: None, .. } => {}
+                                    ThinLtoInput::Serialized { path: None, .. } => {}
                                 }
                             }
                         }
