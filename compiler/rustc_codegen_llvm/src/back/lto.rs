@@ -389,7 +389,7 @@ fn thin_lto(
 
         for (i, module) in modules.into_iter().enumerate() {
             let (name, buffer) = match module {
-                ThinLtoInput::Serialized { name, path: _, buffer } => (name, buffer),
+                ThinLtoInput::Serialized { name, buffer } => (name, buffer),
                 ThinLtoInput::OnDisk { name: cgu_name, bitcode_path } => {
                     (cgu_name, SerializedModule::from_file(bitcode_path))
                 }

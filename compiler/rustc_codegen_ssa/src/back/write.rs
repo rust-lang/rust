@@ -763,7 +763,7 @@ pub(crate) enum WorkItemResult<B: WriteBackendMethods> {
 
     /// The backend has finished compiling a CGU, which now needs to go through
     /// thin LTO.
-    NeedsThinLto(String, Option<TempPath>, B::ModuleBuffer),
+    NeedsThinLto(ThinLtoInput<B>),
 }
 
 pub enum FatLtoInput<B: WriteBackendMethods> {
@@ -773,7 +773,7 @@ pub enum FatLtoInput<B: WriteBackendMethods> {
 
 pub enum ThinLtoInput<B: WriteBackendMethods> {
     OnDisk { name: String, bitcode_path: TempPath },
-    Serialized { name: String, path: Option<TempPath>, buffer: SerializedModule<B::ModuleBuffer> },
+    Serialized { name: String, buffer: SerializedModule<B::ModuleBuffer> },
 }
 
 /// Actual LTO type we end up choosing based on multiple factors.
@@ -848,12 +848,20 @@ fn execute_optimize_work_item<B: WriteBackendMethods>(
         }
         ComputedLtoType::Thin => {
             let thin_buffer = B::serialize_module(module.module_llvm, true);
-            if let Some(path) = &bitcode {
+            if let Some(path) = bitcode {
                 fs::write(&path, thin_buffer.data()).unwrap_or_else(|e| {
                     panic!("Error writing pre-lto-bitcode file `{}`: {}", path.display(), e);
                 });
+                WorkItemResult::NeedsThinLto(ThinLtoInput::OnDisk {
+                    name: module.name,
+                    bitcode_path: path,
+                })
+            } else {
+                WorkItemResult::NeedsThinLto(ThinLtoInput::Serialized {
+                    name: module.name,
+                    buffer: SerializedModule::Local(thin_buffer),
+                })
             }
-            WorkItemResult::NeedsThinLto(module.name, bitcode, thin_buffer)
         }
         ComputedLtoType::Fat => match bitcode {
             Some(path) => {
@@ -1682,13 +1690,9 @@ fn start_executing_work<B: WriteBackendMethods>(
                             assert!(needs_thin_lto.is_empty());
                             needs_fat_lto.push(fat_lto_input);
                         }
-                        Ok(WorkItemResult::NeedsThinLto(name, path, thin_buffer)) => {
+                        Ok(WorkItemResult::NeedsThinLto(thin_lto_input)) => {
                             assert!(needs_fat_lto.is_empty());
-                            needs_thin_lto.push(ThinLtoInput::Serialized {
-                                name,
-                                path,
-                                buffer: SerializedModule::Local(thin_buffer),
-                            });
+                            needs_thin_lto.push(thin_lto_input);
                         }
                         Err(Some(WorkerFatalError)) => {
                             // Like `CodegenAborted`, wait for remaining work to finish.
@@ -1757,7 +1761,6 @@ fn start_executing_work<B: WriteBackendMethods>(
                     let thin_buffer = B::serialize_module(allocator_module.module_llvm, true);
                     needs_thin_lto.push(ThinLtoInput::Serialized {
                         name: allocator_module.name,
-                        path: None,
                         buffer: SerializedModule::Local(thin_buffer),
                     });
 
@@ -2155,12 +2158,7 @@ impl<B: WriteBackendMethods> OngoingCodegen<B> {
                         if let Some(incr_comp_session) = incr_comp_session {
                             for module in needs_thin_lto {
                                 match module {
-                                    ThinLtoInput::OnDisk { name, bitcode_path }
-                                    | ThinLtoInput::Serialized {
-                                        name,
-                                        path: Some(bitcode_path),
-                                        buffer: _,
-                                    } => {
+                                    ThinLtoInput::OnDisk { name, bitcode_path } => {
                                         copy_cgu_workproduct_to_incr_comp_cache_dir(
                                             sess,
                                             incr_comp_session,
@@ -2168,7 +2166,7 @@ impl<B: WriteBackendMethods> OngoingCodegen<B> {
                                             &[(PRE_LTO_BC_EXT, bitcode_path)],
                                         );
                                     }
-                                    ThinLtoInput::Serialized { path: None, .. } => {}
+                                    ThinLtoInput::Serialized { .. } => {}
                                 }
                             }
                         }
