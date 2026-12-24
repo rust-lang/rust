@@ -87,7 +87,9 @@ impl<'tcx> rustc_type_ir::inherent::IntoKind for ty::ValTree<'tcx> {
 }
 
 /// `Ok(Err(ty))` indicates the constant was fine, but the valtree couldn't be constructed
-/// because the value contains something of type `ty` that is not valtree-compatible.
+/// because the value contains something of type `ty` that is not valtree-compatible. When
+/// the unsupported value is inside an ADT that is non-structural, then `ty` is that
+/// outermost (if it's nested) non-structural ADT.
 /// The caller can then show an appropriate error; the query does not have the
 /// necessary context to give good user-facing errors for this case.
 pub type ConstToValTreeResult<'tcx> = Result<Result<ValTree<'tcx>, Ty<'tcx>>, ErrorHandled>;

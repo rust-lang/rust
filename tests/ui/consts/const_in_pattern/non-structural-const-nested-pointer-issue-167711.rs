@@ -55,23 +55,23 @@ const UNRELATED_POINTER: (Option<ManualFnPtr>, DerivedFnPtr) = (None, DerivedFnP
 
 fn main() {
     match Some(TypeId::of::<i32>()) {
-        OPTION => {} //~ ERROR patterns behave unpredictably
+        OPTION => {} //~ ERROR constant of non-structural type
         _ => {}
     }
     match (Wrapper { inner: ManualFnPtr(f) }) {
-        FIELD => {} //~ ERROR patterns behave unpredictably
+        FIELD => {} //~ ERROR constant of non-structural type
         _ => {}
     }
     match (0, ManualFnPtr(f)) {
-        TUPLE => {} //~ ERROR patterns behave unpredictably
+        TUPLE => {} //~ ERROR constant of non-structural type
         _ => {}
     }
     match [ManualFnPtr(f)] {
-        ARRAY => {} //~ ERROR patterns behave unpredictably
+        ARRAY => {} //~ ERROR constant of non-structural type
         _ => {}
     }
     match &ManualFnPtr(f) {
-        REFERENCE => {} //~ ERROR patterns behave unpredictably
+        REFERENCE => {} //~ ERROR constant of non-structural type
         _ => {}
     }
     match (None, DerivedFnPtr(f)) {
@@ -79,11 +79,11 @@ fn main() {
         _ => {}
     }
     match Some(ManualOuter(ManualFnPtr(f))) {
-        OUTERMOST => {} //~ ERROR patterns behave unpredictably
+        OUTERMOST => {} //~ ERROR constant of non-structural type
         _ => {}
     }
     match Some(ManualUnion(Union { field: 0 })) {
-        UNION => {} //~ ERROR cannot use unions in constant patterns
+        UNION => {} //~ ERROR constant of non-structural type
         _ => {}
     }
 }
