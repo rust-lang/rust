@@ -1,0 +1,18 @@
+error[E0382]: use of moved value: `val`
+  --> $DIR/suggest-reborrow-in-match-scrutinee.rs:7:16
+   |
+LL | fn foo(val: &mut bool) {
+   |        --- move occurs because `val` has type `&mut bool`, which does not implement the `Copy` trait
+LL |     match (val, true) {
+   |            --- value moved here
+LL |         _ => { val; }
+   |                ^^^ value used here after move
+   |
+help: consider creating a fresh reborrow of `val` here
+   |
+LL |     match (&mut *val, true) {
+   |            ++++++
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0382`.
