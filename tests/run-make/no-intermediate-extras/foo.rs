@@ -1,1 +1,1 @@
-// intentionally empty
+fn main() {}
