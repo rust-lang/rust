@@ -17,8 +17,9 @@ use crate::debuginfo::metadata::enums::DiscrResult;
 use crate::debuginfo::metadata::type_map::{self, Stub, UniqueTypeId};
 use crate::debuginfo::metadata::{
     DINodeCreationResult, NO_GENERICS, NO_SCOPE_METADATA, SmallVec, UNKNOWN_LINE_NUMBER,
-    build_field_di_node, create_member_type, file_metadata, file_metadata_from_def_id,
-    size_and_align_of, type_di_node, unknown_file_metadata, visibility_di_flags,
+    build_field_di_node, build_generic_type_param_di_nodes, create_member_type, file_metadata,
+    file_metadata_from_def_id, size_and_align_of, type_di_node, unknown_file_metadata,
+    visibility_di_flags,
 };
 use crate::debuginfo::utils::DIB;
 use crate::llvm;
@@ -252,7 +253,7 @@ pub(super) fn build_enum_type_di_node<'ll, 'tcx>(
                 ),
             }
         },
-        NO_GENERICS,
+        |cx| build_generic_type_param_di_nodes(cx, enum_type_and_layout.ty),
     )
 }
 
@@ -306,7 +307,7 @@ pub(super) fn build_coroutine_di_node<'ll, 'tcx>(
                 )
             }
         },
-        NO_GENERICS,
+        |cx| build_generic_type_param_di_nodes(cx, coroutine_type_and_layout.ty),
     )
 }
 
