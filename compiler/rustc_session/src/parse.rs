@@ -7,7 +7,7 @@ use rustc_ast::ast;
 use rustc_ast::attr::AttrIdGenerator;
 use rustc_ast::node_id::NodeId;
 use rustc_data_structures::fx::{FxHashMap, FxIndexMap};
-use rustc_data_structures::sync::{AppendOnlyVec, DynSend, DynSync, Lock};
+use rustc_data_structures::sync::{AppendOnlyVec, DynSend, DynSync, IntoDynSyncSend, Lock};
 use rustc_errors::annotate_snippet_emitter_writer::AnnotateSnippetEmitter;
 use rustc_errors::emitter::{EmitterWithNote, stderr_destination};
 use rustc_errors::{
@@ -115,10 +115,11 @@ impl ParseSess {
     /// Used for testing.
     pub fn new() -> Self {
         let sm = Arc::new(SourceMap::new(FilePathMapping::empty()));
-        let emitter = Box::new(
-            AnnotateSnippetEmitter::new(stderr_destination(ColorConfig::Auto))
-                .sm(Some(Arc::clone(&sm))),
-        );
+        let emitter = Box::new(AnnotateSnippetEmitter {
+            dst: IntoDynSyncSend(stderr_destination(ColorConfig::Auto)),
+            sm: Some(Arc::clone(&sm)),
+            ..
+        });
         let dcx = DiagCtxt::new(emitter);
         ParseSess::with_dcx(dcx, sm)
     }

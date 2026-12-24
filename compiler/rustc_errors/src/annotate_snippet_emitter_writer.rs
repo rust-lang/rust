@@ -16,7 +16,6 @@ use anstream::ColorChoice;
 use rustc_data_structures::sync::IntoDynSyncSend;
 use rustc_error_messages::{DiagArgMap, SpanLabel};
 use rustc_lint_defs::pluralize;
-use rustc_macros::Setters;
 use rustc_span::source_map::SourceMap;
 use rustc_span::{BytePos, FileName, Pos, SourceFile, Span};
 use tracing::debug;
@@ -32,20 +31,18 @@ use crate::{
 };
 
 /// Generates diagnostics using annotate-snippet
-#[derive(Setters)]
 pub struct AnnotateSnippetEmitter {
-    #[setters(skip)]
-    dst: IntoDynSyncSend<Destination>,
-    sm: Option<Arc<SourceMap>>,
-    short_message: bool,
-    ui_testing: bool,
-    ignored_directories_in_source_blocks: Vec<String>,
-    diagnostic_width: Option<usize>,
-    macro_backtrace: bool,
-    track_diagnostics: bool,
-    terminal_url: TerminalUrl,
-    theme: OutputTheme,
-    no_graphics: bool,
+    pub dst: IntoDynSyncSend<Destination>,
+    pub sm: Option<Arc<SourceMap>> = None,
+    pub short_message: bool = false,
+    pub ui_testing: bool = false,
+    pub ignored_directories_in_source_blocks: Vec<String> = Vec::new(),
+    pub diagnostic_width: Option<usize> = None,
+    pub macro_backtrace: bool = false,
+    pub track_diagnostics: bool = false,
+    pub terminal_url: TerminalUrl = TerminalUrl::No,
+    pub theme: OutputTheme = OutputTheme::Ascii,
+    pub no_graphics: bool = false,
 }
 
 impl Debug for AnnotateSnippetEmitter {

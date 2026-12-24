@@ -2,6 +2,7 @@ use std::sync::{Arc, LazyLock};
 use std::{io, mem};
 
 use rustc_data_structures::fx::{FxHashMap, FxHashSet, FxIndexMap};
+use rustc_data_structures::sync::IntoDynSyncSend;
 use rustc_data_structures::unord::UnordSet;
 use rustc_driver::USING_INTERNAL_FEATURES;
 use rustc_errors::TerminalUrl;
@@ -171,16 +172,19 @@ pub(crate) fn new_dcx(
 ) -> rustc_errors::DiagCtxt {
     let emitter: Box<DynEmitter> = match error_format {
         ErrorOutputType::HumanReadable { kind, color_config } => match kind {
-            HumanReadableErrorType { no_graphics, short, unicode } => Box::new(
-                AnnotateSnippetEmitter::new(stderr_destination(color_config))
-                    .sm(source_map.map(|sm| sm as _))
-                    .short_message(short)
-                    .diagnostic_width(diagnostic_width)
-                    .track_diagnostics(unstable_opts.track_diagnostics)
-                    .theme(if unicode { OutputTheme::Unicode } else { OutputTheme::Ascii })
-                    .ui_testing(unstable_opts.ui_testing)
-                    .no_graphics(no_graphics),
-            ),
+            HumanReadableErrorType { no_graphics, short, unicode } => {
+                Box::new(AnnotateSnippetEmitter {
+                    dst: IntoDynSyncSend(stderr_destination(color_config)),
+                    sm: source_map.map(|sm| sm as _),
+                    short_message: short,
+                    diagnostic_width,
+                    track_diagnostics: unstable_opts.track_diagnostics,
+                    theme: if unicode { OutputTheme::Unicode } else { OutputTheme::Ascii },
+                    ui_testing: unstable_opts.ui_testing,
+                    no_graphics,
+                    ..
+                })
+            }
         },
         ErrorOutputType::Json { pretty, json_rendered, color_config } => {
             let source_map = source_map.unwrap_or_else(|| {

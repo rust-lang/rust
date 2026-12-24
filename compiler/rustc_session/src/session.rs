@@ -10,7 +10,7 @@ use std::{env, io};
 use rustc_abi::PackCoroutineLayout;
 use rustc_data_structures::fx::{FxHashMap, FxHashSet, FxIndexSet};
 use rustc_data_structures::profiling::{SelfProfiler, SelfProfilerRef};
-use rustc_data_structures::sync::{AppendOnlyVec, DynSend, DynSync, Lock};
+use rustc_data_structures::sync::{AppendOnlyVec, DynSend, DynSync, IntoDynSyncSend, Lock};
 use rustc_errors::annotate_snippet_emitter_writer::AnnotateSnippetEmitter;
 use rustc_errors::codes::*;
 use rustc_errors::emitter::{DynEmitter, HumanReadableErrorType, OutputTheme, stderr_destination};
@@ -1321,19 +1321,23 @@ fn default_emitter(sopts: &config::Options, source_map: Arc<SourceMap>) -> Box<D
     match sopts.error_format {
         ErrorOutputType::HumanReadable { kind, color_config } => match kind {
             HumanReadableErrorType { no_graphics, short, unicode } => {
-                let emitter = AnnotateSnippetEmitter::new(stderr_destination(color_config))
-                    .sm(source_map)
-                    .short_message(short)
-                    .diagnostic_width(sopts.diagnostic_width)
-                    .macro_backtrace(macro_backtrace)
-                    .track_diagnostics(track_diagnostics)
-                    .terminal_url(terminal_url)
-                    .theme(if unicode { OutputTheme::Unicode } else { OutputTheme::Ascii })
-                    .ignored_directories_in_source_blocks(
-                        sopts.unstable_opts.ignore_directory_in_diagnostics_source_blocks.clone(),
-                    )
-                    .no_graphics(no_graphics);
-                Box::new(emitter.ui_testing(sopts.unstable_opts.ui_testing))
+                let emitter = AnnotateSnippetEmitter {
+                    dst: IntoDynSyncSend(stderr_destination(color_config)),
+                    sm: source_map,
+                    short_message: short,
+                    diagnostic_width: sopts.diagnostic_width,
+                    macro_backtrace,
+                    track_diagnostics,
+                    terminal_url,
+                    theme: if unicode { OutputTheme::Unicode } else { OutputTheme::Ascii },
+                    ignored_directories_in_source_blocks: sopts
+                        .unstable_opts
+                        .ignore_directory_in_diagnostics_source_blocks
+                        .clone(),
+                    no_graphics,
+                    ui_testing: sopts.unstable_opts.ui_testing,
+                };
+                Box::new(emitter)
             }
         },
         ErrorOutputType::Json { pretty, json_rendered, color_config } => Box::new(
@@ -1940,12 +1944,15 @@ impl EarlyDiagCtxt {
 fn mk_emitter(output: ErrorOutputType) -> Box<DynEmitter> {
     let emitter: Box<DynEmitter> = match output {
         ErrorOutputType::HumanReadable { kind, color_config } => match kind {
-            HumanReadableErrorType { no_graphics, short, unicode } => Box::new(
-                AnnotateSnippetEmitter::new(stderr_destination(color_config))
-                    .theme(if unicode { OutputTheme::Unicode } else { OutputTheme::Ascii })
-                    .short_message(short)
-                    .no_graphics(no_graphics),
-            ),
+            HumanReadableErrorType { no_graphics, short, unicode } => {
+                Box::new(AnnotateSnippetEmitter {
+                    dst: IntoDynSyncSend(stderr_destination(color_config)),
+                    theme: if unicode { OutputTheme::Unicode } else { OutputTheme::Ascii },
+                    short_message: short,
+                    no_graphics,
+                    ..
+                })
+            }
         },
         ErrorOutputType::Json { pretty, json_rendered, color_config } => {
             Box::new(JsonEmitter::new(
