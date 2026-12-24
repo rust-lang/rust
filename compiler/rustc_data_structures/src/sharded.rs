@@ -208,6 +208,20 @@ impl<K: Eq + Hash, V> ShardedHashMap<K, V> {
             }
         }
     }
+
+    pub fn insert_unique_non_lock(&mut self, key: K, value: V) {
+        let hash = make_hash(&key);
+        let shard_hash = get_shard_hash(hash);
+
+        let shard = match self {
+            Self::Single(single) => single.get_mut(),
+            Self::Shards(shards) => unsafe {
+                shards.get_unchecked_mut(shard_hash & (SHARDS - 1)).0.get_mut()
+            },
+        };
+
+        shard.insert_unique(hash, (key, value), |(k, _)| make_hash(k));
+    }
 }
 
 impl<K: Eq + Hash + Copy> ShardedHashMap<K, ()> {
