@@ -1058,6 +1058,10 @@ impl<'tcx> TyCtxt<'tcx> {
     /// Like `hir_span()`, but includes the body of items
     /// (instead of just the item header)
     pub fn hir_span_with_body(self, hir_id: HirId) -> Span {
+        if self.fake_derive(hir_id.owner.def_id).is_some() {
+            return self.def_span(hir_id.owner.def_id);
+        }
+
         match self.hir_node(hir_id) {
             Node::Param(param) => param.span,
             Node::Item(item) => item.span,
