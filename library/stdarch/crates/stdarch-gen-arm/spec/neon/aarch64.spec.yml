@@ -52,9 +52,9 @@ enable-fhm: &enable-fhm
 enable-fcma: &enable-fcma
   FnCall: [cfg_attr, [{ FnCall: [not, ['target_arch = "arm"']]}, { FnCall: [target_feature, ['enable = "fcma"']] }]]
 
-# #[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
+# #[stable(feature = "stdarch_neon_fcma", since = "1.102.0")]
 neon-stable-fmca: &neon-stable-fmca
-  FnCall: [stable, ['feature = "stdarch_neon_fcma"', 'since = "CURRENT_RUSTC_VERSION"']]
+  FnCall: [stable, ['feature = "stdarch_neon_fcma"', 'since = "1.102.0"']]
 
 aarch64-crc-stable: &aarch64-crc-stable
   FnCall: [stable, ['feature = "stdarch_aarch64_crc32"', 'since = "1.80.0"']]
