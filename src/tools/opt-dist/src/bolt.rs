@@ -78,6 +78,8 @@ pub fn bolt_optimize(
         .arg(format!("-split-strategy={split_strategy}"))
         // Split as many basic blocks as possible
         .arg("-split-all-cold")
+        // Also split cold blocks and landing pads in functions with unwind/EH tables
+        .arg("-split-eh")
         // Move jump tables to a separate section
         .arg("-jump-tables=move")
         // Fold functions with identical code
