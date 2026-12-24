@@ -98,9 +98,9 @@ impl<'tcx> ConstToPat<'tcx> {
         Box::new(Pat { span: self.span, ty, kind: PatKind::Error(err.emit_err()), extra: None })
     }
 
-    /// Emits the error for a constant of a type that does not derive `PartialEq`,
+    /// Builds the error for a constant of a type that does not derive `PartialEq`,
     /// which therefore cannot be used in a pattern.
-    fn non_structural_err(&self, ty: Ty<'tcx>, adt_def: ty::AdtDef<'tcx>) -> Box<Pat<'tcx>> {
+    fn non_structural_err(&self, ty: Ty<'tcx>, adt_def: ty::AdtDef<'tcx>) -> Diag<'tcx> {
         let span = self.span;
         let tcx = self.tcx;
         // This ADT cannot be used as a constant in patterns.
@@ -123,7 +123,7 @@ impl<'tcx> ConstToPat<'tcx> {
         if possibly_inapplicable_derived_partial_eq && !has_impl {
             let mut err = self.tcx.dcx().create_err(TypeNotPartialEq { span: self.span, ty });
             extend_type_not_partial_eq(self.tcx, self.typing_env, ty, &mut err);
-            return self.mk_err(err, ty);
+            return err;
         }
 
         let (manual_partialeq_impl_span, manual_partialeq_impl_note) =
@@ -221,7 +221,7 @@ impl<'tcx> ConstToPat<'tcx> {
             is_local,
             suggestion,
         };
-        return self.mk_err(tcx.dcx().create_err(err), ty);
+        tcx.dcx().create_err(err)
     }
 
     fn alias_to_pat(&mut self, alias_const: ty::AliasConst<'tcx>, ty: Ty<'tcx>) -> Box<Pat<'tcx>> {
@@ -291,7 +291,7 @@ impl<'tcx> ConstToPat<'tcx> {
                         && !adt_def.is_union()
                         && !self.type_marked_structural(ty)
                     {
-                        return self.non_structural_err(ty, adt_def);
+                        return self.mk_err(self.non_structural_err(ty, adt_def), ty);
                     }
 
                     // The pattern cannot be turned into a valtree.
@@ -360,7 +360,7 @@ impl<'tcx> ConstToPat<'tcx> {
             // Make sure they are eligible to be used in patterns (structural), and if not, emit an
             // error.
             ty::Adt(adt_def, _) if !self.type_marked_structural(ty) => {
-                return self.non_structural_err(ty, adt_def);
+                return self.mk_err(self.non_structural_err(ty, adt_def), ty);
             }
             ty::Adt(adt_def, args) if adt_def.is_enum() => {
                 let (&variant_index, fields) = valtree.to_branch().split_first().unwrap();
