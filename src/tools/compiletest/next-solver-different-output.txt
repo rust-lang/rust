@@ -679,8 +679,8 @@ impl-trait/where-allowed.rs
 implied-bounds/impl-header-unnormalized-types.rs
 implied-bounds/impl-implied-bounds-compatibility-unnormalized.rs
 implied-bounds/impl-implied-bounds-compatibility.rs
-implied-bounds/rpitit-implied-outlives-unreachable.rs#nll
-implied-bounds/rpitit-implied-outlives-unreachable.rs#polonius
+implied-bounds/opaque-implied-outlives-type-test.rs#nll
+implied-bounds/opaque-implied-outlives-type-test.rs#polonius
 indexing/indexing-requires-a-uint.rs
 indexing/point-at-index-for-obligation-failure.rs
 inference/ambiguous_type_parameter.rs

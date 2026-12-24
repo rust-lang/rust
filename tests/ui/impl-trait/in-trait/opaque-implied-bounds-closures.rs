@@ -1,5 +1,12 @@
 //@ edition: 2024
-//@ check-pass
+//@ known-bug: unknown
+//@ revisions: current next
+//@ [next] compile-flags: -Znext-solver=globally
+//@ ignore-compare-mode-next-solver (explicit revisions)
+//@ compile-flags: -Zdeduplicate-diagnostics=yes
+
+// FIXME: Both examples should compile. Checking an opaque's implied bounds
+// inside a closure can impose a stronger requirement on its caller.
 
 // We want to add implied bounds of an opaque's parent to the opaque itself.
 // Unfortunately, this can be problematic when we later lose information that

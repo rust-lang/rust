@@ -3,7 +3,6 @@
 //@ revisions: nll polonius
 //@ [nll] compile-flags: -Zpolonius=off
 //@ [polonius] compile-flags: -Zpolonius=next
-//@ [polonius] known-bug: unknown
 
 // We can have an opaque type where implied bounds in the parent's environment
 // and signature allow the hidden type to implement the necessary trait bounds,
@@ -60,7 +59,7 @@ mod direct {
 
         let reference = cast(type_link, &string);
         drop(string);
-        //[nll]~^ ERROR cannot move out of `string` because it is borrowed
+        //~^ ERROR cannot move out of `string` because it is borrowed
         println!("{reference}");
     }
 }
@@ -87,7 +86,7 @@ mod direct_with_outer_item {
 
         let reference = cast(type_link, &string);
         drop(string);
-        //[nll]~^ ERROR cannot move out of `string` because it is borrowed
+        //~^ ERROR cannot move out of `string` because it is borrowed
         println!("{reference}");
     }
 }
@@ -114,7 +113,7 @@ mod transitive {
 
         let reference = cast(type_link, &string);
         drop(string);
-        //[nll]~^ ERROR cannot move out of `string` because it is borrowed
+        //~^ ERROR cannot move out of `string` because it is borrowed
         println!("{reference}");
     }
 }
@@ -133,7 +132,7 @@ mod explicit_and_implied {
         let string = String::from("hello");
         let opaque = f(&reference, &string);
         drop(string);
-        //[nll]~^ ERROR cannot move out of `string` because it is borrowed
+        //~^ ERROR cannot move out of `string` because it is borrowed
         drop(opaque);
     }
 }
@@ -168,7 +167,7 @@ mod structural_wrapper {
 
         let reference = cast(type_link, &string);
         drop(string);
-        //[nll]~^ ERROR cannot move out of `string` because it is borrowed
+        //~^ ERROR cannot move out of `string` because it is borrowed
         println!("{reference}");
     }
 }
@@ -201,7 +200,7 @@ mod type_outlives_wrapper {
         let wrapper = f(&string);
         let reference = wrapper.1.cast(&string);
         drop(string);
-        //[nll]~^ ERROR cannot move out of `string` because it is borrowed
+        //~^ ERROR cannot move out of `string` because it is borrowed
         println!("{reference}");
     }
 }
@@ -230,9 +229,8 @@ mod rpitit {
         }
 
         let reference = cast(type_link, &string);
-        // FIXME: still unsound with Polonius
         drop(string);
-        //[nll]~^ ERROR cannot move out of `string` because it is borrowed
+        //~^ ERROR cannot move out of `string` because it is borrowed
         println!("{reference}");
     }
 }
@@ -314,7 +312,7 @@ mod projection_outlives {
         let reference = item.get().unwrap();
         drop(item);
         drop(string);
-        //[nll]~^ ERROR cannot move out of `string` because it is borrowed
+        //~^ ERROR cannot move out of `string` because it is borrowed
         println!("{reference}");
     }
 
@@ -332,7 +330,7 @@ mod projection_outlives {
         let reference = item.get().unwrap();
         drop(item);
         drop(string);
-        //[nll]~^ ERROR cannot move out of `string` because it is borrowed
+        //~^ ERROR cannot move out of `string` because it is borrowed
         println!("{reference}");
     }
 }
@@ -384,7 +382,7 @@ mod projection_in_closure {
             // from the borrow of `string` to the trait object.
             let erased = erase(type_link, C::borrow(&string));
             drop(string);
-            //[nll]~^ ERROR cannot move out of `string` because it is borrowed
+            //~^ ERROR cannot move out of `string` because it is borrowed
             println!("{erased}");
         })();
     }

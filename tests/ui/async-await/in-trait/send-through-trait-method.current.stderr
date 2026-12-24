@@ -1,0 +1,14 @@
+error: `T` does not live long enough
+  --> $DIR/send-through-trait-method.rs:27:5
+   |
+LL |     run(value)
+   |     ^^^^^^^^^^
+
+error: `T` does not live long enough
+  --> $DIR/send-through-trait-method.rs:38:5
+   |
+LL |     require_send(recursive(value));
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: aborting due to 2 previous errors
+

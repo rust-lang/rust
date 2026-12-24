@@ -3,8 +3,6 @@
 //@ revisions: nll polonius
 //@ [nll] compile-flags: -Zpolonius=off
 //@ [polonius] compile-flags: -Zpolonius=next
-//@ known-bug: unknown
-// FIXME: this does error, but in the wrong place
 
 // Type inference uses the unreachable call to `make_eraser` to determine the type
 // of `None`. By the time borrowck runs, the call is gone from MIR, so we must
@@ -47,6 +45,7 @@ fn hide_unreachable<'x, C: Family<'x>>(t: C::Item) -> Box<dyn Display + 'x> {
 
     // Using the opaque here must still require `C::Item: 'x`.
     erase(type_link, t)
+    //~^ ERROR the parameter type `C` may not live long enough
 }
 
 fn main() {

@@ -1,0 +1,17 @@
+error[E0309]: the associated type `<C as Connection>::Buffer<'b>` may not live long enough
+  --> $DIR/forward-borrowed-gat.rs:18:58
+   |
+LL |     fn make_row<'a, 'b>(buffer: &'a Self::Buffer<'b>) -> impl Sized + 'a;
+   |                 -- the associated type `<C as Connection>::Buffer<'b>` must be valid for the lifetime `'a` as defined here...
+...
+LL |     fn make_row<'a, 'b>(buffer: &'a Self::Buffer<'b>) -> impl Sized + 'a {
+   |                                                          ^^^^^^^^^^^^^^^ ...so that the type `<C as Connection>::Buffer<'b>` will meet its required lifetime bounds
+   |
+help: consider adding an explicit lifetime bound
+   |
+LL |     fn make_row<'a, 'b>(buffer: &'a Self::Buffer<'b>) -> impl Sized + 'a where <C as Connection>::Buffer<'b>: 'a;
+   |                                                                          +++++++++++++++++++++++++++++++++++++++
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0309`.

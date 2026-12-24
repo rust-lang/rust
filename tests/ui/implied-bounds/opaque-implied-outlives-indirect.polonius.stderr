@@ -1,0 +1,174 @@
+error[E0310]: the parameter type `T` may not live long enough
+  --> $DIR/opaque-implied-outlives-indirect.rs:52:31
+   |
+LL |         T::make(..): Identity<Id = E>,
+   |                               ^^^^^^
+   |                               |
+   |                               the parameter type `T` must be valid for the static lifetime...
+   |                               ...so that the type `T` will meet its required lifetime bounds...
+   |
+note: ...that is required by this bound
+  --> $DIR/opaque-implied-outlives-indirect.rs:23:33
+   |
+LL |     fn make(value: &'a Self) -> impl From<Self> + 'a {
+   |                                 ^^^^^^^^^^^^^^^^^^^^
+help: consider adding an explicit lifetime bound
+   |
+LL |     impl<T: Make<'static> + 'static, E> Wrapper<T, E>
+   |                           +++++++++
+
+error[E0310]: the parameter type `T` may not live long enough
+  --> $DIR/opaque-implied-outlives-indirect.rs:69:31
+   |
+LL |         T::make(..): Identity<Id = E>,
+   |                               ^^^^^^
+   |                               |
+   |                               the parameter type `T` must be valid for the static lifetime...
+   |                               ...so that the type `T` will meet its required lifetime bounds...
+   |
+note: ...that is required by this bound
+  --> $DIR/opaque-implied-outlives-indirect.rs:23:33
+   |
+LL |     fn make(value: &'a Self) -> impl From<Self> + 'a {
+   |                                 ^^^^^^^^^^^^^^^^^^^^
+help: consider adding an explicit lifetime bound
+   |
+LL |     impl<T: Make<'static> + 'static, E> Erase for Wrapper<T, E>
+   |                           +++++++++
+
+error[E0310]: the parameter type `T` may not live long enough
+  --> $DIR/opaque-implied-outlives-indirect.rs:89:31
+   |
+LL |         T::make(..): Identity<Id = E>,
+   |                               ^^^^^^
+   |                               |
+   |                               the parameter type `T` must be valid for the static lifetime...
+   |                               ...so that the type `T` will meet its required lifetime bounds...
+   |
+note: ...that is required by this bound
+  --> $DIR/opaque-implied-outlives-indirect.rs:23:33
+   |
+LL |     fn make(value: &'a Self) -> impl From<Self> + 'a {
+   |                                 ^^^^^^^^^^^^^^^^^^^^
+help: consider adding an explicit lifetime bound
+   |
+LL |     impl<T: Make<'static> + 'static, E> Erase for T
+   |                           +++++++++
+
+error[E0310]: the parameter type `T` may not live long enough
+  --> $DIR/opaque-implied-outlives-indirect.rs:52:31
+   |
+LL |         T::make(..): Identity<Id = E>,
+   |                               ^^^^^^
+   |                               |
+   |                               the parameter type `T` must be valid for the static lifetime...
+   |                               ...so that the type `T` will meet its required lifetime bounds...
+   |
+note: ...that is required by this bound
+  --> $DIR/opaque-implied-outlives-indirect.rs:23:33
+   |
+LL |     fn make(value: &'a Self) -> impl From<Self> + 'a {
+   |                                 ^^^^^^^^^^^^^^^^^^^^
+   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
+help: consider adding an explicit lifetime bound
+   |
+LL |     impl<T: Make<'static> + 'static, E> Wrapper<T, E>
+   |                           +++++++++
+
+error[E0310]: the parameter type `T` may not live long enough
+  --> $DIR/opaque-implied-outlives-indirect.rs:69:31
+   |
+LL |         T::make(..): Identity<Id = E>,
+   |                               ^^^^^^
+   |                               |
+   |                               the parameter type `T` must be valid for the static lifetime...
+   |                               ...so that the type `T` will meet its required lifetime bounds...
+   |
+note: ...that is required by this bound
+  --> $DIR/opaque-implied-outlives-indirect.rs:23:33
+   |
+LL |     fn make(value: &'a Self) -> impl From<Self> + 'a {
+   |                                 ^^^^^^^^^^^^^^^^^^^^
+   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
+help: consider adding an explicit lifetime bound
+   |
+LL |     impl<T: Make<'static> + 'static, E> Erase for Wrapper<T, E>
+   |                           +++++++++
+
+error[E0310]: the parameter type `T` may not live long enough
+  --> $DIR/opaque-implied-outlives-indirect.rs:89:31
+   |
+LL |         T::make(..): Identity<Id = E>,
+   |                               ^^^^^^
+   |                               |
+   |                               the parameter type `T` must be valid for the static lifetime...
+   |                               ...so that the type `T` will meet its required lifetime bounds...
+   |
+note: ...that is required by this bound
+  --> $DIR/opaque-implied-outlives-indirect.rs:23:33
+   |
+LL |     fn make(value: &'a Self) -> impl From<Self> + 'a {
+   |                                 ^^^^^^^^^^^^^^^^^^^^
+   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
+help: consider adding an explicit lifetime bound
+   |
+LL |     impl<T: Make<'static> + 'static, E> Erase for T
+   |                           +++++++++
+
+error[E0521]: borrowed data escapes outside of function
+  --> $DIR/opaque-implied-outlives-indirect.rs:60:9
+   |
+LL |     pub fn hide(value: &String) -> Box<dyn Empty> {
+   |                 -----  - let's call the lifetime of this reference `'1`
+   |                 |
+   |                 `value` is only valid in the function body
+LL |         // `E` occurs in `Wrapper<T, E>::ERASE` but not in the function pointer type.
+LL |         Wrapper::ERASE(value)
+   |         ^^^^^^^^^^^^^^^^^^^^^
+   |         |
+   |         `value` escapes the function body here
+   |         argument requires that `'1` must outlive `'static`
+
+error: lifetime may not live long enough
+  --> $DIR/opaque-implied-outlives-indirect.rs:79:35
+   |
+LL |     pub fn hide(value: &String) -> Box<dyn Empty> {
+   |                        - let's call the lifetime of this reference `'1`
+LL |         // The aggregate carries `E`. The call through the trait object doesn't.
+LL |         let wrapper: &dyn Erase = &Wrapper { value, marker: PhantomData };
+   |                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ coercion requires that `'1` must outlive `'static`
+   |
+help: to declare that the trait object captures data from argument `value`, you can add an explicit `'_` lifetime bound
+   |
+LL |     pub fn hide(value: &String) -> Box<dyn Empty + '_> {
+   |                                                  ++++
+
+error[E0521]: borrowed data escapes outside of function
+  --> $DIR/opaque-implied-outlives-indirect.rs:99:9
+   |
+LL |     pub fn hide(value: &String) -> Box<dyn Empty> {
+   |                 -----  - let's call the lifetime of this reference `'1`
+   |                 |
+   |                 `value` is only valid in the function body
+LL |         // Only impl selection mentions `E`. The callee is `<&String as Erase>::erase`.
+LL |         value.erase()
+   |         ^^^^^^^^^^^^^
+   |         |
+   |         `value` escapes the function body here
+   |         argument requires that `'1` must outlive `'static`
+   |
+note: `'static` lifetime requirement from `blanket_impl::<impl Erase for T>::erase` introduced here
+  --> $DIR/opaque-implied-outlives-indirect.rs:90:22
+   |
+LL |     impl<T: Make<'static>, E> Erase for T
+...
+LL |         E: From<T> + 'static,
+   |                      ^^^^^^^ lifetime requirement introduced here
+LL |     {
+LL |         fn erase(&self) -> Box<dyn Empty> {
+   |
+
+error: aborting due to 9 previous errors
+
+Some errors have detailed explanations: E0310, E0521.
+For more information about an error, try `rustc --explain E0310`.

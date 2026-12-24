@@ -3,7 +3,6 @@
 //@ ignore-compare-mode-polonius (explicit revisions)
 //@ [nll] compile-flags: -Zpolonius=off
 //@ [polonius] compile-flags: -Zpolonius=next
-//@ check-pass
 //@ known-bug: #142239
 
 // In opaque-implied-outlives-type-test.rs, the opaque is a generic argument
@@ -125,6 +124,7 @@ mod free_fn {
 
     pub fn hide(value: &String) -> Box<dyn Empty> {
         // `None` lets us infer the argument type of `make` without constructing it.
+        // FIXME: still unsound. This coercion should require `value: &'static String`.
         let wrapper: &dyn Erase = &(value, make, None);
         wrapper.erase()
     }

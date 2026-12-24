@@ -1,17 +1,16 @@
-error[E0309]: the associated type `<Self as Family<'x>>::Item` may not live long enough
-  --> $DIR/rpitit-implied-outlives-unreachable.rs:30:54
+error[E0309]: the parameter type `C` may not live long enough
+  --> $DIR/rpitit-implied-outlives-unreachable.rs:47:5
    |
-LL |     fn make_eraser<'a>(_: Option<&'a Self::Item>) -> impl Erase<'a, Self::Item> {}
-   |                    --                                ^^^^^^^^^^^^^^^^^^^^^^^^^^
-   |                    |                                 |
-   |                    |                                 ...so that the type `<Self as Family<'x>>::Item` will meet its required lifetime bounds...
-   |                    |                                 ...that is required by this bound
-   |                    the associated type `<Self as Family<'x>>::Item` must be valid for the lifetime `'a` as defined here...
+LL | fn hide_unreachable<'x, C: Family<'x>>(t: C::Item) -> Box<dyn Display + 'x> {
+   |                     -- the parameter type `C` must be valid for the lifetime `'x` as defined here...
+...
+LL |     erase(type_link, t)
+   |     ^^^^^^^^^^^^^^^^^^^ ...so that the type `C` will meet its required lifetime bounds
    |
 help: consider adding an explicit lifetime bound
    |
-LL |     fn make_eraser<'a>(_: Option<&'a Self::Item>) -> impl Erase<'a, Self::Item> where <Self as Family<'x>>::Item: 'a {}
-   |                                                                                 ++++++++++++++++++++++++++++++++++++
+LL | fn hide_unreachable<'x, C: Family<'x> + 'x>(t: C::Item) -> Box<dyn Display + 'x> {
+   |                                       ++++
 
 error: aborting due to 1 previous error
 
