@@ -39,3 +39,7 @@ pub struct Ordinary;
 
 #[derive_const(Clone)]
 pub struct NotConst(pub Ordinary); //~ ERROR E0277
+
+#[repr(packed)]
+#[derive(Debug)]
+pub struct Packed<T>(pub T); //~ ERROR E0277

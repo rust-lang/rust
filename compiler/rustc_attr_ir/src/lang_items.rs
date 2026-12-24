@@ -350,6 +350,13 @@ language_item_table! {
     BeginPanic,              sym::begin_panic,         begin_panic_fn,             Target::Fn,             GenericRequirement::None;
 
     Formatter,               sym::Formatter,           formatter,                  Target::Struct,         GenericRequirement::Exact(1);
+    FormatterWriteStr,       sym::formatter_write_str,         formatter_write_str,         Target::Method(MethodKind::Inherent), GenericRequirement::None;
+    DebugStructField1Finish, sym::debug_struct_field1_finish,  debug_struct_field1_finish,  Target::Method(MethodKind::Inherent), GenericRequirement::None;
+    DebugStructField2Finish, sym::debug_struct_field2_finish,  debug_struct_field2_finish,  Target::Method(MethodKind::Inherent), GenericRequirement::None;
+    DebugStructField3Finish, sym::debug_struct_field3_finish,  debug_struct_field3_finish,  Target::Method(MethodKind::Inherent), GenericRequirement::None;
+    DebugStructField4Finish, sym::debug_struct_field4_finish,  debug_struct_field4_finish,  Target::Method(MethodKind::Inherent), GenericRequirement::None;
+    DebugStructField5Finish, sym::debug_struct_field5_finish,  debug_struct_field5_finish,  Target::Method(MethodKind::Inherent), GenericRequirement::None;
+    DebugStructFieldsFinish, sym::debug_struct_fields_finish,  debug_struct_fields_finish,  Target::Method(MethodKind::Inherent), GenericRequirement::None;
     FmtResult,               sym::FmtResult,           fmt_result,                 Target::TyAlias,        GenericRequirement::Exact(0);
 
     // Lang items needed for `format_args!()`.

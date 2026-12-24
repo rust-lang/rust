@@ -28,6 +28,7 @@ fn cross_crate_inlinable(tcx: TyCtxt<'_>, def_id: LocalDefId) -> bool {
     // This just reproduces the logic from Instance::requires_inline.
     match tcx.def_kind(def_id) {
         DefKind::Ctor(..) | DefKind::SyntheticCoroutineBody => return true,
+        DefKind::AssocFn if tcx.fake_derive_method(def_id).is_some() => return true,
         DefKind::Fn | DefKind::AssocFn | DefKind::Closure => {}
         _ => return false,
     }

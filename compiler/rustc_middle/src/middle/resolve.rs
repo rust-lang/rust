@@ -231,12 +231,14 @@ pub struct FakeDeriveImpl {
     pub method: Option<DefId>,
     pub is_const: bool,
     pub trivial_clone: bool,
+    pub default_variant: Option<LocalDefId>,
 }
 
 #[derive(Clone, Copy, Debug, StableHash)]
 pub struct FakeDeriveMethod {
     pub impl_id: LocalDefId,
     pub trait_method_id: DefId,
+    pub ord_cmp: Option<DefId>,
     pub trait_kind: FakeDeriveTrait,
 }
 

@@ -2174,6 +2174,7 @@ impl<'a> Formatter<'a> {
     /// assert_eq!(format!("{Foo:0>8}"), "Foo");
     /// ```
     #[stable(feature = "rust1", since = "1.0.0")]
+    #[lang = "formatter_write_str"]
     pub fn write_str(&mut self, data: &str) -> Result {
         self.buf.write_str(data)
     }
@@ -2574,6 +2575,7 @@ impl<'a> Formatter<'a> {
     /// faster for 1 field.
     #[doc(hidden)]
     #[unstable(feature = "fmt_helpers_for_derive", issue = "none")]
+    #[lang = "debug_struct_field1_finish"]
     pub fn debug_struct_field1_finish<'b>(&'b mut self, names: &str, value1: &dyn Debug) -> Result {
         self.debug_struct_fields_finish(names, &[value1])
     }
@@ -2583,6 +2585,7 @@ impl<'a> Formatter<'a> {
     /// faster for 2 fields.
     #[doc(hidden)]
     #[unstable(feature = "fmt_helpers_for_derive", issue = "none")]
+    #[lang = "debug_struct_field2_finish"]
     pub fn debug_struct_field2_finish<'b>(
         &'b mut self,
         names: &str,
@@ -2597,6 +2600,7 @@ impl<'a> Formatter<'a> {
     /// faster for 3 fields.
     #[doc(hidden)]
     #[unstable(feature = "fmt_helpers_for_derive", issue = "none")]
+    #[lang = "debug_struct_field3_finish"]
     pub fn debug_struct_field3_finish<'b>(
         &'b mut self,
         names: &str,
@@ -2612,6 +2616,7 @@ impl<'a> Formatter<'a> {
     /// faster for 4 fields.
     #[doc(hidden)]
     #[unstable(feature = "fmt_helpers_for_derive", issue = "none")]
+    #[lang = "debug_struct_field4_finish"]
     pub fn debug_struct_field4_finish<'b>(
         &'b mut self,
         names: &str,
@@ -2628,6 +2633,7 @@ impl<'a> Formatter<'a> {
     /// faster for 5 fields.
     #[doc(hidden)]
     #[unstable(feature = "fmt_helpers_for_derive", issue = "none")]
+    #[lang = "debug_struct_field5_finish"]
     pub fn debug_struct_field5_finish<'b>(
         &'b mut self,
         names: &str,
@@ -2645,6 +2651,7 @@ impl<'a> Formatter<'a> {
     /// Field names should be separated by space.
     #[doc(hidden)]
     #[unstable(feature = "fmt_helpers_for_derive", issue = "none")]
+    #[lang = "debug_struct_fields_finish"]
     pub fn debug_struct_fields_finish<'b>(
         &'b mut self,
         names: &str,

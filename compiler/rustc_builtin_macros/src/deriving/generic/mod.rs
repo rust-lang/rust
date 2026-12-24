@@ -256,7 +256,7 @@ impl<'a> TraitDef<'a> {
         let methods;
         let (ident, generics) = match &item.kind {
             ast::ItemKind::Union(..) if !self.supports_unions => {
-                cx.dcx().emit_err(diagnostics::DeriveUnion { span });
+                cx.dcx().emit_err(rustc_expand::DeriveUnion { span });
                 return;
             }
             ast::ItemKind::Struct(ident, generics, struct_def)

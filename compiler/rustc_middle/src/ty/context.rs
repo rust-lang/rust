@@ -1293,6 +1293,7 @@ impl<'tcx> TyCtxt<'tcx> {
         let def_id = def_id.into();
         match self.def_kind(def_id) {
             DefKind::SyntheticCoroutineBody => true,
+            DefKind::AssocFn => self.fake_derive_method(def_id).is_some(),
             DefKind::Const | DefKind::AssocConst => self.const_of_item(def_id).is_some(),
             _ => false,
         }

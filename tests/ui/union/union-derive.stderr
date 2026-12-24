@@ -34,5 +34,11 @@ error: this trait cannot be derived for unions
 LL |     Debug,
    |     ^^^^^
 
-error: aborting due to 6 previous errors
+error: this trait cannot be derived for unions
+  --> $DIR/union-derive.rs:10:5
+   |
+LL |     Eq,
+   |     ^^
+
+error: aborting due to 7 previous errors
 

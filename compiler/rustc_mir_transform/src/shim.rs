@@ -25,6 +25,7 @@ use crate::{
 };
 
 mod async_destructor_ctor;
+pub(crate) mod derive;
 
 pub(super) fn provide(providers: &mut Providers) {
     providers.mir_shims = |tcx, shim| tcx.arena.alloc(make_shim(tcx, shim));
@@ -388,6 +389,18 @@ fn new_body<'tcx>(
     arg_count: usize,
     span: Span,
 ) -> Body<'tcx> {
+    let mut body = runtime_body(source, basic_blocks, local_decls, arg_count, span);
+    body.set_required_consts(Vec::new());
+    body
+}
+
+fn runtime_body<'tcx>(
+    source: MirSource<'tcx>,
+    basic_blocks: IndexVec<BasicBlock, BasicBlockData<'tcx>>,
+    local_decls: IndexVec<Local, LocalDecl<'tcx>>,
+    arg_count: usize,
+    span: Span,
+) -> Body<'tcx> {
     let mut body = Body::new(
         source,
         basic_blocks,
@@ -410,8 +423,6 @@ fn new_body<'tcx>(
         // FIXME(compiler-errors): is this correct?
         None,
     );
-    // Shims do not directly mention any consts.
-    body.set_required_consts(Vec::new());
     // We don't do any analysis on shims.
     body.phase = MirPhase::Runtime(RuntimePhase::Initial);
     body

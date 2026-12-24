@@ -647,19 +647,45 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             },
             _ => return None,
         };
-        // Match the simple clone body in expand_derive_clone.
-        let trivial_clone = match &item.kind {
+        let (trivial_clone, use_ord) = match &item.kind {
             ast::ItemKind::Struct(_, generics, _) | ast::ItemKind::Enum(_, generics, _) => {
-                self.has_derive_copy(expansion)
-                    && !generics
-                        .params
-                        .iter()
-                        .any(|p| matches!(p.kind, ast::GenericParamKind::Type { .. }))
+                let no_type_params = !generics
+                    .params
+                    .iter()
+                    .any(|p| matches!(p.kind, ast::GenericParamKind::Type { .. }));
+                (
+                    no_type_params && self.has_derive_copy(expansion),
+                    no_type_params && self.has_derive_ord(expansion),
+                )
             }
-            ast::ItemKind::Union(..) => true,
+            ast::ItemKind::Union(..) => (true, false),
             _ => return None,
         };
-        Some(DeriveTarget { adt: self.owner_def_id(item.id), trivial_clone })
+        let default_variant = if let ast::ItemKind::Enum(_, _, def) = &item.kind {
+            let mut defaults =
+                def.variants.iter().filter(|v| ast::attr::contains_name(&v.attrs, kw::Default));
+            defaults.next().and_then(|v| {
+                let valid = match &v.data {
+                    ast::VariantData::Unit(..) => true,
+                    ast::VariantData::Struct { fields, .. } => {
+                        !fields.is_empty() && fields.iter().all(|f| f.default_value().is_some())
+                    }
+                    _ => false,
+                };
+                (valid
+                    && defaults.next().is_none()
+                    && !ast::attr::contains_name(&v.attrs, sym::non_exhaustive))
+                .then(|| self.child_def_id(item.id, v.id))
+            })
+        } else {
+            None
+        };
+        Some(DeriveTarget {
+            adt: self.owner_def_id(item.id),
+            trivial_clone,
+            use_ord,
+            default_variant,
+        })
     }
 
     fn create_fake_derive_defs(
@@ -681,6 +707,21 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             sym::PartialEq => FakeDeriveTrait::PartialEq,
             _ => return false,
         };
+        match self.tcx.def_kind(target.adt) {
+            DefKind::Union
+                if !matches!(trait_kind, FakeDeriveTrait::Copy | FakeDeriveTrait::Clone) =>
+            {
+                let span = invoc_id.expn_data().call_site;
+                self.dcx().emit_err(rustc_expand::DeriveUnion { span });
+                return true;
+            }
+            DefKind::Enum
+                if trait_kind == FakeDeriveTrait::Default && target.default_variant.is_none() =>
+            {
+                return false;
+            }
+            _ => {}
+        }
         if trait_kind == FakeDeriveTrait::PartialEq {
             self.create_fake_derive_impl(
                 invoc_id,

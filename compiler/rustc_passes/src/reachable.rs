@@ -497,6 +497,11 @@ fn reachable_set(tcx: TyCtxt<'_>, (): ()) -> LocalDefIdSet {
             check_item(tcx, id, &mut reachable_context.worklist, effective_visibilities);
         }
 
+        reachable_context.reachable_symbols.extend(
+            tcx.local_fake_derive_impls_data()
+                .filter_map(|(_, data)| data.method.map(|id| id.expect_local())),
+        );
+
         for id in crate_items.impl_items() {
             if has_custom_linkage(tcx, id.owner_id.def_id) {
                 reachable_context.worklist.push(id.owner_id.def_id);

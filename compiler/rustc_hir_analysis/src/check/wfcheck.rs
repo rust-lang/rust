@@ -277,7 +277,10 @@ fn check_fake_derive<'tcx>(
                 }
                 let cause = ObligationCause::misc(tcx.def_span(field.did), data.adt);
                 let ty = ocx.normalize(&cause, param_env, field.ty(tcx, args));
-                if adt.repr().packed() && !data.trivial_clone && data.trait_kind != Eq {
+                if adt.repr().packed()
+                    && !data.trivial_clone
+                    && !matches!(data.trait_kind, Default | Eq)
+                {
                     ocx.register_bound(
                         cause.clone(),
                         param_env,

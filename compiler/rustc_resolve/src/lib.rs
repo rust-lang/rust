@@ -1369,6 +1369,8 @@ impl ExternPreludeEntry<'_> {
 struct DeriveTarget {
     adt: LocalDefId,
     trivial_clone: bool,
+    use_ord: bool,
+    default_variant: Option<LocalDefId>,
 }
 
 struct PendingDeriveImpl<'tcx> {
@@ -2836,15 +2838,30 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             })
             .collect::<Box<_>>();
 
-        self.fake_derive_impls = std::mem::take(&mut self.pending_derive_impls)
+        let pending = std::mem::take(&mut self.pending_derive_impls);
+        let mut ord_methods = LocalDefIdMap::default();
+        for derive in &pending {
+            if derive.trait_kind == FakeDeriveTrait::Ord
+                && let Some(method) = derive.method
+            {
+                ord_methods.insert(derive.target.adt, method.def_id().to_def_id());
+            }
+        }
+
+        self.fake_derive_impls = pending
             .into_iter()
             .filter_map(|PendingDeriveImpl { impl_feed, method, target, trait_kind, is_const }| {
                 let (trait_id, trait_method) = trait_data[trait_kind as usize]?;
-
+                let ord_cmp = if trait_kind == FakeDeriveTrait::PartialOrd && target.use_ord {
+                    ord_methods.get(&target.adt).copied()
+                } else {
+                    None
+                };
                 let method = method.zip(trait_method).map(|(feed, trait_method_id)| {
                     feed.fake_derive(Some(FakeDerive::Method(FakeDeriveMethod {
                         impl_id: impl_feed.def_id(),
                         trait_method_id,
+                        ord_cmp,
                         trait_kind,
                     })));
                     feed.def_id().to_def_id()
@@ -2856,6 +2873,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                     trait_id,
                     method,
                     is_const,
+                    default_variant: target.default_variant,
                     trivial_clone: trait_kind == FakeDeriveTrait::Clone && target.trivial_clone,
                 })));
 
