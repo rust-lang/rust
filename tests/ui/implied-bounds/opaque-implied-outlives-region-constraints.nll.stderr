@@ -1,0 +1,194 @@
+error[E0505]: cannot move out of `string` because it is borrowed
+  --> $DIR/opaque-implied-outlives-region-constraints.rs:62:14
+   |
+LL |         let string = String::from("hello");
+   |             ------ binding `string` declared here
+...
+LL |         let reference = cast(type_link, &string);
+   |                                         ------- borrow of `string` occurs here
+LL |         drop(string);
+   |              ^^^^^^ move out of `string` occurs here
+LL |
+LL |         println!("{reference}");
+   |                    --------- borrow later used here
+   |
+help: consider cloning the value if the performance cost is acceptable
+   |
+LL |         let reference = cast(type_link, &string.clone());
+   |                                                ++++++++
+
+error[E0505]: cannot move out of `string` because it is borrowed
+  --> $DIR/opaque-implied-outlives-region-constraints.rs:89:14
+   |
+LL |         let string = String::from("hello");
+   |             ------ binding `string` declared here
+...
+LL |         let reference = cast(type_link, &string);
+   |                                         ------- borrow of `string` occurs here
+LL |         drop(string);
+   |              ^^^^^^ move out of `string` occurs here
+...
+LL |     }
+   |     - borrow might be used here, when `item` is dropped and runs the destructor for type `impl Tr<'_, '_>`
+   |
+help: consider cloning the value if the performance cost is acceptable
+   |
+LL |         let reference = cast(type_link, &string.clone());
+   |                                                ++++++++
+
+error[E0505]: cannot move out of `string` because it is borrowed
+  --> $DIR/opaque-implied-outlives-region-constraints.rs:116:14
+   |
+LL |         let string = String::from("hello");
+   |             ------ binding `string` declared here
+...
+LL |         let reference = cast(type_link, &string);
+   |                                         ------- borrow of `string` occurs here
+LL |         drop(string);
+   |              ^^^^^^ move out of `string` occurs here
+LL |
+LL |         println!("{reference}");
+   |                    --------- borrow later used here
+   |
+help: consider cloning the value if the performance cost is acceptable
+   |
+LL |         let reference = cast(type_link, &string.clone());
+   |                                                ++++++++
+
+error[E0505]: cannot move out of `string` because it is borrowed
+  --> $DIR/opaque-implied-outlives-region-constraints.rs:135:14
+   |
+LL |         let string = String::from("hello");
+   |             ------ binding `string` declared here
+LL |         let opaque = f(&reference, &string);
+   |                                    ------- borrow of `string` occurs here
+LL |         drop(string);
+   |              ^^^^^^ move out of `string` occurs here
+LL |
+LL |         drop(opaque);
+   |              ------ borrow later used here
+   |
+help: consider cloning the value if the performance cost is acceptable
+   |
+LL |         let opaque = f(&reference, &string.clone());
+   |                                           ++++++++
+
+error[E0505]: cannot move out of `string` because it is borrowed
+  --> $DIR/opaque-implied-outlives-region-constraints.rs:170:14
+   |
+LL |         let string = String::from("hello");
+   |             ------ binding `string` declared here
+...
+LL |         let reference = cast(type_link, &string);
+   |                                         ------- borrow of `string` occurs here
+LL |         drop(string);
+   |              ^^^^^^ move out of `string` occurs here
+LL |
+LL |         println!("{reference}");
+   |                    --------- borrow later used here
+   |
+help: consider cloning the value if the performance cost is acceptable
+   |
+LL |         let reference = cast(type_link, &string.clone());
+   |                                                ++++++++
+
+error[E0505]: cannot move out of `string` because it is borrowed
+  --> $DIR/opaque-implied-outlives-region-constraints.rs:203:14
+   |
+LL |         let string = String::from("hello");
+   |             ------ binding `string` declared here
+LL |         let wrapper = f(&string);
+   |                         ------- borrow of `string` occurs here
+LL |         let reference = wrapper.1.cast(&string);
+LL |         drop(string);
+   |              ^^^^^^ move out of `string` occurs here
+...
+LL |     }
+   |     - borrow might be used here, when `wrapper` is dropped and runs the destructor for type `type_outlives_wrapper::Wrapper<'_, impl type_outlives_wrapper::Tr<'_>>`
+   |
+help: consider cloning the value if the performance cost is acceptable
+   |
+LL |         let wrapper = f(&string.clone());
+   |                                ++++++++
+
+error[E0505]: cannot move out of `string` because it is borrowed
+  --> $DIR/opaque-implied-outlives-region-constraints.rs:233:14
+   |
+LL |         let string = String::from("hello");
+   |             ------ binding `string` declared here
+...
+LL |         let reference = cast(type_link, &string);
+   |                                         ------- borrow of `string` occurs here
+LL |         drop(string);
+   |              ^^^^^^ move out of `string` occurs here
+LL |
+LL |         println!("{reference}");
+   |                    --------- borrow later used here
+   |
+help: consider cloning the value if the performance cost is acceptable
+   |
+LL |         let reference = cast(type_link, &string.clone());
+   |                                                ++++++++
+
+error[E0505]: cannot move out of `string` because it is borrowed
+  --> $DIR/opaque-implied-outlives-region-constraints.rs:315:14
+   |
+LL |         let string = String::from("hello");
+   |             ------ binding `string` declared here
+...
+LL |         item.set(&string);
+   |                  ------- borrow of `string` occurs here
+...
+LL |         drop(string);
+   |              ^^^^^^ move out of `string` occurs here
+LL |
+LL |         println!("{reference}");
+   |                    --------- borrow later used here
+   |
+help: consider cloning the value if the performance cost is acceptable
+   |
+LL |         item.set(&string.clone());
+   |                         ++++++++
+
+error[E0505]: cannot move out of `string` because it is borrowed
+  --> $DIR/opaque-implied-outlives-region-constraints.rs:333:14
+   |
+LL |         let string = String::from("hello");
+   |             ------ binding `string` declared here
+...
+LL |         item.set(&string);
+   |                  ------- borrow of `string` occurs here
+...
+LL |         drop(string);
+   |              ^^^^^^ move out of `string` occurs here
+LL |
+LL |         println!("{reference}");
+   |                    --------- borrow later used here
+   |
+help: consider cloning the value if the performance cost is acceptable
+   |
+LL |         item.set(&string.clone());
+   |                         ++++++++
+
+error[E0505]: cannot move out of `string` because it is borrowed
+  --> $DIR/opaque-implied-outlives-region-constraints.rs:385:18
+   |
+LL |             let string = String::from("hello");
+   |                 ------ binding `string` declared here
+...
+LL |             let erased = erase(type_link, C::borrow(&string));
+   |                                                     ------- borrow of `string` occurs here
+LL |             drop(string);
+   |                  ^^^^^^ move out of `string` occurs here
+LL |
+LL |             println!("{erased}");
+   |                        ------ borrow later used here
+   |
+help: consider cloning the value if the performance cost is acceptable
+   |
+LL |             let erased = erase(type_link, C::borrow(&string.clone()));
+   |                                                            ++++++++
+
+error: aborting due to 10 previous errors
+
+For more information about this error, try `rustc --explain E0505`.
