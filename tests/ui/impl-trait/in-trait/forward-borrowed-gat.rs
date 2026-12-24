@@ -1,5 +1,4 @@
-//@ known-bug: #167806
-//@ compile-flags: -Zdeduplicate-diagnostics=yes
+//@ check-pass
 //@ edition: 2024
 
 // Regression test for #167806 (Diesel). The argument implies

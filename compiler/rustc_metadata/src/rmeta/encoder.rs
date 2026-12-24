@@ -1705,6 +1705,8 @@ impl<'tcx> EncodeContext<'tcx> {
                 self.encode_explicit_item_bounds(local_id);
                 self.encode_explicit_item_self_bounds(local_id);
                 self.table_writer().opaque_ty_origin(local_id, tcx.opaque_ty_origin(def_id));
+                self.table_writer()
+                    .opaque_inferred_outlives_of(local_id, tcx.opaque_inferred_outlives_of(def_id));
                 self.encode_precise_capturing_args(local_id);
                 if tcx.is_conditionally_const(def_id) {
                     self.table_writer().explicit_implied_const_bounds(

@@ -1,0 +1,65 @@
+error[E0311]: the associated type `<Self as Ops>::Set` may not live long enough
+  --> $DIR/opaque-implied-bounds-closures.rs:30:9
+   |
+LL |     fn run<S: Sets<Set = Self::Set>>(&self, sets: &mut S) -> impl Sized {
+   |                                                   ------ the associated type `<Self as Ops>::Set` must be valid for the anonymous lifetime defined here...
+...
+LL |         batch(sets, |set| self.fetch(set))
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ ...so that the type `<Self as Ops>::Set` will meet its required lifetime bounds
+   |
+help: consider adding an explicit lifetime bound
+   |
+LL |     fn run<'a, S: Sets<Set = Self::Set>>(&self, sets: &'a mut S) -> impl Sized where <Self as Ops>::Set: 'a {
+   |            +++                                         ++                      ++++++++++++++++++++++++++++
+
+error[E0311]: the associated type `<Self as Ops>::Set` may not live long enough
+  --> $DIR/opaque-implied-bounds-closures.rs:30:9
+   |
+LL |     fn run<S: Sets<Set = Self::Set>>(&self, sets: &mut S) -> impl Sized {
+   |                                                   ------ the associated type `<Self as Ops>::Set` must be valid for the anonymous lifetime defined here...
+...
+LL |         batch(sets, |set| self.fetch(set))
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ ...so that the type `<Self as Ops>::Set` will meet its required lifetime bounds
+   |
+   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
+help: consider adding an explicit lifetime bound
+   |
+LL |     fn run<'a, S: Sets<Set = Self::Set>>(&self, sets: &'a mut S) -> impl Sized where <Self as Ops>::Set: 'a {
+   |            +++                                         ++                      ++++++++++++++++++++++++++++
+
+error[E0311]: the parameter type `C` may not live long enough
+  --> $DIR/opaque-implied-bounds-closures.rs:47:30
+   |
+LL |     iter: &C::Iter,
+   |           -------- the parameter type `C` must be valid for the anonymous lifetime defined here...
+...
+LL |     chunk.pull(iter).map(|x| x.cloned())
+   |                              ^^^^^^^^^^ ...so that the type `C` will meet its required lifetime bounds
+   |
+help: consider adding an explicit lifetime bound
+   |
+LL ~ fn cloned<'a, C: Chunk<&'static ()> + 'a>(
+LL |     chunk: &mut C,
+LL ~     iter: &'a C::Iter,
+   |
+
+error[E0311]: the parameter type `C` may not live long enough
+  --> $DIR/opaque-implied-bounds-closures.rs:47:30
+   |
+LL |     iter: &C::Iter,
+   |           -------- the parameter type `C` must be valid for the anonymous lifetime defined here...
+...
+LL |     chunk.pull(iter).map(|x| x.cloned())
+   |                              ^^^^^^^^^^ ...so that the type `C` will meet its required lifetime bounds
+   |
+   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
+help: consider adding an explicit lifetime bound
+   |
+LL ~ fn cloned<'a, C: Chunk<&'static ()> + 'a>(
+LL |     chunk: &mut C,
+LL ~     iter: &'a C::Iter,
+   |
+
+error: aborting due to 4 previous errors
+
+For more information about this error, try `rustc --explain E0311`.

@@ -3,7 +3,7 @@
 //!
 //! Regression test for <https://github.com/rust-lang/rust/issues/167829>.
 
-//@ known-bug: #167829
+//@ check-pass
 //@ edition: 2024
 
 trait TakesRef<Param> {

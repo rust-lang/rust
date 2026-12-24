@@ -1,9 +1,5 @@
 //@ edition: 2024
 //@ known-bug: unknown
-//@ revisions: current next
-//@ [next] compile-flags: -Znext-solver=globally
-//@ ignore-compare-mode-next-solver (explicit revisions)
-//@ compile-flags: -Zdeduplicate-diagnostics=yes
 
 // FIXME: Both examples should compile. Checking an opaque's implied bounds
 // inside a closure can impose a stronger requirement on its caller.

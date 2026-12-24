@@ -1,5 +1,5 @@
 //@ edition: 2024
-//@ known-bug: #167796, #167828
+//@ check-pass
 //@ revisions: current next
 //@ [current] compile-flags: -Znext-solver=coherence
 //@ [next] compile-flags: -Znext-solver=globally
