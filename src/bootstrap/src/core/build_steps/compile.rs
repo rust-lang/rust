@@ -38,7 +38,7 @@ use crate::utils::build_stamp;
 use crate::utils::build_stamp::BuildStamp;
 use crate::utils::exec::command;
 use crate::utils::helpers::{
-    self, exe, get_clang_cl_resource_dir, is_debug_info, is_dylib, symlink_dir, t, up_to_date,
+    self, exe, get_clang_cl_resource_dir, is_debug_info, is_dylib, symlink_dir, t,
 };
 use crate::{debug, trace};
 
@@ -205,15 +205,11 @@ impl CommandLineStep for Std {
 
             builder.info("WARNING: Using a potentially old libstd. This may not behave well.");
 
-            builder.ensure(StartupObjects { compiler: build_compiler, target });
-
             self.copy_extra_objects(builder, &build_compiler, target);
 
             builder.ensure(StdLink::from_std(self, build_compiler));
             return Some(build_stamp::libstd_stamp(builder, build_compiler, target));
         }
-
-        let mut target_deps = builder.ensure(StartupObjects { compiler: build_compiler, target });
 
         // Stage of the stdlib that we're building
         let stage = build_compiler.stage;
@@ -244,7 +240,7 @@ impl CommandLineStep for Std {
             return stage_1_stamp;
         }
 
-        target_deps.extend(self.copy_extra_objects(builder, &build_compiler, target));
+        let target_deps = self.copy_extra_objects(builder, &build_compiler, target);
 
         // We build a sysroot for mir-opt tests using the same trick that Miri does: A check build
         // with -Zalways-encode-mir. This frees us from the need to have a target linker, and the
@@ -896,76 +892,6 @@ fn apple_darwin_sign_file(builder: &Builder<'_>, file_path: &Path) {
         .arg("-")
         .arg(file_path)
         .run(builder);
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct StartupObjects {
-    pub compiler: Compiler,
-    pub target: TargetSelection,
-}
-
-impl CommandLineStep for StartupObjects {
-    type Output = Vec<(PathBuf, DependencyType)>;
-
-    fn should_run(run: ShouldRun<'_>) -> ShouldRun<'_> {
-        run.path("library/rtstartup")
-    }
-
-    fn make_run(run: RunConfig<'_>) {
-        run.builder.ensure(StartupObjects {
-            compiler: run.builder.compiler(run.builder.top_stage, run.build_triple()),
-            target: run.target,
-        });
-    }
-
-    /// Builds and prepare startup objects like rsbegin.o and rsend.o
-    ///
-    /// These are primarily used on Windows right now for linking executables/dlls.
-    /// They don't require any library support as they're just plain old object
-    /// files, so we just use the nightly snapshot compiler to always build them (as
-    /// no other compilers are guaranteed to be available).
-    fn run(self, builder: &Builder<'_>) -> Vec<(PathBuf, DependencyType)> {
-        let for_compiler = self.compiler;
-        let target = self.target;
-        // Even though no longer necessary on x86_64, they are kept for now to
-        // avoid potential issues in downstream crates.
-        if !target.is_windows_gnu() {
-            return vec![];
-        }
-
-        let mut target_deps = vec![];
-
-        let src_dir = &builder.src.join("library").join("rtstartup");
-        let dst_dir = &builder.native_dir(target).join("rtstartup");
-        let sysroot_dir = &builder.sysroot_target_libdir(for_compiler, target);
-        t!(fs::create_dir_all(dst_dir));
-
-        for file in &["rsbegin", "rsend"] {
-            let src_file = &src_dir.join(file.to_string() + ".rs");
-            let dst_file = &dst_dir.join(file.to_string() + ".o");
-            if !up_to_date(src_file, dst_file) {
-                let mut cmd = command(&builder.initial_rustc);
-                cmd.env("RUSTC_BOOTSTRAP", "1");
-                if !builder.local_rebuild {
-                    // a local_rebuild compiler already has stage1 features
-                    cmd.arg("--cfg").arg("bootstrap");
-                }
-                cmd.arg("--target")
-                    .arg(target.rustc_target_arg())
-                    .arg("--emit=obj")
-                    .arg("-o")
-                    .arg(dst_file)
-                    .arg(src_file)
-                    .run(builder);
-            }
-
-            let obj = sysroot_dir.join((*file).to_string() + ".o");
-            builder.copy_link(dst_file, &obj, FileType::NativeLibrary);
-            target_deps.push((obj, DependencyType::Target { proc_macro: false }));
-        }
-
-        target_deps
-    }
 }
 
 fn cp_rustc_component_to_ci_sysroot(builder: &Builder<'_>, sysroot: &Path, contents: Vec<String>) {

@@ -51,17 +51,6 @@ pub(super) fn new(obj_table: &[(LinkOutputKind, &[&'static str])]) -> CrtObjects
     obj_table.iter().map(|(z, k)| (*z, k.iter().map(|b| (*b).into()).collect())).collect()
 }
 
-pub(super) fn all(obj: &'static str) -> CrtObjects {
-    new(&[
-        (LinkOutputKind::DynamicNoPicExe, &[obj]),
-        (LinkOutputKind::DynamicPicExe, &[obj]),
-        (LinkOutputKind::StaticNoPicExe, &[obj]),
-        (LinkOutputKind::StaticPicExe, &[obj]),
-        (LinkOutputKind::DynamicDylib, &[obj]),
-        (LinkOutputKind::StaticDylib, &[obj]),
-    ])
-}
-
 pub(super) fn pre_musl_self_contained() -> CrtObjects {
     new(&[
         (LinkOutputKind::DynamicNoPicExe, &["crt1.o", "crti.o", "crtbegin.o"]),
@@ -93,29 +82,6 @@ pub(super) fn pre_mingw_self_contained() -> CrtObjects {
         (LinkOutputKind::DynamicDylib, &["dllcrt2.o"]),
         (LinkOutputKind::StaticDylib, &["dllcrt2.o"]),
     ])
-}
-
-pub(super) fn pre_i686_mingw_self_contained() -> CrtObjects {
-    new(&[
-        (LinkOutputKind::DynamicNoPicExe, &["crt2.o", "rsbegin.o"]),
-        (LinkOutputKind::DynamicPicExe, &["crt2.o", "rsbegin.o"]),
-        (LinkOutputKind::StaticNoPicExe, &["crt2.o", "rsbegin.o"]),
-        (LinkOutputKind::StaticPicExe, &["crt2.o", "rsbegin.o"]),
-        (LinkOutputKind::DynamicDylib, &["dllcrt2.o", "rsbegin.o"]),
-        (LinkOutputKind::StaticDylib, &["dllcrt2.o", "rsbegin.o"]),
-    ])
-}
-
-pub(super) fn post_i686_mingw_self_contained() -> CrtObjects {
-    all("rsend.o")
-}
-
-pub(super) fn pre_i686_mingw() -> CrtObjects {
-    all("rsbegin.o")
-}
-
-pub(super) fn post_i686_mingw() -> CrtObjects {
-    all("rsend.o")
 }
 
 pub(super) fn pre_wasi_self_contained() -> CrtObjects {
