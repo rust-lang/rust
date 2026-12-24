@@ -31,6 +31,7 @@ use rustc_span::source_map::SourceMap;
 use rustc_span::{BytePos, FileName, InnerSpan, Span, SyntaxContext, bug};
 use rustc_structures::CrateType;
 use rustc_target::spec::{MergeFunctions, SanitizerSet};
+use tempfile::TempPath;
 use tracing::debug;
 
 use crate::back::link::ensure_removed;
@@ -762,17 +763,17 @@ pub(crate) enum WorkItemResult<B: WriteBackendMethods> {
 
     /// The backend has finished compiling a CGU, which now needs to go through
     /// thin LTO.
-    NeedsThinLto(String, Option<PathBuf>, B::ModuleBuffer),
+    NeedsThinLto(String, Option<TempPath>, B::ModuleBuffer),
 }
 
 pub enum FatLtoInput<B: WriteBackendMethods> {
-    Serialized { name: String, bitcode_path: PathBuf },
+    Serialized { name: String, bitcode_path: TempPath },
     InMemory(ModuleCodegen<B::Module>),
 }
 
 pub enum ThinLtoInput<B: WriteBackendMethods> {
-    Red { name: String, path: Option<PathBuf>, buffer: SerializedModule<B::ModuleBuffer> },
-    Green { name: String, bitcode_path: PathBuf },
+    Red { name: String, path: Option<TempPath>, buffer: SerializedModule<B::ModuleBuffer> },
+    Green { name: String, bitcode_path: TempPath },
 }
 
 /// Actual LTO type we end up choosing based on multiple factors.
@@ -830,7 +831,12 @@ fn execute_optimize_work_item<B: WriteBackendMethods>(
     // If we're doing some form of incremental LTO then we need to be sure to
     // save our module to disk first.
     let bitcode = if cgcx.module_config.emit_pre_lto_bc {
-        Some(cgcx.output_filenames.temp_path_ext_for_cgu(PRE_LTO_BC_EXT, &module.name))
+        let mut bitcode = TempPath::try_from_path(
+            cgcx.output_filenames.temp_path_ext_for_cgu(PRE_LTO_BC_EXT, &module.name),
+        )
+        .unwrap();
+        bitcode.disable_cleanup(cgcx.save_temps);
+        Some(bitcode)
     } else {
         None
     };
@@ -1164,7 +1170,7 @@ pub(crate) enum Message<B: WriteBackendMethods> {
 
     /// Similar to `CodegenDone`, but for reusing a pre-LTO artifact
     /// Sent from the main thread.
-    AddImportOnlyModule { bitcode_path: PathBuf, name: String },
+    AddImportOnlyModule { bitcode_path: TempPath, name: String },
 
     /// The frontend has finished generating everything for all codegen units.
     /// Sent from the main thread.
@@ -2308,14 +2314,18 @@ pub(crate) fn submit_pre_lto_module_to_llvm<B: WriteBackendMethods>(
 ) {
     let filename = pre_lto_bitcode_filename(&module.name);
     let old_bitcode_path = in_old_incr_comp_dir_sess(incr_comp_session, &filename).unwrap();
-    let bitcode_path = output_filenames.temp_path_ext_for_cgu(PRE_LTO_BC_EXT, &module.name);
+    let mut bitcode_path = TempPath::try_from_path(
+        output_filenames.temp_path_ext_for_cgu(PRE_LTO_BC_EXT, &module.name),
+    )
+    .unwrap();
+    bitcode_path.disable_cleanup(sess.opts.cg.save_temps);
 
     match link_or_copy(&old_bitcode_path, &bitcode_path, false /* allow_overwrite */) {
         Ok(_) => {}
         Err(error) => {
             sess.dcx().emit_err(diagnostics::CopyPathBuf {
                 source_file: old_bitcode_path,
-                output_path: bitcode_path,
+                output_path: bitcode_path.to_path_buf(),
                 error,
             });
             return;

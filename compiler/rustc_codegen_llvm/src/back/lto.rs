@@ -230,10 +230,8 @@ fn fat_lto(
             FatLtoInput::InMemory(m) => in_memory.push(m),
             FatLtoInput::Serialized { name, bitcode_path } => {
                 info!("pushing serialized module {:?}", name);
-                serialized_modules.push((
-                    SerializedModule::from_file(&bitcode_path),
-                    CString::new(name).unwrap(),
-                ));
+                serialized_modules
+                    .push((SerializedModule::from_file(bitcode_path), CString::new(name).unwrap()));
             }
         }
     }
@@ -417,7 +415,7 @@ fn thin_lto(
             let (name, buffer) = match module {
                 ThinLtoInput::Red { name, path: _, buffer } => (name, buffer),
                 ThinLtoInput::Green { name: cgu_name, bitcode_path } => {
-                    (cgu_name, SerializedModule::from_file(&bitcode_path))
+                    (cgu_name, SerializedModule::from_file(bitcode_path))
                 }
             };
             info!("local module: {} - {}", i, name);
