@@ -7,18 +7,21 @@ pub use pulldown_cmark;
 use pulldown_cmark::{
     BrokenLink, BrokenLinkCallback, CowStr, Event, LinkType, Options, Parser, Tag,
 };
-use rustc_ast as ast;
 use rustc_ast::attr::AttributeExt;
 use rustc_ast::comments::beautify_doc_string;
 use rustc_ast::token::DocFragmentKind;
-use rustc_ast::{AttrKind, AttrStyle, join_path_syms};
+use rustc_ast::{self as ast, AttrKind, AttrStyle, Path, join_path_syms};
 use rustc_attr_ir::{Attribute, AttributeKind, DocAttribute};
 use rustc_data_structures::fx::FxIndexMap;
 use rustc_data_structures::unord::UnordSet;
 use rustc_middle::ty::TyCtxt;
+use rustc_parse::exp;
+use rustc_parse::lexer::StripTokens;
+use rustc_parse::parser::PathStyle;
+use rustc_session::parse::ParseSess;
 use rustc_span::def_id::DefId;
 use rustc_span::source_map::SourceMap;
-use rustc_span::{DUMMY_SP, InnerSpan, Span, Symbol, sym};
+use rustc_span::{DUMMY_SP, FileName, InnerSpan, Span, Symbol, sym};
 use thin_vec::ThinVec;
 use tracing::{debug, trace};
 
@@ -421,7 +424,7 @@ fn preprocess_link(link: &str) -> Box<str> {
     // this function *MUST* return a link that's equal to `PreprocessingInfo.path_str`!
 
     let link = link.replace('`', "");
-    let link = link.split('#').next().unwrap();
+    let link = link.rsplit_once('#').map_or(link.as_str(), |(l, _)| l);
     let link = link.trim();
     let link = link.split_once('@').map_or(link, |(_, rhs)| rhs);
     let link = link.trim_suffix("()");
@@ -548,6 +551,41 @@ fn collect_link_data<'input, F: BrokenLinkCallback<'input>>(
     }
 
     display_text.map(String::into_boxed_str)
+}
+
+pub fn parse_intra_doc_path(psess: &ParseSess, path_str: &str) -> Result<Path, Vec<String>> {
+    psess.dcx().make_silent();
+    let file_name = FileName::intra_doc_link_source_code(path_str);
+    let mut parser = match rustc_parse::new_parser_from_source_str(
+        psess,
+        file_name,
+        path_str.to_owned(),
+        StripTokens::Nothing,
+    ) {
+        Ok(parser) => parser.recovery(rustc_attr_parsing::Recovery::Forbidden),
+        Err(errs) => {
+            let msgs = errs.into_iter().filter_map(|err| err.cancel_into_message()).collect();
+            return Err(msgs);
+        }
+    };
+    let path = parser
+        .parse_path(PathStyle::Type)
+        .map_err(|e| e.cancel_into_message().into_iter().collect::<Vec<_>>())?;
+    parser
+        .expect(exp!(Eof))
+        .map_err(|e| e.cancel_into_message().into_iter().collect::<Vec<_>>())?;
+    for s in &path.segments {
+        if let Some(args) = &s.args {
+            // FIXME: angle-bracketed args are stripped earlier, but we don't handle parenthesized
+            //        --> what should we do here?
+            assert!(
+                !args.is_angle_bracketed(),
+                "path must have no angle-bracketed generics, but has {args:?}"
+            );
+            return Err(vec![format!("segment `{}` has generic args", s.ident)]);
+        }
+    }
+    Ok(path)
 }
 
 /// Returns a span encompassing all the document fragments.

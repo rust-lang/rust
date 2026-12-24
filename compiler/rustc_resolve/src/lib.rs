@@ -2571,26 +2571,32 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
     fn resolve_rustdoc_path(
         &self,
         path_str: &str,
+        path: Option<&Path>,
         ns: Namespace,
         parent_scope: ParentScope<'ra>,
     ) -> Option<Res> {
-        let segments: Result<Vec<_>, ()> = path_str
-            .split("::")
-            .enumerate()
-            .map(|(i, s)| {
-                let sym = if s.is_empty() {
-                    if i == 0 {
-                        // For a path like `::a::b`, use `kw::PathRoot` as the leading segment.
-                        kw::PathRoot
-                    } else {
-                        return Err(()); // occurs in cases like `String::`
-                    }
-                } else {
-                    Symbol::intern(s)
-                };
-                Ok(Segment::from_ident(Ident::with_dummy_span(sym)))
-            })
-            .collect();
+        let segments: Result<Vec<_>, ()> = match path {
+            Some(p) => Ok(Segment::from_path(p)),
+            None => {
+                path_str
+                    .split("::")
+                    .enumerate()
+                    .map(|(i, s)| {
+                        let sym = if s.is_empty() {
+                            if i == 0 {
+                                // For a path like `::a::b`, use `kw::PathRoot` as the leading segment.
+                                kw::PathRoot
+                            } else {
+                                return Err(()); // occurs in cases like `String::`
+                            }
+                        } else {
+                            Symbol::intern(s)
+                        };
+                        Ok(Segment::from_ident(Ident::with_dummy_span(sym)))
+                    })
+                    .collect()
+            }
+        };
         let Ok(segments) = segments else { return None };
 
         match self.cm().maybe_resolve_path(&segments, Some(ns), &parent_scope, None) {

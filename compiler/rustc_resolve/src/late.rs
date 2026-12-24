@@ -38,6 +38,7 @@ use rustc_middle::middle::resolve_bound_vars::Set1;
 use rustc_middle::ty::{AssocTag, Visibility};
 use rustc_session::diagnostics::feature_err;
 use rustc_session::output::ResolveDocLinks;
+use rustc_session::parse::ParseSess;
 use rustc_span::{
     BytePos, DUMMY_SP, Ident, ParentlessSpan, Span, Spanned, Symbol, bug, kw, respan, span_bug, sym,
 };
@@ -847,6 +848,9 @@ pub(crate) struct DiagMetadata<'ast> {
 struct LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
     r: &'a mut Resolver<'ra, 'tcx>,
 
+    /// Used only to parse intra-doc links.
+    psess: ParseSess,
+
     /// The module that represents the current item scope.
     parent_scope: ParentScope<'ra>,
 
@@ -1611,6 +1615,7 @@ impl<'a, 'ast, 'ra, 'tcx> LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
         let start_rib_kind = RibKind::Module(graph_root);
         LateResolutionVisitor {
             r: resolver,
+            psess: ParseSess::new(),
             parent_scope,
             ribs: PerNS {
                 value_ns: vec![Rib::new(start_rib_kind)],
@@ -5763,7 +5768,12 @@ impl<'a, 'ast, 'ra, 'tcx> LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
         self.r.current_owner.trait_map.insert(node_id, traits);
     }
 
-    fn resolve_and_cache_rustdoc_path(&mut self, path_str: &str, ns: Namespace) -> Option<Res> {
+    fn resolve_and_cache_rustdoc_path(
+        &mut self,
+        path_str: &str,
+        path: Option<&Path>,
+        ns: Namespace,
+    ) -> Option<Res> {
         // FIXME: This caching may be incorrect in case of multiple `macro_rules`
         // items with the same name in the same module.
         // Also hygiene is not considered.
@@ -5772,8 +5782,9 @@ impl<'a, 'ast, 'ra, 'tcx> LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
             .entry(self.parent_scope.module.nearest_parent_mod().expect_local())
             .or_default()
             .entry((Symbol::intern(path_str), ns))
-            .or_insert_with_key(|(path, ns)| {
-                let res = self.r.resolve_rustdoc_path(path.as_str(), *ns, self.parent_scope);
+            .or_insert_with_key(|(path_sym, ns)| {
+                let res =
+                    self.r.resolve_rustdoc_path(path_sym.as_str(), path, *ns, self.parent_scope);
                 if let Some(res) = res
                     && let Some(def_id) = res.opt_def_id()
                     && self.is_invalid_proc_macro_item_for_doc(def_id)
@@ -5824,11 +5835,13 @@ impl<'a, 'ast, 'ra, 'tcx> LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
 
         let mut need_traits_in_scope = false;
         for path_str in rustdoc::attrs_to_preprocessed_links(attrs) {
+            let path = rustdoc::parse_intra_doc_path(&self.psess, &path_str).ok();
             // Resolve all namespaces due to no disambiguator or for diagnostics.
             let mut any_resolved = false;
             let mut need_assoc = false;
             for ns in [TypeNS, ValueNS, MacroNS] {
-                if let Some(res) = self.resolve_and_cache_rustdoc_path(&path_str, ns) {
+                if let Some(res) = self.resolve_and_cache_rustdoc_path(&path_str, path.as_ref(), ns)
+                {
                     // Rustdoc ignores tool attribute resolutions and attempts
                     // to resolve their prefixes for diagnostics.
                     any_resolved = !matches!(res, Res::NonMacroAttr(NonMacroAttrKind::Tool));
@@ -5839,12 +5852,16 @@ impl<'a, 'ast, 'ra, 'tcx> LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
 
             // Resolve all prefixes for type-relative resolution or for diagnostics.
             if need_assoc || !any_resolved {
-                let mut path = &path_str[..];
-                while let Some(idx) = path.rfind("::") {
-                    path = &path[..idx];
+                let mut subpath_str = &path_str[..];
+                let mut subpath = path.map(|p| Path { span: DUMMY_SP, ..p });
+                while let Some(idx) = subpath_str.rfind("::") {
+                    subpath_str = &subpath_str[..idx];
+                    if let Some(p) = &mut subpath {
+                        p.segments.pop().unwrap();
+                    }
                     need_traits_in_scope = true;
                     for ns in [TypeNS, ValueNS, MacroNS] {
-                        self.resolve_and_cache_rustdoc_path(path, ns);
+                        self.resolve_and_cache_rustdoc_path(subpath_str, subpath.as_ref(), ns);
                     }
                 }
             }

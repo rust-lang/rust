@@ -25,7 +25,8 @@ use rustc_parse::parser::PathStyle;
 use rustc_resolve::rustdoc::pulldown_cmark::LinkType;
 use rustc_resolve::rustdoc::{
     DocStrings, MalformedGenerics, has_primitive_or_keyword_or_attribute_docs_hir,
-    prepare_to_doc_link_resolution, source_span_for_markdown_range, strip_generics_from_path,
+    parse_intra_doc_path, prepare_to_doc_link_resolution, source_span_for_markdown_range,
+    strip_generics_from_path,
 };
 use rustc_session::parse::ParseSess;
 use rustc_span::def_id::ModId;
@@ -217,7 +218,7 @@ pub(crate) struct ResolutionInfo {
     extra_fragment: Option<String>,
 }
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub(crate) struct DiagnosticInfo<'a> {
     item: &'a Item,
     dox: &'a str,
@@ -330,6 +331,7 @@ impl<'a, 'tcx> LinkCollector<'a, 'tcx> {
 
     /// Resolves a string as a path within a particular namespace. Returns an
     /// optional URL fragment in the case of variants and methods.
+    #[instrument(level = "debug", skip(self), ret)]
     fn resolve<'path>(
         &self,
         path_str: &'path str,
@@ -340,23 +342,18 @@ impl<'a, 'tcx> LinkCollector<'a, 'tcx> {
     ) -> Result<Vec<(Res, Option<DefId>)>, UnresolvedPath<'path>> {
         let tcx = self.cx.tcx;
 
-        match parse_path(&self.psess, path_str) {
-            Ok(path) => {
-                let candidates =
-                    self.resolve_type_relative_path(&path, ns, disambiguator, item_id, module_id);
-                if !candidates.is_empty() {
-                    return Ok(candidates.into_iter().map(|(res, did)| (res, Some(did))).collect());
-                }
-            }
+        let path = match parse_intra_doc_path(&self.psess, path_str) {
+            Ok(path) => Some(path),
             Err(msgs) => {
                 tcx.dcx().span_err(
                     tcx.def_span(item_id),
                     format!("failed to parse `{path_str}`: {}", msgs.join(", ")),
                 );
+                None
             }
-        }
+        };
 
-        if let Some(res) = self.resolve_path(path_str, ns, item_id, module_id) {
+        if let Some(res) = self.resolve_path(&path_str, ns, item_id, module_id) {
             return Ok(match res {
                 Res::Def(
                     DefKind::AssocFn | DefKind::AssocConst | DefKind::AssocTy | DefKind::Variant,
@@ -373,6 +370,14 @@ impl<'a, 'tcx> LinkCollector<'a, 'tcx> {
                 partial_res: None,
                 unresolved: path_str.into(),
             });
+        }
+
+        if let Some(path) = path {
+            let candidates =
+                self.resolve_type_relative_path(&path, ns, disambiguator, item_id, module_id);
+            if !candidates.is_empty() {
+                return Ok(candidates.into_iter().map(|(res, did)| (res, Some(did))).collect());
+            }
         }
 
         // Try to resolve a primitive's associated item.
@@ -412,7 +417,7 @@ impl<'a, 'tcx> LinkCollector<'a, 'tcx> {
                 item_id,
                 module_id,
                 partial_res: None,
-                unresolved: path_root.into(),
+                unresolved: path_root.to_owned().into(),
             }),
         }
     }
@@ -488,39 +493,15 @@ fn full_res(tcx: TyCtxt<'_>, (base, assoc_item): (Res, Option<DefId>)) -> Res {
     assoc_item.map_or(base, |def_id| Res::from_def_id(tcx, def_id))
 }
 
-fn parse_path(psess: &ParseSess, path_str: &str) -> Result<Path, Vec<String>> {
-    psess.dcx().make_silent();
-    let file_name = FileName::intra_doc_link_source_code(path_str);
-    let mut parser = match rustc_parse::new_parser_from_source_str(
-        psess,
-        file_name,
-        path_str.to_owned(),
-        StripTokens::Nothing,
-    ) {
-        Ok(parser) => parser.recovery(rustc_attr_parsing::Recovery::Forbidden),
-        Err(errs) => {
-            let msgs = errs.into_iter().filter_map(|err| err.cancel_into_message()).collect();
-            return Err(msgs);
-        }
-    };
-    let path = parser
-        .parse_path(PathStyle::Type)
-        .map_err(|e| e.cancel_into_message().into_iter().collect::<Vec<_>>())?;
-    parser
-        .expect(exp!(Eof))
-        .map_err(|e| e.cancel_into_message().into_iter().collect::<Vec<_>>())?;
-    for s in &path.segments {
-        if let Some(args) = &s.args {
-            // FIXME: angle-bracketed args are stripped earlier, but we don't handle parenthesized
-            //        --> what should we do here?
-            assert!(
-                !args.is_angle_bracketed(),
-                "path must have no angle-bracketed generics, but has {args:?}"
-            );
-            return Err(vec![format!("segment `{}` has generic args", s.ident)]);
-        }
-    }
-    Ok(path)
+fn path_to_string(path: &Path) -> String {
+    path.segments
+        .iter()
+        .map(|s| {
+            assert!(s.args.is_none());
+            s.ident.as_str()
+        })
+        .intersperse("::")
+        .collect()
 }
 
 /// Given a primitive type, try to resolve an associated item.
@@ -976,6 +957,7 @@ impl DocVisitor<'_> for LinkCollector<'_, '_> {
     }
 }
 
+#[derive(Debug)]
 enum PreprocessingError {
     /// User error: `[std#x#y]` is not valid
     MultipleAnchors,
@@ -997,7 +979,7 @@ impl PreprocessingError {
     }
 }
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 struct PreprocessingInfo {
     path_str: Box<str>,
     disambiguator: Option<Disambiguator>,
@@ -1017,6 +999,7 @@ pub(crate) struct PreprocessedMarkdownLink(
 /// - `Some(Ok(_))` if the link is valid
 ///
 /// `link_buffer` is needed for lifetime reasons; it will always be overwritten and the contents ignored.
+#[instrument(level = "debug", ret)]
 fn preprocess_link(
     ori_link: &MarkdownLink,
     dox: &str,
@@ -1044,18 +1027,17 @@ fn preprocess_link(
     }
 
     let stripped = ori_link.link.replace('`', "");
-    let mut parts = stripped.split('#');
+    let (link, extra_fragment) =
+        stripped.rsplit_once('#').map_or((stripped.as_str(), None), |(link, frag)| {
+            // HACK: We want links like `r#async#` to be treated as the old-style `async`,
+            // not `async` with an empty fragment.
+            if link.contains("#") && frag.is_empty() { (link, None) } else { (link, Some(frag)) }
+        });
 
-    let link = parts.next().unwrap();
     let link = link.trim();
     if link.is_empty() {
         // This is an anchor to an element of the current page, nothing to do in here!
         return None;
-    }
-    let extra_fragment = parts.next();
-    if parts.next().is_some() {
-        // A valid link can't have multiple #'s
-        return Some(Err(PreprocessingError::MultipleAnchors));
     }
 
     // Parse and strip the disambiguator from the link, if present.
@@ -1755,6 +1737,7 @@ impl LinkCollector<'_, '_> {
     }
 
     /// After parsing the disambiguator, resolve the main part of the link.
+    #[instrument(level = "debug", skip(self), ret)]
     fn resolve_with_disambiguator(
         &mut self,
         key: &ResolutionInfo,
@@ -1877,13 +1860,13 @@ fn range_between_backticks(ori_link_range: &MarkdownLinkRange, dox: &str) -> Mar
 /// The difference between this and [`should_ignore_link()`] is that this
 /// check should only be used on links that still have disambiguators.
 fn should_ignore_link_with_disambiguators(link: &str) -> bool {
-    link.contains(|ch: char| !(ch.is_alphanumeric() || ":_<>, !*&;@()".contains(ch)))
+    link.contains(|ch: char| !(ch.is_alphanumeric() || ":_<>, !*&;@()#".contains(ch)))
 }
 
 /// Returns true if we should ignore `path_str` due to it being unlikely
 /// that it is an intra-doc link.
 fn should_ignore_link(path_str: &str) -> bool {
-    path_str.contains(|ch: char| !(ch.is_alphanumeric() || ":_<>, !*&;".contains(ch)))
+    path_str.contains(|ch: char| !(ch.is_alphanumeric() || ":_<>, !*&;#".contains(ch)))
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
