@@ -130,14 +130,34 @@ impl<'tcx> InferCtxt<'tcx> {
     /// and later processed by regionck, when full type information is
     /// available (see `type_outlives_constraints` field for more
     /// information).
+    ///
+    /// FIXME: investigate whether we can use the trait solver to register
+    /// type outlives instead.
     #[instrument(level = "debug", skip(self))]
     pub fn register_type_outlives_constraint_inner(
         &self,
         obligation: TypeOutlivesConstraint<'tcx>,
     ) {
-        let mut inner = self.inner.borrow_mut();
-        inner.undo_log.push(UndoLog::PushTypeOutlivesConstraint);
-        inner.type_outlives_constraints.push(obligation);
+        if self.tcx.assumptions_on_binders_any() {
+            assert!(
+                !obligation.sup_type.has_non_region_infer(),
+                "We do not support unresolved type vars"
+            );
+            let constraint = rustc_type_ir::region_constraint::destructure_type_outlives(
+                self.tcx,
+                obligation.sup_type,
+                obligation.sub_region,
+                obligation.origin.span(),
+            );
+            self.inner.borrow_mut().unwrap_region_constraints().register_solver_constraint(
+                SolverRegionConstraint::new_from_or(constraint),
+                ty::VisibleForLeakCheck::No,
+            );
+        } else {
+            let mut inner = self.inner.borrow_mut();
+            inner.undo_log.push(UndoLog::PushTypeOutlivesConstraint);
+            inner.type_outlives_constraints.push(obligation);
+        }
     }
 
     pub fn register_solver_region_constraint(
@@ -283,6 +303,8 @@ impl<'tcx> InferCtxt<'tcx> {
             );
         debug!(?constraint);
 
+        // FIXME(-Zassumptions-on-binders): the diagnostics are bad. And the spans are also
+        // weird. See `tests/ui/assumptions_on_binders/nested-gat-outlives-issue-161067.rs`.
         if constraint.is_false() {
             match failing_leafs.first() {
                 Some((PlaceholderTyOutlives(_a, _b), span)) => {
@@ -381,66 +403,60 @@ impl<'tcx> InferCtxt<'tcx> {
 
         if self.tcx.assumptions_on_binders_any() {
             assert!(
-                self.inner
-                    .borrow()
-                    .region_constraint_storage
-                    .as_ref()
-                    .unwrap()
-                    .legacy_data
-                    .constraints
-                    .is_empty()
+                self.take_registered_type_outlives_constraints().is_empty(),
+                "we shouldn't register type outlives when abby is on"
             );
             self.destructure_solver_region_constraints_for_regionck(outlives_env);
-        }
-
-        // Must loop since the process of normalizing may itself register type outlives constraints.
-        for iteration in 0.. {
-            let my_type_outlives_constraints = self.take_registered_type_outlives_constraints();
-            if my_type_outlives_constraints.is_empty() {
-                break;
-            }
-
-            if !self.tcx.recursion_limit().value_within_limit(iteration) {
-                // This may actually be reachable. If so, we should convert
-                // this to a proper error/consider whether we should detect
-                // this somewhere else.
-                bug!(
-                    "unexpected overflowed when processing type outlives constraints: {my_type_outlives_constraints:#?}"
-                );
-            }
-
-            for TypeOutlivesConstraint { sup_type, sub_region, origin } in
-                my_type_outlives_constraints
-            {
-                // `TypeOutlives` is structural, so we should try to opportunistically resolve all
-                // region vids before processing regions, so we have a better chance to match clauses
-                // in our param-env.
-                //
-                // We *want* this folder to live in `rustc_type_ir`. Our best way to call into it is
-                // through `InferCtxtLike` and it is not defined as an inherent method on `InferCtxt`.
-                #[allow(rustc::usage_of_type_ir_traits)]
-                let (sup_type, sub_region) =
-                    self.deeply_resolve_via_unification_table((sup_type, sub_region));
-
-                if self.tcx.sess.opts.unstable_opts.higher_ranked_assumptions
-                    && outlives_env
-                        .higher_ranked_assumptions()
-                        .contains(&ty::OutlivesClause(sup_type.into(), sub_region))
-                {
-                    continue;
+        } else {
+            // Must loop since the process of normalizing may itself register type outlives constraints.
+            for iteration in 0.. {
+                let my_type_outlives_constraints = self.take_registered_type_outlives_constraints();
+                if my_type_outlives_constraints.is_empty() {
+                    break;
                 }
 
-                debug!(?sup_type, ?sub_region, ?origin);
+                if !self.tcx.recursion_limit().value_within_limit(iteration) {
+                    // This may actually be reachable. If so, we should convert
+                    // this to a proper error/consider whether we should detect
+                    // this somewhere else.
+                    bug!(
+                        "unexpected overflowed when processing type outlives constraints: {my_type_outlives_constraints:#?}"
+                    );
+                }
 
-                let outlives = &mut TypeOutlives::new(
-                    self,
-                    self.tcx,
-                    outlives_env.region_bound_pairs(),
-                    None,
-                    outlives_env.known_type_outlives(),
-                );
-                let category = origin.to_constraint_category();
-                outlives.type_must_outlive(origin, sup_type, sub_region, category);
+                for TypeOutlivesConstraint { sup_type, sub_region, origin } in
+                    my_type_outlives_constraints
+                {
+                    // `TypeOutlives` is structural, so we should try to opportunistically resolve all
+                    // region vids before processing regions, so we have a better chance to match clauses
+                    // in our param-env.
+                    //
+                    // We *want* this folder to live in `rustc_type_ir`. Our best way to call into it is
+                    // through `InferCtxtLike` and it is not defined as an inherent method on `InferCtxt`.
+                    #[allow(rustc::usage_of_type_ir_traits)]
+                    let (sup_type, sub_region) =
+                        self.deeply_resolve_via_unification_table((sup_type, sub_region));
+
+                    if self.tcx.sess.opts.unstable_opts.higher_ranked_assumptions
+                        && outlives_env
+                            .higher_ranked_assumptions()
+                            .contains(&ty::OutlivesClause(sup_type.into(), sub_region))
+                    {
+                        continue;
+                    }
+
+                    debug!(?sup_type, ?sub_region, ?origin);
+
+                    let outlives = &mut TypeOutlives::new(
+                        self,
+                        self.tcx,
+                        outlives_env.region_bound_pairs(),
+                        None,
+                        outlives_env.known_type_outlives(),
+                    );
+                    let category = origin.to_constraint_category();
+                    outlives.type_must_outlive(origin, sup_type, sub_region, category);
+                }
             }
         }
     }

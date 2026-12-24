@@ -609,7 +609,11 @@ impl<'cx> ParseCxImpl<'cx> {
     #[track_caller]
     fn parse_version(&mut self, s: &'cx str, sp: Span<'cx>) -> Option<&'cx str> {
         let s = self.parse_str_lit(s, sp)?;
-        if s.bytes().all(|c| matches!(c, b'0'..=b'9' | b'.')) || matches!(s, "pre 1.29.0" | "1.102.0") {
+        // concat! prevents release process replace-version-placeholder from replacing the string with a fixed version.
+        if s.bytes().all(|c| matches!(c, b'0'..=b'9' | b'.'))
+            || s == "pre 1.29.0"
+            || s == concat!("CURRENT", "_RUSTC_VERSION")
+        {
             Some(s)
         } else {
             self.dcx.emit_spanned_err(sp, "unparsable version number");
