@@ -3480,7 +3480,7 @@ fn codegen_codeview_annotation<'ll, 'tcx>(
     });
 
     // Lower the strings
-    let md_strings: Vec<&Metadata> = strings.map(|s| bx.cx.create_metadata(s)).collect();
+    let md_strings: Vec<Metadata<'_>> = strings.map(|s| bx.cx.create_metadata(s)).collect();
     let md_tuple = bx.cx.md_node_in_context(&md_strings);
     let md_value = bx.cx.get_metadata_value(md_tuple);
     let (fn_ty, intrinsic_fn) = bx.cx.get_intrinsic("llvm.codeview.annotation".into(), &[]);
