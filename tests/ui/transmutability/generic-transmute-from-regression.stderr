@@ -1,6 +1,8 @@
 error[E0277]: the trait bound `U: TransmuteFrom<T, _>` is not satisfied
   --> $DIR/generic-transmute-from-regression.rs:6:44
    |
+LL | fn foo<T, U>(x: T) -> U {
+LL |     unsafe {
 LL |         std::mem::TransmuteFrom::transmute(x)
    |         ---------------------------------- ^ the nightly-only, unstable trait `TransmuteFrom<T, _>` is not implemented for `U`
    |         |

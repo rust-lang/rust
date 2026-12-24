@@ -1,6 +1,8 @@
 error[E0277]: the trait bound `<G as GetToInt>::R: ToInt` is not satisfied
   --> $DIR/associated-types-bound-failure.rs:19:19
    |
+LL | fn foo<G>(g: G) -> isize
+...
 LL |     ToInt::to_int(&g.get())
    |     ------------- ^^^^^^^^ the trait `ToInt` is not implemented for `<G as GetToInt>::R`
    |     |

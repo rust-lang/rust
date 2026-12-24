@@ -40,6 +40,8 @@ LL | fn f<'a, T: X<'a> + ?Sized>(x: &<T as X<'a>>::U) where for<'b> <T as X<'b>>
 error[E0277]: the trait bound `<T as X<'_>>::U: Clone` is not satisfied
   --> $DIR/hr-associated-type-bound-object.rs:9:6
    |
+LL | fn f<'a, T: X<'a> + ?Sized>(x: &<T as X<'a>>::U) {
+LL |
 LL |     <<T as X<'_>>::U>::clone(x);
    |      ^^^^^^^^^^^^^^^ the trait `Clone` is not implemented for `<T as X<'_>>::U`
    |
