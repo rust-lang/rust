@@ -490,11 +490,11 @@ casemappingiter_impls! {
 }
 
 casemappingiter_impls! {
-    #[stable(feature = "titlecase", since = "CURRENT_RUSTC_VERSION")]
-    #[stable(feature = "titlecase", since = "CURRENT_RUSTC_VERSION")]
-    #[stable(feature = "titlecase", since = "CURRENT_RUSTC_VERSION")]
-    #[stable(feature = "titlecase", since = "CURRENT_RUSTC_VERSION")]
-    #[stable(feature = "titlecase", since = "CURRENT_RUSTC_VERSION")]
+    #[stable(feature = "titlecase", since = "1.102.0")]
+    #[stable(feature = "titlecase", since = "1.102.0")]
+    #[stable(feature = "titlecase", since = "1.102.0")]
+    #[stable(feature = "titlecase", since = "1.102.0")]
+    #[stable(feature = "titlecase", since = "1.102.0")]
     /// Returns an iterator that yields the titlecase equivalent of a `char`.
     ///
     /// This `struct` is created by the [`to_titlecase`] method on [`char`]. See

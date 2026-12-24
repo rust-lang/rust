@@ -264,11 +264,7 @@ pub fn debug_bound_var<T: std::fmt::Write>(
 
 #[derive(Copy, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "nightly", derive(Decodable, Encodable, StableHash))]
-#[cfg_attr(
-    feature = "nightly",
-    cfg_attr(bootstrap, rustc_pass_by_value),
-    cfg_attr(not(bootstrap), lint::pass_by_value)
-)]
+#[cfg_attr(feature = "nightly", lint::pass_by_value)]
 pub enum Variance {
     Covariant,     // T<A> <: T<B> iff A <: B -- e.g., function return type
     Invariant,     // T<A> <: T<B> iff B == A -- e.g., type of mutable cell
