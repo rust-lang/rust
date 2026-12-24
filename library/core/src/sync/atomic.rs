@@ -2802,7 +2802,7 @@ macro_rules! if_8_bit {
     ($_:ident, $( yes = [$($yes:tt)*], )? $( no = [$($no:tt)*], )? ) => { concat!("", $($($no)*)?) };
 }
 
-#[cfg(target_has_atomic_load_store)]
+#[cfg(any(target_has_atomic_load_store, doc))]
 macro_rules! atomic_int {
     ($cfg_base:meta,
      $cfg_cas:meta,
@@ -4392,7 +4392,7 @@ const unsafe fn atomic_sub<T: Copy, U: Copy>(dst: *mut T, val: U, order: Orderin
 
 /// Publicly exposed for stdarch; nobody else should use this.
 #[inline]
-#[cfg(target_has_atomic)]
+#[cfg(any(target_has_atomic, doc))]
 #[cfg_attr(miri, track_caller)] // even without panics, this helps for Miri backtraces
 #[unstable(feature = "core_intrinsics", issue = "none")]
 #[doc(hidden)]
