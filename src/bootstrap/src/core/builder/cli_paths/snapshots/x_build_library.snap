@@ -17,6 +17,3 @@ expression: build library
     - Set({library/sysroot})
     - Set({library/test})
     - Set({library/unwind})
-[Build] compile::StartupObjects
-    targets: [aarch64-unknown-linux-gnu]
-    - Set({library/rtstartup})
