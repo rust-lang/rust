@@ -95,6 +95,8 @@ Cargo
 - [Two new configs are added: `build.profile` and `install.profile`.](https://github.com/rust-lang/cargo/pull/17215) These override the default profile Cargo compiles with -- see the [documentation](https://doc.rust-lang.org/stable/cargo/reference/config.html#buildprofile) for more details.
 - [Stabilize `profile.trim-paths`.](https://github.com/rust-lang/cargo/pull/17488) This profile setting sanitizes absolute paths embedded in build outputs, such as paths in panic messages and debuginfo, for privacy and reproducibility. See [RFC 3127](https://rust-lang.github.io/rfcs/3127-trim-paths.html) and the [documentation](https://doc.rust-lang.org/stable/cargo/reference/profiles.html#trim-paths).
 
+<a id="1.101.0-Rustdoc"></a>
+
 Rustdoc
 -----
 - [The settings popover in rustdoc is now organized as tabs](https://github.com/rust-lang/rust/pull/163224)
@@ -116,7 +118,7 @@ Compatibility Notes
 - [Fix the feature gating of `#[rustc_splat]` in function types and required trait functions](https://github.com/rust-lang/rust/pull/162761)
 - [Introduce future compatibility warning for `#[panic_handler]` on `unsafe fn`](https://github.com/rust-lang/rust/pull/162974)
 - [Add future incompatibility lint for accidentally allowed imports of items in the unstable `intrinsics` module](https://github.com/rust-lang/rust/pull/163161)
-- [slightly weaken lifetime handling in coherence checking](https://github.com/rust-lang/rust/pull/163267)
+- [Slightly weaken lifetime handling in coherence checking](https://github.com/rust-lang/rust/pull/163267)
 - [Update the minimum external LLVM to 22](https://github.com/rust-lang/rust/pull/163572)
 - [Add a future compatibility warning for `#[no_link]`](https://github.com/rust-lang/rust/pull/164028)
 - `std::vec::from_elem`, an implementation detail of the `vec!` macro, was incorrectly marked as stable since 1.0 and is now deprecated. In all cases, `std::vec::from_elem(x, n)` should be replaced with `vec![x; n]`. We plan to remove this function in a future release.
