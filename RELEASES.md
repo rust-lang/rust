@@ -35,8 +35,6 @@ Libraries
 Stabilized APIs
 ---------------
 
-- [`Result::into_ok`](https://doc.rust-lang.org/stable/std/result/enum.Result.html#method.into_ok)
-- [`Result::into_err`](https://doc.rust-lang.org/stable/std/result/enum.Result.html#method.into_err)
 - [`String::into_chars`](https://doc.rust-lang.org/stable/std/string/struct.String.html#method.into_chars)
 - [`string::IntoChars`](https://doc.rust-lang.org/stable/std/string/struct.IntoChars.html)
 - [`Vec::try_remove`](https://doc.rust-lang.org/stable/std/vec/struct.Vec.html#method.try_remove)
@@ -58,7 +56,7 @@ Stabilized APIs
 - [`From<[NonZero<T>; N]> for [T; N]`](https://doc.rust-lang.org/stable/std/convert/trait.From.html#impl-From%3C%5BNonZero%3CT%3E;+N%5D%3E-for-%5BT;+N%5D)
 - [`TryFrom<&T> for &NonZero<T>`](https://doc.rust-lang.org/stable/std/convert/trait.TryFrom.html#impl-TryFrom<%26i32>-for-%26NonZero<i32>)
 - [`TryFrom<&[T]> for &[NonZero<T>]`](https://doc.rust-lang.org/stable/std/convert/trait.TryFrom.html#impl-TryFrom%3C%26%5BT%5D%3E-for-%26%5BNonZero%3CT%3E%5D)
-- [`TryFrom<[T; N]> for [NonZero<T>; N]`](https://doc.rust-lang.org/stable/std/convert/trait.TryFrom.html#impl-TryFrom%3C%26%5BT%5D%3E-for-%26%5BNonZero%3CT%3E%5D)
+- [`TryFrom<[T; N]> for [NonZero<T>; N]`](https://doc.rust-lang.org/stable/std/convert/trait.TryFrom.html#impl-TryFrom%3C%5BT;+N%5D%3E-for-%5BNonZero%3CT%3E;+N%5D)
 - [`impl Default for NumBuffer`](https://doc.rust-lang.org/stable/std/fmt/struct.NumBuffer.html#impl-Default-for-NumBuffer%3CT%3E)
 - [`ffi::c_str::Display`](https://doc.rust-lang.org/stable/std/ffi/c_str/struct.Display.html)
 - [`ffi::CStr::display`](https://doc.rust-lang.org/stable/std/ffi/struct.CStr.html#method.display)
@@ -95,6 +93,8 @@ Cargo
 - [Two new configs are added: `build.profile` and `install.profile`.](https://github.com/rust-lang/cargo/pull/17215) These override the default profile Cargo compiles with -- see the [documentation](https://doc.rust-lang.org/stable/cargo/reference/config.html#buildprofile) for more details.
 - [Stabilize `profile.trim-paths`.](https://github.com/rust-lang/cargo/pull/17488) This profile setting sanitizes absolute paths embedded in build outputs, such as paths in panic messages and debuginfo, for privacy and reproducibility. See [RFC 3127](https://rust-lang.github.io/rfcs/3127-trim-paths.html) and the [documentation](https://doc.rust-lang.org/stable/cargo/reference/profiles.html#trim-paths).
 
+<a id="1.101.0-Rustdoc"></a>
+
 Rustdoc
 -----
 - [The settings popover in rustdoc is now organized as tabs](https://github.com/rust-lang/rust/pull/163224)
@@ -116,7 +116,7 @@ Compatibility Notes
 - [Fix the feature gating of `#[rustc_splat]` in function types and required trait functions](https://github.com/rust-lang/rust/pull/162761)
 - [Introduce future compatibility warning for `#[panic_handler]` on `unsafe fn`](https://github.com/rust-lang/rust/pull/162974)
 - [Add future incompatibility lint for accidentally allowed imports of items in the unstable `intrinsics` module](https://github.com/rust-lang/rust/pull/163161)
-- [slightly weaken lifetime handling in coherence checking](https://github.com/rust-lang/rust/pull/163267)
+- [Slightly weaken lifetime handling in coherence checking](https://github.com/rust-lang/rust/pull/163267)
 - [Update the minimum external LLVM to 22](https://github.com/rust-lang/rust/pull/163572)
 - [Add a future compatibility warning for `#[no_link]`](https://github.com/rust-lang/rust/pull/164028)
 - `std::vec::from_elem`, an implementation detail of the `vec!` macro, was incorrectly marked as stable since 1.0 and is now deprecated. In all cases, `std::vec::from_elem(x, n)` should be replaced with `vec![x; n]`. We plan to remove this function in a future release.
