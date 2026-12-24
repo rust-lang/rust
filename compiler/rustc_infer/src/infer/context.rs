@@ -18,6 +18,10 @@ use super::{
 };
 
 impl<'tcx> rustc_type_ir::InferCtxtLike for InferCtxt<'tcx> {
+    fn num_open_snapshots(&self) -> usize {
+        InferCtxt::num_open_snapshots(self)
+    }
+
     type Interner = TyCtxt<'tcx>;
 
     fn cx(&self) -> TyCtxt<'tcx> {

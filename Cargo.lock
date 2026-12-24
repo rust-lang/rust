@@ -4588,6 +4588,7 @@ dependencies = [
  "rustc_data_structures",
  "rustc_index",
  "rustc_macros",
+ "rustc_structures",
  "rustc_type_ir",
  "rustc_type_ir_macros",
  "thin-vec",
