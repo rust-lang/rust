@@ -942,8 +942,7 @@ fn link_dwarf_object(
         }
 
         fn read_input(&self, path: &Path) -> std::io::Result<&[u8]> {
-            let file = File::open(&path)?;
-            let mmap = (unsafe { Mmap::map(file) })?;
+            let mmap = Mmap::map(&path)?;
             Ok(self.alloc_mmap(mmap))
         }
     }
@@ -2871,7 +2870,7 @@ fn add_c_staticlib_symbols(
 ) -> io::Result<()> {
     let file_path = find_native_static_library(lib.name.as_str(), lib.verbatim, sess);
 
-    let archive_map = unsafe { Mmap::map(File::open(&file_path)?)? };
+    let archive_map = Mmap::map(&file_path)?;
 
     let archive = object::read::archive::ArchiveFile::parse(&*archive_map)
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;

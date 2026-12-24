@@ -113,21 +113,13 @@ pub(crate) fn open_incremental_file(
     sess: &Session,
     path: &Path,
 ) -> Result<OpenFile, OpenFileError> {
-    let file = fs::File::open(path).map_err(|err| {
+    let mmap = Mmap::map(path).map_err(|err| {
         if err.kind() == io::ErrorKind::NotFound {
             OpenFileError::NotFoundOrHeaderMismatch
         } else {
             OpenFileError::IoError { err }
         }
     })?;
-
-    // SAFETY: This process must not modify nor remove the backing file while the memory map lives.
-    // For the dep-graph and the work product index, it is as soon as the decoding is done.
-    // For the query result cache, the memory map is dropped in save_dep_graph before calling
-    // save_in and trying to remove the backing file.
-    //
-    // There is no way to prevent another process from modifying this file.
-    let mmap = unsafe { Mmap::map(file) }?;
 
     let mut file = io::Cursor::new(&*mmap);
 

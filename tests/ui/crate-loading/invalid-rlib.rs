@@ -5,4 +5,4 @@
 //@ edition:2018
 #![no_std]
 use ::foo; //~ ERROR invalid metadata files for crate `foo`
-//~| NOTE failed to mmap file
+//~| NOTE failed to parse rlib

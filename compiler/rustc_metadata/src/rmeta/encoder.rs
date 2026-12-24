@@ -2550,9 +2550,7 @@ impl EncodedMetadata {
         stub_path: Option<PathBuf>,
         temp_dir: Option<TempDir>,
     ) -> std::io::Result<Self> {
-        let file = std::fs::File::open(&path)?;
-        let file_metadata = file.metadata()?;
-        if file_metadata.len() == 0 {
+        if std::fs::metadata(&path)?.len() == 0 {
             return Ok(Self {
                 full_metadata: None,
                 stub_metadata: None,
@@ -2560,7 +2558,7 @@ impl EncodedMetadata {
                 _temp_dir: None,
             });
         }
-        let full_mmap = unsafe { Some(Mmap::map(file)?) };
+        let full_mmap = Some(Mmap::map(&path)?);
 
         let stub =
             if let Some(stub_path) = stub_path { Some(std::fs::read(stub_path)?) } else { None };
@@ -2646,8 +2644,7 @@ pub fn encode_metadata(tcx: TyCtxt<'_>, path: &Path, ref_path: Option<&Path>) {
         };
 
         // Read the SVH from the old metadata header.
-        let file = std::fs::File::open(&source_file_in_incr_dir).unwrap();
-        let mmap = unsafe { Mmap::map(file) }.unwrap();
+        let mmap = Mmap::map(source_file_in_incr_dir).unwrap();
         let owned = slice_owned(mmap, Deref::deref);
         let blob = MetadataBlob::new(owned);
         let hash = blob.expect("file already created").get_crate_hash();
