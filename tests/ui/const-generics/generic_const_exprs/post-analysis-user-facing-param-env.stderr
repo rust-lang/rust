@@ -1,5 +1,5 @@
 error[E0407]: method `unimplemented` is not a member of trait `std::ops::Add`
-  --> $DIR/post-analysis-user-facing-param-env.rs:11:5
+  --> $DIR/post-analysis-user-facing-param-env.rs:12:5
    |
 LL | /     fn unimplemented(self, _: &Foo) -> Self::Output {
 LL | |
@@ -8,7 +8,7 @@ LL | |     }
    | |_____^ not a member of trait `std::ops::Add`
 
 error[E0046]: not all trait items implemented, missing: `Output`, `add`
-  --> $DIR/post-analysis-user-facing-param-env.rs:5:1
+  --> $DIR/post-analysis-user-facing-param-env.rs:6:1
    |
 LL | / impl<'a, const NUM: usize> std::ops::Add<&'a Foo> for Foo
 LL | |
@@ -21,7 +21,7 @@ LL | |     [(); 1 + 0]: Sized,
    = help: implement the missing item: `fn add(self, _: &'a Foo) -> <Self as Add<&'a Foo>>::Output { todo!() }`
 
 error[E0207]: the const parameter `NUM` is not constrained by the impl trait, self type, or predicates
-  --> $DIR/post-analysis-user-facing-param-env.rs:5:10
+  --> $DIR/post-analysis-user-facing-param-env.rs:6:10
    |
 LL | impl<'a, const NUM: usize> std::ops::Add<&'a Foo> for Foo
    |        --^^^^^^^^^^^^^^^^

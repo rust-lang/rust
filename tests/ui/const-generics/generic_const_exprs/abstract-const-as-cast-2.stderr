@@ -1,5 +1,5 @@
 error: unconstrained generic constant
-  --> $DIR/abstract-const-as-cast-2.rs:7:25
+  --> $DIR/abstract-const-as-cast-2.rs:8:25
    |
 LL | struct Foo<const N: u8>([u8; N as usize])
    |                         ^^^^^^^^^^^^^^^^
@@ -10,7 +10,7 @@ LL |     Evaluatable<{N as u128}>:, [(); N as usize]:;
    |                              +++++++++++++++++++
 
 error: unconstrained generic constant
-  --> $DIR/abstract-const-as-cast-2.rs:13:26
+  --> $DIR/abstract-const-as-cast-2.rs:14:26
    |
 LL | struct Foo2<const N: u8>(Evaluatable::<{N as u128}>) where Evaluatable<{N as usize as u128 }>:;
    |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -21,7 +21,7 @@ LL | struct Foo2<const N: u8>(Evaluatable::<{N as u128}>) where Evaluatable<{N a
    |                                                                                               +++++++++++++++++++++++++++++
 
 error: unconstrained generic constant
-  --> $DIR/abstract-const-as-cast-2.rs:17:25
+  --> $DIR/abstract-const-as-cast-2.rs:18:25
    |
 LL | struct Bar<const N: u8>([u8; (N + 2) as usize]) where [(); (N + 1) as usize]:;
    |                         ^^^^^^^^^^^^^^^^^^^^^^

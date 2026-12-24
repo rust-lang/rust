@@ -1,5 +1,5 @@
 error[E0308]: mismatched types
-  --> $DIR/opaque_type.rs:11:17
+  --> $DIR/opaque_type.rs:13:17
    |
 LL | type Foo = impl Sized;
    |            ---------- the found opaque type
@@ -12,7 +12,7 @@ LL |     let _: [u8; (N / 2) as Foo] = [0; (N / 2) as usize];
    = note: array length can only be `usize`
 
 error[E0605]: non-primitive cast: `usize` as `Foo`
-  --> $DIR/opaque_type.rs:11:17
+  --> $DIR/opaque_type.rs:13:17
    |
 LL |     let _: [u8; (N / 2) as Foo] = [0; (N / 2) as usize];
    |                 ^^^^^^^^^^^^^^ an `as` expression can only be used to convert between primitive types or to coerce to a specific trait object

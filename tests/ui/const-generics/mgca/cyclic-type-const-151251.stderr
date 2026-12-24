@@ -1,5 +1,5 @@
 error[E0391]: cycle detected when computing the type-level value for `A`
-  --> $DIR/cyclic-type-const-151251.rs:9:1
+  --> $DIR/cyclic-type-const-151251.rs:10:1
    |
 LL | const A: u8 = gca!(A);
    | ^^^^^^^^^^^

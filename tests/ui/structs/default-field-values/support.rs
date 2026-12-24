@@ -3,6 +3,7 @@
 // contexts are usable as a default field value.
 //@ run-pass
 //@ aux-build:struct_field_default.rs
+//@ compile-flags: -Znext-solver=coherence
 #![feature(const_trait_impl, default_field_values, generic_const_exprs)]
 #![allow(unused_variables, dead_code, incomplete_features)]
 

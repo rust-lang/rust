@@ -1,5 +1,5 @@
 error[E0283]: type annotations needed
-  --> $DIR/issue-83249.rs:19:9
+  --> $DIR/issue-83249.rs:21:9
    |
 LL |     let _ = foo([0; 1]);
    |         ^   --- ------ type must be known at this point
@@ -8,12 +8,12 @@ LL |     let _ = foo([0; 1]);
    |
    = note: the type must implement `Foo`
 help: the trait `Foo` is implemented for `u8`
-  --> $DIR/issue-83249.rs:8:1
+  --> $DIR/issue-83249.rs:10:1
    |
 LL | impl Foo for u8 {
    | ^^^^^^^^^^^^^^^
 note: required by a bound in `foo`
-  --> $DIR/issue-83249.rs:12:11
+  --> $DIR/issue-83249.rs:14:11
    |
 LL | fn foo<T: Foo>(_: [u8; T::N]) -> T {
    |           ^^^ required by this bound in `foo`

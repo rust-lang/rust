@@ -1,3 +1,4 @@
+//@ compile-flags: -Znext-solver=coherence
 // Regression test for #133271.
 #![feature(generic_const_exprs)]
 

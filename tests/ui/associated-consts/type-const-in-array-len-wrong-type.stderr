@@ -1,5 +1,5 @@
 error: the constant `2` is not of type `usize`
-  --> $DIR/type-const-in-array-len-wrong-type.rs:15:33
+  --> $DIR/type-const-in-array-len-wrong-type.rs:17:33
    |
 LL |     fn lfn_contents() -> [char; Self::LFN_FRAGMENT_LEN] {
    |                                 ^^^^^^^^^^^^^^^^^^^^^^ array length expected `usize`, found `i64`

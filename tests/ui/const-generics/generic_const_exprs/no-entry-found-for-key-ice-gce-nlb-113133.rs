@@ -1,3 +1,4 @@
+//@ compile-flags: -Znext-solver=coherence
 // ICE no entry found for key generics_of
 // issue: rust-lang/rust#113133
 

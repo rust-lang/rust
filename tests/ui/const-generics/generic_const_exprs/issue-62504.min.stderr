@@ -1,5 +1,5 @@
 error: constant expression depends on a generic parameter
-  --> $DIR/issue-62504.rs:18:25
+  --> $DIR/issue-62504.rs:19:25
    |
 LL |         ArrayHolder([0; Self::SIZE])
    |                         ^^^^^^^^^^
@@ -7,7 +7,7 @@ LL |         ArrayHolder([0; Self::SIZE])
    = note: this may fail depending on what value the parameter takes
 
 error: constant expression depends on a generic parameter
-  --> $DIR/issue-62504.rs:18:9
+  --> $DIR/issue-62504.rs:19:9
    |
 LL |         ArrayHolder([0; Self::SIZE])
    |         ^^^^^^^^^^^
@@ -15,7 +15,7 @@ LL |         ArrayHolder([0; Self::SIZE])
    = note: this may fail depending on what value the parameter takes
 
 error[E0308]: mismatched types
-  --> $DIR/issue-62504.rs:18:9
+  --> $DIR/issue-62504.rs:19:9
    |
 LL |     pub const fn new() -> Self {
    |                           ---- expected `ArrayHolder<X>` because of return type
@@ -26,7 +26,7 @@ LL |         ArrayHolder([0; Self::SIZE])
               found struct `ArrayHolder<Self::SIZE>`
 
 error: constant expression depends on a generic parameter
-  --> $DIR/issue-62504.rs:18:9
+  --> $DIR/issue-62504.rs:19:9
    |
 LL |         ArrayHolder([0; Self::SIZE])
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -34,13 +34,13 @@ LL |         ArrayHolder([0; Self::SIZE])
    = note: this may fail depending on what value the parameter takes
 
 error[E0284]: type annotations needed for `ArrayHolder<_>`
-  --> $DIR/issue-62504.rs:30:9
+  --> $DIR/issue-62504.rs:31:9
    |
 LL |     let mut array = ArrayHolder::new();
    |         ^^^^^^^^^   ----------- type must be known at this point
    |
 note: required by a const generic parameter in `ArrayHolder`
-  --> $DIR/issue-62504.rs:14:20
+  --> $DIR/issue-62504.rs:15:20
    |
 LL | struct ArrayHolder<const X: usize>([u32; X]);
    |                    ^^^^^^^^^^^^^^ required by this const generic parameter in `ArrayHolder`
@@ -50,13 +50,13 @@ LL |     let mut array: ArrayHolder<X> = ArrayHolder::new();
    |                  ++++++++++++++++
 
 error[E0284]: type annotations needed for `ArrayHolder<_>`
-  --> $DIR/issue-62504.rs:30:9
+  --> $DIR/issue-62504.rs:31:9
    |
 LL |     let mut array = ArrayHolder::new();
    |         ^^^^^^^^^   ------------------ type must be known at this point
    |
 note: required by a const generic parameter in `ArrayHolder::<X>::new`
-  --> $DIR/issue-62504.rs:16:6
+  --> $DIR/issue-62504.rs:17:6
    |
 LL | impl<const X: usize> ArrayHolder<X> {
    |      ^^^^^^^^^^^^^^ required by this const generic parameter in `ArrayHolder::<X>::new`

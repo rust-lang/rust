@@ -1,4 +1,5 @@
 //@ known-bug: unknown
+//@ compile-flags: -Znext-solver=coherence
 // see comment on `tests/ui/const-generics/late-bound-vars/simple.rs`
 
 #![feature(generic_const_exprs)]

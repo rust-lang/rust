@@ -1,5 +1,5 @@
 error: the `#[default]` attribute may only be used on unit enum variants
-  --> $DIR/feature-gate-default-field-values.rs:14:5
+  --> $DIR/feature-gate-default-field-values.rs:16:5
    |
 LL |     #[default]
    |     ^^^^^^^^^^
@@ -8,7 +8,7 @@ LL |     Foo {
    = help: consider a manual implementation of `Default`
 
 error: the `#[default]` attribute may only be used on unit enum variants
-  --> $DIR/feature-gate-default-field-values.rs:54:5
+  --> $DIR/feature-gate-default-field-values.rs:56:5
    |
 LL |     #[default]
    |     ^^^^^^^^^^
@@ -17,7 +17,7 @@ LL |     Variant {
    = help: consider a manual implementation of `Default`
 
 error[E0658]: default values on fields are experimental
-  --> $DIR/feature-gate-default-field-values.rs:8:15
+  --> $DIR/feature-gate-default-field-values.rs:10:15
    |
 LL |     pub bar: S = S,
    |               ^^^^
@@ -27,7 +27,7 @@ LL |     pub bar: S = S,
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
 error[E0658]: default values on fields are experimental
-  --> $DIR/feature-gate-default-field-values.rs:9:17
+  --> $DIR/feature-gate-default-field-values.rs:11:17
    |
 LL |     pub baz: i32 = 42 + 3,
    |                 ^^^^^^^^^
@@ -37,7 +37,7 @@ LL |     pub baz: i32 = 42 + 3,
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
 error[E0658]: default values on fields are experimental
-  --> $DIR/feature-gate-default-field-values.rs:16:15
+  --> $DIR/feature-gate-default-field-values.rs:18:15
    |
 LL |         bar: S = S,
    |               ^^^^
@@ -47,7 +47,7 @@ LL |         bar: S = S,
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
 error[E0658]: default values on fields are experimental
-  --> $DIR/feature-gate-default-field-values.rs:17:17
+  --> $DIR/feature-gate-default-field-values.rs:19:17
    |
 LL |         baz: i32 = 42 + 3,
    |                 ^^^^^^^^^
@@ -57,7 +57,7 @@ LL |         baz: i32 = 42 + 3,
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
 error[E0658]: default values on fields are experimental
-  --> $DIR/feature-gate-default-field-values.rs:23:11
+  --> $DIR/feature-gate-default-field-values.rs:25:11
    |
 LL |     bar: S = Qux::<A, C>::S,
    |           ^^^^^^^^^^^^^^^^^
@@ -67,7 +67,7 @@ LL |     bar: S = Qux::<A, C>::S,
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
 error[E0658]: default values on fields are experimental
-  --> $DIR/feature-gate-default-field-values.rs:24:13
+  --> $DIR/feature-gate-default-field-values.rs:26:13
    |
 LL |     baz: i32 = foo(),
    |             ^^^^^^^^
@@ -77,7 +77,7 @@ LL |     baz: i32 = foo(),
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
 error[E0658]: default values on fields are experimental
-  --> $DIR/feature-gate-default-field-values.rs:25:13
+  --> $DIR/feature-gate-default-field-values.rs:27:13
    |
 LL |     bat: i32 = <Qux<A, C> as T>::K,
    |             ^^^^^^^^^^^^^^^^^^^^^^
@@ -87,7 +87,7 @@ LL |     bat: i32 = <Qux<A, C> as T>::K,
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
 error[E0658]: default values on fields are experimental
-  --> $DIR/feature-gate-default-field-values.rs:26:13
+  --> $DIR/feature-gate-default-field-values.rs:28:13
    |
 LL |     bay: i32 = C,
    |             ^^^^
@@ -97,7 +97,7 @@ LL |     bay: i32 = C,
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
 error[E0658]: default values on fields are experimental
-  --> $DIR/feature-gate-default-field-values.rs:27:16
+  --> $DIR/feature-gate-default-field-values.rs:29:16
    |
 LL |     bak: Vec<A> = Vec::new(),
    |                ^^^^^^^^^^^^^
@@ -107,7 +107,7 @@ LL |     bak: Vec<A> = Vec::new(),
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
 error[E0658]: default values on fields are experimental
-  --> $DIR/feature-gate-default-field-values.rs:49:17
+  --> $DIR/feature-gate-default-field-values.rs:51:17
    |
 LL |     optional: () = (),
    |                 ^^^^^
@@ -117,7 +117,7 @@ LL |     optional: () = (),
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
 error[E0658]: default values on fields are experimental
-  --> $DIR/feature-gate-default-field-values.rs:57:21
+  --> $DIR/feature-gate-default-field-values.rs:59:21
    |
 LL |         optional: () = (),
    |                     ^^^^^
@@ -127,7 +127,7 @@ LL |         optional: () = (),
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
 error[E0658]: default values on fields are experimental
-  --> $DIR/feature-gate-default-field-values.rs:67:11
+  --> $DIR/feature-gate-default-field-values.rs:69:11
    |
 LL |     x: i32 = 0,
    |           ^^^^
@@ -137,7 +137,7 @@ LL |     x: i32 = 0,
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
 error[E0658]: default values on fields are experimental
-  --> $DIR/feature-gate-default-field-values.rs:68:11
+  --> $DIR/feature-gate-default-field-values.rs:70:11
    |
 LL |     y: f32 = 0.0,
    |           ^^^^^^
@@ -147,7 +147,7 @@ LL |     y: f32 = 0.0,
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
 error[E0797]: base expression required after `..`
-  --> $DIR/feature-gate-default-field-values.rs:72:21
+  --> $DIR/feature-gate-default-field-values.rs:74:21
    |
 LL |     let x = Foo { .. };
    |                     ^
@@ -162,7 +162,7 @@ LL |     let x = Foo { ../* expr */ };
    |                     ++++++++++
 
 error[E0797]: base expression required after `..`
-  --> $DIR/feature-gate-default-field-values.rs:74:29
+  --> $DIR/feature-gate-default-field-values.rs:76:29
    |
 LL |     let z = Foo { baz: 1, .. };
    |                             ^
@@ -177,7 +177,7 @@ LL |     let z = Foo { baz: 1, ../* expr */ };
    |                             ++++++++++
 
 error[E0797]: base expression required after `..`
-  --> $DIR/feature-gate-default-field-values.rs:80:26
+  --> $DIR/feature-gate-default-field-values.rs:82:26
    |
 LL |     let x = Bar::Foo { .. };
    |                          ^
@@ -192,7 +192,7 @@ LL |     let x = Bar::Foo { ../* expr */ };
    |                          ++++++++++
 
 error[E0797]: base expression required after `..`
-  --> $DIR/feature-gate-default-field-values.rs:82:34
+  --> $DIR/feature-gate-default-field-values.rs:84:34
    |
 LL |     let z = Bar::Foo { baz: 1, .. };
    |                                  ^
@@ -207,7 +207,7 @@ LL |     let z = Bar::Foo { baz: 1, ../* expr */ };
    |                                  ++++++++++
 
 error[E0797]: base expression required after `..`
-  --> $DIR/feature-gate-default-field-values.rs:88:31
+  --> $DIR/feature-gate-default-field-values.rs:90:31
    |
 LL |     let x = Qux::<i32, 4> { .. };
    |                               ^
@@ -222,7 +222,7 @@ LL |     let x = Qux::<i32, 4> { ../* expr */ };
    |                               ++++++++++
 
 error[E0797]: base expression required after `..`
-  --> $DIR/feature-gate-default-field-values.rs:89:73
+  --> $DIR/feature-gate-default-field-values.rs:91:73
    |
 LL |     assert!(matches!(Qux::<i32, 4> { bar: S, baz: 42, bat: 2, bay: 4, .. }, x));
    |                                                                         ^
@@ -237,7 +237,7 @@ LL |     assert!(matches!(Qux::<i32, 4> { bar: S, baz: 42, bat: 2, bay: 4, ../* 
    |                                                                         ++++++++++
 
 error[E0797]: base expression required after `..`
-  --> $DIR/feature-gate-default-field-values.rs:92:38
+  --> $DIR/feature-gate-default-field-values.rs:94:38
    |
 LL |     let y = Opt { mandatory: None, .. };
    |                                      ^
@@ -252,7 +252,7 @@ LL |     let y = Opt { mandatory: None, ../* expr */ };
    |                                      ++++++++++
 
 error[E0797]: base expression required after `..`
-  --> $DIR/feature-gate-default-field-values.rs:96:47
+  --> $DIR/feature-gate-default-field-values.rs:98:47
    |
 LL |     assert!(matches!(Opt { mandatory: None, .. }, z));
    |                                               ^
@@ -267,7 +267,7 @@ LL |     assert!(matches!(Opt { mandatory: None, ../* expr */ }, z));
    |                                               ++++++++++
 
 error[E0797]: base expression required after `..`
-  --> $DIR/feature-gate-default-field-values.rs:98:30
+  --> $DIR/feature-gate-default-field-values.rs:100:30
    |
 LL |     assert!(matches!(Opt { .. }, z));
    |                              ^
@@ -278,7 +278,7 @@ LL |     assert!(matches!(Opt { ../* expr */ }, z));
    |                              ++++++++++
 
 error[E0797]: base expression required after `..`
-  --> $DIR/feature-gate-default-field-values.rs:100:44
+  --> $DIR/feature-gate-default-field-values.rs:102:44
    |
 LL |     assert!(matches!(Opt { optional: (), .. }, z));
    |                                            ^
@@ -289,7 +289,7 @@ LL |     assert!(matches!(Opt { optional: (), ../* expr */ }, z));
    |                                            ++++++++++
 
 error[E0797]: base expression required after `..`
-  --> $DIR/feature-gate-default-field-values.rs:102:61
+  --> $DIR/feature-gate-default-field-values.rs:104:61
    |
 LL |     assert!(matches!(Opt { optional: (), mandatory: None, .. }, z));
    |                                                             ^
@@ -301,7 +301,7 @@ LL +     assert!(matches!(Opt { optional: (), mandatory: None,  }, z));
    |
 
 error[E0797]: base expression required after `..`
-  --> $DIR/feature-gate-default-field-values.rs:104:51
+  --> $DIR/feature-gate-default-field-values.rs:106:51
    |
 LL |     let y = OptEnum::Variant { mandatory: None, .. };
    |                                                   ^
@@ -316,7 +316,7 @@ LL |     let y = OptEnum::Variant { mandatory: None, ../* expr */ };
    |                                                   ++++++++++
 
 error[E0797]: base expression required after `..`
-  --> $DIR/feature-gate-default-field-values.rs:108:60
+  --> $DIR/feature-gate-default-field-values.rs:110:60
    |
 LL |     assert!(matches!(OptEnum::Variant { mandatory: None, .. }, z));
    |                                                            ^
@@ -331,7 +331,7 @@ LL |     assert!(matches!(OptEnum::Variant { mandatory: None, ../* expr */ }, z)
    |                                                            ++++++++++
 
 error[E0797]: base expression required after `..`
-  --> $DIR/feature-gate-default-field-values.rs:110:43
+  --> $DIR/feature-gate-default-field-values.rs:112:43
    |
 LL |     assert!(matches!(OptEnum::Variant { .. }, z));
    |                                           ^
@@ -342,7 +342,7 @@ LL |     assert!(matches!(OptEnum::Variant { ../* expr */ }, z));
    |                                           ++++++++++
 
 error[E0797]: base expression required after `..`
-  --> $DIR/feature-gate-default-field-values.rs:112:57
+  --> $DIR/feature-gate-default-field-values.rs:114:57
    |
 LL |     assert!(matches!(OptEnum::Variant { optional: (), .. }, z));
    |                                                         ^
@@ -353,7 +353,7 @@ LL |     assert!(matches!(OptEnum::Variant { optional: (), ../* expr */ }, z));
    |                                                         ++++++++++
 
 error[E0797]: base expression required after `..`
-  --> $DIR/feature-gate-default-field-values.rs:114:74
+  --> $DIR/feature-gate-default-field-values.rs:116:74
    |
 LL |     assert!(matches!(OptEnum::Variant { optional: (), mandatory: None, .. }, z));
    |                                                                          ^

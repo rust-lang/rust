@@ -1,10 +1,4 @@
 error: expected parameter name, found `,`
-  --> $DIR/issue-110892.rs:25:9
-   |
-LL |         ,
-   |         ^ expected parameter name
-
-error: expected parameter name, found `,`
   --> $DIR/issue-110892.rs:26:9
    |
 LL |         ,
@@ -22,8 +16,14 @@ error: expected parameter name, found `,`
 LL |         ,
    |         ^ expected parameter name
 
+error: expected parameter name, found `,`
+  --> $DIR/issue-110892.rs:29:9
+   |
+LL |         ,
+   |         ^ expected parameter name
+
 error[E0308]: mismatched types
-  --> $DIR/issue-110892.rs:29:10
+  --> $DIR/issue-110892.rs:30:10
    |
 LL |     const fn from_options(
    |              ------------ implicitly returns `()` as its body has no tail or `return` expression

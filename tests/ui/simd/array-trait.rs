@@ -1,3 +1,4 @@
+//@ compile-flags: -Znext-solver=coherence
 // Figuring out the size of a vector type that depends on traits doesn't ICE
 
 #![allow(dead_code)]

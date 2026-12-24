@@ -1,5 +1,5 @@
 error: overly complex generic constant
-  --> $DIR/let-bindings.rs:6:68
+  --> $DIR/let-bindings.rs:8:68
    |
 LL | fn test<const N: usize>() -> [u8; { let x = N; N + 1 }] where [u8; { let x = N; N + 1 }]: Default {
    |                                                                    ^^^^^^^^^^^^^^^^^^^^ blocks are not supported in generic constants
@@ -8,7 +8,7 @@ LL | fn test<const N: usize>() -> [u8; { let x = N; N + 1 }] where [u8; { let x 
    = note: this operation may be supported in the future
 
 error: overly complex generic constant
-  --> $DIR/let-bindings.rs:6:35
+  --> $DIR/let-bindings.rs:8:35
    |
 LL | fn test<const N: usize>() -> [u8; { let x = N; N + 1 }] where [u8; { let x = N; N + 1 }]: Default {
    |                                   ^^^^^^^^^^^^^^^^^^^^ blocks are not supported in generic constants

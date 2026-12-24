@@ -1,3 +1,4 @@
+//@ compile-flags: -Znext-solver=coherence
 //! Regression test for <https://github.com/rust-lang/rust/issues/153735>.
 #![feature(gca_min_const_items, generic_const_exprs)]
 

@@ -1,5 +1,5 @@
 error[E0423]: cannot find value `u8` in this scope
-  --> $DIR/unknown-alias-defkind-anonconst-ice-116710.rs:6:43
+  --> $DIR/unknown-alias-defkind-anonconst-ice-116710.rs:7:43
    |
 LL | struct A<const N: u32 = 1, const M: u32 = u8>;
    |                                           ^^ not found in this scope

@@ -1,5 +1,5 @@
 error: cannot capture late-bound lifetime in constant
-  --> $DIR/convert-refree-region-vid-ice-114464.rs:11:17
+  --> $DIR/convert-refree-region-vid-ice-114464.rs:12:17
    |
 LL | fn wow<'a>() {
    |        -- lifetime defined here

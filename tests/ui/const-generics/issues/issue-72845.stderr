@@ -1,5 +1,5 @@
 error[E0119]: conflicting implementations of trait `Foo`
-  --> $DIR/issue-72845.rs:44:1
+  --> $DIR/issue-72845.rs:46:1
    |
 LL | impl<T: Spec1> Foo for T {
    | ------------------------ first implementation here

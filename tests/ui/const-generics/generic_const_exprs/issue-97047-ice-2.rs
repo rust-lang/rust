@@ -1,4 +1,5 @@
 //@ check-pass
+//@ compile-flags: -Znext-solver=coherence
 
 #![feature(adt_const_params, unsized_const_params, generic_const_exprs)]
 

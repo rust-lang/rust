@@ -1,3 +1,4 @@
+//@ compile-flags: -Znext-solver=coherence
 // ICE Inconsistent rustc_transmute::is_transmutable(...) result, got Yes
 // issue: rust-lang/rust#110969
 #![feature(adt_const_params, generic_const_exprs, transmutability)]

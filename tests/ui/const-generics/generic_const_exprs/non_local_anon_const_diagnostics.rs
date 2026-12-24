@@ -1,4 +1,5 @@
 //@ aux-build:anon_const_non_local.rs
+//@ compile-flags: -Znext-solver=coherence
 
 #![feature(generic_const_exprs)]
 #![allow(incomplete_features)]

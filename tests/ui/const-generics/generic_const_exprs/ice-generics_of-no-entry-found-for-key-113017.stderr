@@ -1,5 +1,5 @@
 error[E0658]: only lifetime parameters can be used in this context
-  --> $DIR/ice-generics_of-no-entry-found-for-key-113017.rs:8:15
+  --> $DIR/ice-generics_of-no-entry-found-for-key-113017.rs:9:15
    |
 LL |     for<const N: usize = { || {}; 1 }> ():,
    |               ^
@@ -9,7 +9,7 @@ LL |     for<const N: usize = { || {}; 1 }> ():,
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
 error: defaults for generic parameters are not allowed in `for<...>` binders
-  --> $DIR/ice-generics_of-no-entry-found-for-key-113017.rs:8:9
+  --> $DIR/ice-generics_of-no-entry-found-for-key-113017.rs:9:9
    |
 LL |     for<const N: usize = { || {}; 1 }> ():,
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

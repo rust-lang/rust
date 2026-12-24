@@ -1,5 +1,6 @@
 //@ [full] check-pass
 //@ revisions: full min
+//@[full] compile-flags: -Znext-solver=coherence
 
 // regression test for #78180
 

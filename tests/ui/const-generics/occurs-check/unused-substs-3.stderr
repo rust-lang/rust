@@ -1,5 +1,5 @@
 error[E0308]: mismatched types
-  --> $DIR/unused-substs-3.rs:13:24
+  --> $DIR/unused-substs-3.rs:15:24
    |
 LL |     let (mut t, foo) = bind();
    |                        ^^^^^^ recursive type with infinite-size name

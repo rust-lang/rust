@@ -1,3 +1,5 @@
+//@ compile-flags: -Znext-solver=coherence
+
 #![feature(generic_const_exprs)]
 #![allow(unused_variables, dead_code, incomplete_features)]
 

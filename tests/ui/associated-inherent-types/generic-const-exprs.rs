@@ -1,4 +1,5 @@
 //@ check-pass
+//@ compile-flags: -Znext-solver=coherence
 
 #![feature(inherent_associated_types, generic_const_exprs)]
 #![allow(incomplete_features)]

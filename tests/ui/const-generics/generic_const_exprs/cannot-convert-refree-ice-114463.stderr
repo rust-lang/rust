@@ -1,5 +1,5 @@
 error: cannot capture late-bound lifetime in constant
-  --> $DIR/cannot-convert-refree-ice-114463.rs:6:16
+  --> $DIR/cannot-convert-refree-ice-114463.rs:7:16
    |
 LL | fn bug<'a>() {
    |        -- lifetime defined here

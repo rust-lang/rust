@@ -1,12 +1,12 @@
 error[E0080]: evaluation panicked: not yet implemented
-  --> $DIR/ice-normalize-inherent-assoc-const.rs:10:28
+  --> $DIR/ice-normalize-inherent-assoc-const.rs:11:28
    |
 LL | impl Foo {
 LL |     const ASSOC_C: usize = todo!();
    |                            ^^^^^^^ evaluation of `Foo::ASSOC_C` failed here
 
 note: erroneous constant encountered
-  --> $DIR/ice-normalize-inherent-assoc-const.rs:14:14
+  --> $DIR/ice-normalize-inherent-assoc-const.rs:15:14
    |
 LL |         [u8; Self::ASSOC_C]:,
    |              ^^^^^^^^^^^^^

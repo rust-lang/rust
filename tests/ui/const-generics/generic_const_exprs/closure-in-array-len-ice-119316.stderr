@@ -1,5 +1,5 @@
 error[E0425]: cannot find value `N` in this scope
-  --> $DIR/closure-in-array-len-ice-119316.rs:7:30
+  --> $DIR/closure-in-array-len-ice-119316.rs:8:30
    |
 LL |     let _data = &mut [0u8; { N + (|| 42)() }];
    |                              ^ not found in this scope

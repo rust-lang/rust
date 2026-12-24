@@ -1,5 +1,5 @@
 warning: field `bar` has a default value that is only checked when a value of `Qux` is constructed
-  --> $DIR/support.rs:41:14
+  --> $DIR/support.rs:42:14
    |
 LL | pub struct Qux<A, const C: i32, X: const ConstDefault> {
 LL |     bar: S = Qux::<A, C, X>::S, // Associated constant from inherent impl
@@ -14,7 +14,7 @@ LL | pub struct Qux<A, const C: i32, X: const ConstDefault> {
    |
 
 warning: field `baz` has a default value that is only checked when a value of `Qux` is constructed
-  --> $DIR/support.rs:43:16
+  --> $DIR/support.rs:44:16
    |
 LL | pub struct Qux<A, const C: i32, X: const ConstDefault> {
 ...
@@ -29,7 +29,7 @@ LL | pub struct Qux<A, const C: i32, X: const ConstDefault> {
    |
 
 warning: field `bat` has a default value that is only checked when a value of `Qux` is constructed
-  --> $DIR/support.rs:45:16
+  --> $DIR/support.rs:46:16
    |
 LL | pub struct Qux<A, const C: i32, X: const ConstDefault> {
 ...
@@ -44,7 +44,7 @@ LL | pub struct Qux<A, const C: i32, X: const ConstDefault> {
    |
 
 warning: field `baq` has a default value that is only checked when a value of `Qux` is constructed
-  --> $DIR/support.rs:47:16
+  --> $DIR/support.rs:48:16
    |
 LL | pub struct Qux<A, const C: i32, X: const ConstDefault> {
 ...
@@ -59,7 +59,7 @@ LL | pub struct Qux<A, const C: i32, X: const ConstDefault> {
    |
 
 warning: field `bay` has a default value that is only checked when a value of `Qux` is constructed
-  --> $DIR/support.rs:49:16
+  --> $DIR/support.rs:50:16
    |
 LL | pub struct Qux<A, const C: i32, X: const ConstDefault> {
 ...
@@ -74,7 +74,7 @@ LL | pub struct Qux<A, const C: i32, X: const ConstDefault> {
    |
 
 warning: field `bak` has a default value that is only checked when a value of `Qux` is constructed
-  --> $DIR/support.rs:51:19
+  --> $DIR/support.rs:52:19
    |
 LL | pub struct Qux<A, const C: i32, X: const ConstDefault> {
 ...
@@ -89,7 +89,7 @@ LL | pub struct Qux<A, const C: i32, X: const ConstDefault> {
    |
 
 warning: field `ban` has a default value that is only checked when a value of `Qux` is constructed
-  --> $DIR/support.rs:53:14
+  --> $DIR/support.rs:54:14
    |
 LL | pub struct Qux<A, const C: i32, X: const ConstDefault> {
 ...

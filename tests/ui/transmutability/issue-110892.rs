@@ -1,4 +1,5 @@
 //@ check-fail
+//@ compile-flags: -Znext-solver=coherence
 #![feature(generic_const_exprs, transmutability)]
 #![allow(incomplete_features)]
 

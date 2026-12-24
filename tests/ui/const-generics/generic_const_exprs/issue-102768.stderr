@@ -1,11 +1,11 @@
 error[E0107]: associated type takes 1 lifetime argument but 0 lifetime arguments were supplied
-  --> $DIR/issue-102768.rs:9:30
+  --> $DIR/issue-102768.rs:11:30
    |
 LL |     fn f2<'a>(arg: Box<dyn X<Y<1> = &'a ()>>) {}
    |                              ^ expected 1 lifetime argument
    |
 note: associated type defined here, with 1 lifetime parameter: `'a`
-  --> $DIR/issue-102768.rs:5:10
+  --> $DIR/issue-102768.rs:7:10
    |
 LL | trait X {
 LL |     type Y<'a>;
@@ -16,7 +16,7 @@ LL |     fn f2<'a>(arg: Box<dyn X<Y<'_, 1> = &'a ()>>) {}
    |                                +++
 
 error[E0107]: associated type takes 0 generic arguments but 1 generic argument was supplied
-  --> $DIR/issue-102768.rs:9:30
+  --> $DIR/issue-102768.rs:11:30
    |
 LL |     fn f2<'a>(arg: Box<dyn X<Y<1> = &'a ()>>) {}
    |                              ^--- help: remove the unnecessary generics
@@ -24,7 +24,7 @@ LL |     fn f2<'a>(arg: Box<dyn X<Y<1> = &'a ()>>) {}
    |                              expected 0 generic arguments
    |
 note: associated type defined here, with 0 generic parameters
-  --> $DIR/issue-102768.rs:5:10
+  --> $DIR/issue-102768.rs:7:10
    |
 LL | trait X {
 LL |     type Y<'a>;

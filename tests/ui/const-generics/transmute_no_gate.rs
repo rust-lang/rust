@@ -1,3 +1,4 @@
+//@ compile-flags: -Znext-solver=coherence
 // gate-test-transmute_generic_consts
 #![feature(generic_const_exprs)]
 #![allow(incomplete_features)]

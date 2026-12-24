@@ -1,5 +1,5 @@
 error: unconstrained generic constant
-  --> $DIR/variance-associated-consts.rs:14:12
+  --> $DIR/variance-associated-consts.rs:15:12
    |
 LL |     field: [u8; <T as Trait>::Const]
    |            ^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -10,7 +10,7 @@ LL | struct Foo<T: Trait> where [(); <T as Trait>::Const]: {
    |                      ++++++++++++++++++++++++++++++++
 
 error: [T: o]
-  --> $DIR/variance-associated-consts.rs:13:1
+  --> $DIR/variance-associated-consts.rs:14:1
    |
 LL | struct Foo<T: Trait> {
    | ^^^^^^^^^^^^^^^^^^^^

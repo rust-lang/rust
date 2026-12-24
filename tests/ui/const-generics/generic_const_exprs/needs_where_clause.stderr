@@ -1,5 +1,5 @@
 error: unconstrained generic constant
-  --> $DIR/needs_where_clause.rs:11:6
+  --> $DIR/needs_where_clause.rs:13:6
    |
 LL |   b: [f32; complex_maths::<T>(N)],
    |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^

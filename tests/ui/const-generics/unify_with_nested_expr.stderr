@@ -1,11 +1,11 @@
 error[E0284]: type annotations needed
-  --> $DIR/unify_with_nested_expr.rs:8:5
+  --> $DIR/unify_with_nested_expr.rs:10:5
    |
 LL |     bar();
    |     ^^^ cannot infer the value of the const parameter `N` declared on the function `bar`
    |
 note: required by a const generic parameter in `bar`
-  --> $DIR/unify_with_nested_expr.rs:12:8
+  --> $DIR/unify_with_nested_expr.rs:14:8
    |
 LL | fn bar<const N: usize>()
    |        ^^^^^^^^^^^^^^ required by this const generic parameter in `bar`

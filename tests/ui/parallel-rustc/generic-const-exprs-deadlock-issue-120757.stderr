@@ -1,11 +1,11 @@
 error[E0425]: cannot find value `ns_window` in this scope
-  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:97:40
+  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:98:40
    |
 LL |         self.reference.bget(index).map(ns_window)
    |                                        ^^^^^^^^^ not found in this scope
 
 error[E0308]: method not compatible with trait
-  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:47:5
+  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:48:5
    |
 LL |     fn size(&self) -> [usize; DIM] {
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Self::DIM`, found `DIM`
@@ -14,7 +14,7 @@ LL |     fn size(&self) -> [usize; DIM] {
               found constant `DIM`
 
 error[E0308]: method not compatible with trait
-  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:54:5
+  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:55:5
    |
 LL |     fn bget(&self, index: [usize; DIM]) -> Option<Self::Element> {
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Self::DIM`, found `DIM`
@@ -23,7 +23,7 @@ LL |     fn bget(&self, index: [usize; DIM]) -> Option<Self::Element> {
               found constant `DIM`
 
 error[E0308]: method not compatible with trait
-  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:84:5
+  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:85:5
    |
 LL |     fn size(&self) -> [usize; DIM] {
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Self::DIM`, found `DIM`
@@ -32,7 +32,7 @@ LL |     fn size(&self) -> [usize; DIM] {
               found constant `DIM`
 
 error[E0308]: method not compatible with trait
-  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:95:5
+  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:96:5
    |
 LL |     fn bget(&self, index: [usize; DIM]) -> Option<Self::Element> {
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Self::DIM`, found `DIM`
@@ -41,7 +41,7 @@ LL |     fn bget(&self, index: [usize; DIM]) -> Option<Self::Element> {
               found constant `DIM`
 
 error[E0308]: method not compatible with trait
-  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:108:5
+  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:109:5
    |
 LL |     fn size(&self) -> [usize; 1] {
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Self::DIM`, found `1`
@@ -50,7 +50,7 @@ LL |     fn size(&self) -> [usize; 1] {
               found constant `1`
 
 error[E0308]: method not compatible with trait
-  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:115:5
+  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:116:5
    |
 LL |     fn bget(&self, index: [usize; 1]) -> Option<T> {
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Self::DIM`, found `1`
@@ -59,13 +59,13 @@ LL |     fn bget(&self, index: [usize; 1]) -> Option<T> {
               found constant `1`
 
 error: unconstrained generic constant
-  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:57:13
+  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:58:13
    |
 LL |         if !self.inbounds(index) {
    |             ^^^^
    |
 note: required by a bound in `TensorSize::inbounds`
-  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:15:39
+  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:16:39
    |
 LL | trait TensorSize: TensorDimension {
 LL |     fn size(&self) -> [usize; Self::DIM];
@@ -77,7 +77,7 @@ LL |     fn bget(&self, index: [usize; DIM]) -> Option<Self::Element> where [();
    |                                                                  ++++++++++++++++++++++
 
 error[E0308]: mismatched types
-  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:57:27
+  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:58:27
    |
 LL |         if !self.inbounds(index) {
    |                           ^^^^^ expected `Self::DIM`, found `DIM`
@@ -86,13 +86,13 @@ LL |         if !self.inbounds(index) {
               found constant `DIM`
 
 error: unconstrained generic constant
-  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:62:25
+  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:63:25
    |
 LL |         let size = self.size();
    |                         ^^^^
    |
 note: required by a bound in `TensorSize::size`
-  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:14:31
+  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:15:31
    |
 LL | trait TensorSize: TensorDimension {
 LL |     fn size(&self) -> [usize; Self::DIM];
@@ -103,7 +103,7 @@ LL |     fn bget(&self, index: [usize; DIM]) -> Option<Self::Element> where [();
    |                                                                  ++++++++++++++++++++++
 
 error[E0277]: the trait bound `[usize; T::DIM]: Default` is not satisfied
-  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:65:41
+  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:66:41
    |
 LL |         let newindex: [usize; T::DIM] = Default::default();
    |                                         ^^^^^^^^^^^^^^^^^^ the trait `Default` is not implemented for `[usize; T::DIM]`
@@ -114,13 +114,13 @@ LL | impl<'a, T: Broadcastable, const DIM: usize> Broadcastable for LazyUpdim<'a
    |                                                                                                  ++++++++++++++++++++++++++++++
 
 error: unconstrained generic constant
-  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:86:24
+  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:87:24
    |
 LL |         self.reference.size()
    |                        ^^^^
    |
 note: required by a bound in `TensorSize::size`
-  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:14:31
+  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:15:31
    |
 LL | trait TensorSize: TensorDimension {
 LL |     fn size(&self) -> [usize; Self::DIM];
@@ -131,7 +131,7 @@ LL |     fn size(&self) -> [usize; DIM] where [(); Self::DIM]: {
    |                                    ++++++++++++++++++++++
 
 error[E0308]: mismatched types
-  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:86:9
+  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:87:9
    |
 LL |         self.reference.size()
    |         ^^^^^^^^^^^^^^^^^^^^^ expected `DIM`, found `Self::DIM`
@@ -140,13 +140,13 @@ LL |         self.reference.size()
               found constant `Self::DIM`
 
 error: unconstrained generic constant
-  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:97:9
+  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:98:9
    |
 LL |         self.reference.bget(index).map(ns_window)
    |         ^^^^^^^^^^^^^^
    |
 note: required by a bound in `Broadcastable::bget`
-  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:22:35
+  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:23:35
    |
 LL | trait Broadcastable: TensorSize + Sized {
 LL |     type Element;
@@ -158,7 +158,7 @@ LL |     fn bget(&self, index: [usize; DIM]) -> Option<Self::Element> where [();
    |                                                                  ++++++++++++++++++++++
 
 error[E0308]: mismatched types
-  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:97:29
+  --> $DIR/generic-const-exprs-deadlock-issue-120757.rs:98:29
    |
 LL |         self.reference.bget(index).map(ns_window)
    |                             ^^^^^ expected `Self::DIM`, found `DIM`

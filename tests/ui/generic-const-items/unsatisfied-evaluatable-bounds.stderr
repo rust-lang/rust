@@ -1,5 +1,5 @@
 error[E0080]: attempt to compute `0_usize - 1_usize`, which would overflow
-  --> $DIR/unsatisfied-evaluatable-bounds.rs:8:10
+  --> $DIR/unsatisfied-evaluatable-bounds.rs:10:10
    |
 LL | const POSITIVE<const N: usize>: usize = N
 LL | where

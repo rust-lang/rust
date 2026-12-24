@@ -1,5 +1,5 @@
 error: `self` parameter is only allowed in associated functions
-  --> $DIR/ice-predicates-of-no-entry-found-for-key-119275.rs:6:22
+  --> $DIR/ice-predicates-of-no-entry-found-for-key-119275.rs:7:22
    |
 LL | fn bug<const N: Nat>(&self)
    |                      ^^^^^ not semantically valid as function parameter
@@ -7,7 +7,7 @@ LL | fn bug<const N: Nat>(&self)
    = note: associated functions are those in `impl` or `trait` definitions
 
 error[E0403]: the name `N` is already used for a generic parameter in this item's generic parameters
-  --> $DIR/ice-predicates-of-no-entry-found-for-key-119275.rs:10:15
+  --> $DIR/ice-predicates-of-no-entry-found-for-key-119275.rs:11:15
    |
 LL | fn bug<const N: Nat>(&self)
    |              - first use of `N`
@@ -16,13 +16,13 @@ LL |     for<const N: usize = 3, T = u32> [(); COT::BYTES]:,
    |               ^ already used
 
 error[E0425]: cannot find type `Nat` in this scope
-  --> $DIR/ice-predicates-of-no-entry-found-for-key-119275.rs:6:17
+  --> $DIR/ice-predicates-of-no-entry-found-for-key-119275.rs:7:17
    |
 LL | fn bug<const N: Nat>(&self)
    |                 ^^^ not found in this scope
 
 error[E0658]: only lifetime parameters can be used in this context
-  --> $DIR/ice-predicates-of-no-entry-found-for-key-119275.rs:10:15
+  --> $DIR/ice-predicates-of-no-entry-found-for-key-119275.rs:11:15
    |
 LL |     for<const N: usize = 3, T = u32> [(); COT::BYTES]:,
    |               ^             ^
@@ -32,19 +32,19 @@ LL |     for<const N: usize = 3, T = u32> [(); COT::BYTES]:,
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
 error: defaults for generic parameters are not allowed in `for<...>` binders
-  --> $DIR/ice-predicates-of-no-entry-found-for-key-119275.rs:10:9
+  --> $DIR/ice-predicates-of-no-entry-found-for-key-119275.rs:11:9
    |
 LL |     for<const N: usize = 3, T = u32> [(); COT::BYTES]:,
    |         ^^^^^^^^^^^^^^^^^^
 
 error: defaults for generic parameters are not allowed in `for<...>` binders
-  --> $DIR/ice-predicates-of-no-entry-found-for-key-119275.rs:10:29
+  --> $DIR/ice-predicates-of-no-entry-found-for-key-119275.rs:11:29
    |
 LL |     for<const N: usize = 3, T = u32> [(); COT::BYTES]:,
    |                             ^^^^^^^
 
 error[E0433]: cannot find type `COT` in this scope
-  --> $DIR/ice-predicates-of-no-entry-found-for-key-119275.rs:10:43
+  --> $DIR/ice-predicates-of-no-entry-found-for-key-119275.rs:11:43
    |
 LL |     for<const N: usize = 3, T = u32> [(); COT::BYTES]:,
    |                                           ^^^ use of undeclared type `COT`

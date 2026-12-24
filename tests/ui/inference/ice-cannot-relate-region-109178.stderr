@@ -1,17 +1,17 @@
 error[E0637]: `&` without an explicit lifetime name cannot be used here
-  --> $DIR/ice-cannot-relate-region-109178.rs:7:31
+  --> $DIR/ice-cannot-relate-region-109178.rs:8:31
    |
 LL | struct Changes<const CHANGES: &[&'static str]>
    |                               ^ explicit lifetime name needed here
 
 error[E0637]: `&` without an explicit lifetime name cannot be used here
-  --> $DIR/ice-cannot-relate-region-109178.rs:12:21
+  --> $DIR/ice-cannot-relate-region-109178.rs:13:21
    |
 LL | impl<const CHANGES: &[&str]> Changes<CHANGES> where [(); CHANGES.len()]: {}
    |                     ^ explicit lifetime name needed here
 
 error[E0637]: `&` without an explicit lifetime name cannot be used here
-  --> $DIR/ice-cannot-relate-region-109178.rs:12:23
+  --> $DIR/ice-cannot-relate-region-109178.rs:13:23
    |
 LL | impl<const CHANGES: &[&str]> Changes<CHANGES> where [(); CHANGES.len()]: {}
    |                       ^ explicit lifetime name needed here

@@ -1,5 +1,5 @@
 error[E0747]: constant provided when a type was expected
-  --> $DIR/mismatched-gat-subst-kind.rs:7:13
+  --> $DIR/mismatched-gat-subst-kind.rs:9:13
    |
 LL | fn f<T: B<U<1i32> = ()>>() {}
    |             ^^^^

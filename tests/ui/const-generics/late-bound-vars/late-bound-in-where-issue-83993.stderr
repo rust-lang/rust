@@ -1,5 +1,5 @@
 error: cannot capture late-bound lifetime in constant
-  --> $DIR/late-bound-in-where-issue-83993.rs:10:17
+  --> $DIR/late-bound-in-where-issue-83993.rs:11:17
    |
 LL |     for<'b> [(); {
    |         -- lifetime defined here

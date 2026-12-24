@@ -1,17 +1,17 @@
 error: late-bound const parameters cannot be used currently
-  --> $DIR/binder-defaults-119489.rs:5:23
+  --> $DIR/binder-defaults-119489.rs:7:23
    |
 LL |     for<T = (), const N: usize = 1> ():,
    |                       ^
 
 error: defaults for generic parameters are not allowed in `for<...>` binders
-  --> $DIR/binder-defaults-119489.rs:5:9
+  --> $DIR/binder-defaults-119489.rs:7:9
    |
 LL |     for<T = (), const N: usize = 1> ():,
    |         ^^^^^^
 
 error: defaults for generic parameters are not allowed in `for<...>` binders
-  --> $DIR/binder-defaults-119489.rs:5:17
+  --> $DIR/binder-defaults-119489.rs:7:17
    |
 LL |     for<T = (), const N: usize = 1> ():,
    |                 ^^^^^^^^^^^^^^^^^^

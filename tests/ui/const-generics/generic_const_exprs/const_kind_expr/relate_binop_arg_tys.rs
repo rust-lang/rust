@@ -1,3 +1,4 @@
+//@ compile-flags: -Znext-solver=coherence
 // checks that when we relate a `Expr::Binop` we also relate the types of the
 // const arguments.
 #![feature(generic_const_exprs)]

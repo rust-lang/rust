@@ -1,5 +1,5 @@
 error: generic parameters may not be used in const operations
-  --> $DIR/issue-67945-3.rs:11:23
+  --> $DIR/issue-67945-3.rs:12:23
    |
 LL |         let x: Option<S> = None;
    |                       ^ cannot perform const operation using `S`
@@ -9,7 +9,7 @@ LL |         let x: Option<S> = None;
    = help: alternatively, you can use `#![feature(gca_const_items)]` and wrap the expression in the `gca!` macro
 
 error[E0392]: type parameter `S` is never used
-  --> $DIR/issue-67945-3.rs:9:12
+  --> $DIR/issue-67945-3.rs:10:12
    |
 LL | struct Bug<S> {
    |            ^ unused type parameter

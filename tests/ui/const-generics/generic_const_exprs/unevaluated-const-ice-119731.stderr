@@ -1,5 +1,5 @@
 error[E0432]: unresolved import `v20::v13`
-  --> $DIR/unevaluated-const-ice-119731.rs:41:15
+  --> $DIR/unevaluated-const-ice-119731.rs:42:15
    |
 LL | pub use v20::{v13, v17};
    |               ^^^ no `v13` in `v20`
@@ -11,19 +11,19 @@ LL + pub use v20::{v11, v17};
    |
 
 error[E0425]: cannot find value `v8` in this scope
-  --> $DIR/unevaluated-const-ice-119731.rs:13:38
+  --> $DIR/unevaluated-const-ice-119731.rs:14:38
    |
 LL |     const v0: [[usize; v4]; v4] = v6(v8);
    |                                      ^^ not found in this scope
 
 error[E0425]: cannot find type `v18` in this scope
-  --> $DIR/unevaluated-const-ice-119731.rs:23:31
+  --> $DIR/unevaluated-const-ice-119731.rs:24:31
    |
 LL |         pub const fn v21() -> v18 {}
    |                               ^^^ not found in this scope
    |
 note: similarly named type alias `v11` defined here
-  --> $DIR/unevaluated-const-ice-119731.rs:9:5
+  --> $DIR/unevaluated-const-ice-119731.rs:10:5
    |
 LL |     pub type v11 = [[usize; v4]; v4];
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -34,13 +34,13 @@ LL +         pub const fn v21() -> v11 {}
    |
 
 error[E0425]: cannot find type `v18` in this scope
-  --> $DIR/unevaluated-const-ice-119731.rs:34:31
+  --> $DIR/unevaluated-const-ice-119731.rs:35:31
    |
 LL |         pub const fn v21() -> v18 {
    |                               ^^^ not found in this scope
    |
 note: similarly named type alias `v11` defined here
-  --> $DIR/unevaluated-const-ice-119731.rs:9:5
+  --> $DIR/unevaluated-const-ice-119731.rs:10:5
    |
 LL |     pub type v11 = [[usize; v4]; v4];
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -51,13 +51,13 @@ LL +         pub const fn v21() -> v11 {
    |
 
 error[E0422]: cannot find struct, variant or union type `v18` in this scope
-  --> $DIR/unevaluated-const-ice-119731.rs:36:13
+  --> $DIR/unevaluated-const-ice-119731.rs:37:13
    |
 LL |             v18 { _p: () }
    |             ^^^ not found in this scope
    |
 note: similarly named type alias `v11` defined here
-  --> $DIR/unevaluated-const-ice-119731.rs:9:5
+  --> $DIR/unevaluated-const-ice-119731.rs:10:5
    |
 LL |     pub type v11 = [[usize; v4]; v4];
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -68,7 +68,7 @@ LL +             v11 { _p: () }
    |
 
 warning: type `v11` should have an upper camel case name
-  --> $DIR/unevaluated-const-ice-119731.rs:9:14
+  --> $DIR/unevaluated-const-ice-119731.rs:10:14
    |
 LL |     pub type v11 = [[usize; v4]; v4];
    |              ^^^ help: convert the identifier to upper camel case (notice the capitalization): `V11`
@@ -76,13 +76,13 @@ LL |     pub type v11 = [[usize; v4]; v4];
    = note: `#[warn(non_camel_case_types)]` (part of `#[warn(nonstandard_style)]`) on by default
 
 warning: type `v17` should have an upper camel case name
-  --> $DIR/unevaluated-const-ice-119731.rs:16:16
+  --> $DIR/unevaluated-const-ice-119731.rs:17:16
    |
 LL |     pub struct v17<const v10: usize, const v7: v11> {
    |                ^^^ help: convert the identifier to upper camel case (notice the capitalization): `V17`
 
 error: `[[usize; v4]; v4]` is forbidden as the type of a const generic parameter
-  --> $DIR/unevaluated-const-ice-119731.rs:16:48
+  --> $DIR/unevaluated-const-ice-119731.rs:17:48
    |
 LL |     pub struct v17<const v10: usize, const v7: v11> {
    |                                                ^^^
@@ -94,27 +94,19 @@ LL + #![feature(min_adt_const_params)]
    |
 
 error[E0425]: cannot find function `v6` in this scope
-  --> $DIR/unevaluated-const-ice-119731.rs:13:35
+  --> $DIR/unevaluated-const-ice-119731.rs:14:35
    |
 LL |     const v0: [[usize; v4]; v4] = v6(v8);
    |                                   ^^ not found in this scope
 
 error: maximum number of nodes exceeded in constant v20::v17::<v10, v2>::{constant#0}
-  --> $DIR/unevaluated-const-ice-119731.rs:28:37
+  --> $DIR/unevaluated-const-ice-119731.rs:29:37
    |
 LL |     impl<const v10: usize> v17<v10, v2> {
    |                                     ^^
 
 error: maximum number of nodes exceeded in constant v20::v17::<v10, v2>::{constant#0}
-  --> $DIR/unevaluated-const-ice-119731.rs:28:37
-   |
-LL |     impl<const v10: usize> v17<v10, v2> {
-   |                                     ^^
-   |
-   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
-
-error: maximum number of nodes exceeded in constant v20::v17::<v10, v2>::{constant#0}
-  --> $DIR/unevaluated-const-ice-119731.rs:28:37
+  --> $DIR/unevaluated-const-ice-119731.rs:29:37
    |
 LL |     impl<const v10: usize> v17<v10, v2> {
    |                                     ^^
@@ -122,7 +114,7 @@ LL |     impl<const v10: usize> v17<v10, v2> {
    = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
 
 error: maximum number of nodes exceeded in constant v20::v17::<v10, v2>::{constant#0}
-  --> $DIR/unevaluated-const-ice-119731.rs:28:37
+  --> $DIR/unevaluated-const-ice-119731.rs:29:37
    |
 LL |     impl<const v10: usize> v17<v10, v2> {
    |                                     ^^
@@ -130,7 +122,15 @@ LL |     impl<const v10: usize> v17<v10, v2> {
    = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
 
 error: maximum number of nodes exceeded in constant v20::v17::<v10, v2>::{constant#0}
-  --> $DIR/unevaluated-const-ice-119731.rs:28:37
+  --> $DIR/unevaluated-const-ice-119731.rs:29:37
+   |
+LL |     impl<const v10: usize> v17<v10, v2> {
+   |                                     ^^
+   |
+   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
+
+error: maximum number of nodes exceeded in constant v20::v17::<v10, v2>::{constant#0}
+  --> $DIR/unevaluated-const-ice-119731.rs:29:37
    |
 LL |     impl<const v10: usize> v17<v10, v2> {
    |                                     ^^
@@ -138,7 +138,7 @@ LL |     impl<const v10: usize> v17<v10, v2> {
    = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
 
 error[E0592]: duplicate definitions with name `v21`
-  --> $DIR/unevaluated-const-ice-119731.rs:23:9
+  --> $DIR/unevaluated-const-ice-119731.rs:24:9
    |
 LL |         pub const fn v21() -> v18 {}
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^ duplicate definitions for `v21`

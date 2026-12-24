@@ -1,5 +1,5 @@
 error: unconstrained generic constant
-  --> $DIR/trivial-anon-const-use-cases.rs:14:12
+  --> $DIR/trivial-anon-const-use-cases.rs:15:12
    |
 LL |     stuff: [u8; { S + 1 }], // `S + 1` is NOT a valid const expression in this context.
    |            ^^^^^^^^^^^^^^^

@@ -1,5 +1,5 @@
 error[E0119]: conflicting implementations of trait `From<A<[i8; _]>>` for type `A<[i8; _]>`
-  --> $DIR/coherence-overlap-const-projection-157937.rs:18:1
+  --> $DIR/coherence-overlap-const-projection-157937.rs:19:1
    |
 LL | impl<T: Trait> From<A<[i8; T::CONST]>> for A<T> {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

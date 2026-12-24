@@ -1,4 +1,5 @@
 //@ edition: 2018
+//@ compile-flags: -Znext-solver=coherence
 // regression test for #119316
 #![feature(generic_const_exprs)]
 #![allow(incomplete_features)]

@@ -1,4 +1,5 @@
 //@ check-pass
+//@ compile-flags: -Znext-solver=coherence
 // If this test starts failing because it ICEs due to not being able to convert a `ReErased` to
 // something then feel free to just convert this to a known-bug. I'm pretty sure this is still
 // a failing test, we just started masking the bug.

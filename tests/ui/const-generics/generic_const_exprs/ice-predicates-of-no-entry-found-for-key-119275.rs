@@ -1,3 +1,4 @@
+//@ compile-flags: -Znext-solver=coherence
 // test for ICE #119275 "no entry found for key" in predicates_of.rs
 
 #![feature(generic_const_exprs)]

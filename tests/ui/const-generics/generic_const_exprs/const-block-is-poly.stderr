@@ -1,5 +1,5 @@
 error: overly complex generic constant
-  --> $DIR/const-block-is-poly.rs:4:19
+  --> $DIR/const-block-is-poly.rs:6:19
    |
 LL |     let _ = [0u8; { const { std::mem::size_of::<T>() } }];
    |                   ^^----------------------------------^^

@@ -1,5 +1,5 @@
 error[E0308]: mismatched types
-  --> $DIR/wf-const-arg-inherent-projection-ice.rs:15:5
+  --> $DIR/wf-const-arg-inherent-projection-ice.rs:16:5
    |
 LL | / fn new<const N: usize>()
 LL | | where

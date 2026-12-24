@@ -1,3 +1,4 @@
+//@ compile-flags: -Znext-solver=coherence
 //! The implementation must behave well if const values of wrong types are
 //! provided.
 

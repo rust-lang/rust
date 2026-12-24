@@ -1,3 +1,4 @@
+//@ compile-flags: -Znext-solver=coherence
 // Cited from [#157937](https://github.com/rust-lang/rust/issues/157937)
 
 #![feature(generic_const_exprs)]

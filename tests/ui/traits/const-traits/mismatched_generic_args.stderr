@@ -1,11 +1,11 @@
 error[E0425]: cannot find value `y` in this scope
-  --> $DIR/mismatched_generic_args.rs:19:9
+  --> $DIR/mismatched_generic_args.rs:21:9
    |
 LL |     x + y
    |         ^ not found in this scope
    |
 note: similarly named const parameter `U` defined here
-  --> $DIR/mismatched_generic_args.rs:17:18
+  --> $DIR/mismatched_generic_args.rs:19:18
    |
 LL | pub fn add<const U: Dimension>(x: Quantity<f32, U>) -> Quantity<f32, U> {
    |                  ^
@@ -16,7 +16,7 @@ LL +     x + U
    |
 
 error: `Dimension` is forbidden as the type of a const generic parameter
-  --> $DIR/mismatched_generic_args.rs:10:33
+  --> $DIR/mismatched_generic_args.rs:12:33
    |
 LL | pub struct Quantity<S, const D: Dimension>(S);
    |                                 ^^^^^^^^^
@@ -28,13 +28,13 @@ LL + #![feature(min_adt_const_params)]
    |
 
 error[E0107]: trait takes at most 1 generic argument but 2 generic arguments were supplied
-  --> $DIR/mismatched_generic_args.rs:13:36
+  --> $DIR/mismatched_generic_args.rs:15:36
    |
 LL | impl<const D: Dimension, LHS, RHS> Add<LHS, D> for Quantity<LHS, { Dimension }> {}
    |                                    ^^^ expected at most 1 generic argument
 
 error: `Dimension` is forbidden as the type of a const generic parameter
-  --> $DIR/mismatched_generic_args.rs:13:15
+  --> $DIR/mismatched_generic_args.rs:15:15
    |
 LL | impl<const D: Dimension, LHS, RHS> Add<LHS, D> for Quantity<LHS, { Dimension }> {}
    |               ^^^^^^^^^
@@ -46,7 +46,7 @@ LL + #![feature(min_adt_const_params)]
    |
 
 error: `Dimension` is forbidden as the type of a const generic parameter
-  --> $DIR/mismatched_generic_args.rs:17:21
+  --> $DIR/mismatched_generic_args.rs:19:21
    |
 LL | pub fn add<const U: Dimension>(x: Quantity<f32, U>) -> Quantity<f32, U> {
    |                     ^^^^^^^^^

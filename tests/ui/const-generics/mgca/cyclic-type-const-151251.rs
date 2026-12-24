@@ -1,4 +1,5 @@
 //@ needs-rustc-debug-assertions
+//@ compile-flags: -Znext-solver=coherence
 
 #![feature(gca_min_const_items)]
 #![feature(generic_const_exprs)]

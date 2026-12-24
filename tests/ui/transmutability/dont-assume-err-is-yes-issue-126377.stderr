@@ -1,17 +1,17 @@
 error[E0308]: mismatched types
-  --> $DIR/dont-assume-err-is-yes-issue-126377.rs:13:23
+  --> $DIR/dont-assume-err-is-yes-issue-126377.rs:15:23
    |
 LL |     is_transmutable::<{}>();
    |                       ^^ expected `bool`, found `()`
 
 error[E0277]: the trait bound `(): TransmuteFrom<(), { Assume::SAFETY }>` is not satisfied
-  --> $DIR/dont-assume-err-is-yes-issue-126377.rs:13:23
+  --> $DIR/dont-assume-err-is-yes-issue-126377.rs:15:23
    |
 LL |     is_transmutable::<{}>();
    |                       ^^ the nightly-only, unstable trait `TransmuteFrom<(), { Assume::SAFETY }>` is not implemented for `()`
    |
 note: required by a bound in `is_transmutable`
-  --> $DIR/dont-assume-err-is-yes-issue-126377.rs:8:9
+  --> $DIR/dont-assume-err-is-yes-issue-126377.rs:10:9
    |
 LL | pub fn is_transmutable<const ASSUME_ALIGNMENT: bool>()
 LL | where

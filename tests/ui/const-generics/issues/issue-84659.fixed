@@ -1,4 +1,5 @@
 //@ run-rustfix
+//@ compile-flags: -Znext-solver=coherence
 #![allow(incomplete_features, dead_code, unused_braces)]
 #![feature(generic_const_exprs)]
 

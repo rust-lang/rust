@@ -1,5 +1,6 @@
 //@ check-pass
 //@ known-bug: unknown
+//@ compile-flags: -Znext-solver=coherence
 
 // This should not compile, as the compiler should not know
 // `A - 0` is satisfied `?x - 0` if `?x` is inferred to `A`.

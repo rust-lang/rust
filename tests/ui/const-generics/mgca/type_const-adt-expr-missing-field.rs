@@ -1,3 +1,4 @@
+//@ compile-flags: -Znext-solver=coherence
 // Regression test for https://github.com/rust-lang/rust/issues/154632
 
 #![feature(
