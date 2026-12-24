@@ -156,7 +156,7 @@ macro_rules! make_mir_visitor {
                 &mut self,
                 place: & $($mutability)? Place<'tcx>,
                 variance: $(& $mutability)? ty::Variance,
-                user_ty: & $($mutability)? UserTypeProjection,
+                user_ty: & $($mutability)? UserTypeProjection<'tcx>,
                 location: Location,
             ) {
                 self.super_ascribe_user_ty(place, variance, user_ty, location);
@@ -223,7 +223,7 @@ macro_rules! make_mir_visitor {
 
             fn visit_user_type_projection(
                 &mut self,
-                ty: & $($mutability)? UserTypeProjection,
+                ty: & $($mutability)? UserTypeProjection<'tcx>,
             ) {
                 self.super_user_type_projection(ty);
             }
@@ -387,24 +387,22 @@ macro_rules! make_mir_visitor {
                 location: Location
             ) {
                 match stmt_debuginfo {
-                    StmtDebugInfo::AssignRef(local, place) => {
-                        self.visit_local(
-                            $(& $mutability)? *local,
-                            PlaceContext::NonUse(NonUseContext::VarDebugInfo),
-                            location
-                        );
+                    StmtDebugInfo::DeadAssign((dest, rval)) => {
                         self.visit_place(
-                            place,
+                            dest,
                             PlaceContext::NonUse(NonUseContext::VarDebugInfo),
                             location
                         );
-                    },
-                    StmtDebugInfo::InvalidAssign(local) => {
-                        self.visit_local(
-                            $(& $mutability)? *local,
-                            PlaceContext::NonUse(NonUseContext::VarDebugInfo),
-                            location
-                        );
+                        match rval {
+                            DeadRvalue::Ref(place) => {
+                                self.visit_place(
+                                    place,
+                                    PlaceContext::NonUse(NonUseContext::VarDebugInfo),
+                                    location
+                                );
+                            }
+                            DeadRvalue::Unknown => {}
+                        }
                     }
                 }
             }
@@ -851,7 +849,7 @@ macro_rules! make_mir_visitor {
                 &mut self,
                 place: & $($mutability)? Place<'tcx>,
                 variance: $(& $mutability)? ty::Variance,
-                user_ty: & $($mutability)? UserTypeProjection,
+                user_ty: & $($mutability)? UserTypeProjection<'tcx>,
                 location: Location)
             {
                 self.visit_place(
@@ -978,7 +976,7 @@ macro_rules! make_mir_visitor {
                 self.visit_source_scope($(& $mutability)? *scope);
             }
 
-            fn super_user_type_projection(&mut self, _ty: & $($mutability)? UserTypeProjection) {}
+            fn super_user_type_projection(&mut self, _ty: & $($mutability)? UserTypeProjection<'tcx>) {}
 
             fn super_user_type_annotation(
                 &mut self,
@@ -1188,7 +1186,8 @@ macro_rules! visit_place_fns {
                 | PlaceElem::ConstantIndex { .. }
                 | PlaceElem::Subslice { .. }
                 | PlaceElem::Downcast(..)
-                | PlaceElem::Wrap(_) => None,
+                | PlaceElem::Wrap(_)
+                | PlaceElem::View(..) => None,
             }
         }
     };
@@ -1275,6 +1274,10 @@ macro_rules! visit_place_fns {
                 | ProjectionElem::ConstantIndex { offset: _, min_length: _, from_end: _ }
                 | ProjectionElem::Downcast(_, _)
                 | ProjectionElem::Wrap(_) => {}
+
+                ProjectionElem::View(_) => {
+                    // FIXME(scrabsha): should we add a `visit_fields` method or sth?
+                }
             }
         }
     };

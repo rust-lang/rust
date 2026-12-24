@@ -87,10 +87,13 @@ impl Session {
     ///
     /// Before this can be called `link` needs to be called
     fn optimize(&mut self, optimization: Optimization, debug: bool) -> anyhow::Result<()> {
-        let mut passes = format!("default<{}>", optimization);
-
         // We add an internalize pass as the rust compiler as we require exported symbols to be explicitly marked
-        passes.push_str(",internalize,globaldce");
+        // Running globaldce altogether helps the binary size.
+        // Running globaldce before optimization will reduce the amount of code being optimized helping performance
+        let mut passes = String::from("internalize,globaldce");
+
+        passes.push_str(&format!(",default<{}>", optimization));
+
         let symbol_file_content = self.symbols.iter().fold(String::new(), |s, x| s + &x + "\n");
         std::fs::write(&self.sym_path, symbol_file_content)
             .context(format!("Failed to write symbol file: {}", self.sym_path.display()))?;

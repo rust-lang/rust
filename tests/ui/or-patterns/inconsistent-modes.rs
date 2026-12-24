@@ -23,3 +23,5 @@ fn main() {
     let (Ok([Ok((Ok(ref a) | Err(a),)) | Err(a)]) | Err(a)) = Err(&1);
     //~^ ERROR variable `a` is bound inconsistently
 }
+
+//@ reference: patterns.constraints.pattern

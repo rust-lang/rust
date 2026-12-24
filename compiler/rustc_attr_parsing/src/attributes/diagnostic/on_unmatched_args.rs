@@ -34,7 +34,7 @@ impl AttributeParser for OnUnmatchedArgsParser {
     const ALLOWED_TARGETS: AllowedTargets<'_> =
         AllowedTargets::AllowList(&[Allow(Target::MacroDef)]);
 
-    fn finalize(self, _cx: &FinalizeContext<'_, '_>) -> Option<AttributeKind> {
+    fn finalize(self, _cx: &mut FinalizeContext<'_, '_>) -> Option<AttributeKind> {
         if let Some(_span) = self.span {
             Some(AttributeKind::OnUnmatchedArgs {
                 directive: self.directive.map(|d| Box::new(d.1)),

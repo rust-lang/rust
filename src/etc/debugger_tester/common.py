@@ -3,12 +3,97 @@ from/into these types, see `./from_lldb.py`"""
 
 import json
 import os
+from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass, field, fields
 from enum import Enum
 from pprint import pformat
 from typing import Any, Callable, Final, Optional, Union
 
 NoneType = type(None)
+
+
+class DbgType(ABC):
+    """An interface to abstract over the differences between `gdb.Type` and `lldb.SBType`."""
+
+    @abstractmethod
+    def name(self) -> str:
+        """Equivalent to `gdb.Type.name` and `lldb.SBValue.GetTypeName()"""
+
+    @abstractmethod
+    def field_types(self) -> list["DbgType"]:
+        """Returns a list containing a type for each field of this type. For types without fields,
+        the list will be empty."""
+
+    @abstractmethod
+    def generics(self) -> list["DbgType"]:
+        """Returns a list containing a type for each generic parameter of this type. For types
+        without generics, the list will be empty.
+
+        Note: for PDB debug info, where there is no canonical way to represent generics, this
+        function is expected to make a best-effort attempt to retrieve the generics using the best
+        currently-available means (e.g. type name lookup).
+        """
+
+    @abstractmethod
+    def basic_type(self, raw: Optional[int]) -> str:
+        """Given the raw int returned by `lldbSBType.GetBasicType(), returns a string identifying
+        the `lldb.eBasicType` variant. There is currently no equivalent for GDB, so it simply
+        returns `str(raw)`. This is mainly used to provide more detail for error messages.
+        """
+
+    @abstractmethod
+    def type_class(self, raw: Optional[int]) -> str:
+        """Given the raw in returned by `lldb.SBType.GetTypeClass()`/`gdb.Type.code`, returns a
+        string identifying the `lldb.eTypeClass`/`gdb.TYPE_CODE` variant. This is mainly used to
+        provide more detail for error messages.
+        """
+
+
+class DbgValue(ABC):
+    """An interface to abstract over the differences between `gdb.Value` and `lldb.SBValue`."""
+
+    @abstractmethod
+    def type(self) -> DbgType:
+        """Returns either a `gdb.Type` or `lldb.SBType` object, wrapped in the `DbgType`
+        interface.
+        """
+
+    @abstractmethod
+    def children(self) -> list["DbgValue"]:
+        """Equivalent to `lldb.SBValue.children`, with an equivalent implementation for `gdb`"""
+
+    @abstractmethod
+    def name(self) -> str:
+        """Returns the variable name that this value was retrieved from"""
+
+    @abstractmethod
+    def error_hint(self, for_mismatch: str) -> str:
+        """For a given error source, provides hints towards the specific API that the error was
+        observed through. This extra context is only intended to be added to error output. e.g.:
+
+        ```
+        LldbValue.error_hint("type") == "SBValue.GetTypeName()"
+        GdbValue.error_hint("type") == "gdb.Type.name"
+        ```
+        """
+
+    @abstractmethod
+    def invoke_summary_provider(self, import_path: str):
+        """Given a summary provider's fully qualified name
+        (e.g. `lldb_lookup.StdStrSummaryProvider`), imports the appropriate provider and runs the
+        value through it. This is mainly meant to catch and display exceptions when the tests
+        discover that the summary output does not match.
+        """
+
+    @abstractmethod
+    def invoke_synthetic_provider(self, import_path: str):
+        """Given a synthetic provider/`PrettyPrinter`'s fully qualified name
+        (e.g. `lldb_lookup.StdStringSyntheticProvider`), imports the appropriate provider and runs
+        the value through the initializer and checks for some known failure states. This is mainly
+        meant to catch and display exceptions when the tests discover that the value's children do
+        not match.
+        """
+
 
 char = str
 Primitive = Union[int, float, bool, char]

@@ -33,7 +33,12 @@ warning: unused variable: `x`
   --> $DIR/destructure_patterns.rs:88:21
    |
 LL |         let Point { x, y } = p;
-   |                     ^ help: try ignoring the field: `x: _`
+   |                     ^
+   |
+help: try ignoring the field
+   |
+LL |         let Point { x: _, y } = p;
+   |                      +++
 
 warning: 5 warnings emitted
 

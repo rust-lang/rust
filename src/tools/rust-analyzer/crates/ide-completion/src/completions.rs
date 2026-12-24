@@ -548,7 +548,7 @@ impl Completions {
         CompletionItem::new(
             SymbolKind::LifetimeParam,
             ctx.source_range(),
-            name.display_no_db(ctx.edition).to_smolstr(),
+            name.display(ctx.db, ctx.edition).to_smolstr(),
             ctx.edition,
         )
         .add_to(self, ctx.db)
@@ -558,7 +558,7 @@ impl Completions {
         CompletionItem::new(
             SymbolKind::Label,
             ctx.source_range(),
-            name.display_no_db(ctx.edition).to_smolstr(),
+            name.display(ctx.db, ctx.edition).to_smolstr(),
             ctx.edition,
         )
         .add_to(self, ctx.db)

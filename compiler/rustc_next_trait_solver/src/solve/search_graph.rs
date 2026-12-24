@@ -1,4 +1,3 @@
-use std::convert::Infallible;
 use std::marker::PhantomData;
 
 use rustc_type_ir::Interner;
@@ -25,7 +24,7 @@ where
     type Cx = D::Interner;
 
     const ENABLE_PROVISIONAL_CACHE: bool = true;
-    type ValidationScope = Infallible;
+    type ValidationScope = !;
     fn enter_validation_scope(
         _cx: Self::Cx,
         _input: I::CanonicalInput,
@@ -135,12 +134,7 @@ fn response_no_constraints<I: Interner>(
     certainty: Certainty,
 ) -> (QueryResult<I>, AccessedOpaques) {
     (
-        Ok(response_no_constraints_raw(
-            cx,
-            input.canonical.max_universe,
-            input.canonical.var_kinds,
-            certainty,
-        )),
+        Ok(response_no_constraints_raw(cx, input.canonical.var_kinds, certainty)),
         AccessedOpaques::default(),
     )
 }

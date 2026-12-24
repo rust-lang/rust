@@ -921,6 +921,12 @@ impl IntoDiagArg for TyOrSig<'_> {
             TyOrSig::ClosureSig(sig) => sig.into_diag_arg(path),
         }
     }
+    fn full_string(self) -> rustc_errors::DiagArgValue {
+        match self {
+            TyOrSig::Ty(ty) => ty.full_string(),
+            TyOrSig::ClosureSig(sig) => sig.full_string(),
+        }
+    }
 }
 
 #[derive(Subdiagnostic)]
@@ -1373,7 +1379,7 @@ pub(crate) enum SuggestRemoveSemiOrReturnBinding {
     },
     #[suggestion(
         "consider removing this semicolon",
-        style = "short",
+        style = "label",
         code = "",
         applicability = "machine-applicable"
     )]

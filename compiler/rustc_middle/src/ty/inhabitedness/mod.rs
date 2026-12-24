@@ -308,7 +308,14 @@ impl<'tcx> OpsemInhabitedCtx<'tcx> {
             }
             ty::Tuple(tys) => tys.iter().all(|ty| self.is_inhabited_ty(ty)),
             ty::Array(elem, len) => {
-                len.try_to_target_usize(tcx).unwrap() == 0 || self.is_inhabited_ty(elem)
+                if let Some(len) = len.try_to_target_usize(tcx) {
+                    len == 0 || self.is_inhabited_ty(elem)
+                } else {
+                    // The length is tainted. We just fall back to "inhabited" as if it was zero.
+                    // Make sure this never happens during successful compilation.
+                    self.tcx.dcx().delayed_bug("array with unknown length in is_opsem_inhabited");
+                    true
+                }
             }
             ty::Pat(inner, _pat) => self.is_inhabited_ty(inner),
             ty::Closure(_def, args) => {
@@ -327,7 +334,7 @@ impl<'tcx> OpsemInhabitedCtx<'tcx> {
                 let base = tcx.instantiate_bound_regions_with_erased(*base);
                 self.is_inhabited_ty(base)
             }
-            ty::Adt(def, args) => self.is_inhabited_adt_ty(def, args),
+            ty::Adt(def, args) | ty::View(def, args, _) => self.is_inhabited_adt_ty(def, args),
 
             ty::Error(_error_guaranteed) => {
                 // We have a token proving there was an error, so we can return a dummy value.
@@ -342,9 +349,6 @@ impl<'tcx> OpsemInhabitedCtx<'tcx> {
             | ty::CoroutineWitness(..) => {
                 bug!("non-normalized type in `is_opsem_uninhabited`: `{ty}`")
             }
-
-            // FIXME(scrabsha)
-            ty::View(..) => unimplemented!(),
         }
     }
 

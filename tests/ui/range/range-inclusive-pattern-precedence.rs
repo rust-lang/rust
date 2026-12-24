@@ -20,3 +20,7 @@ pub fn main() {
         _ => {}
     }
 }
+
+//@ reference: patterns.paren.intro
+//@ reference: patterns.range.edition2021
+//@ reference: patterns.ref.syntax

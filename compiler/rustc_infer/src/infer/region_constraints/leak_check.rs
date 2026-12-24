@@ -85,7 +85,7 @@ impl<'tcx> RegionConstraintCollector<'_, 'tcx> {
         }
 
         let mini_graph =
-            MiniGraph::new(&self, only_consider_snapshot, tcx.assumptions_on_binders());
+            MiniGraph::new(&self, only_consider_snapshot, tcx.assumptions_on_binders_any());
 
         let mut leak_check = LeakCheck::new(tcx, outer_universe, max_universe, mini_graph, self);
         leak_check.assign_placeholder_values()?;

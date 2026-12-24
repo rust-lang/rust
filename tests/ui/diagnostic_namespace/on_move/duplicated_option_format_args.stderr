@@ -1,0 +1,37 @@
+warning: unknown parameter `Bad`
+  --> $DIR/duplicated_option_format_args.rs:7:42
+   |
+LL | #[diagnostic::on_move(message = "second {Bad}")]
+   |                                          ^^^
+   |
+   = help: expect either a generic argument name or `{Self}` as format argument
+   = note: `#[warn(malformed_diagnostic_format_literals)]` (part of `#[warn(unknown_or_malformed_diagnostic_attributes)]`) on by default
+
+warning: `message` is ignored due to previous definition of `message`
+  --> $DIR/duplicated_option_format_args.rs:7:23
+   |
+LL | #[diagnostic::on_move(message = "first")]
+   |                       ----------------- `message` is first declared here
+LL | #[diagnostic::on_move(message = "second {Bad}")]
+   |                       ^^^^^^^^^^^^^^^^^^^^^^^^ `message` is later redundantly declared here
+   |
+   = note: `#[warn(malformed_diagnostic_attributes)]` (part of `#[warn(unknown_or_malformed_diagnostic_attributes)]`) on by default
+
+warning: unknown parameter `Bad`
+  --> $DIR/duplicated_option_format_args.rs:12:61
+   |
+LL | #[diagnostic::on_move(message = "first", message = "second {Bad}")]
+   |                                                             ^^^
+   |
+   = help: expect either a generic argument name or `{Self}` as format argument
+
+warning: `message` is ignored due to previous definition of `message`
+  --> $DIR/duplicated_option_format_args.rs:12:42
+   |
+LL | #[diagnostic::on_move(message = "first", message = "second {Bad}")]
+   |                       -----------------  ^^^^^^^^^^^^^^^^^^^^^^^^ `message` is later redundantly declared here
+   |                       |
+   |                       `message` is first declared here
+
+warning: 4 warnings emitted
+

@@ -16,3 +16,5 @@ fn main() {
     assert!(test(Some(42)));
     assert!(!test(None));
 }
+
+//@ reference: patterns.behavior.nested-or-patterns

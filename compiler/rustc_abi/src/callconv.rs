@@ -118,10 +118,10 @@ impl<'a, Ty> TyAndLayout<'a, Ty> {
                         let mut result = HomogeneousAggregate::NoData;
                         let mut total = start;
 
-                        for i in 0..layout.fields.count() {
+                        for i in layout.fields.index_by_increasing_offset() {
                             let field = layout.field(cx, i);
-                            if field.is_1zst() {
-                                // No data here and no impact on layout, can be ignored.
+                            if field.trivial_abi {
+                                // No data here and no impact on layout or ABI, can be ignored.
                                 // (We might be able to also ignore all aligned ZST but that's less clear.)
                                 continue;
                             }

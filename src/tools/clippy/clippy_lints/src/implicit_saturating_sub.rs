@@ -130,7 +130,7 @@ fn check_manual_check<'tcx>(
     msrv: Msrv,
 ) {
     let ty = cx.typeck_results().expr_ty(left_hand);
-    if ty.is_numeric() && !ty.is_signed() {
+    if ty.is_numeric() && ty.signedness().is_unsigned() {
         match condition.node {
             BinOpKind::Gt | BinOpKind::Ge => check_gt(
                 cx,
@@ -351,11 +351,10 @@ fn check_with_condition<'tcx>(
         match cond_num_val.kind {
             ExprKind::Lit(cond_lit) => {
                 // Check if the constant is zero
-                if let LitKind::Int(Pu128(0), _) = cond_lit.node {
-                    if cx.typeck_results().expr_ty(cond_left).is_signed() {
-                    } else {
-                        print_lint_and_sugg(cx, var_name, expr);
-                    }
+                if let LitKind::Int(Pu128(0), _) = cond_lit.node
+                    && cx.typeck_results().expr_ty(cond_left).signedness().is_unsigned()
+                {
+                    print_lint_and_sugg(cx, var_name, expr);
                 }
             },
             ExprKind::Path(QPath::TypeRelative(_, name)) => {

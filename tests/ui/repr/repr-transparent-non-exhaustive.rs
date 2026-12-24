@@ -127,3 +127,5 @@ pub struct T22Flipped(InternalPrivate, NonExhaustive);
 // Okay, since there's only 1 foreign non-exhaustive type.
 
 fn main() {}
+
+//@ reference: layout.repr.transparent.constraint-field

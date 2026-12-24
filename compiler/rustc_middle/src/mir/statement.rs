@@ -3,9 +3,11 @@
 use std::fmt::Debug;
 use std::ops;
 
+use rustc_abi::FIRST_VARIANT;
 use rustc_attr_ir::LangItem;
 use rustc_data_structures::outline;
 use rustc_span::bug;
+use smallvec::SmallVec;
 use thin_vec::ThinVec;
 use tracing::instrument;
 
@@ -29,17 +31,15 @@ pub struct Statement<'tcx> {
 impl<'tcx> Statement<'tcx> {
     /// Changes a statement to a nop. This is both faster than deleting instructions and avoids
     /// invalidating statement indices in `Location`s.
-    pub fn make_nop(&mut self, drop_debuginfo: bool) {
-        if self.kind == StatementKind::Nop {
-            return;
-        }
+    pub fn make_nop(&mut self) {
+        self.kind = StatementKind::Nop;
+    }
+
+    pub fn dead_assign(&mut self) {
         let replaced_stmt = std::mem::replace(&mut self.kind, StatementKind::Nop);
-        if !drop_debuginfo {
-            let Some(debuginfo) = replaced_stmt.as_debuginfo() else {
-                bug!("debuginfo is not yet supported.")
-            };
+        if let Some(debuginfo) = replaced_stmt.as_debuginfo() {
             self.debuginfos.push(debuginfo);
-        }
+        };
     }
 
     pub fn new(source_info: SourceInfo, kind: StatementKind<'tcx>) -> Self {
@@ -83,11 +83,13 @@ impl<'tcx> StatementKind<'tcx> {
 
     pub fn as_debuginfo(&self) -> Option<StmtDebugInfo<'tcx>> {
         match self {
-            StatementKind::Assign((place, Rvalue::Ref(_, _, ref_place)))
-                if let Some(local) = place.as_local() =>
-            {
-                Some(StmtDebugInfo::AssignRef(local, *ref_place))
+            StatementKind::Assign((dest, Rvalue::Ref(_, _, ref_place))) => {
+                if dest.projection.iter().any(|p| !p.can_use_in_debuginfo()) {
+                    return None;
+                }
+                Some(StmtDebugInfo::DeadAssign(Box::new((*dest, DeadRvalue::Ref(*ref_place)))))
             }
+            // FIXME: We should support more debuginfo representations when possible.
             _ => None,
         }
     }
@@ -193,7 +195,7 @@ impl<'tcx> PlaceTy<'tcx> {
     pub fn projection_ty<V: Debug>(
         self,
         tcx: TyCtxt<'tcx>,
-        elem: ProjectionElem<V, Ty<'tcx>>,
+        elem: ProjectionElem<'tcx, V, Ty<'tcx>>,
     ) -> PlaceTy<'tcx> {
         self.projection_ty_core(tcx, &elem, |_, _, _, ty| ty, |ty| ty)
     }
@@ -207,7 +209,7 @@ impl<'tcx> PlaceTy<'tcx> {
     pub fn projection_ty_core<V, T>(
         self,
         tcx: TyCtxt<'tcx>,
-        elem: &ProjectionElem<V, T>,
+        elem: &ProjectionElem<'tcx, V, T>,
         mut handle_field: impl FnMut(Ty<'tcx>, Option<VariantIdx>, FieldIdx, T) -> Ty<'tcx>,
         mut handle_opaque_cast_and_subtype: impl FnMut(T) -> Ty<'tcx>,
     ) -> PlaceTy<'tcx>
@@ -257,6 +259,19 @@ impl<'tcx> PlaceTy<'tcx> {
             }
 
             ProjectionElem::Wrap(kind) => PlaceTy::from_ty(kind.wrap_type(tcx, self.ty)),
+
+            ProjectionElem::View(fields) => {
+                let (def, args) = match self.ty.kind() {
+                    ty::Adt(def, args)
+                    // We already checked that `fields` is a subset of viewed fields
+                    // during the HIR typechecking of `view_projection!()`.
+                    | ty::View(def, args, _) => (def, args),
+
+                    _ => bug!("view projection on a non-ADT: {:?}", self.ty),
+                };
+
+                PlaceTy::from_ty(Ty::new_view(tcx, def, args, fields))
+            }
         }
     }
 }
@@ -272,7 +287,7 @@ impl PlaceWrapperTy {
     }
 }
 
-impl<V, T> ProjectionElem<V, T> {
+impl<'tcx, V, T> ProjectionElem<'tcx, V, T> {
     /// Returns `true` if the target of this projection may refer to a different region of memory
     /// than the base.
     pub fn is_indirect(&self) -> bool {
@@ -286,7 +301,8 @@ impl<V, T> ProjectionElem<V, T> {
             | Self::Subslice { .. }
             | Self::Downcast(_, _)
             | Self::UnwrapUnsafeBinder(..)
-            | Self::Wrap(_) => false,
+            | Self::Wrap(_)
+            | Self::View(_) => false,
         }
     }
 
@@ -302,7 +318,8 @@ impl<V, T> ProjectionElem<V, T> {
             | Self::Downcast(_, _)
             | Self::UnwrapUnsafeBinder(..)
             | Self::PhantomDeref
-            | Self::Wrap(_) => true,
+            | Self::Wrap(_)
+            | Self::View(_) => true,
         }
     }
 
@@ -334,11 +351,14 @@ impl<V, T> ProjectionElem<V, T> {
 
             // FIXME: Figure this out.
             Self::Wrap(_) => false,
+
+            // FIXME(scrabsha): Figure this out.
+            Self::View(..) => false,
         }
     }
 
     /// Returns the `ProjectionKind` associated to this projection.
-    pub fn kind(self) -> ProjectionKind {
+    pub fn kind(self) -> ProjectionKind<'tcx> {
         self.try_map(|_| Some(()), |_| ()).unwrap()
     }
 
@@ -347,7 +367,7 @@ impl<V, T> ProjectionElem<V, T> {
         self,
         v: impl FnOnce(V) -> Option<V2>,
         t: impl FnOnce(T) -> T2,
-    ) -> Option<ProjectionElem<V2, T2>> {
+    ) -> Option<ProjectionElem<'tcx, V2, T2>> {
         Some(match self {
             ProjectionElem::Deref => ProjectionElem::Deref,
             ProjectionElem::PhantomDeref => bug!("PhantomDeref shouldn't hopefully come here"),
@@ -365,13 +385,14 @@ impl<V, T> ProjectionElem<V, T> {
             ProjectionElem::UnwrapUnsafeBinder(ty) => ProjectionElem::UnwrapUnsafeBinder(t(ty)),
             ProjectionElem::Index(val) => ProjectionElem::Index(v(val)?),
             ProjectionElem::Wrap(kind) => ProjectionElem::Wrap(kind),
+            ProjectionElem::View(fs) => ProjectionElem::View(fs),
         })
     }
 }
 
 /// Alias for projections as they appear in `UserTypeProjection`, where we
 /// need neither the `V` parameter for `Index` nor the `T` for `Field`.
-pub type ProjectionKind = ProjectionElem<(), ()>;
+pub type ProjectionKind<'tcx> = ProjectionElem<'tcx, (), ()>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PlaceRef<'tcx> {
@@ -447,6 +468,11 @@ impl<'tcx> Place<'tcx> {
         self.as_ref().iter_projections()
     }
 
+    /// Return the place accessed locals that include the base local.
+    pub fn accessed_locals(self) -> impl Iterator<Item = Local> {
+        self.as_ref().accessed_locals()
+    }
+
     /// Generates a new place by appending `more_projections` to the existing ones
     /// and interning the result.
     pub fn project_deeper(self, more_projections: &[PlaceElem<'tcx>], tcx: TyCtxt<'tcx>) -> Self {
@@ -459,18 +485,41 @@ impl<'tcx> Place<'tcx> {
 
     /// Return a place that projects to a field of the current place.
     ///
-    /// The type of the current place must be an ADT.
+    /// The type of the current place must be a Struct or Union.
     pub fn project_to_field(
         self,
         idx: FieldIdx,
         local_decls: &(impl HasLocalDecls<'tcx> + ?Sized),
         tcx: TyCtxt<'tcx>,
     ) -> Self {
+        assert!(!self.ty(local_decls, tcx).ty.is_enum());
+        self.project_to_variant_field(FIRST_VARIANT, idx, local_decls, tcx)
+    }
+
+    /// Return a place that projects to an field of the current place.
+    ///
+    /// The type of the current place must be an ADT.
+    pub fn project_to_variant_field(
+        self,
+        variant_idx: VariantIdx,
+        field_idx: FieldIdx,
+        local_decls: &(impl HasLocalDecls<'tcx> + ?Sized),
+        tcx: TyCtxt<'tcx>,
+    ) -> Self {
         let ty = self.ty(local_decls, tcx).ty;
         let ty::Adt(adt, args) = ty.kind() else { panic!("projecting to field of non-ADT {ty}") };
-        let field = &adt.non_enum_variant().fields[idx];
+
+        let variant = adt.variant(variant_idx);
+        let field = &variant.fields[field_idx];
         let field_ty = field.ty(tcx, args).skip_norm_wip();
-        self.project_deeper(&[ProjectionElem::Field(idx, field_ty)], tcx)
+
+        let mut more_projections = SmallVec::<[PlaceElem<'tcx>; 2]>::new();
+        if adt.is_enum() {
+            more_projections.push(ProjectionElem::Downcast(Some(variant.name), variant_idx));
+        };
+        more_projections.push(ProjectionElem::Field(field_idx, field_ty));
+
+        self.project_deeper(&more_projections, tcx)
     }
 
     pub fn ty_from<D>(
@@ -596,7 +645,8 @@ impl<'tcx> PlaceRef<'tcx> {
             | ProjectionElem::Downcast(_, _)
             | ProjectionElem::OpaqueCast(_)
             | ProjectionElem::UnwrapUnsafeBinder(_)
-            | ProjectionElem::Wrap(_) => None,
+            | ProjectionElem::Wrap(_)
+            | ProjectionElem::View(_) => None,
         }))
     }
 
@@ -1142,8 +1192,8 @@ impl<'tcx> StmtDebugInfos<'tcx> {
             None => (),
             Some(items) => outline(move || {
                 items.retain(|debuginfo| match debuginfo {
-                    StmtDebugInfo::AssignRef(local, _) | StmtDebugInfo::InvalidAssign(local) => {
-                        locals.contains(*local)
+                    StmtDebugInfo::DeadAssign((place, _)) => {
+                        place.accessed_locals().all(|local| locals.contains(local))
                     }
                 })
             }),
@@ -1169,6 +1219,11 @@ impl<'tcx> ops::DerefMut for StmtDebugInfos<'tcx> {
 
 #[derive(Clone, TyEncodable, TyDecodable, StableHash, TypeFoldable, TypeVisitable)]
 pub enum StmtDebugInfo<'tcx> {
-    AssignRef(Local, Place<'tcx>),
-    InvalidAssign(Local),
+    DeadAssign(Box<(Place<'tcx>, DeadRvalue<'tcx>)>),
+}
+
+#[derive(Clone, TyEncodable, TyDecodable, StableHash, TypeFoldable, TypeVisitable)]
+pub enum DeadRvalue<'tcx> {
+    Ref(Place<'tcx>),
+    Unknown,
 }

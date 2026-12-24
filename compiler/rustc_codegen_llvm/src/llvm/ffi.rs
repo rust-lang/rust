@@ -1089,6 +1089,12 @@ unsafe extern "C" {
     ) -> Value<'ll>;
 
     // Constant expressions
+    pub(crate) fn LLVMConstGEP2<'ll>(
+        ty: Type<'ll>,
+        ConstantVal: Value<'ll>,
+        ConstantIndices: *const Value<'ll>,
+        NumIndices: c_uint,
+    ) -> Value<'ll>;
     pub(crate) fn LLVMConstInBoundsGEP2<'ll>(
         ty: Type<'ll>,
         ConstantVal: Value<'ll>,

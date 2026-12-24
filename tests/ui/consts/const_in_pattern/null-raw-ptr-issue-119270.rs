@@ -13,3 +13,5 @@ fn main() {
     };
     assert!(b);
 }
+
+//@ reference: patterns.const.pointer

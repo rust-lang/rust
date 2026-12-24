@@ -50,7 +50,7 @@ impl CombineAttributeParser for ReprParser {
             );
 
             let attr_span = cx.attr_span;
-            cx.adcx().warn_empty_attribute(attr_span);
+            cx.adcx().warn_empty_attribute(attr_span, None);
             return vec![];
         }
 
@@ -317,7 +317,7 @@ impl AttributeParser for RustcAlignParser {
         Allow(Target::ForeignFn),
     ]);
 
-    fn finalize(self, _cx: &FinalizeContext<'_, '_>) -> Option<AttributeKind> {
+    fn finalize(self, _cx: &mut FinalizeContext<'_, '_>) -> Option<AttributeKind> {
         let (align, span) = self.0?;
         Some(AttributeKind::RustcAlign { align, span: span.0 })
     }
@@ -341,7 +341,7 @@ impl AttributeParser for RustcAlignStaticParser {
     const ALLOWED_TARGETS: AllowedTargets<'_> =
         AllowedTargets::AllowList(&[Allow(Target::Static), Allow(Target::ForeignStatic)]);
 
-    fn finalize(self, _cx: &FinalizeContext<'_, '_>) -> Option<AttributeKind> {
+    fn finalize(self, _cx: &mut FinalizeContext<'_, '_>) -> Option<AttributeKind> {
         let (align, span) = self.0.0?;
         Some(AttributeKind::RustcAlign { align, span: span.0 })
     }

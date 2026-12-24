@@ -7,7 +7,9 @@ use std::debug_assert_matches;
 use std::ops::{ControlFlow, Range};
 
 use hir::def::{CtorKind, DefKind};
-use rustc_abi::{ExternAbi, FIRST_VARIANT, FieldIdx, NumScalableVectors, ScalableElt, VariantIdx};
+use rustc_abi::{
+    ExternAbi, FIRST_VARIANT, FieldIdx, NumScalableVectors, ScalableElt, Signedness, VariantIdx,
+};
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_errors::{ErrorGuaranteed, MultiSpan};
 use rustc_hir as hir;
@@ -18,8 +20,8 @@ use rustc_type_ir::TyKind::*;
 use rustc_type_ir::solve::SizedTraitKind;
 use rustc_type_ir::walk::TypeWalker;
 use rustc_type_ir::{
-    self as ir, BoundVar, CallerBoundsIterator, CollectAndApply, MayBeErased, TypeVisitableExt,
-    elaborate,
+    self as ir, BoundVar, CallerBoundsIterator, CollectAndApply, FieldInfo, MayBeErased,
+    TypeVisitableExt, elaborate,
 };
 use tracing::instrument;
 use ty::util::IntTypeExt;
@@ -1518,9 +1520,13 @@ impl<'tcx> Ty<'tcx> {
         self.is_integral() || self.is_floating_point()
     }
 
+    /// Returns [`Signedness::Signed`] if this is an [`Int`], [`Signedness::Unsigned`] otherwise.
     #[inline]
-    pub fn is_signed(self) -> bool {
-        matches!(self.kind(), Int(_))
+    pub fn signedness(self) -> Signedness {
+        match self.kind() {
+            Int(_) => Signedness::Signed,
+            _ => Signedness::Unsigned,
+        }
     }
 
     #[inline]
@@ -1607,6 +1613,27 @@ impl<'tcx> Ty<'tcx> {
             RawPtr(ty, _) if explicit => Some(ty),
             _ => None,
         }
+    }
+
+    /// Returns an iterator over the fields encoded in this type. Panics if the
+    /// type is not an encoded field set or if one of the fields is not
+    /// correctly encoded.
+    pub fn encoded_field_set(
+        self,
+        tcx: TyCtxt<'tcx>,
+    ) -> impl Iterator<Item = FieldInfo<TyCtxt<'tcx>>> {
+        let Tuple(fields) = self.kind() else {
+            bug!("`encoded_field_set` called on a non-tuple: {self:?}")
+        };
+
+        fields.iter().map(move |field| match field.kind() {
+            Adt(def, args)
+                if let Some(field_infos) = def.field_representing_type_info(tcx, args) =>
+            {
+                field_infos
+            }
+            _ => bug!("encoded field is not an FRT: {field}"),
+        })
     }
 
     /// Returns the type of `ty[i]`.
@@ -2094,7 +2121,7 @@ impl<'tcx> Ty<'tcx> {
             ty::Bool | ty::Char | ty::Never => true,
 
             // These aren't even `Clone`
-            ty::Str | ty::Slice(..) | ty::Foreign(..) | ty::Dynamic(..) => false,
+            ty::Str | ty::Slice(..) | ty::Foreign(..) | ty::Dynamic(..) | ty::View(..) => false,
 
             ty::Infer(ty::InferTy::FloatVar(_) | ty::InferTy::IntVar(_))
             | ty::Int(..)
@@ -2137,9 +2164,6 @@ impl<'tcx> Ty<'tcx> {
             ty::Param(..) | ty::Placeholder(..) | ty::Bound(..) | ty::Infer(..) | ty::Error(..) => {
                 false
             }
-
-            // FIXME(scrabsha)
-            ty::View(..) => unimplemented!(),
         }
     }
 

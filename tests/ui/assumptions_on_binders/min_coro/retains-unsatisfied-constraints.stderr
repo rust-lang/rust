@@ -1,0 +1,28 @@
+error: higher-ranked lifetime bound could not be satisfied
+  --> $DIR/retains-unsatisfied-constraints.rs:9:9
+   |
+LL |         forall<'w> where 'b: 'w {
+   |         ^^^^^^
+
+error: higher-ranked lifetime bound could not be satisfied
+  --> $DIR/retains-unsatisfied-constraints.rs:23:9
+   |
+LL |         forall<'w> where 'b: 'w {
+   |         ^^^^^^
+
+error[E0309]: the parameter type `T` may not live long enough
+  --> $DIR/retains-unsatisfied-constraints.rs:34:9
+   |
+LL |     impl<'a, 'b, T: 'b> {
+   |          -- the parameter type `T` must be valid for the lifetime `'a` as defined here...
+LL |         forall<'w> {
+   |         ^^^^^^ ...so that a higher-ranked lifetime bound can be satisfied
+   |
+help: consider adding an explicit lifetime bound
+   |
+LL |     impl<'a, 'b, T: 'b + 'a> {
+   |                        ++++
+
+error: aborting due to 3 previous errors
+
+For more information about this error, try `rustc --explain E0309`.

@@ -153,6 +153,7 @@ fn intrinsic_operation_unsafety(tcx: TyCtxt<'_>, intrinsic_id: LocalDefId) -> hi
         | sym::three_way_compare
         | sym::trunc
         | sym::type_id
+        | sym::type_id_align_of
         | sym::type_id_array_len
         | sym::type_id_docs
         | sym::type_id_dyn_trait
@@ -162,6 +163,7 @@ fn intrinsic_operation_unsafety(tcx: TyCtxt<'_>, intrinsic_id: LocalDefId) -> hi
         | sym::type_id_field_representing_field_offset
         | sym::type_id_field_representing_outer_type_id
         | sym::type_id_fields
+        | sym::type_id_fn_def_to_code
         | sym::type_id_fn_def_to_fn_ptr
         | sym::type_id_function_ptr
         | sym::type_id_generics
@@ -176,6 +178,8 @@ fn intrinsic_operation_unsafety(tcx: TyCtxt<'_>, intrinsic_id: LocalDefId) -> hi
         | sym::type_id_size_of
         | sym::type_id_type_of
         | sym::type_id_variant_docs
+        | sym::type_id_variant_getter
+        | sym::type_id_variant_lookup_table
         | sym::type_id_variant_name
         | sym::type_id_variant_non_exhaustive
         | sym::type_id_variant_reflected_attrs
@@ -265,6 +269,7 @@ pub(crate) fn check_intrinsic_type(
             (1, 0, vec![Ty::new_imm_ptr(tcx, param(0))], tcx.types.usize)
         }
         sym::type_id_size_of => (0, 0, vec![type_id_ty()], Ty::new_option(tcx, tcx.types.usize)),
+        sym::type_id_align_of => (0, 0, vec![type_id_ty()], tcx.types.usize),
         kw::OffsetOf => (1, 0, vec![tcx.types.u32, tcx.types.u32], tcx.types.usize),
         sym::field_offset => (1, 0, vec![], tcx.types.usize),
         sym::rustc_peek => (1, 0, vec![param(0)], param(0)),
@@ -318,6 +323,17 @@ pub(crate) fn check_intrinsic_type(
             (0, 0, vec![type_id_ty(), tcx.types.usize, tcx.types.usize], type_id_ty())
         }
         sym::type_id_fields => (0, 0, vec![type_id_ty(), tcx.types.usize], tcx.types.usize),
+        sym::type_id_fn_def_to_code => {
+            let code = tcx.require_lang_item(LangItem::Code, span);
+            let code_ty = Ty::new_foreign(tcx, code);
+
+            let non_null = tcx.require_lang_item(LangItem::NonNull, span);
+            let non_null_adt = tcx.adt_def(non_null);
+            let non_null_args = tcx.mk_args(&[code_ty.into()]);
+            let non_null_code_ty = Ty::new_adt(tcx, non_null_adt, non_null_args);
+
+            (0, 0, vec![type_id_ty()], Ty::new_option(tcx, non_null_code_ty))
+        }
         sym::type_id_function_ptr => {
             let fn_ptr = tcx.require_lang_item(LangItem::FnPtr, span);
             let fn_ptr_adt_ref = tcx.adt_def(fn_ptr);
@@ -343,6 +359,27 @@ pub(crate) fn check_intrinsic_type(
                 Ty::new_slice(tcx, Ty::new_static_str(tcx)),
             ),
         ),
+        sym::type_id_variant_getter => {
+            let variant_id =
+                tcx.type_of(tcx.lang_items().variant_id().unwrap()).no_bound_vars().unwrap();
+            let unit_ptr = Ty::new_ptr(tcx, tcx.types.unit, ty::Mutability::Not);
+            let fn_ty = ty::Binder::dummy(tcx.mk_fn_sig_unsafe_rust_abi([unit_ptr], variant_id));
+            (0, 0, vec![type_id_ty()], Ty::new_fn_ptr(tcx, fn_ty))
+        }
+        sym::type_id_variant_lookup_table => {
+            let assoc_items = tcx
+                .associated_item_def_ids(tcx.require_lang_item(LangItem::DiscriminantKind, span));
+            let discriminant_def_id = assoc_items[0];
+            let discriminant_ty = Ty::new_projection_from_args(
+                tcx,
+                ty::IsRigid::No,
+                discriminant_def_id,
+                tcx.mk_args(&[param(0).into()]),
+            );
+            let slice = Ty::new_slice(tcx, discriminant_ty);
+            let slice = Ty::new_imm_ref(tcx, tcx.lifetimes.re_static, slice);
+            (1, 0, vec![], slice)
+        }
         sym::type_id_variant_name => {
             (0, 0, vec![type_id_ty(), tcx.types.usize], Ty::new_static_str(tcx))
         }
@@ -501,10 +538,8 @@ pub(crate) fn check_intrinsic_type(
 
         sym::powf => (1, 0, vec![param(0), param(0)], param(0)),
 
-        sym::volatile_load | sym::unaligned_volatile_load => {
-            (1, 0, vec![Ty::new_imm_ptr(tcx, param(0))], param(0))
-        }
-        sym::volatile_store | sym::unaligned_volatile_store => {
+        sym::volatile_load => (1, 0, vec![Ty::new_imm_ptr(tcx, param(0))], param(0)),
+        sym::volatile_store => {
             (1, 0, vec![Ty::new_mut_ptr(tcx, param(0)), param(0)], tcx.types.unit)
         }
 
@@ -527,6 +562,25 @@ pub(crate) fn check_intrinsic_type(
             0,
             vec![Ty::new_imm_ptr(tcx, param(0)), Ty::new_imm_ptr(tcx, param(0))],
             tcx.types.u8,
+        ),
+
+        sym::abstract_allocator_child_alloc => (
+            0,
+            0,
+            vec![
+                Ty::new_mut_ptr(tcx, tcx.types.u8),
+                tcx.types.usize,
+                tcx.types.usize,
+                tcx.types.bool,
+            ],
+            Ty::new_mut_ptr(tcx, tcx.types.u8),
+        ),
+
+        sym::abstract_allocator_child_dealloc => (
+            0,
+            0,
+            vec![Ty::new_mut_ptr(tcx, tcx.types.u8), tcx.types.usize, tcx.types.usize],
+            Ty::new_mut_ptr(tcx, tcx.types.u8),
         ),
 
         sym::const_allocate => {

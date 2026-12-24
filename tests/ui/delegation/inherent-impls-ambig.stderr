@@ -55,11 +55,13 @@ LL |     reuse X::foo;
 note: candidate #1 is defined in an impl for the type `test_1::X<()>`
   --> $DIR/inherent-impls-ambig.rs:7:9
    |
+LL |     impl X<()> {
 LL |         fn foo() {}
    |         ^^^^^^^^
 note: candidate #2 is defined in an impl for the type `test_1::X<usize>`
   --> $DIR/inherent-impls-ambig.rs:12:9
    |
+LL |     impl X<usize> {
 LL |         fn foo() {}
    |         ^^^^^^^^
 
@@ -72,11 +74,15 @@ LL |     reuse X::foo_self;
 note: candidate #1 is defined in an impl for the type `test_1::X<()>`
   --> $DIR/inherent-impls-ambig.rs:8:9
    |
+LL |     impl X<()> {
+LL |         fn foo() {}
 LL |         fn foo_self(self) {}
    |         ^^^^^^^^^^^^^^^^^
 note: candidate #2 is defined in an impl for the type `test_1::X<usize>`
   --> $DIR/inherent-impls-ambig.rs:13:9
    |
+LL |     impl X<usize> {
+LL |         fn foo() {}
 LL |         fn foo_self(self) {}
    |         ^^^^^^^^^^^^^^^^^
 
@@ -107,11 +113,13 @@ LL |     reuse X::foo;
 note: candidate #1 is defined in an impl for the type `test_2::X<T, ()>`
   --> $DIR/inherent-impls-ambig.rs:43:9
    |
+LL |     impl<T: Marker2> X<T, ()> {
 LL |         fn foo() {}
    |         ^^^^^^^^
 note: candidate #2 is defined in an impl for the type `test_2::X<T, usize>`
   --> $DIR/inherent-impls-ambig.rs:38:9
    |
+LL |     impl<T: Marker1> X<T, usize> {
 LL |         fn foo() {}
    |         ^^^^^^^^
 
@@ -124,11 +132,15 @@ LL |     reuse X::foo_self;
 note: candidate #1 is defined in an impl for the type `test_2::X<T, ()>`
   --> $DIR/inherent-impls-ambig.rs:44:9
    |
+LL |     impl<T: Marker2> X<T, ()> {
+LL |         fn foo() {}
 LL |         fn foo_self(self) {}
    |         ^^^^^^^^^^^^^^^^^
 note: candidate #2 is defined in an impl for the type `test_2::X<T, usize>`
   --> $DIR/inherent-impls-ambig.rs:39:9
    |
+LL |     impl<T: Marker1> X<T, usize> {
+LL |         fn foo() {}
 LL |         fn foo_self(self) {}
    |         ^^^^^^^^^^^^^^^^^
 

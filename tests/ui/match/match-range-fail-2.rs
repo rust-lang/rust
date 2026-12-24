@@ -17,3 +17,5 @@ fn main() {
         _ => { }
     };
 }
+
+//@ reference: patterns.range.constraint-nonempty

@@ -1062,10 +1062,41 @@ impl<T, A: Allocator> VecDeque<T, A> {
     pub fn swap(&mut self, i: usize, j: usize) {
         assert!(i < self.len());
         assert!(j < self.len());
+
         let ri = self.to_wrapped_index(i);
         let rj = self.to_wrapped_index(j);
-        // ignore-tidy-undocumented-unsafe
-        unsafe { ptr::swap(self.ptr().add(ri.as_index()), self.ptr().add(rj.as_index())) }
+
+        let ptr = self.ptr();
+        // SAFETY: `i` is checked in-bounds above, so the wrapped index is in-bounds of the
+        // `VecDeque`'s allocation.
+        let ptr_i = unsafe { ptr.add(ri.as_index()) };
+        // SAFETY: `j` is checked in-bounds above, so the wrapped index is in-bounds of the
+        // `VecDeque`'s allocation.
+        let ptr_j = unsafe { ptr.add(rj.as_index()) };
+
+        // `ptr::swap` stores a `MaybeUninit<T>` on the stack, so avoid it if `T` is large to avoid
+        // stack overflow (at the cost of a branch).
+        if const { size_of::<T>() > 256 } {
+            if ptr_i != ptr_j {
+                // SAFETY:
+                // * We argued above that the pointers reference elements in the `VecDeque`'s
+                //   allocation, so they are valid for reading/writing at least one `T` (and hence
+                //   for `1 * size_of::<T>()` bytes).
+                // * A `VecDeque` always stores its elements in properly aligned storage.
+                // * Since `pointer::add` increments in multiples of `size_of::<T>()`, the pointers
+                //   must either be equal or differ by at least `size_of::<T>()` bytes. We checked
+                //   they are not equal, therefore the memory regions do not overlap.
+                unsafe { ptr::swap_nonoverlapping(ptr_i, ptr_j, 1) };
+            }
+        } else {
+            // SAFETY:
+            // * We argued above that the pointers reference elements in the `VecDeque`'s
+            //   allocation, so they are valid for reading/writing. Both are derived from the same
+            //   raw pointer, so they have the same provenance. Therefore, reading or writing to
+            //   one does not invalidate the other pointer.
+            // * A `VecDeque` always stores its elements in properly aligned storage.
+            unsafe { ptr::swap(ptr_i, ptr_j) };
+        }
     }
 
     /// Returns the number of elements the deque can hold without
@@ -2877,7 +2908,7 @@ impl<T, A: Allocator> VecDeque<T, A> {
     {
         let (buf, head, cap) = (self.ptr(), self.head.as_index(), self.capacity());
         let front_len = cmp::min(cap - head, self.len());
-        // SAFETY: Initialized elements are splitted into two regions,
+        // SAFETY: Initialized elements are split into two regions,
         // `head..head + front_len` and `0..self.len - front_len`.
         // Specify `SINGLE_REGION` false because `front_len` might not equal `self.len`.
         unsafe { retain_raw::<false, _, _>(buf.add(head), front_len, buf, &mut self.len, f) }

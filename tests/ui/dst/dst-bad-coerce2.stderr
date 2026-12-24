@@ -1,6 +1,7 @@
 error[E0308]: mismatched types
   --> $DIR/dst-bad-coerce2.rs:15:33
    |
+LL |     let f2: &Fat<[isize; 3]> = &f1;
 LL |     let f3: &mut Fat<[isize]> = f2;
    |             -----------------   ^^ types differ in mutability
    |             |
@@ -12,6 +13,7 @@ LL |     let f3: &mut Fat<[isize]> = f2;
 error[E0308]: mismatched types
   --> $DIR/dst-bad-coerce2.rs:20:33
    |
+LL |     let f2: &Fat<Foo> = &f1;
 LL |     let f3: &mut Fat<dyn Bar> = f2;
    |             -----------------   ^^ types differ in mutability
    |             |
@@ -23,6 +25,7 @@ LL |     let f3: &mut Fat<dyn Bar> = f2;
 error[E0308]: mismatched types
   --> $DIR/dst-bad-coerce2.rs:25:31
    |
+LL |     let f2: &([isize; 3],) = &f1;
 LL |     let f3: &mut ([isize],) = f2;
    |             ---------------   ^^ types differ in mutability
    |             |
@@ -34,6 +37,7 @@ LL |     let f3: &mut ([isize],) = f2;
 error[E0308]: mismatched types
   --> $DIR/dst-bad-coerce2.rs:30:31
    |
+LL |     let f2: &(Foo,) = &f1;
 LL |     let f3: &mut (dyn Bar,) = f2;
    |             ---------------   ^^ types differ in mutability
    |             |

@@ -32,19 +32,25 @@ This warning can be silenced by adding these lines to the project's `Cargo.toml`
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(bootstrap)'] }
 ```
 
-Now `#[cfg(bootstrap)]` can be used in the crate just like it can be in the compiler: when the bootstrap compiler is used, code annotated with `#[cfg(bootstrap)]` is compiled, otherwise code annotated with `#[cfg(not(bootstrap))]` is compiled.
+Now `#[cfg(bootstrap)]` can be used in the crate just like it can be in the compiler:
+when the bootstrap compiler is used,
+code annotated with `#[cfg(bootstrap)]` is compiled,
+otherwise code annotated with `#[cfg(not(bootstrap))]` is compiled.
 
 ## The update dance
 
-As a concrete example we'll use a change where the `#[naked]` attribute was made into an unsafe attribute, which caused a cyclic dependency with the `compiler-builtins` crate.
+As a concrete example we'll use a change where the `#[naked]` attribute was made into an unsafe attribute,
+which caused a cyclic dependency with the `compiler-builtins` crate.
 
 ### Step 1: accept the new behavior in the compiler ([#139797](https://github.com/rust-lang/rust/pull/139797))
 
-In this example, it is possible to accept both the old and new behavior at the same time by disabling an error.
+In this example,
+it is possible to accept both the old and new behavior at the same time by disabling an error.
 
 ### Step 2: update the crate ([#821](https://github.com/rust-lang/compiler-builtins/pull/821))
 
-Now in the crate, use `#[cfg(bootstrap)]` to use the old behavior, or `#[cfg(not(bootstrap))]` to use the new behavior.
+Now in the crate, use `#[cfg(bootstrap)]` to use the old behavior,
+or `#[cfg(not(bootstrap))]` to use the new behavior.
 
 ### Step 3: update the crate version used by the compiler ([#139934](https://github.com/rust-lang/rust/pull/139934))
 

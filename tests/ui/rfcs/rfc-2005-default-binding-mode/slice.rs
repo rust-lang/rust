@@ -5,3 +5,5 @@ pub fn main() {
         [first, remainder @ ..] => {},
     };
 }
+
+//@ reference: patterns.slice.refutable-slice

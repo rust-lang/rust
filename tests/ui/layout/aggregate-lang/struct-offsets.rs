@@ -75,3 +75,5 @@ fn main() {
     test_fields_non_overlapping();
     test_fields_aligned();
 }
+
+//@ reference: layout.repr.rust.struct

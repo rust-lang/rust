@@ -42,7 +42,9 @@ error[E0308]: mismatched types
    |
 LL | fn clone_thing3(nc: &NotClone) -> NotClone {
    |                                   -------- expected `NotClone` because of return type
-...
+LL |
+LL |     let nc = nc.clone();
+LL |
 LL |     nc
    |     ^^ expected `NotClone`, found `&NotClone`
    |
@@ -62,7 +64,10 @@ error[E0308]: mismatched types
    |
 LL | fn clone_thing4(nc: &NotClone) -> NotClone {
    |                                   -------- expected `NotClone` because of return type
-...
+LL |
+LL |     let nc = nc.clone();
+LL |
+LL |     let nc2 = nc;
 LL |     nc2
    |     ^^^ expected `NotClone`, found `&NotClone`
    |
@@ -82,7 +87,12 @@ error[E0308]: mismatched types
    |
 LL | fn clone_thing5(nc: &NotClone) -> NotClone {
    |                                   -------- expected `NotClone` because of return type
-...
+LL |
+LL |     let nc = nc.clone();
+LL |
+LL |     let nc2 = nc;
+LL |     nc2.other_fn();
+LL |     let nc3 = nc2;
 LL |     nc3
    |     ^^^ expected `NotClone`, found `&NotClone`
    |
@@ -122,7 +132,9 @@ error[E0308]: mismatched types
    |
 LL | fn clone_thing7(nc: Vec<&NotClone>) -> NotClone {
    |                                        -------- expected `NotClone` because of return type
-...
+LL |
+LL |     let ret = nc[0].clone();
+LL |
 LL |     ret
    |     ^^^ expected `NotClone`, found `&NotClone`
    |
@@ -142,6 +154,8 @@ error[E0308]: mismatched types
    |
 LL | fn clone_thing8(nc: &NotClone) -> NotClone {
    |                                   -------- expected `NotClone` because of return type
+LL |
+LL |     let ret = {
 ...
 LL |     ret
    |     ^^^ expected `NotClone`, found `&NotClone`
@@ -163,6 +177,7 @@ error[E0308]: mismatched types
 LL | fn clone_thing9(nc: &NotClone) -> NotClone {
    |                                   -------- expected `NotClone` because of return type
 ...
+LL |     let ret = cl();
 LL |     ret
    |     ^^^ expected `NotClone`, found `&NotClone`
    |
@@ -216,6 +231,8 @@ error[E0308]: mismatched types
    |
 LL | fn clone_thing11(nc: &NotClone) -> NotClone {
    |                                    -------- expected `NotClone` because of return type
+LL |
+LL |     let a = {
 ...
 LL |     a
    |     ^ expected `NotClone`, found `&NotClone`

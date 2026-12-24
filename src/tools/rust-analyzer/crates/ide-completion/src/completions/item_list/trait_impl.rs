@@ -496,7 +496,7 @@ fn add_const_impl(
     impl_def: hir::Impl,
     required: IsRequiredAssocItem,
 ) {
-    let const_name = const_.name(ctx.db).map(|n| n.display_no_db(ctx.edition).to_smolstr());
+    let const_name = const_.name(ctx.db).map(|n| n.display(ctx.db, ctx.edition).to_smolstr());
 
     if let Some(const_name) = const_name
         && let Some(source) = ctx.sema.source(const_)

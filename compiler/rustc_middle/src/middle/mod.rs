@@ -14,7 +14,7 @@ pub mod lib_features {
     #[derive(StableHash, Encodable, BlobDecodable)]
     pub enum FeatureStability {
         AcceptedSince(Symbol),
-        Unstable { old_name: Option<Symbol> },
+        Unstable { old_name: Option<Symbol>, internal: bool },
     }
 
     #[derive(StableHash, Debug, Default)]

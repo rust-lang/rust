@@ -3,7 +3,8 @@ use std::{fmt, iter};
 use arrayvec::ArrayVec;
 use rustc_abi::{
     AddressSpace, Align, BackendRepr, CanonAbi, FieldsShape, HasDataLayout, InterruptKind,
-    Primitive, Reg, RegKind, Scalar, Size, TyAbiInterface, TyAndLayout, Variants, X86Call,
+    Primitive, Reg, RegKind, Scalar, Signedness, Size, TyAbiInterface, TyAndLayout, Variants,
+    X86Call,
 };
 use rustc_macros::StableHash;
 
@@ -155,7 +156,7 @@ mod attr_impl {
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug, StableHash)]
 pub struct ArgExtension {
     /// Whether to sign or zero extend.
-    pub is_signed: bool,
+    pub signedness: Signedness,
     /// Whether the receiver should assume that the incoming value is extended. If false, the
     /// value is only extended by the sender, without an assumption on the receiver side. This is
     /// used for backwards-compatibility with old Clang versions on x86, which failed to guarantee
@@ -560,13 +561,13 @@ impl<'a, Ty> ArgAbi<'a, Ty> {
             && let PassMode::Direct(ref mut attrs) = self.mode
         {
             match scalar.primitive() {
-                Primitive::Int(i, signed) => {
+                Primitive::Int(i, signedness) => {
                     if i.size().bits() < bits {
-                        attrs.ext(ArgExtension { is_signed: signed, with_assumption });
+                        attrs.ext(ArgExtension { signedness, with_assumption });
                     }
                 }
                 Primitive::Bool => {
-                    attrs.ext(ArgExtension { is_signed: false, with_assumption });
+                    attrs.ext(ArgExtension { signedness: Signedness::Unsigned, with_assumption });
                 }
                 Primitive::Float(..) | Primitive::Pointer(..) => {}
             }
@@ -872,7 +873,10 @@ impl<'a, Ty> FnAbi<'a, Ty> {
             // Always extend `bool` in the Rust ABI
             let extend_bool = |attrs: &mut ArgAttributes, scalar: Scalar| {
                 if scalar.is_bool() {
-                    attrs.ext(ArgExtension { is_signed: false, with_assumption: true });
+                    attrs.ext(ArgExtension {
+                        signedness: Signedness::Unsigned,
+                        with_assumption: true,
+                    });
                 }
             };
 

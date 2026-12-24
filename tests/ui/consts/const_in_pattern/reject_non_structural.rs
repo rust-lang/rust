@@ -108,3 +108,7 @@ fn main() {
     //~^ ERROR constant of non-structural type `NoDerive` in a pattern
     //~| NOTE constant of non-structural type
 }
+
+//@ reference: patterns.const.aggregate
+//@ reference: patterns.const.exhaustive
+//@ reference: patterns.const.structural-equality

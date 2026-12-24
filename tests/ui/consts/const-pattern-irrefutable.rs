@@ -57,3 +57,6 @@ fn main() {
     //~| HELP introduce a variable instead
     fn f() {} // Check that the `NOTE`s still work with an item here (cf. issue #35115).
 }
+
+//@ reference: patterns.ident.precedent
+//@ reference: patterns.path.refutable

@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use std::{cmp, iter};
 
 use itertools::Itertools;
-use rustc_abi::FIRST_VARIANT;
+use rustc_abi::{FIRST_VARIANT, Signedness};
 use rustc_ast::expand::allocator::{
     ALLOC_ERROR_HANDLER, ALLOCATOR_METHODS, AllocatorKind, AllocatorMethod, AllocatorMethodInput,
     AllocatorTy,
@@ -53,18 +53,18 @@ use crate::{
     ModuleCodegen, ModuleKind, diagnostics, meth, mir,
 };
 
-pub(crate) fn bin_op_to_icmp_predicate(op: BinOp, signed: bool) -> IntPredicate {
-    match (op, signed) {
+pub(crate) fn bin_op_to_icmp_predicate(op: BinOp, signedness: Signedness) -> IntPredicate {
+    match (op, signedness) {
         (BinOp::Eq, _) => IntPredicate::IntEQ,
         (BinOp::Ne, _) => IntPredicate::IntNE,
-        (BinOp::Lt, true) => IntPredicate::IntSLT,
-        (BinOp::Lt, false) => IntPredicate::IntULT,
-        (BinOp::Le, true) => IntPredicate::IntSLE,
-        (BinOp::Le, false) => IntPredicate::IntULE,
-        (BinOp::Gt, true) => IntPredicate::IntSGT,
-        (BinOp::Gt, false) => IntPredicate::IntUGT,
-        (BinOp::Ge, true) => IntPredicate::IntSGE,
-        (BinOp::Ge, false) => IntPredicate::IntUGE,
+        (BinOp::Lt, Signedness::Signed) => IntPredicate::IntSLT,
+        (BinOp::Lt, Signedness::Unsigned) => IntPredicate::IntULT,
+        (BinOp::Le, Signedness::Signed) => IntPredicate::IntSLE,
+        (BinOp::Le, Signedness::Unsigned) => IntPredicate::IntULE,
+        (BinOp::Gt, Signedness::Signed) => IntPredicate::IntSGT,
+        (BinOp::Gt, Signedness::Unsigned) => IntPredicate::IntUGT,
+        (BinOp::Ge, Signedness::Signed) => IntPredicate::IntSGE,
+        (BinOp::Ge, Signedness::Unsigned) => IntPredicate::IntUGE,
         op => bug!("bin_op_to_icmp_predicate: expected comparison operator, found {:?}", op),
     }
 }
@@ -89,18 +89,17 @@ pub fn compare_simd_types<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
     ret_ty: Bx::Type,
     op: BinOp,
 ) -> Bx::Value {
-    let signed = match t.kind() {
+    let signedness = match t.kind() {
         ty::Float(_) => {
             let cmp = bin_op_to_fcmp_predicate(op);
             let cmp = bx.fcmp(cmp, lhs, rhs);
             return bx.sext(cmp, ret_ty);
         }
-        ty::Uint(_) => false,
-        ty::Int(_) => true,
+        ty::Uint(_) | ty::Int(_) => t.signedness(),
         _ => bug!("compare_simd_types: invalid SIMD type"),
     };
 
-    let cmp = bin_op_to_icmp_predicate(op, signed);
+    let cmp = bin_op_to_icmp_predicate(op, signedness);
     let cmp = bx.icmp(cmp, lhs, rhs);
     // LLVM outputs an `< size x i1 >`, so we need to perform a sign extension
     // to get the correctly sized type. This will compile to a single instruction
@@ -596,7 +595,7 @@ pub fn maybe_create_entry_wrapper<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
         if cx.sess().target.os == Os::Uefi {
             bx.ret(result);
         } else {
-            let cast = bx.intcast(result, cx.type_int(), true);
+            let cast = bx.intcast(result, cx.type_int(), Signedness::Signed);
             bx.ret(cast);
         }
 
@@ -623,7 +622,7 @@ fn get_argc_argv<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(bx: &mut Bx) -> (Bx::Va
         // Params from native `main()` used as args for rust start function
         let param_argc = bx.get_param(0);
         let param_argv = bx.get_param(1);
-        let arg_argc = bx.intcast(param_argc, bx.cx().type_isize(), true);
+        let arg_argc = bx.intcast(param_argc, bx.cx().type_isize(), Signedness::Signed);
         let arg_argv = param_argv;
         (arg_argc, arg_argv)
     } else {

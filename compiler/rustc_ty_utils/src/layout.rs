@@ -5,7 +5,7 @@ use rustc_abi::Primitive::{self, Float, Int, Pointer};
 use rustc_abi::{
     self as abi, AddressSpace, BackendRepr, FIRST_VARIANT, FieldIdx, FieldsShape, HasDataLayout,
     Layout, LayoutCalculatorError, LayoutData, Niche, NicheOptimizations, ReprOptions, Scalar,
-    Size, StructKind, TagEncoding, VariantIdx, Variants, WrappingRange,
+    Signedness, Size, StructKind, TagEncoding, VariantIdx, Variants, WrappingRange,
 };
 use rustc_attr_ir::find_attr;
 use rustc_attr_ir::lang_items::LangItem;
@@ -245,11 +245,11 @@ fn layout_of_uncached<'tcx>(
                 ty::PatternKind::Range { start, end } => {
                     if let BackendRepr::Scalar(scalar) = &mut layout.backend_repr {
                         scalar.valid_range_mut().start = extract_const_value(cx, ty, start)?
-                            .try_to_bits(tcx, cx.typing_env)
+                            .try_to_bits(tcx)
                             .ok_or_else(|| error(cx, LayoutError::Unknown(ty)))?;
 
                         scalar.valid_range_mut().end = extract_const_value(cx, ty, end)?
-                            .try_to_bits(tcx, cx.typing_env)
+                            .try_to_bits(tcx)
                             .ok_or_else(|| error(cx, LayoutError::Unknown(ty)))?;
 
                         // FIXME(pattern_types): create implied bounds from pattern types in signatures
@@ -257,7 +257,7 @@ fn layout_of_uncached<'tcx>(
                         // this error anymore without first having hit a trait solver error.
                         // Very fuzzy on the details here, but pattern types are an internal impl detail,
                         // so we can just go with this for now
-                        if scalar.is_signed() {
+                        if scalar.signedness().is_signed() {
                             let range = scalar.valid_range_mut();
                             let start = layout.size.sign_extend(range.start);
                             let end = layout.size.sign_extend(range.end);
@@ -320,11 +320,11 @@ fn layout_of_uncached<'tcx>(
                                     ty::PatternKind::Range { start, end } => Ok((
                                         extract_const_value(cx, ty, start)
                                             .unwrap()
-                                            .try_to_bits(tcx, cx.typing_env)
+                                            .try_to_bits(tcx)
                                             .ok_or_else(|| error(cx, LayoutError::Unknown(ty)))?,
                                         extract_const_value(cx, ty, end)
                                             .unwrap()
-                                            .try_to_bits(tcx, cx.typing_env)
+                                            .try_to_bits(tcx)
                                             .ok_or_else(|| error(cx, LayoutError::Unknown(ty)))?,
                                     )),
                                     ty::PatternKind::NotNull | ty::PatternKind::Or(_) => {
@@ -333,7 +333,7 @@ fn layout_of_uncached<'tcx>(
                                 })
                                 .collect();
                             let mut variants = variants?;
-                            if !scalar.is_signed() {
+                            if scalar.signedness().is_unsigned() {
                                 let guar = tcx.dcx().err(format!(
                                     "only signed integer base types are allowed for or-pattern pattern types at present"
                                 ));
@@ -418,12 +418,12 @@ fn layout_of_uncached<'tcx>(
         ty::Char => tcx.mk_layout(LayoutData::scalar(
             cx,
             Scalar::Initialized {
-                value: Int(I32, false),
+                value: Int(I32, Signedness::Unsigned),
                 valid_range: WrappingRange { start: 0, end: 0x10FFFF },
             },
         )),
-        ty::Int(ity) => scalar(Int(abi::Integer::from_int_ty(dl, ity), true)),
-        ty::Uint(ity) => scalar(Int(abi::Integer::from_uint_ty(dl, ity), false)),
+        ty::Int(ity) => scalar(Int(abi::Integer::from_int_ty(dl, ity), Signedness::Signed)),
+        ty::Uint(ity) => scalar(Int(abi::Integer::from_uint_ty(dl, ity), Signedness::Unsigned)),
         ty::Float(fty) => scalar(Float(abi::Float::from_float_ty(fty))),
         ty::FnPtr(..) => {
             let mut ptr = scalar_unit(Pointer(dl.instruction_address_space));
@@ -481,8 +481,8 @@ fn layout_of_uncached<'tcx>(
                 };
 
                 let metadata_layout = cx.layout_of(metadata_ty)?;
-                // If the metadata is a 1-zst, then the pointer is thin.
-                if metadata_layout.is_1zst() {
+                // If the metadata has trivial ABI, then the pointer is thin.
+                if metadata_layout.trivial_abi {
                     return Ok(tcx.mk_layout(LayoutData::scalar(cx, data_ptr)));
                 }
 
@@ -498,7 +498,9 @@ fn layout_of_uncached<'tcx>(
                     ty::Foreign(..) => {
                         return Ok(tcx.mk_layout(LayoutData::scalar(cx, data_ptr)));
                     }
-                    ty::Slice(_) | ty::Str => scalar_unit(Int(dl.ptr_sized_integer(), false)),
+                    ty::Slice(_) | ty::Str => {
+                        scalar_unit(Int(dl.ptr_sized_integer(), Signedness::Unsigned))
+                    }
                     ty::Dynamic(..) => {
                         let mut vtable = scalar_unit(Pointer(AddressSpace::ZERO));
                         vtable.valid_range_mut().start = 1;
@@ -532,7 +534,7 @@ fn layout_of_uncached<'tcx>(
             }))?
         }
         ty::Str => {
-            let element = scalar(Int(I8, false));
+            let element = scalar(Int(I8, Signedness::Unsigned));
             map_layout(cx.calc.layout_of_array_like(&element, None).map(|mut layout| {
                 // another random value
                 layout.randomization_seed = Hash64::new(0xc1325f37d127be22);
@@ -871,6 +873,14 @@ fn layout_of_uncached<'tcx>(
             tcx.mk_layout(layout)
         }
 
+        // View types
+        ty::View(def, args, _) => {
+            let corresponding_adt = Ty::new_adt(tcx, def, args);
+            let pseudo_canonicalized =
+                PseudoCanonicalInput { typing_env: cx.typing_env, value: corresponding_adt };
+            tcx.layout_of(pseudo_canonicalized)?.layout
+        }
+
         ty::UnsafeBinder(bound_ty) => {
             let ty = tcx.instantiate_bound_regions_with_erased(bound_ty.into());
             cx.layout_of(ty)?.layout
@@ -906,9 +916,6 @@ fn layout_of_uncached<'tcx>(
             // `ty::Error` is handled at the top of this function.
             bug!("layout_of: unexpected type `{ty}`")
         }
-
-        // FIXME(scrabsha)
-        ty::View(..) => unimplemented!(),
     })
 }
 

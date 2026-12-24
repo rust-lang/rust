@@ -7,3 +7,5 @@ struct A(u64);
 struct B(u64);
 
 fn main() {}
+
+//@ reference: layout.repr.alignment.constraint-alignment

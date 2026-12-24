@@ -1,8 +1,11 @@
 #![allow(dead_code)]
 
 use std::any::{Any, TypeId};
-use std::mem::offset_of;
 use std::mem::type_info::{Const, Generic, GenericType, TypeKind};
+use std::mem::{Alignment, offset_of};
+use std::ops::FnPtr;
+
+mod runtime;
 
 #[test]
 fn test_arrays() {
@@ -42,18 +45,21 @@ fn test_tuples() {
     const {
         let ty_id = TypeId::of::<()>();
         assert!(ty_id.size() == Some(size_of::<()>()));
+        assert!(ty_id.alignment() == Alignment::of::<()>());
         assert!(ty_id.variants() == 1);
         assert!(ty_id.fields(0) == 0);
         assert!(ty_id.name() == "");
 
         let ty_id = TypeId::of::<(u8,)>();
         assert!(ty_id.size() == Some(size_of::<(u8,)>()));
+        assert!(ty_id.alignment() == Alignment::of::<(u8,)>());
         assert!(ty_id.variants() == 1);
         assert!(ty_id.fields(0) == 1);
         assert!(ty_id.field(0, 0).type_id() == TypeId::of::<u8>());
 
         let ty_id = TypeId::of::<(u8, u16)>();
         assert!(ty_id.size() == Some(size_of::<(u8, u16)>()));
+        assert!(ty_id.alignment() == Alignment::of::<(u8, u16)>());
         assert!(ty_id.variants() == 1);
         assert!(ty_id.fields(0) == 2);
         assert!(ty_id.field(0, 0).type_id() == TypeId::of::<u8>());
@@ -81,6 +87,7 @@ fn test_structs() {
         let ty_id = TypeId::of::<TestStruct>();
         assert!(!ty_id.non_exhaustive());
         assert!(ty_id.size() == Some(size_of::<TestStruct>()));
+        assert!(ty_id.alignment() == Alignment::of::<TestStruct>());
         assert!(ty_id.reflected_attrs() == &["#[reflective_tool::TestStruct]"]);
         assert!(ty_id.docs() == &["test-doc"]);
         assert!(ty_id.name() == "TestStruct");
@@ -563,6 +570,36 @@ fn test_impl_fn() {
         TypeId::of::<T>()
     }
 
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "sse2")]
+    fn targeted() {}
+
+    const {
+        assert!(type_id_of_val(&std::mem::transmute::<i32, u32>).fn_def_to_code().is_none());
+        assert!(
+            type_id_of_val(&std::mem::transmute::<i32, u32>)
+                .fn_def_to_fn_ptr::<unsafe fn(i32) -> u32>()
+                .is_none()
+        );
+
+        #[cfg(target_arch = "x86_64")]
+        assert!(type_id_of_val(&targeted).fn_def_to_fn_ptr::<unsafe fn()>().is_some());
+    }
+
+    fn identity<T>(x: T) -> T {
+        x
+    }
+    let (identity_ptr, identity_code) = const {
+        let type_id_ident = type_id_of_val(&identity::<i32>);
+        (
+            type_id_ident.fn_def_to_fn_ptr::<fn(i32) -> i32>().unwrap(),
+            type_id_ident.fn_def_to_code().unwrap(),
+        )
+    };
+    let identity_code_ptr = unsafe { <fn(i32) -> i32>::from_ptr(identity_code) };
+    assert!(identity_code_ptr(12) == 12);
+    assert!(identity_ptr(12) == 12);
+
     struct A;
     impl A {
         fn a(_: i32, _: ()) -> i64 {
@@ -596,6 +633,7 @@ fn test_impl_fn() {
     // Non-function TypeId returns None
     const {
         assert!(TypeId::of::<i32>().fn_def_to_fn_ptr::<fn()>().is_none());
+        assert!(TypeId::of::<i32>().fn_def_to_code().is_none());
     }
 
     const {
@@ -605,38 +643,61 @@ fn test_impl_fn() {
         assert!(TYPE_ID_A.get_impl_fn_ty("e").unwrap() == type_id_of_val(&A::e));
         assert!(TYPE_ID_A.get_impl_fn_ty("f").unwrap() == type_id_of_val(&A::f));
         assert!(TYPE_ID_A.get_impl_fn_ty("g").unwrap() == type_id_of_val(&A::g));
+
+        assert!(TYPE_ID_A.get_impl_fn_ty("z").is_none());
+        assert!(TYPE_ID_A.get_impl_fn_ty("").is_none()); // Tests for #167373
+        assert!(TYPE_ID_A.get_impl_fn_ty("let").is_none());
+        assert!(TYPE_ID_A.get_impl_fn_ty("🦀").is_none());
     }
 
-    let a = const {
+    let (a_code, a_ptr) = const {
         let a_ty = type_id_of_val(&A::a);
         assert!(a_ty.fn_def_to_fn_ptr::<fn(i32, ())>().is_none());
         assert!(a_ty.fn_def_to_fn_ptr::<extern "Rust" fn(i32, ()) -> i64>().is_some());
         assert!(a_ty.fn_def_to_fn_ptr::<extern "C" fn(i32, ()) -> i64>().is_none());
         assert!(a_ty.fn_def_to_fn_ptr::<unsafe fn(i32, ()) -> i64>().is_none());
-        a_ty.fn_def_to_fn_ptr::<fn(i32, ()) -> i64>().unwrap()
+        let a_code = a_ty.fn_def_to_code().unwrap();
+        let a_ptr = a_ty.fn_def_to_fn_ptr::<fn(i32, ()) -> i64>().unwrap();
+        (a_code, a_ptr)
     };
-    assert!(a(1, ()) == 0);
+    let a_ptr_code = unsafe { <fn(i32, ()) -> i64>::from_ptr(a_code) };
+    assert!(a_ptr_code(1, ()) == 0);
+    assert!(a_ptr(1, ()) == 0);
 
-    let b = const {
+    let (b_code, b_ptr) = const {
         let b_ty = type_id_of_val(&A::b);
         assert!(b_ty.fn_def_to_fn_ptr::<fn(AA) -> Vec<()>>().is_none());
-        b_ty.fn_def_to_fn_ptr::<fn(A) -> Vec<()>>().unwrap()
+        let b_code = b_ty.fn_def_to_code().unwrap();
+        let b_ptr = b_ty.fn_def_to_fn_ptr::<fn(A) -> Vec<()>>().unwrap();
+        (b_code, b_ptr)
     };
-    assert!(b(A) == vec![]);
+    let b_ptr_code = unsafe { <fn(A) -> Vec<()>>::from_ptr(b_code) };
 
-    let c = const {
+    assert!(b_ptr_code(A) == vec![]);
+    assert!(b_ptr(A) == vec![]);
+
+    let (c_code, c_ptr) = const {
         let c_ty = type_id_of_val(&A::c);
         assert!(c_ty.fn_def_to_fn_ptr::<fn()>().is_none());
-        c_ty.fn_def_to_fn_ptr::<unsafe fn()>().unwrap()
+        let c_ptr = c_ty.fn_def_to_fn_ptr::<unsafe fn()>().unwrap();
+        let c_code = c_ty.fn_def_to_code().unwrap();
+        (c_code, c_ptr)
     };
-    unsafe { c() };
+    let c_ptr_code = unsafe { <unsafe fn()>::from_ptr(c_code) };
+    unsafe { c_ptr_code() };
+    unsafe { c_ptr() };
 
-    let e = const {
+    let (e_code, e_ptr) = const {
         let e_ty = type_id_of_val(&A::e);
         assert!(e_ty.fn_def_to_fn_ptr::<extern "system" fn() -> ()>().is_none());
-        e_ty.fn_def_to_fn_ptr::<extern "C" fn()>().unwrap()
+        let e_ptr = e_ty.fn_def_to_fn_ptr::<extern "C" fn()>().unwrap();
+        let e_code = e_ty.fn_def_to_code().unwrap();
+
+        (e_code, e_ptr)
     };
-    e();
+    let e_ptr_code = unsafe { <extern "C" fn()>::from_ptr(e_code) };
+    e_ptr();
+    e_ptr_code();
 
     // functions with early bound lifetimes in the signature aren't queryable
     const {
@@ -646,15 +707,19 @@ fn test_impl_fn() {
     }
 
     // expected ty and actual ty regions are correctly compared
-    let g = const {
+    let (g_code, g_ptr) = const {
         let g_ty = type_id_of_val(&A::g);
         assert!(g_ty.fn_def_to_fn_ptr::<for<'a, 'b> fn(&'a str, &'b str) -> &'a str>().is_some());
         assert!(g_ty.fn_def_to_fn_ptr::<for<'b, 'a> fn(&'a str, &'b str) -> &'a str>().is_some());
         assert!(g_ty.fn_def_to_fn_ptr::<for<'b, 'c> fn(&'b str, &'c str) -> &'c str>().is_none());
 
-        g_ty.fn_def_to_fn_ptr::<for<'b> fn(&'b str, &'b str) -> &'b str>().unwrap()
+        let g_ptr = g_ty.fn_def_to_fn_ptr::<for<'b> fn(&'b str, &'b str) -> &'b str>().unwrap();
+        let g_code = g_ty.fn_def_to_code().unwrap();
+        (g_code, g_ptr)
     };
-    assert!(g("a", "b") == "");
+    let g_ptr_code = unsafe { <for<'b> fn(&'b str, &'b str) -> &'b str>::from_ptr(g_code) };
+    assert!(g_ptr_code("a", "b") == "");
+    assert!(g_ptr("a", "b") == "");
 
     // trait functions and non-existent functions aren't queryable
     const {
@@ -741,6 +806,7 @@ fn test_impl_const() {
         assert!(unsafe { *(ptr as *const &'static str) } == "hello");
 
         assert!(type_id.get_impl_const("FOUR").is_none());
+        assert!(type_id.get_impl_const("").is_none());
         assert!(type_id.get_impl_const("DOES_NOT_EXIST").is_none());
     }
 

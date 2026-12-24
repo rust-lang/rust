@@ -34,8 +34,8 @@ pub struct AttrPath {
 }
 
 impl IntoDiagArg for AttrPath {
-    fn into_diag_arg(self, path: &mut Option<std::path::PathBuf>) -> DiagArgValue {
-        self.to_string().into_diag_arg(path)
+    fn full_string(self) -> DiagArgValue {
+        self.to_string().full_string()
     }
 }
 

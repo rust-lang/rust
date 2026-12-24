@@ -1,6 +1,7 @@
 error[E0308]: mismatched types
   --> $DIR/inference-behavior-change-deref.rs:31:18
    |
+LL |     let y = take_dyn(x);
 LL |     let z: u32 = y;
    |            ---   ^ expected `u32`, found `i32`
    |            |

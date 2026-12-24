@@ -7,3 +7,5 @@ fn main() {
     //~| HELP add `mut` to each binding
     //~| SUGGESTION &(mut x)
 }
+
+//@ reference: patterns.ident.syntax

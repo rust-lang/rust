@@ -3,6 +3,7 @@ use std::debug_assert_matches;
 use rustc_type_ir::fast_reject::DeepRejectCtxt;
 use rustc_type_ir::inherent::*;
 use rustc_type_ir::lang_items::{SolverAdtLangItem, SolverProjectionLangItem, SolverTraitLangItem};
+use rustc_type_ir::predicates::Clause;
 use rustc_type_ir::solve::{
     FetchEligibleAssocItemResponse, NoSolutionOrRerunNonErased, QueryResultOrRerunNonErased,
     RerunNonErased, RerunReason, RerunResultExt,
@@ -195,7 +196,7 @@ where
     fn fast_reject_assumption(
         ecx: &mut EvalCtxt<'_, D>,
         goal: Goal<I, Self>,
-        assumption: I::Clause,
+        assumption: Clause<I>,
     ) -> Result<(), NoSolution> {
         let alias_def_id = match goal.predicate.alias.kind {
             ty::AliasTermKind::ProjectionTy { def_id } => def_id.into(),
@@ -233,7 +234,9 @@ where
         let assumption_projection_pred = ecx.instantiate_binder_with_infer(projection_pred);
         ecx.eq(goal.param_env, goal.predicate.alias, assumption_projection_pred.projection_term)?;
 
-        ecx.instantiate_select_assoc_candidate_term(goal, assumption_projection_pred.term)?;
+        let term =
+            ecx.normalize(goal.param_env, Unnormalized::new_wip(assumption_projection_pred.term))?;
+        ecx.instantiate_select_assoc_candidate_term(goal, term)?;
 
         // Add GAT where clauses from the trait's definition
         // FIXME: We don't need these, since these are the type's own WF obligations.
@@ -255,7 +258,7 @@ where
         ecx: &mut EvalCtxt<'_, D>,
         source: CandidateSource<I>,
         goal: Goal<I, Self>,
-        assumption: I::Clause,
+        assumption: Clause<I>,
     ) -> Result<Candidate<I>, NoSolutionOrRerunNonErased> {
         Self::probe_and_match_goal_against_assumption(ecx, source, goal, assumption, |ecx| {
             ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)
@@ -457,6 +460,9 @@ where
                     c.into()
                 }
                 ty::AliasTermKind::ProjectionConst { .. } => {
+                    // It is invalid to call CTFE if the clauses do not hold. Bail if they don't.
+                    ecx.try_evaluate_added_goals()?;
+
                     let alias_const = ty::AliasConst::new(
                         cx,
                         ty::AliasConstKind::Projection {

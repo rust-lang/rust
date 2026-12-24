@@ -1,12 +1,12 @@
 use rustc_abi::{FIRST_VARIANT, FieldIdx, VariantIdx};
 use rustc_ast::Mutability;
-use rustc_attr_ir::HasAttrs;
+use rustc_attr_ir::{HasAttrs, LangItem};
 use rustc_hir::def_id::CRATE_DEF_ID;
 use rustc_infer::infer::TyCtxtInferExt;
 use rustc_infer::traits::ObligationCause;
 use rustc_middle::mir;
 use rustc_middle::ty::layout::{HasTyCtxt, HasTypingEnv};
-use rustc_middle::ty::{self, AssocTag, FieldInfo, GenericArgs, ScalarInt, Ty, TypeVisitableExt};
+use rustc_middle::ty::{self, AssocTag, FieldInfo, Instance, ScalarInt, Ty, TypeVisitableExt};
 use rustc_span::{Symbol, span_bug, sym};
 use rustc_trait_selection::traits::ObligationCtxt;
 
@@ -51,7 +51,7 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
 
             sym::type_id_is_signed => {
                 let ty = self.read_type_id(&args[0])?;
-                self.write_scalar(Scalar::from_bool(ty.is_signed()), dest)?;
+                self.write_scalar(Scalar::from_bool(ty.signedness().is_signed()), dest)?;
             }
 
             sym::type_id_points_mutably => {
@@ -73,6 +73,16 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
                         &field,
                     )
                 })?
+            }
+
+            sym::type_id_align_of => {
+                let ty = self.read_type_id(&args[0])?;
+                let layout = self.layout_of(ty)?;
+
+                self.write_scalar(
+                    ScalarInt::try_from_target_usize(layout.align.bytes(), self.tcx.tcx).unwrap(),
+                    dest,
+                )?;
             }
 
             sym::type_id_element_ty => {
@@ -208,6 +218,27 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
                 self.write_scalar(Scalar::from_target_usize(variants_num as u64, self), dest)?;
             }
 
+            sym::type_id_variant_getter => {
+                let ty = self.read_type_id(&args[0])?;
+                let getter_def_id =
+                    self.tcx().require_lang_item(LangItem::VariantGetter, rustc_span::DUMMY_SP);
+                let generic_arg = self.tcx().mk_args(&[ty.into()]);
+                let instance = Instance::expect_resolve(
+                    self.tcx(),
+                    self.typing_env(),
+                    getter_def_id,
+                    generic_arg,
+                    rustc_span::DUMMY_SP,
+                );
+                let fn_ptr = self.fn_ptr(FnVal::Instance(instance));
+                self.write_pointer(fn_ptr, dest)?;
+            }
+
+            sym::type_id_variant_lookup_table => {
+                let ty = instance.args.first().expect("has one generic").expect_ty();
+                self.write_slice_of_discriminant(dest, ty)?;
+            }
+
             sym::type_id_variant_name => {
                 let base = self.read_type_id(&args[0])?;
 
@@ -302,7 +333,8 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
                     && let Some(FieldInfo { ty, .. }) =
                         def.field_representing_type_info(self.tcx.tcx, args)
                 {
-                    self.tcx.erase_and_anonymize_regions(ty)
+                    self.tcx
+                        .normalize_erasing_regions(self.typing_env(), ty::Unnormalized::new_wip(ty))
                 } else {
                     span_bug!(self.cur_span(), "expected field representing type, got {frt_ty}")
                 };
@@ -426,19 +458,39 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
                 let ocx = ObligationCtxt::new(&infcx);
                 let cause = ObligationCause::dummy();
 
-                let res = if !ty_exp.has_erased_regions()
+                let res = if !ty_exp.has_erased_regions() // erased regions are incomparable
+                    && !ty.has_erased_regions()
                     && ty_exp.is_fn_ptr()
                     && ty.is_fn()
-                    && !ty.has_erased_regions()
+                    && self.fn_def_to_fn_ptr_coercible(ty)
                     && ocx.sup(&cause, param_env, ty_exp.fn_sig(tcx), ty.fn_sig(tcx)).is_ok()
                     && ocx.evaluate_obligations_error_on_ambiguity().no_errors()
                     && ocx.resolve_regions(CRATE_DEF_ID, param_env, []).is_empty()
-                    && let ty::FnDef(def_id, _args) = ty.kind()
+                    && let ty::FnDef(def_id, args) = ty.kind()
                     && let Some(inst) = ty::Instance::resolve_for_fn_ptr(
                         tcx,
                         self.typing_env(),
                         def_id,
-                        GenericArgs::empty(),
+                        args.no_bound_vars().unwrap(),
+                    ) {
+                    Some(self.fn_ptr(FnVal::Instance(inst)))
+                } else {
+                    None
+                };
+
+                self.write_option(res, dest, |s, dest, ptr| s.write_pointer(ptr, &dest))?;
+            }
+
+            sym::type_id_fn_def_to_code => {
+                let ty = self.read_type_id(&args[0])?;
+
+                let res = if let ty::FnDef(def_id, args) = ty.kind()
+                    && self.fn_def_to_fn_ptr_coercible(ty)
+                    && let Some(inst) = ty::Instance::resolve_for_fn_ptr(
+                        self.tcx(),
+                        self.typing_env(),
+                        def_id,
+                        args.no_bound_vars().unwrap(),
                     ) {
                     Some(self.fn_ptr(FnVal::Instance(inst)))
                 } else {

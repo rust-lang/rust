@@ -8,6 +8,7 @@ LL |     x.func();
 note: the candidate is defined in the trait `Trait`
   --> $DIR/issue-102354.rs:2:5
    |
+LL | trait Trait {
 LL |     fn func() {}
    |     ^^^^^^^^^
 help: use associated function syntax instead

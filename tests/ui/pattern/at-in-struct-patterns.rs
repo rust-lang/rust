@@ -12,3 +12,6 @@ fn main() {
     let Foo { @ } = foo; //~ ERROR expected identifier, found `@`
     let Foo { @ .. } = foo; //~ ERROR expected identifier, found `@`
 }
+
+//@ reference: patterns.rest.allowed-patterns
+//@ reference: patterns.struct.syntax

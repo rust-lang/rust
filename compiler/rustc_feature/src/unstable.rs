@@ -232,7 +232,7 @@ declare_features! (
     (internal, allow_internal_unstable, "1.0.0", None),
     /// Allows using anonymous lifetimes in argument-position impl-trait.
     (unstable, anonymous_lifetime_in_impl_trait, "1.63.0", None),
-    /// Allows `cfg(target_c_int = "...")`.
+    /// Allows `cfg(target_c_char = "...")`, `cfg(target_c_int = "...")`, etc.
     (internal, cfg_c_types, "CURRENT_RUSTC_VERSION", None),
     /// Allows checking whether or not the backend correctly supports unstable float types.
     (internal, cfg_target_has_reliable_f16_f128, "1.88.0", None),
@@ -695,7 +695,7 @@ declare_features! (
     /// Allows `for<T>` binders in where-clauses
     (incomplete, non_lifetime_binders, "1.69.0", Some(108185)),
     /// Target features on nvptx.
-    (unstable, nvptx_target_feature, "1.91.0", Some(150254)),
+    (unstable, nvptx_target_feature, "1.91.0", Some(141468)),
     /// Allows using enums in offset_of!
     (unstable, offset_of_enum, "1.75.0", Some(120141)),
     /// Allows using fields with slice type in offset_of!

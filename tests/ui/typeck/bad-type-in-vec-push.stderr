@@ -1,6 +1,8 @@
 error[E0308]: mismatched types
   --> $DIR/bad-type-in-vec-push.rs:11:17
    |
+LL |     let mut vector = Vec::new();
+LL |     vector.sort();
 LL |     result.push(vector);
    |            ---- ^^^^^^ expected integer, found `Vec<_>`
    |            |

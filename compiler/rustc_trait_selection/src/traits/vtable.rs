@@ -1,12 +1,12 @@
 use std::fmt::Debug;
 use std::ops::ControlFlow;
 
+use rustc_errors::ErrorGuaranteed;
 use rustc_hir::def_id::DefId;
 use rustc_infer::traits::util::PredicateSet;
 use rustc_middle::query::Providers;
 use rustc_middle::ty::{
-    self, GenericArgs, GenericParamDefKind, Ty, TyCtxt, TypeVisitableExt, Unnormalized, Upcast,
-    VtblEntry,
+    self, GenericParamDefKind, Ty, TyCtxt, TypeVisitableExt, Unnormalized, Upcast, VtblEntry,
 };
 use rustc_span::{DUMMY_SP, bug};
 use smallvec::{SmallVec, smallvec};
@@ -25,7 +25,7 @@ pub enum VtblSegment<'tcx> {
 /// Prepare the segments for a vtable
 // FIXME: This should take a `PolyExistentialTraitRef`, since we don't care
 // about our `Self` type here.
-pub fn prepare_vtable_segments<'tcx, T>(
+fn prepare_vtable_segments<'tcx, T>(
     tcx: TyCtxt<'tcx>,
     trait_ref: ty::TraitRef<'tcx>,
     segment_visitor: impl FnMut(VtblSegment<'tcx>) -> ControlFlow<T>,
@@ -235,43 +235,38 @@ fn own_existential_vtable_entries_iter(
 fn vtable_entries<'tcx>(
     tcx: TyCtxt<'tcx>,
     trait_ref: ty::TraitRef<'tcx>,
-) -> &'tcx [VtblEntry<'tcx>] {
+) -> Result<&'tcx [VtblEntry<'tcx>], ErrorGuaranteed> {
+    let typing_env = ty::TypingEnv::fully_monomorphized();
     debug_assert!(!trait_ref.has_non_region_infer() && !trait_ref.has_non_region_param());
-    tcx.debug_assert_fully_normalized(ty::TypingEnv::fully_monomorphized(), trait_ref);
+    tcx.debug_assert_fully_normalized(typing_env, trait_ref);
 
     debug!("vtable_entries({:?})", trait_ref);
 
     let mut entries = vec![];
 
-    let vtable_segment_callback = |segment| -> ControlFlow<()> {
+    let vtable_segment_callback = |segment| -> ControlFlow<ErrorGuaranteed> {
         match segment {
             VtblSegment::MetadataDSA => {
                 entries.extend(TyCtxt::COMMON_VTABLE_ENTRIES);
             }
             VtblSegment::TraitOwnEntries { trait_ref, emit_vptr } => {
-                let existential_trait_ref = ty::ExistentialTraitRef::erase_self_ty(tcx, trait_ref);
-
                 // Lookup the shape of vtable for the trait.
-                let own_existential_entries =
-                    tcx.own_existential_vtable_entries(existential_trait_ref.def_id);
+                let own_existential_entries = tcx.own_existential_vtable_entries(trait_ref.def_id);
 
-                let own_entries = own_existential_entries.iter().copied().map(|def_id| {
+                for &def_id in own_existential_entries {
                     debug!("vtable_entries: trait_method={:?}", def_id);
 
                     // The method may have some early-bound lifetimes; add regions for those.
-                    // FIXME: Is this normalize needed?
-                    let args = tcx.normalize_erasing_regions(
-                        ty::TypingEnv::fully_monomorphized(),
-                        Unnormalized::new_wip(GenericArgs::for_item(tcx, def_id, |param, _| {
-                            match param.kind {
-                                GenericParamDefKind::Lifetime => tcx.lifetimes.re_erased.into(),
-                                GenericParamDefKind::Type { .. }
-                                | GenericParamDefKind::Const { .. } => {
-                                    trait_ref.args[param.index as usize]
-                                }
-                            }
-                        })),
-                    );
+                    //
+                    // No need to normalize the trait_ref here, since it was already
+                    // normalized in the earlier walk that populated the vtable. The root
+                    // is normalized as well (we have a debug assert checking that).
+                    let args = trait_ref.args.extend_to(tcx, def_id, |param, _| match param.kind {
+                        GenericParamDefKind::Lifetime => tcx.lifetimes.re_erased.into(),
+                        GenericParamDefKind::Type { .. } | GenericParamDefKind::Const { .. } => {
+                            bug!()
+                        }
+                    });
 
                     // It's possible that the method relies on where-clauses that
                     // do not hold for this particular set of type parameters.
@@ -279,21 +274,16 @@ fn vtable_entries<'tcx>(
                     // do not want to try and codegen it, in that case (see #23435).
                     if tcx.instantiate_and_check_impossible_clauses((def_id, args)) {
                         debug!("vtable_entries: clauses do not hold");
-                        return VtblEntry::Vacant;
+                        entries.push(VtblEntry::Vacant);
+                        continue;
                     }
 
-                    let instance = ty::Instance::expect_resolve_for_vtable(
-                        tcx,
-                        ty::TypingEnv::fully_monomorphized(),
-                        def_id,
-                        args,
-                        DUMMY_SP,
-                    );
-
-                    VtblEntry::Method(instance)
-                });
-
-                entries.extend(own_entries);
+                    match ty::Instance::resolve_for_vtable(tcx, typing_env, def_id, args, DUMMY_SP)
+                    {
+                        Ok(instance) => entries.push(VtblEntry::Method(instance)),
+                        Err(guar) => return ControlFlow::Break(guar),
+                    }
+                }
 
                 if emit_vptr {
                     entries.push(VtblEntry::TraitVPtr(trait_ref));
@@ -304,9 +294,11 @@ fn vtable_entries<'tcx>(
         ControlFlow::Continue(())
     };
 
-    let _ = prepare_vtable_segments(tcx, trait_ref, vtable_segment_callback);
+    if let Some(guar) = prepare_vtable_segments(tcx, trait_ref, vtable_segment_callback) {
+        return Err(guar);
+    }
 
-    tcx.arena.alloc_from_iter(entries)
+    Ok(tcx.arena.alloc_from_iter(entries))
 }
 
 // Given a `dyn Subtrait: Supertrait` trait ref, find corresponding first slot

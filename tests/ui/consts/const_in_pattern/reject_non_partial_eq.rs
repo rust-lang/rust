@@ -30,3 +30,5 @@ fn main() {
         _ => panic!("whoops"),
     }
 }
+
+//@ reference: patterns.const.partial-eq

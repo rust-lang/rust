@@ -3,7 +3,7 @@ use std::{assert_matches, cmp};
 use libc::c_uint;
 use rustc_abi::{
     ArmCall, BackendRepr, CanonAbi, Float, HasDataLayout, InterruptKind, Primitive, Reg, RegKind,
-    Size, X86Call,
+    Signedness, Size, X86Call,
 };
 use rustc_codegen_ssa::MemFlags;
 use rustc_codegen_ssa::common::RealPredicate;
@@ -83,22 +83,21 @@ fn get_attrs<'ll>(
         attrs.push(llvm::CreateAlignmentAttr(cx.llcx, align.bytes()));
     }
 
-    let mut add_ext_attr = |is_signed| {
-        attrs.push(if is_signed {
-            llvm::AttributeKind::SExt.create_attr(cx.llcx)
-        } else {
-            llvm::AttributeKind::ZExt.create_attr(cx.llcx)
+    let mut add_ext_attr = |signedness| {
+        attrs.push(match signedness {
+            Signedness::Signed => llvm::AttributeKind::SExt.create_attr(cx.llcx),
+            Signedness::Unsigned => llvm::AttributeKind::ZExt.create_attr(cx.llcx),
         });
     };
     match this.arg_ext {
         None => {}
-        Some(ArgExtension { is_signed, with_assumption: true }) => add_ext_attr(is_signed),
-        Some(ArgExtension { is_signed, with_assumption: false }) => {
+        Some(ArgExtension { signedness, with_assumption: true }) => add_ext_attr(signedness),
+        Some(ArgExtension { signedness, with_assumption: false }) => {
             assert!(!is_return, "Extension without assumption currently not supported for returns");
             // Only place the attribute at the call-site. This means we extend the argument at the
             // call-site, but don't assume extension in the callee.
             if is_call_site {
-                add_ext_attr(is_signed);
+                add_ext_attr(signedness);
             }
         }
     }
@@ -783,7 +782,8 @@ impl<'ll, 'tcx> FnAbiLlvmExt<'ll, 'tcx> for FnAbi<'tcx, Ty<'tcx>> {
                     {
                         apply_range_attr(llvm::AttributePlace::Argument(i), scalar_a);
                         let primitive_b = scalar_b.primitive();
-                        let scalar_b = if let rustc_abi::Primitive::Int(int, false) = primitive_b
+                        let scalar_b = if let Primitive::Int(int, Signedness::Unsigned) =
+                            primitive_b
                             && let ty::Ref(_, pointee_ty, _) = arg.layout.ty.kind()
                             && let ty::Slice(element_ty) = pointee_ty.kind()
                             && let elem_size = cx.layout_of(element_ty).size

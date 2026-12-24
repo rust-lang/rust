@@ -5,3 +5,5 @@ fn main() {
     //~^ ERROR `X..` patterns in slices are experimental
     //~| ERROR: refutable pattern
 }
+
+//@ reference: patterns.range.constraint-slice

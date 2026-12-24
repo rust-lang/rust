@@ -16,6 +16,15 @@ const SKIPPED_TARGETS: &[&str] = &[
     "aarch64_be-unknown-linux-gnu_ilp32",
 ];
 
+// These targets are recognized by LLVM, but rustc deviates from clang.
+const MISMATCHING_TARGETS: &[&str] = &[
+    // Clang uses unsigned char, GCC and rustc use signed char
+    "thumbv7a-sony-vita-eabihf",
+    // FIXME: remove when https://github.com/rust-lang/rust/pull/166571 is merged.
+    "x86_64-unknown-uefi",
+    "aarch64-unknown-uefi",
+];
+
 // These targets are mapped because clang doesn't recognize the left-side variants
 const MAPPED_TARGETS: &[(&str, &str)] = &[
     ("aarch64-unknown-l4re-uclibc", "aarch64-unknown-l4re"),
@@ -35,48 +44,94 @@ enum Integer {
 }
 
 impl Integer {
-    fn from_bytes(n: u8) -> Option<Self> {
+    fn from_bytes(n: u8) -> Result<Self, String> {
         match n {
-            1 => Some(Self::I8),
-            2 => Some(Self::I16),
-            4 => Some(Self::I32),
-            8 => Some(Self::I64),
-            16 => Some(Self::I128),
-            _ => None,
+            1 => Ok(Self::I8),
+            2 => Ok(Self::I16),
+            4 => Ok(Self::I32),
+            8 => Ok(Self::I64),
+            16 => Ok(Self::I128),
+            _ => Err(format!("unexpected byte count {n}")),
         }
     }
 
-    fn from_str(t: &str) -> Option<Self> {
+    fn from_str(t: &str) -> Result<Self, String> {
         match t {
-            "i8" => Some(Self::I8),
-            "i16" => Some(Self::I16),
-            "i32" => Some(Self::I32),
-            "i64" => Some(Self::I64),
-            "i128" => Some(Self::I128),
-            _ => None,
+            "i8" => Ok(Self::I8),
+            "i16" => Ok(Self::I16),
+            "i32" => Ok(Self::I32),
+            "i64" => Ok(Self::I64),
+            "i128" => Ok(Self::I128),
+            _ => Err(format!("unexpected type name {t}")),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Signedness {
+    #[default]
+    Signed,
+    Unsigned,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Float {
+    #[default]
+    F16,
+    F32,
+    F64,
+    F128,
+}
+
+impl Float {
+    fn from_bytes(n: u8) -> Result<Self, String> {
+        match n {
+            2 => Ok(Self::F16),
+            4 => Ok(Self::F32),
+            8 => Ok(Self::F64),
+            16 => Ok(Self::F128),
+            _ => Err(format!("unexpected byte count {n}")),
+        }
+    }
+
+    fn from_str(t: &str) -> Result<Self, String> {
+        match t {
+            "f16" => Ok(Self::F16),
+            "f32" => Ok(Self::F32),
+            "f64" => Ok(Self::F64),
+            "f128" => Ok(Self::F128),
+            _ => Err(format!("unexpected type name {t}")),
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct CTypes {
-    // c_char: u8,
-    // c_short: u8,
+    c_char: Signedness,
+    c_short: Integer,
     c_int: Integer,
-    // c_long: u8,
-    // c_longlong: u8,
+    c_long: Integer,
+    c_longlong: Integer,
 
-    // c_float: u8,
-    // c_double: u8,
-    // c_longdouble: u8,
+    c_float: Float,
+    c_double: Float,
+    // c_longdouble: Float,
 }
 
 #[derive(Debug, PartialEq, Eq)]
-struct Mismatch<'a> {
-    rust_target: &'a str,
-    llvm_target: &'a str,
-    rustc_ctypes: CTypes,
-    clang_ctypes: CTypes,
+enum Mismatch<'a> {
+    Mismatch {
+        rust_target: &'a str,
+        llvm_target: &'a str,
+        rustc_ctypes: CTypes,
+        clang_ctypes: CTypes,
+    },
+    UnexpectedMatch {
+        rust_target: &'a str,
+        llvm_target: &'a str,
+        rustc_ctypes: CTypes,
+        clang_ctypes: CTypes,
+    },
 }
 
 fn main() {
@@ -103,6 +158,8 @@ fn main() {
                         continue;
                     }
 
+                    let expect_mismatch = MISMATCHING_TARGETS.contains(&llvm_target);
+
                     let llvm_target = MAPPED_TARGETS
                         .iter()
                         .find(|&&(from, _)| from == llvm_target)
@@ -112,8 +169,15 @@ fn main() {
                     let rustc_ctypes = get_sizes_rustc(target);
                     let clang_ctypes = get_sizes_clang(target, llvm_target);
 
-                    if rustc_ctypes != clang_ctypes {
-                        m.lock().unwrap().push(Mismatch {
+                    if expect_mismatch && rustc_ctypes == clang_ctypes {
+                        m.lock().unwrap().push(Mismatch::UnexpectedMatch {
+                            rust_target: target,
+                            llvm_target,
+                            rustc_ctypes,
+                            clang_ctypes,
+                        });
+                    } else if !expect_mismatch && rustc_ctypes != clang_ctypes {
+                        m.lock().unwrap().push(Mismatch::Mismatch {
                             rust_target: target,
                             llvm_target,
                             rustc_ctypes,
@@ -149,8 +213,22 @@ fn get_sizes_rustc(target: &str) -> CTypes {
             continue;
         };
 
+        let value = value.trim_matches('"');
+
         match key {
-            "target_c_int" => c_types.c_int = Integer::from_str(value.trim_matches('\"')).unwrap(),
+            "target_c_char" => {
+                c_types.c_char = match value {
+                    "i8" => Signedness::Signed,
+                    "u8" => Signedness::Unsigned,
+                    _ => panic!("invalid value for `target_c_char`: {value}"),
+                }
+            }
+            "target_c_short" => c_types.c_short = Integer::from_str(value).unwrap(),
+            "target_c_int" => c_types.c_int = Integer::from_str(value).unwrap(),
+            "target_c_long" => c_types.c_long = Integer::from_str(value).unwrap(),
+            "target_c_longlong" => c_types.c_longlong = Integer::from_str(value).unwrap(),
+            "target_c_float" => c_types.c_float = Float::from_str(value).unwrap(),
+            "target_c_double" => c_types.c_double = Float::from_str(value).unwrap(),
             _ => continue,
         }
     }
@@ -187,18 +265,14 @@ fn get_sizes_clang(rust_target: &str, llvm_target: &str) -> CTypes {
         };
 
         match name {
-            // "__SIZEOF_DOUBLE__" => c_types.double = value,
-            // "__SIZEOF_FLOAT__" => c_types.float = value,
-            // "__SIZEOF_INT128__" => c_types.int128 = value,
+            "__CHAR_UNSIGNED__" => c_types.c_char = Signedness::Unsigned,
+            "__SIZEOF_SHORT__" => c_types.c_short = Integer::from_bytes(value).unwrap(),
             "__SIZEOF_INT__" => c_types.c_int = Integer::from_bytes(value).unwrap(),
+            "__SIZEOF_LONG__" => c_types.c_long = Integer::from_bytes(value).unwrap(),
+            "__SIZEOF_LONG_LONG__" => c_types.c_longlong = Integer::from_bytes(value).unwrap(),
+            "__SIZEOF_FLOAT__" => c_types.c_float = Float::from_bytes(value).unwrap(),
+            "__SIZEOF_DOUBLE__" => c_types.c_double = Float::from_bytes(value).unwrap(),
             // "__SIZEOF_LONG_DOUBLE__" => c_types.long_double = value,
-            // "__SIZEOF_LONG_LONG__" => c_types.long_long = value,
-            // "__SIZEOF_LONG__" => c_types.long = value,
-            // "__SIZEOF_POINTER__" => c_types.pointer = value,
-            // "__SIZEOF_PTRDIFF_T__" => c_types.ptrdiff_t = value,
-            // "__SIZEOF_SHORT__" => c_types.short = value,
-            // "__SIZEOF_SIZE_T__" => c_types.size_t = value,
-            // "__CHAR_UNSIGNED__" => c_types.char_is_signed = false,
             _ => continue,
         }
     }

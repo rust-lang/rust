@@ -51,6 +51,7 @@ fn expand_record_rest_pattern(
         "Fill struct fields",
         rest_pat.syntax().text_range(),
         |builder| {
+            let db = ctx.db();
             let editor = builder.make_editor(rest_pat.syntax());
             let make = editor.make();
             let new_fields = old_field_list.fields().chain(matched_fields.iter().map(|(f, _)| {
@@ -58,7 +59,7 @@ fn expand_record_rest_pattern(
                     make.ident_pat(
                         false,
                         false,
-                        make.name(&f.name(ctx.sema.db).display_no_db(edition).to_smolstr()),
+                        make.name(&f.name(db).display(db, edition).to_smolstr()),
                     )
                     .into(),
                 )

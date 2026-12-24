@@ -21,6 +21,7 @@ use syntax::{
         syntax_factory::SyntaxFactory,
     },
     syntax_editor::{Position, SyntaxEditor},
+    utils::is_reserved_raw_identifier,
 };
 
 use crate::{
@@ -1250,7 +1251,18 @@ fn fn_arg_name(sema: &Semantics<'_, RootDatabase>, arg_expr: &ast::Expr) -> Stri
             name.insert_str(0, "arg");
             name
         }
-        Some(name) => name,
+        Some(mut name) => {
+            let ident = name.strip_prefix("r#").unwrap_or(&name);
+
+            // For most reserved words we can just use raw identifiers,
+            // e.g. `r#mod`, but reserved raw identifiers like `r#self` aren't legal
+            // identifiers. Use `self_` in this case.
+            if is_reserved_raw_identifier(ident) {
+                name.push('_');
+            }
+
+            name
+        }
         None => "arg".to_owned(),
     }
 }
@@ -2991,6 +3003,27 @@ fn main() {
 }
 
 fn foo(a: ()) ${0:-> _} {
+    todo!()
+}
+",
+        )
+    }
+
+    #[test]
+    fn add_function_with_keyword_like_arg_name() {
+        check_assist(
+            generate_function,
+            r"
+fn f(self_: i32) {
+    foo$0(self_);
+}
+",
+            r"
+fn f(self_: i32) {
+    foo(self_);
+}
+
+fn foo(self_: i32) ${0:-> _} {
     todo!()
 }
 ",

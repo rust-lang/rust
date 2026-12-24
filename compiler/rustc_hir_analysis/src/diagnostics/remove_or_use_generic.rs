@@ -185,25 +185,26 @@ pub(crate) fn suggest_to_remove_or_use_generic(
             Applicability::MaybeIncorrect,
         );
     } else {
-        let msg = if suggestions.len() == 2 {
-            format!("either remove the unused {} parameter `{}`", parameter_type, param.name)
-        } else {
-            format!("remove the unused {} parameter `{}`", parameter_type, param.name)
-        };
-        diag.span_suggestion(
-            suggestions[0].0,
-            msg,
-            suggestions[0].1.clone(),
-            Applicability::MaybeIncorrect,
-        );
         if suggestions.len() == 2 {
-            let msg = format!("or use it");
-            diag.span_suggestion(
+            diag.span_suggestion_verbose(
+                suggestions[0].0,
+                format!("either remove the unused {} parameter `{}`", parameter_type, param.name),
+                suggestions[0].1.clone(),
+                Applicability::MaybeIncorrect,
+            );
+            diag.span_suggestion_verbose(
                 suggestions[1].0,
-                msg,
+                "or use it",
                 suggestions[1].1.clone(),
                 Applicability::MaybeIncorrect,
             );
-        }
+        } else {
+            diag.span_suggestion_label(
+                suggestions[0].0,
+                format!("remove the unused {} parameter `{}`", parameter_type, param.name),
+                suggestions[0].1.clone(),
+                Applicability::MaybeIncorrect,
+            );
+        };
     };
 }

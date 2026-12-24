@@ -1,7 +1,10 @@
 //! Renderer for macro invocations.
 
 use hir::{HirDisplay, db::HirDatabase};
-use ide_db::{SymbolKind, documentation::Documentation};
+use ide_db::{
+    SymbolKind,
+    documentation::{Documentation, HasDocs},
+};
 use syntax::{SmolStr, ToSmolStr, format_smolstr};
 
 use crate::{
@@ -48,7 +51,7 @@ fn render(
 
     let (name, escaped_name) =
         (name.as_str(), name.display(ctx.db(), completion.edition).to_smolstr());
-    let docs = ctx.docs(macro_);
+    let docs = macro_.docs(completion.db);
     let is_fn_like = macro_.is_fn_like(completion.db);
     let (bra, ket) = if is_fn_like {
         guess_macro_braces(ctx.db(), macro_, name, docs.as_ref())

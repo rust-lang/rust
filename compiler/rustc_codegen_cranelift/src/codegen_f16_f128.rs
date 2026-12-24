@@ -8,7 +8,7 @@ pub(crate) fn f16_to_f32(fx: &mut FunctionCx<'_, '_, '_>, value: Value) -> Value
         if fx.tcx.sess.target.is_like_darwin && fx.tcx.sess.target.arch == Arch::X86_64 {
             (
                 fx.bcx.ins().bitcast(types::I16, MemFlagsData::new(), value),
-                lib_call_arg_param(fx.tcx, types::I16, false),
+                lib_call_arg_param(fx.tcx, types::I16, Signedness::Unsigned),
             )
         } else {
             (value, AbiParam::new(types::F16))
@@ -163,9 +163,9 @@ pub(crate) fn neg_f128(fx: &mut FunctionCx<'_, '_, '_>, value: Value) -> Value {
 pub(crate) fn codegen_cast(
     fx: &mut FunctionCx<'_, '_, '_>,
     from: Value,
-    from_signed: bool,
+    from_signedness: Signedness,
     to_ty: Type,
-    to_signed: bool,
+    to_signedness: Signedness,
 ) -> Value {
     let from_ty = fx.bcx.func.dfg.value_type(from);
     if from_ty.is_float() && to_ty.is_float() {
@@ -184,20 +184,27 @@ pub(crate) fn codegen_cast(
         };
         fx.lib_call(name, vec![AbiParam::new(from_ty)], vec![AbiParam::new(to_ty)], &[from])[0]
     } else if from_ty.is_int() && to_ty == types::F16 {
-        let res = clif_int_or_float_cast(fx, from, from_signed, types::F32, false);
+        let res =
+            clif_int_or_float_cast(fx, from, from_signedness, types::F32, Signedness::Unsigned);
         f32_to_f16(fx, res)
     } else if from_ty == types::F16 && to_ty.is_int() {
         let from = f16_to_f32(fx, from);
-        clif_int_or_float_cast(fx, from, false, to_ty, to_signed)
+        clif_int_or_float_cast(fx, from, Signedness::Unsigned, to_ty, to_signedness)
     } else if from_ty.is_int() && to_ty == types::F128 {
         let (from, from_ty) = if from_ty.bits() < 32 {
-            (clif_int_or_float_cast(fx, from, from_signed, types::I32, from_signed), types::I32)
+            (
+                clif_int_or_float_cast(fx, from, from_signedness, types::I32, from_signedness),
+                types::I32,
+            )
         } else {
             (from, from_ty)
         };
         let name = format!(
             "__float{sign}{size}itf",
-            sign = if from_signed { "" } else { "un" },
+            sign = match from_signedness {
+                Signedness::Signed => "",
+                Signedness::Unsigned => "un",
+            },
             size = match from_ty {
                 types::I32 => 's',
                 types::I64 => 'd',
@@ -207,7 +214,7 @@ pub(crate) fn codegen_cast(
         );
         fx.lib_call(
             &name,
-            vec![lib_call_arg_param(fx.tcx, from_ty, from_signed)],
+            vec![lib_call_arg_param(fx.tcx, from_ty, from_signedness)],
             vec![AbiParam::new(to_ty)],
             &[from],
         )[0]
@@ -215,7 +222,10 @@ pub(crate) fn codegen_cast(
         let ret_ty = if to_ty.bits() < 32 { types::I32 } else { to_ty };
         let name = format!(
             "__fix{sign}tf{size}i",
-            sign = if to_signed { "" } else { "uns" },
+            sign = match to_signedness {
+                Signedness::Signed => "",
+                Signedness::Unsigned => "uns",
+            },
             size = match ret_ty {
                 types::I32 => 's',
                 types::I64 => 'd',
@@ -229,17 +239,21 @@ pub(crate) fn codegen_cast(
         let val = if ret_ty == to_ty {
             ret
         } else {
-            let (min, max) = match (to_ty, to_signed) {
-                (types::I8, false) => (0, i64::from(u8::MAX)),
-                (types::I16, false) => (0, i64::from(u16::MAX)),
-                (types::I8, true) => (i64::from(i8::MIN as u32), i64::from(i8::MAX as u32)),
-                (types::I16, true) => (i64::from(i16::MIN as u32), i64::from(i16::MAX as u32)),
+            let (min, max) = match (to_ty, to_signedness) {
+                (types::I8, Signedness::Unsigned) => (0, i64::from(u8::MAX)),
+                (types::I16, Signedness::Unsigned) => (0, i64::from(u16::MAX)),
+                (types::I8, Signedness::Signed) => {
+                    (i64::from(i8::MIN as u32), i64::from(i8::MAX as u32))
+                }
+                (types::I16, Signedness::Signed) => {
+                    (i64::from(i16::MIN as u32), i64::from(i16::MAX as u32))
+                }
                 _ => unreachable!("{to_ty:?}"),
             };
             let min_val = fx.bcx.ins().iconst(types::I32, min);
             let max_val = fx.bcx.ins().iconst(types::I32, max);
 
-            let val = if to_signed {
+            let val = if to_signedness.is_signed() {
                 let has_underflow = fx.bcx.ins().icmp_imm_s(IntCC::SignedLessThan, ret, min);
                 let has_overflow = fx.bcx.ins().icmp_imm_s(IntCC::SignedGreaterThan, ret, max);
                 let bottom_capped = fx.bcx.ins().select(has_underflow, min_val, ret);

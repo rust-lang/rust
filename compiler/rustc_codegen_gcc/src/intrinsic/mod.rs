@@ -7,7 +7,7 @@ mod simd;
 use std::iter;
 
 use gccjit::{CType, ComparisonOp, Function, FunctionType, RValue, ToRValue, Type, UnaryOp};
-use rustc_abi::{Align, BackendRepr, HasDataLayout};
+use rustc_abi::{BackendRepr, HasDataLayout};
 use rustc_codegen_ssa::base::wants_msvc_seh;
 use rustc_codegen_ssa::common::IntPredicate;
 use rustc_codegen_ssa::diagnostics::InvalidMonomorphization;
@@ -97,11 +97,9 @@ fn f16_builtin<'gcc, 'tcx>(
     let f32_type = cx.type_f32();
     let builtin_name = match name {
         sym::ceil => "__builtin_ceilf",
-        sym::copysign => "__builtin_copysignf",
         sym::cos => "cosf",
         sym::exp => "expf",
         sym::exp2 => "exp2f",
-        sym::fabs => "fabsf",
         sym::floor => "__builtin_floorf",
         sym::log => "logf",
         sym::log2 => "log2f",
@@ -165,11 +163,10 @@ impl<'a, 'gcc, 'tcx> IntrinsicCallBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tc
                 unimplemented!();
             }
 
-            sym::volatile_load | sym::unaligned_volatile_load => {
+            sym::volatile_load => {
                 let ptr = args[0].immediate();
                 let abi_align = result_layout.align;
-                let ptr_align = if name == sym::volatile_load { abi_align } else { Align::ONE };
-                let load = self.volatile_load(result.layout.gcc_type(self), ptr, ptr_align);
+                let load = self.volatile_load(result.layout.gcc_type(self), ptr, abi_align);
                 if let BackendRepr::Scalar(scalar) = result.layout.backend_repr {
                     self.to_immediate_scalar(load, scalar)
                 } else {
@@ -244,7 +241,7 @@ impl<'a, 'gcc, 'tcx> IntrinsicCallBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tc
                     None => {
                         let err = tcx.dcx().emit_err(InvalidMonomorphization::BasicIntegerType {
                             span,
-                            name: Intrinsic::Rustc(name),
+                            name,
                             ty: args[0].layout.ty,
                         });
                         return IntrinsicResult::Err(err);
@@ -290,8 +287,9 @@ impl<'a, 'gcc, 'tcx> IntrinsicCallBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tc
                     (sym::maximum, F32) => binop_libcall(self, self.type_f32(), "fmaximumf"),
                     (sym::maximum, F64) => binop_libcall(self, self.type_f64(), "fmaximum"),
 
-                    // `f16` has no builtin for these, use the intrinsic fallback bodies instead.
-                    (sym::minimum | sym::maximum, F16) => {
+                    // Use the core fallbacks for f16. For fabs and copysign, operating
+                    // directly on the bits preserves signaling NaNs and their payloads.
+                    (sym::fabs | sym::copysign | sym::minimum | sym::maximum, F16) => {
                         let fallback = Instance::new_raw(instance.def_id(), instance.args);
                         return IntrinsicResult::Fallback(fallback);
                     }

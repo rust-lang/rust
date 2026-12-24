@@ -29,3 +29,5 @@ fn main() {
     assert_eq!(xs, ["foo", "foo"]);
     assert_eq!(d, "baz");
 }
+
+//@ reference: patterns.slice.refutable-array

@@ -6,16 +6,15 @@ use core::ops::{Bound, ControlFlow};
 use ast::mut_visit::{self, MutVisitor};
 use ast::token::IdentKind;
 use ast::{ForLoopKind, MatchKind, Pat, Path, PathSegment, Recovered};
-use rustc_ast::token::{self, Delimiter, InvisibleOrigin, MetaVarKind, Token, TokenKind};
-use rustc_ast::util::case::Case;
-use rustc_ast::util::classify;
-use rustc_ast::util::parser::{AssocOp, ExprPrecedence, Fixity, prec_let_scrutinee_needs_par};
+use rustc_ast::parser::{AssocOp, ExprPrecedence, Fixity, prec_let_scrutinee_needs_par};
+use rustc_ast::token::{self, Case, Delimiter, InvisibleOrigin, MetaVarKind, Token, TokenKind};
 use rustc_ast::visit::{Visitor, walk_expr};
 use rustc_ast::{
     self as ast, AnonConst, Arm, AssignOp, AssignOpKind, AttrStyle, AttrVec, BinOp, BinOpKind,
     BlockCheckMode, CaptureBy, ClosureBinder, CoroutineKind, DUMMY_NODE_ID, Expr, ExprField,
     ExprKind, FnDecl, FnRetTy, ForLoop, Guard, Label, MacCall, MetaItemLit, Movability, Param,
     RangeLimits, RescopeKind, StmtKind, Ty, TyKind, UnOp, UnsafeBinderCastKind, YieldKind,
+    classify,
 };
 use rustc_ast_pretty::pprust;
 use rustc_errors::{Applicability, Diag, PResult, StashKey, Subdiagnostic};
@@ -1740,6 +1739,7 @@ impl<'a> Parser<'a> {
                 kw::UnwrapBinder => {
                     |this| this.parse_expr_unsafe_binder_cast(UnsafeBinderCastKind::Unwrap)
                 }
+                kw::ViewProjection => |this| this.parse_expr_view_projection(),
                 kw::WrapBinder => {
                     |this| this.parse_expr_unsafe_binder_cast(UnsafeBinderCastKind::Wrap)
                 }
@@ -1773,6 +1773,14 @@ impl<'a> Parser<'a> {
         self.expect(exp!(FatArrow))?;
         let expr = self.parse_expr()?;
         Ok(ExprKind::Rescope(kind, label, expr))
+    }
+
+    fn parse_expr_view_projection(&mut self) -> PResult<'a, ExprKind> {
+        let expr = self.parse_expr_path_start()?;
+        self.expect(exp!(Dot))?;
+        let (fields, _) = self
+            .parse_delim_comma_seq(exp!(OpenBrace), exp!(CloseBrace), |p| p.parse_field_name())?;
+        Ok(ExprKind::ViewProjection(expr, fields))
     }
 
     /// Returns a string literal if the next token is a string literal.
@@ -1936,7 +1944,7 @@ impl<'a> Parser<'a> {
             match MetaItemLit::from_token_lit(token_lit, span) {
                 Ok(lit) => lit,
                 Err(err) => {
-                    let guar = report_lit_error(&self.psess, err, token_lit, uninterpolated_span);
+                    let guar = report_lit_error(&self.psess, err, uninterpolated_span);
                     // Pack possible quotes and prefixes from the original literal into
                     // the error literal's symbol so they can be pretty-printed faithfully.
                     let suffixless_lit = token::Lit::new(token_lit.kind, token_lit.symbol, None);
@@ -2819,7 +2827,7 @@ impl<'a> Parser<'a> {
     ) -> PResult<'a, Box<Expr>> {
         if let Err(mut e) = self.expect(exp!(OpenBrace)) {
             if self.token == token::Semi {
-                e.span_suggestion_short(
+                e.span_suggestion_label(
                     match_span,
                     "try removing this `match`",
                     "",
@@ -3054,7 +3062,7 @@ impl<'a> Parser<'a> {
                                     //   |      - ^^ self.token.span
                                     //   |      |
                                     //   |      parsed until here as `"y" & X`
-                                    err.span_suggestion_short(
+                                    err.span_suggestion_label(
                                         arm_start_span.shrink_to_hi(),
                                         "missing a comma here to end this `match` arm",
                                         ",",
@@ -3070,7 +3078,7 @@ impl<'a> Parser<'a> {
                                     if let Ok(res) = sm.span_to_snippet(comma_span)
                                         && (res == "." || res == "/")
                                     {
-                                        err.span_suggestion_short(
+                                        err.span_suggestion_label(
                                             comma_span,
                                             "you might have meant to write a `,` to end this `match` arm",
                                             ",",
@@ -3557,12 +3565,28 @@ impl<'a> Parser<'a> {
                     } else {
                         e.span_label(pth.span, "while parsing this struct");
                         if peek.is_some() {
-                            e.span_suggestion(
-                                self.prev_token.span.shrink_to_hi(),
-                                "try adding a comma",
-                                ",",
-                                Applicability::MachineApplicable,
-                            );
+                            let valid_field = |t: &Token| {
+                                [token::Comma, token::CloseBrace, token::Colon].contains(&t.kind)
+                            };
+
+                            if self.token == token::Semi
+                                && self.look_ahead(1, |t| t.is_ident())
+                                && self.look_ahead(2, valid_field)
+                            {
+                                e.span_suggestion_short(
+                                    self.token.span,
+                                    "use a comma instead",
+                                    ",",
+                                    Applicability::MachineApplicable,
+                                );
+                            } else if self.token.is_ident() && self.look_ahead(1, valid_field) {
+                                e.span_suggestion_short(
+                                    self.prev_token.span.shrink_to_hi(),
+                                    "try adding a comma",
+                                    ",",
+                                    Applicability::MachineApplicable,
+                                );
+                            }
                         }
                     }
                     if !recover {
@@ -4079,6 +4103,9 @@ impl MutVisitor for CondChecker<'_> {
             | ExprKind::Dummy => {
                 // These would forbid any let expressions they contain already.
             }
+
+            // FIXME(scrabsha):
+            ExprKind::ViewProjection(..) => unimplemented!(),
         }
         self.depth -= 1;
     }

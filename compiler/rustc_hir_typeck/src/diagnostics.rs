@@ -96,7 +96,7 @@ pub(crate) enum ReturnLikeStatementKind {
 }
 
 impl IntoDiagArg for ReturnLikeStatementKind {
-    fn into_diag_arg(self, _: &mut Option<std::path::PathBuf>) -> DiagArgValue {
+    fn full_string(self) -> DiagArgValue {
         let kind = match self {
             Self::Return => "return",
             Self::Become => "become",
@@ -150,7 +150,8 @@ pub(crate) enum AddReturnTypeSuggestion {
     #[suggestion(
         "try adding a return type",
         code = " -> {found}",
-        applicability = "machine-applicable"
+        applicability = "machine-applicable",
+        style = "short"
     )]
     Add {
         #[primary_span]
@@ -160,7 +161,8 @@ pub(crate) enum AddReturnTypeSuggestion {
     #[suggestion(
         "a return type might be missing here",
         code = " -> _",
-        applicability = "has-placeholders"
+        applicability = "has-placeholders",
+        style = "short"
     )]
     MissingHere {
         #[primary_span]
@@ -207,7 +209,7 @@ pub(crate) enum ExplicitDestructorCallSugg {
         applicability = "maybe-incorrect"
     )]
     Empty(#[primary_span] Span),
-    #[multipart_suggestion("consider using `drop` function", style = "short")]
+    #[multipart_suggestion("consider using `drop` function", style = "label")]
     Snippet {
         #[suggestion_part(code = "drop(")]
         lo: Span,
@@ -1281,7 +1283,7 @@ pub(crate) fn maybe_emit_plus_equals_diagnostic<'a>(
 
         err.span_label(assign_op.span, "cannot use `+=` in a let chain");
 
-        err.span_suggestion_short(
+        err.span_suggestion_label(
             assign_op.span,
             "you might have meant to compare with `==` instead of assigning with `+=`",
             "==",
@@ -1347,7 +1349,8 @@ pub(crate) struct FloatLiteralF32Fallback {
     #[suggestion(
         "explicitly specify the type as `f32`",
         code = "{literal}_f32",
-        applicability = "machine-applicable"
+        applicability = "machine-applicable",
+        style = "verbose"
     )]
     pub span: Option<Span>,
 }
@@ -1411,8 +1414,20 @@ pub(crate) struct FieldNotPartOfView<'tcx> {
     pub(crate) field: Symbol,
     #[primary_span]
     pub(crate) span: Span,
-    #[note("this expression has type {$ty}, of which only {$fields} can be accessed")]
+    #[note("this expression has type `{$ty}`, of which only {$fields} can be accessed")]
     pub(crate) note: Span,
     pub(crate) ty: Ty<'tcx>,
     pub(crate) fields: DiagSymbolList,
+}
+
+#[derive(Diagnostic)]
+#[diag("field{$fields_plural} {$fields} cannot be viewed from type `{$ty}`")]
+pub(crate) struct InvalidViewedFieldSet<'tcx> {
+    pub(crate) fields: DiagSymbolList<Ident>,
+    pub(crate) ty: Ty<'tcx>,
+    #[primary_span]
+    pub(crate) span: Span,
+    #[note("this expression has type `{$ty}`, which does not have such field{$fields_plural}")]
+    pub(crate) base_span: Span,
+    pub(crate) fields_plural: &'static str,
 }

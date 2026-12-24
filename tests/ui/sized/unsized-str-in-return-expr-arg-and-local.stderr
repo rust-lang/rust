@@ -15,7 +15,7 @@ LL +     ""
    |
 
 error[E0277]: the size for values of type `str` cannot be known at compilation time
-  --> $DIR/unsized-str-in-return-expr-arg-and-local.rs:15:9
+  --> $DIR/unsized-str-in-return-expr-arg-and-local.rs:18:9
    |
 LL |     let x = *"";
    |         ^ doesn't have a size known at compile-time
@@ -29,7 +29,7 @@ LL +     let x = "";
    |
 
 error[E0277]: the size for values of type `str` cannot be known at compilation time
-  --> $DIR/unsized-str-in-return-expr-arg-and-local.rs:21:9
+  --> $DIR/unsized-str-in-return-expr-arg-and-local.rs:24:9
    |
 LL |     bar(*"");
    |     --- ^^^ doesn't have a size known at compile-time
@@ -49,7 +49,7 @@ LL +     bar("");
    |
 
 error[E0277]: the size for values of type `str` cannot be known at compilation time
-  --> $DIR/unsized-str-in-return-expr-arg-and-local.rs:25:11
+  --> $DIR/unsized-str-in-return-expr-arg-and-local.rs:28:11
    |
 LL |     S.baz(*"");
    |       --- ^^^ doesn't have a size known at compile-time
@@ -58,7 +58,7 @@ LL |     S.baz(*"");
    |
    = help: the trait `Sized` is not implemented for `str`
 note: required by a bound in `S::baz`
-  --> $DIR/unsized-str-in-return-expr-arg-and-local.rs:10:27
+  --> $DIR/unsized-str-in-return-expr-arg-and-local.rs:12:27
    |
 LL | impl S {
 LL |     fn baz(&self, _: impl Sized) {}
@@ -69,6 +69,68 @@ LL -     S.baz(*"");
 LL +     S.baz("");
    |
 
-error: aborting due to 4 previous errors
+error[E0277]: the size for values of type `str` cannot be known at compilation time
+  --> $DIR/unsized-str-in-return-expr-arg-and-local.rs:32:12
+   |
+LL |     qux(0, *"");
+   |     ---    ^^^ doesn't have a size known at compile-time
+   |     |
+   |     required by a bound introduced by this call
+   |
+   = help: the trait `Sized` is not implemented for `str`
+note: required by an implicit `Sized` bound in `qux`
+  --> $DIR/unsized-str-in-return-expr-arg-and-local.rs:7:8
+   |
+LL | fn qux<T>(_: u8, _: T) {}
+   |        ^ required by the implicit `Sized` requirement on this type parameter in `qux`
+help: references are always `Sized`, even if they point to unsized data; consider not dereferencing the expression
+   |
+LL -     qux(0, *"");
+LL +     qux(0, "");
+   |
+
+error[E0277]: the size for values of type `str` cannot be known at compilation time
+  --> $DIR/unsized-str-in-return-expr-arg-and-local.rs:36:15
+   |
+LL |     S.quux(0, *"");
+   |       ----    ^^^ doesn't have a size known at compile-time
+   |       |
+   |       required by a bound introduced by this call
+   |
+   = help: the trait `Sized` is not implemented for `str`
+note: required by an implicit `Sized` bound in `S::quux`
+  --> $DIR/unsized-str-in-return-expr-arg-and-local.rs:13:13
+   |
+LL | impl S {
+LL |     fn baz(&self, _: impl Sized) {}
+LL |     fn quux<T>(&self, _: u8, _: T) {}
+   |             ^ required by the implicit `Sized` requirement on this type parameter in `S::quux`
+help: references are always `Sized`, even if they point to unsized data; consider not dereferencing the expression
+   |
+LL -     S.quux(0, *"");
+LL +     S.quux(0, "");
+   |
+
+error[E0277]: the size for values of type `dyn Fn()` cannot be known at compilation time
+  --> $DIR/unsized-str-in-return-expr-arg-and-local.rs:41:11
+   |
+LL |     corge(*f);
+   |     ----- ^^ doesn't have a size known at compile-time
+   |     |
+   |     required by a bound introduced by this call
+   |
+   = help: the trait `Sized` is not implemented for `dyn Fn()`
+note: required by an implicit `Sized` bound in `corge`
+  --> $DIR/unsized-str-in-return-expr-arg-and-local.rs:8:13
+   |
+LL | fn corge(_: impl Fn()) {}
+   |             ^^^^^^^^^ required by the implicit `Sized` requirement on this type parameter in `corge`
+help: references are always `Sized`, even if they point to unsized data; consider not dereferencing the expression
+   |
+LL -     corge(*f);
+LL +     corge(f);
+   |
+
+error: aborting due to 7 previous errors
 
 For more information about this error, try `rustc --explain E0277`.

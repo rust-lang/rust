@@ -15,6 +15,7 @@ doctest = false
 [dependencies]
 camino.workspace = true
 semver.workspace = true
+rustc-hash.workspace = true
 
 [lints]
 workspace = true

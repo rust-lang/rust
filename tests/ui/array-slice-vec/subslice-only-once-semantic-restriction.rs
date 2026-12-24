@@ -9,3 +9,5 @@ fn main() {
 }
 
 const RECOVERY_WITNESS: () = 0; //~ ERROR mismatched types
+
+//@ reference: patterns.rest.allowed-patterns

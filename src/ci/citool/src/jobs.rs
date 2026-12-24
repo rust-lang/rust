@@ -288,6 +288,9 @@ pub enum RunType {
         job_patterns: Option<Vec<String>>,
         /// Should the limit on the number of try jobs be ignored?
         nolimit: bool,
+        /// Should the whole workflow fail immediately when the first job fails?
+        /// Defaults to true.
+        fail_fast: bool,
     },
     /// Merge attempt workflow
     AutoJob,
@@ -306,7 +309,7 @@ fn calculate_jobs(
 ) -> anyhow::Result<Vec<GithubActionsJob>> {
     let (jobs, prefix, base_env) = match run_type {
         RunType::PullRequest => (db.pr_jobs.clone(), "PR", &db.envs.pr_env),
-        RunType::TryJob { job_patterns, nolimit } => {
+        RunType::TryJob { job_patterns, nolimit, .. } => {
             let jobs = if let Some(patterns) = job_patterns {
                 let mut jobs: Vec<Job> = vec![];
                 let mut unknown_patterns = vec![];
@@ -359,7 +362,7 @@ fn calculate_jobs(
             // built toolchain using `rustup-toolchain-install-master`),
             // we inject the `DIST_TRY_BUILD` environment variable to the jobs
             // to tell `opt-dist` to make the build faster by skipping certain steps.
-            if let RunType::TryJob { job_patterns, nolimit: _ } = run_type {
+            if let RunType::TryJob { job_patterns, nolimit: _, fail_fast: _ } = run_type {
                 if job_patterns.is_none() {
                     env.insert(
                         "DIST_TRY_BUILD".to_string(),
@@ -400,6 +403,10 @@ pub fn calculate_job_matrix(
     }
     jobs.sort_by_key(|j| j.name.clone());
 
+    let fail_fast = match &run_type {
+        RunType::PullRequest | RunType::AutoJob | RunType::MainJob => true,
+        RunType::TryJob { fail_fast, .. } => *fail_fast,
+    };
     let run_type = match run_type {
         RunType::PullRequest => "pr",
         RunType::TryJob { .. } => "try",
@@ -410,8 +417,10 @@ pub fn calculate_job_matrix(
     eprintln!("Output");
     eprintln!("jobs={jobs:?}");
     eprintln!("run_type={run_type}");
+    eprintln!("fail_fast={fail_fast}");
     println!("jobs={}", serde_json::to_string(&jobs)?);
     println!("run_type={run_type}");
+    println!("fail_fast={fail_fast}");
 
     Ok(())
 }

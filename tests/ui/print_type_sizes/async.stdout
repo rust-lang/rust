@@ -30,7 +30,7 @@ print-type-size     field `._filename`: 0 bytes
 print-type-size type: `core::task::wake::ExtData<'_>`: 16 bytes, alignment: 8 bytes
 print-type-size     variant `Some`: 16 bytes
 print-type-size         field `.0`: 16 bytes
-print-type-size     variant `None`: 0 bytes
+print-type-size     variant `None`: 16 bytes
 print-type-size         field `.0`: 0 bytes
 print-type-size type: `std::panic::AssertUnwindSafe<core::task::wake::ExtData<'_>>`: 16 bytes, alignment: 8 bytes
 print-type-size     field `.0`: 16 bytes

@@ -860,7 +860,7 @@ crate::target_spec_enum! {
 }
 
 impl IntoDiagArg for PanicStrategy {
-    fn into_diag_arg(self, _: &mut Option<std::path::PathBuf>) -> DiagArgValue {
+    fn full_string(self) -> DiagArgValue {
         DiagArgValue::Str(Cow::Owned(self.desc().to_string()))
     }
 }
@@ -1515,6 +1515,7 @@ supported_targets! {
     ("wasm32-wasip3", wasm32_wasip3),
     ("wasm32-wasip1-threads", wasm32_wasip1_threads),
     ("wasm32-wali-linux-musl", wasm32_wali_linux_musl),
+    ("wasm32-webp2", wasm32_webp2),
     ("wasm64-unknown-emscripten", wasm64_unknown_emscripten),
     ("wasm64-unknown-unknown", wasm64_unknown_unknown),
 
@@ -1904,6 +1905,7 @@ crate::target_spec_enum! {
         VxWorks = "vxworks",
         Wasi = "wasi",
         WatchOs = "watchos",
+        Web = "web",
         Windows = "windows",
         Xous = "xous",
         Zkvm = "zkvm",
@@ -3054,5 +3056,68 @@ impl Target {
 
     pub fn vendor_symbol(&self) -> Symbol {
         Symbol::intern(&self.vendor)
+    }
+
+    pub fn infer_c_char(&self) -> Symbol {
+        let cfg_windows = self.families.iter().any(|f| f == "windows");
+
+        match self.arch {
+            Arch::AArch64
+            | Arch::Arm
+            | Arch::CSky
+            | Arch::Hexagon
+            | Arch::Msp430
+            | Arch::PowerPC
+            | Arch::PowerPC64
+            | Arch::RiscV32
+            | Arch::RiscV64
+            | Arch::S390x
+            | Arch::Xtensa => {
+                if cfg_windows || self.os == Os::Vita || self.is_like_darwin {
+                    sym::i8
+                } else {
+                    sym::u8
+                }
+            }
+            Arch::AmdGpu
+            | Arch::Arm64EC
+            | Arch::Avr
+            | Arch::Bpf
+            | Arch::LoongArch32
+            | Arch::LoongArch64
+            | Arch::M68k
+            | Arch::Mips
+            | Arch::Mips32r6
+            | Arch::Mips64
+            | Arch::Mips64r6
+            | Arch::Nvptx64
+            | Arch::Sparc
+            | Arch::Sparc64
+            | Arch::SpirV
+            | Arch::Wasm32
+            | Arch::Wasm64
+            | Arch::X86
+            | Arch::X86_64
+            | Arch::Other(_) => sym::i8,
+        }
+    }
+
+    pub fn infer_c_long(&self) -> Symbol {
+        let cfg_windows = self.families.iter().any(|f| f == "windows");
+
+        if self.pointer_width == 64 && !cfg_windows {
+            sym::i64
+        } else if self.arch == Arch::Wasm32 && self.os == Os::Linux {
+            sym::i64
+        } else {
+            sym::i32
+        }
+    }
+
+    pub fn infer_c_double(&self) -> Symbol {
+        match self.arch {
+            Arch::Avr => sym::f32,
+            _ => sym::f64,
+        }
     }
 }

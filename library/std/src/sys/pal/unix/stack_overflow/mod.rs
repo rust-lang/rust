@@ -13,6 +13,7 @@ cfg_select! {
     any(
         target_os = "linux",
         target_os = "freebsd",
+        target_os = "dragonfly",
         target_os = "hurd",
         target_os = "macos",
         target_os = "netbsd",

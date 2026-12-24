@@ -31,7 +31,10 @@ use rustc_type_ir::{
     TypeFlags, TypeVisitableExt, Variance, VisitorResult,
     error::TypeError,
     fast_reject,
-    inherent::{self, Const as _, GenericsOf, IntoKind, SliceLike as _, Span as _, Ty as _},
+    inherent::{
+        self, Const as _, GenericArgs as _, GenericsOf, IntoKind, SliceLike as _, Span as _,
+        Ty as _,
+    },
     lang_items::{SolverAdtLangItem, SolverProjectionLangItem, SolverTraitLangItem},
     solve::{AdtDestructorKind, SizedTraitKind},
     try_visit,
@@ -50,7 +53,7 @@ use crate::{
         ImplOrTraitAssocTyId, InherentAssocConstId, InherentAssocTermId, InherentAssocTyId,
         LateParamRegion, OpaqueTyIdWrapper, OpaqueTypeKey, RegionAssumptions, ScalarInt,
         SimplifiedType, SolverContext, SolverDefIds, TermId, TraitAssocConstId, TraitAssocTermId,
-        TraitAssocTyId, TraitIdWrapper, TypeAliasIdWrapper, UnevaluatedConst,
+        TraitAssocTyId, TraitIdWrapper, TypeAliasIdWrapper, UnevaluatedConst, UnevaluatedConstKind,
         util::{ItemBounds, impl_super_outlives},
     },
 };
@@ -183,7 +186,8 @@ macro_rules! interned_slice {
         }
 
 
-        impl<'db, V: $crate::next_solver::interner::WorldExposer>
+        // SAFETY: manual impl is required in order to handle interned type
+        unsafe impl<'db, V: $crate::next_solver::interner::WorldExposer>
             rustc_type_ir::GenericTypeVisitable<V> for $name<'db>
         {
             #[inline]
@@ -360,17 +364,6 @@ unsafe impl Send for DbInterner<'_> {}
 unsafe impl Sync for DbInterner<'_> {}
 
 impl<'db> DbInterner<'db> {
-    // FIXME(next-solver): remove this method
-    #[doc(hidden)]
-    pub fn conjure() -> DbInterner<'db> {
-        // Here we can not reinit the cache since we do that when we attach the db.
-        crate::with_attached_db(|db| DbInterner {
-            db: unsafe { std::mem::transmute::<&dyn HirDatabase, &'db dyn HirDatabase>(db) },
-            krate: None,
-            lang_items: None,
-        })
-    }
-
     /// Creates a new interner without an active crate. Good only for interning things, not for trait solving etc..
     /// As a rule of thumb, when you create an `InferCtxt`, you need to provide the crate (and the block).
     ///
@@ -434,6 +427,15 @@ interned_slice!(
 );
 
 pub type BoundVariableKind<'db> = rustc_type_ir::BoundVariableKind<DbInterner<'db>>;
+
+impl<'db> rustc_type_ir::inherent::BoundVarKinds<DbInterner<'db>> for BoundVarKinds<'db> {
+    fn from_vars(
+        _cx: DbInterner<'db>,
+        iter: impl IntoIterator<Item = BoundVariableKind<'db>>,
+    ) -> Self {
+        Self::new_from_iter(iter)
+    }
+}
 
 interned_slice!(
     CanonicalVarsStorage,
@@ -656,7 +658,7 @@ impl<'db> inherent::AdtDef<DbInterner<'db>> for AdtDef {
     }
 
     fn destructor(self, interner: DbInterner<'db>) -> Option<AdtDestructorKind> {
-        crate::drop::destructor(interner.db, self.def_id()).map(|_| AdtDestructorKind::NotConst)
+        interner.db.destructor(self.def_id()).map(|_| AdtDestructorKind::NotConst)
     }
 
     fn field_representing_type_info(
@@ -815,7 +817,8 @@ impl<'db> rustc_type_ir::TypeVisitable<DbInterner<'db>> for Pattern<'db> {
     }
 }
 
-impl<'db, V: WorldExposer> rustc_type_ir::GenericTypeVisitable<V> for Pattern<'db> {
+// SAFETY: manual impl is required in order to handle interned type
+unsafe impl<'db, V: WorldExposer> rustc_type_ir::GenericTypeVisitable<V> for Pattern<'db> {
     fn generic_visit_with(&self, visitor: &mut V) {
         if visitor.on_interned(self.interned).is_continue() {
             self.kind().generic_visit_with(visitor);
@@ -1116,16 +1119,22 @@ impl<'db> Interner for DbInterner<'db> {
                 }
                 _ => AliasTermKind::FreeTy { def_id: type_alias.into() },
             },
-            // rustc creates an `AnonConst` for consts, and evaluates them with CTFE (normalizing projections
-            // via selection, similar to ours `find_matching_impl()`, and not with the trait solver), so mimic it.
-            SolverDefId::ConstId(def_id) => {
-                AliasTermKind::UnevaluatedConst { def_id: GeneralConstIdWrapper(def_id.into()) }
-            }
+            SolverDefId::ConstId(def_id) => match def_id.loc(self.db).container {
+                ItemContainerId::ImplId(impl_)
+                    if ImplSignature::of(self.db, impl_).target_trait.is_none() =>
+                {
+                    AliasTermKind::InherentConst { def_id: def_id.into() }
+                }
+                ItemContainerId::TraitId(_) | ItemContainerId::ImplId(_) => {
+                    AliasTermKind::ProjectionConst { def_id: def_id.into() }
+                }
+                _ => AliasTermKind::FreeConst { def_id: def_id.into() },
+            },
             SolverDefId::StaticId(def_id) => {
-                AliasTermKind::UnevaluatedConst { def_id: GeneralConstIdWrapper(def_id.into()) }
+                AliasTermKind::AnonConst { def_id: GeneralConstIdWrapper(def_id.into()) }
             }
             SolverDefId::AnonConstId(def_id) => {
-                AliasTermKind::UnevaluatedConst { def_id: GeneralConstIdWrapper(def_id.into()) }
+                AliasTermKind::AnonConst { def_id: GeneralConstIdWrapper(def_id.into()) }
             }
             _ => unimplemented!("Unexpected alias: {:?}", def_id),
         }
@@ -1223,6 +1232,11 @@ impl<'db> Interner for DbInterner<'db> {
         Features
     }
 
+    fn assumptions_on_binders(self) -> bool {
+        // FIXME(-Zassumptions-on-binders)
+        false
+    }
+
     fn fn_sig(
         self,
         def_id: Self::FunctionId,
@@ -1264,7 +1278,7 @@ impl<'db> Interner for DbInterner<'db> {
 
     fn generics_require_sized_self(self, def_id: Self::DefId) -> bool {
         match GenericDefId::try_from(def_id) {
-            Ok(def_id) => crate::dyn_compatibility::generics_require_sized_self(self.db, def_id),
+            Ok(def_id) => self.db.generics_require_sized_self(def_id),
             Err(_) => false,
         }
     }
@@ -1671,7 +1685,7 @@ impl<'db> Interner for DbInterner<'db> {
     }
 
     fn trait_is_dyn_compatible(self, trait_: Self::TraitId) -> bool {
-        crate::dyn_compatibility::dyn_compatibility_violations(self.db(), trait_.0).is_none()
+        self.db.trait_is_dyn_compatible(trait_.0)
     }
 
     fn trait_is_fundamental(self, trait_: Self::TraitId) -> bool {
@@ -1960,7 +1974,7 @@ impl<'db> Interner for DbInterner<'db> {
             // No builtin derive allow specialization currently.
             return false;
         };
-        crate::specialization::specializes(self.db, specializing_impl_def_id, parent_impl_def_id)
+        self.db.specializes(specializing_impl_def_id, parent_impl_def_id)
     }
 
     fn next_trait_solver_globally(self) -> bool {
@@ -1989,14 +2003,13 @@ impl<'db> Interner for DbInterner<'db> {
     }
 
     fn const_of_item(self, def_id: Self::DefId) -> rustc_type_ir::EarlyBinder<Self, Self::Const> {
-        let id = match def_id {
-            SolverDefId::StaticId(id) => id.into(),
-            SolverDefId::ConstId(id) => id.into(),
-            _ => unreachable!(),
-        };
         EarlyBinder::bind(Const::new_unevaluated(
             self,
-            UnevaluatedConst { def: GeneralConstIdWrapper(id), args: GenericArgs::empty() },
+            UnevaluatedConst::new(
+                self,
+                self.unevaluated_const_kind_from_def_id(def_id),
+                GenericArgs::identity_for_item(self, def_id),
+            ),
         ))
     }
 
@@ -2020,6 +2033,29 @@ impl<'db> Interner for DbInterner<'db> {
                 AliasTyKind::Opaque { def_id: def_id.into() }
             }
             _ => unreachable!(),
+        }
+    }
+
+    fn unevaluated_const_kind_from_def_id(self, def_id: Self::DefId) -> UnevaluatedConstKind<'db> {
+        match def_id {
+            SolverDefId::ConstId(def_id) => match def_id.loc(self.db).container {
+                ItemContainerId::ImplId(impl_)
+                    if ImplSignature::of(self.db, impl_).target_trait.is_none() =>
+                {
+                    UnevaluatedConstKind::Inherent { def_id: def_id.into() }
+                }
+                ItemContainerId::TraitId(_) | ItemContainerId::ImplId(_) => {
+                    UnevaluatedConstKind::Projection { def_id: def_id.into() }
+                }
+                _ => UnevaluatedConstKind::Free { def_id: def_id.into() },
+            },
+            SolverDefId::StaticId(def_id) => {
+                UnevaluatedConstKind::Anon { def_id: GeneralConstIdWrapper(def_id.into()) }
+            }
+            SolverDefId::AnonConstId(def_id) => {
+                UnevaluatedConstKind::Anon { def_id: GeneralConstIdWrapper(def_id.into()) }
+            }
+            kind => panic!("unexpected SolverDefId in UnevaluatedConst: {kind:?}"),
         }
     }
 
@@ -2180,7 +2216,9 @@ macro_rules! TrivialTypeTraversalImpls {
                 }
             }
 
-            impl<V> rustc_type_ir::GenericTypeVisitable<V> for $ty {
+            // SAFETY: the type doesn't contain interned data, and so the impl
+            // can be a no-op
+            unsafe impl<V> rustc_type_ir::GenericTypeVisitable<V> for $ty {
                 #[inline]
                 fn generic_visit_with(&self, _visitor: &mut V) {}
             }

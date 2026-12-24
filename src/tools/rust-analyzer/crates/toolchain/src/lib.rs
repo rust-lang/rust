@@ -9,6 +9,7 @@ use std::{
 };
 
 use camino::{Utf8Path, Utf8PathBuf};
+use rustc_hash::FxHashMap;
 
 #[derive(Copy, Clone)]
 pub enum Tool {
@@ -74,11 +75,10 @@ impl Tool {
 // Prevent rustup from automatically installing toolchains, see https://github.com/rust-lang/rust-analyzer/issues/20719.
 pub const NO_RUSTUP_AUTO_INSTALL_ENV: (&str, &str) = ("RUSTUP_AUTO_INSTALL", "0");
 
-#[expect(clippy::disallowed_types, reason = "generic parameter allows for `FxHashMap`")]
-pub fn command<H>(
+pub fn command(
     cmd: impl AsRef<OsStr>,
     working_directory: impl AsRef<Path>,
-    extra_env: &std::collections::HashMap<String, Option<String>, H>,
+    extra_env: &FxHashMap<String, Option<String>>,
 ) -> Command {
     // we are `toolchain::command``
     #[allow(clippy::disallowed_methods)]

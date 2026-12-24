@@ -10,3 +10,6 @@ fn main() {
     let _ = Disabled; //~ ERROR: cannot find value `Disabled`
     let _ = Enabled;  //  ok
 }
+
+//@ reference: cfg.predicate-all
+//@ reference: cfg.predicate-any

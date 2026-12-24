@@ -55,3 +55,5 @@ fn main() {
         E2::M(1, 2, 3, 4) => {} //~ ERROR this pattern has 4 fields, but the corresponding tuple variant has 3 fields
     }
 }
+
+//@ reference: patterns.tuple-struct.intro

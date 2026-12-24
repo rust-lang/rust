@@ -271,3 +271,6 @@ fn main() {
     assert_type_eq(b, &0u32);
     assert_type_eq(c, 0u32);
 }
+
+//@ reference: patterns.ident.binding.mode-limitations-binding-edition2024
+//@ reference: patterns.ident.binding.mode-limitations-reference-edition2024

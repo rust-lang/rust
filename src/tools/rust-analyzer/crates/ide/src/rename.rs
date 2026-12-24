@@ -254,7 +254,10 @@ fn alias_fallback(
         .find_map(ast::UseTree::cast)?;
 
     let last_path_segment = use_tree.path()?.segments().last()?.name_ref()?;
-    if !last_path_segment.syntax().text_range().contains_inclusive(offset) {
+    if !last_path_segment.syntax().text_range().contains_inclusive(offset)
+        || use_tree.use_tree_list().is_some()
+        || use_tree.star_token().is_some()
+    {
         return None;
     };
 
@@ -3625,6 +3628,42 @@ fn main() { let _: S; }
 use lib::S as Baz;
 fn main() { let _: Baz; }
 "#,
+        );
+    }
+
+    #[test]
+    fn rename_path_inside_use_tree_foreign_with_brace() {
+        check(
+            "Baz",
+            r#"
+//- /lib.rs crate:lib new_source_root:library
+pub mod foo {
+    pub struct S;
+    pub struct T;
+}
+//- /main.rs crate:main deps:lib new_source_root:local
+use lib::foo$0::{S, T};
+fn main() { let _: S; let _: T;}
+"#,
+            "error: Cannot rename a non-local definition",
+        );
+    }
+
+    #[test]
+    fn rename_path_inside_use_tree_foreign_with_star() {
+        check(
+            "Baz",
+            r#"
+//- /lib.rs crate:lib new_source_root:library
+pub mod foo {
+    pub struct S;
+    pub struct T;
+}
+//- /main.rs crate:main deps:lib new_source_root:local
+use lib::foo$0::*;
+fn main() { let _: S; let _: T;}
+"#,
+            "error: Cannot rename a non-local definition",
         );
     }
 

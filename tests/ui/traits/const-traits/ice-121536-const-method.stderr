@@ -11,8 +11,8 @@ LL +     fn add(self) -> Vec3 {
    |
 help: ... and declare the impl to be const instead
    |
-LL | impl const Add for Vec3 {
-   |      +++++
+LL | const impl Add for Vec3 {
+   | +++++
 
 error: aborting due to 1 previous error
 

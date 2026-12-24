@@ -10,7 +10,7 @@ use std::ops::ControlFlow;
 
 use rustc_abi::{FIRST_VARIANT, FieldIdx};
 use rustc_ast as ast;
-use rustc_ast::util::parser::ExprPrecedence;
+use rustc_ast::parser::ExprPrecedence;
 use rustc_attr_ir::find_attr;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_data_structures::fx::FxHashMap;
@@ -24,6 +24,7 @@ use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::DefId;
 use rustc_hir::{ExprKind, HirId, QPath, is_range_literal};
 use rustc_hir_analysis::autoderef::Autoderef;
+use rustc_hir_analysis::check::{InvalidViewError, check_viewed_fields};
 use rustc_hir_analysis::diagnostics::{NoFieldOnType, NoVariantNamed};
 use rustc_hir_analysis::hir_ty_lowering::HirTyLowerer as _;
 use rustc_infer::infer::{self, RegionVariableOrigin};
@@ -31,9 +32,7 @@ use rustc_infer::traits::WellFormedLoc;
 use rustc_infer::traits::query::NoSolution;
 use rustc_middle::ty::adjustment::{Adjust, Adjustment, AllowTwoPhase, DerefAdjustKind};
 use rustc_middle::ty::error::{ExpectedFound, TypeError};
-use rustc_middle::ty::{
-    self, AdtKind, ConstKind, FieldInfo, GenericArgs, Ty, TypeVisitableExt, Unnormalized,
-};
+use rustc_middle::ty::{self, AdtKind, ConstKind, GenericArgs, Ty, TypeVisitableExt, Unnormalized};
 use rustc_session::diagnostics::feature_err;
 use rustc_span::hygiene::DesugaringKind;
 use rustc_span::{Ident, ParentlessSpan, Span, Spanned, Symbol, bug, kw, span_bug, sym};
@@ -48,8 +47,9 @@ use crate::diagnostics::{
     AddressOfTemporaryTaken, BaseExpressionDoubleDot, BaseExpressionDoubleDotAddExpr,
     BaseExpressionDoubleDotRemove, CantDereference, DelegationInvalidAdtForReturnWrapping,
     ExprParenthesesNeeded, FieldMultiplySpecifiedInInitializer, FieldNotPartOfView,
-    FunctionalRecordUpdateOnNonStruct, NakedAsmOutsideNakedFn, NoFieldOnVariant,
-    ReturnLikeStatementKind, StructExprNonExhaustive, YieldExprOutsideOfCoroutine,
+    FunctionalRecordUpdateOnNonStruct, InvalidViewedFieldSet, NakedAsmOutsideNakedFn,
+    NoFieldOnVariant, ReturnLikeStatementKind, StructExprNonExhaustive,
+    YieldExprOutsideOfCoroutine,
 };
 use crate::op::contains_let_in_chain;
 use crate::{
@@ -409,6 +409,10 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             }
             ExprKind::RawHandle(inner_expr) => self.check_expr_raw_handle(expr, inner_expr),
             ExprKind::Err(guar) => Ty::new_error(tcx, guar),
+
+            ExprKind::ViewProjection(base, fields) => {
+                self.check_expr_view_projection(expr, base, fields)
+            }
         }
     }
 
@@ -2060,7 +2064,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 let ocx = ObligationCtxt::new(self);
                 ocx.sup(&self.misc(path_span), self.param_env, expected, adt_ty)?;
                 if !ocx.try_evaluate_obligations().no_errors() {
-                    return Err(TypeError::Mismatch);
+                    return Err(TypeError::Misc);
                 }
                 Ok(self.deeply_resolve_ignoring_regions(adt_ty))
             })
@@ -2477,6 +2481,65 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             .collect()
     }
 
+    /// Checks `view_projection!()`. Returns the type of the returned object.
+    ///
+    /// ```ignore (illustrative)
+    /// view_projection!(my_struct.{ a, b })
+    /// ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expr
+    ///                  ^^^^^^^^^           base
+    ///                              ^^^^    fields
+    /// ```
+    fn check_expr_view_projection(
+        &self,
+        expr: &'tcx hir::Expr<'tcx>,
+        base: &'tcx hir::Expr<'tcx>,
+        fields: &[Ident],
+    ) -> Ty<'tcx> {
+        let base_ty = self.check_expr(base);
+
+        let mut autoderef = self.autoderef(expr.span, base_ty);
+        while let Some((deref_base_ty, _)) = autoderef.next() {
+            let (base_def, args, fields) = match check_viewed_fields(
+                self.tcx,
+                expr.hir_id,
+                deref_base_ty,
+                fields,
+                expr.span,
+            ) {
+                Ok((def, args, fields)) => (def, args, fields),
+                Err(InvalidViewError::DefHasErrors(guar)) => {
+                    // We don't want to skip types that have errors in them, as
+                    // we could mistakenly select the incorrect type instead and
+                    // emit unrelated errors.
+                    return Ty::new_error(self.tcx, guar);
+                }
+                Err(_) => continue,
+            };
+
+            let adjustments = self.adjust_steps(&autoderef);
+            self.apply_adjustments(base, adjustments);
+
+            return Ty::new_view(self.tcx, base_def, args, fields);
+        }
+
+        // we have not found a deref step that has all the fields listed in `fields`. that's an
+        // error.
+
+        // FIXME(scrabsha): this is mostly suboptimal. ultimately we want to customize the
+        // diagnostic for common patterns. ottomh:
+        //
+        // - all the fields are part of a deref step but they are not part of the same deref step
+        // - one or more field belongs to none of the deref steps
+        let guar = self.dcx().emit_err(InvalidViewedFieldSet {
+            fields: fields.to_vec().into(),
+            ty: base_ty,
+            span: expr.span,
+            base_span: base.span,
+            fields_plural: pluralize!(fields.len()),
+        });
+        Ty::new_error(self.tcx(), guar)
+    }
+
     /// Find the position of a field named `ident` in `base_def`, accounting for unnammed fields.
     /// Return whether such a field has been found. The path to it is stored in `nested_fields`.
     /// `ident` must have been adjusted beforehand.
@@ -2767,26 +2830,11 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         let field_ty = self.field_ty(expr_span, field_def, args);
 
         if let Some(fields) = view_fields {
-            // check that the field we are accessing is part of the view
-            let ty::Tuple(tuple_elems) = fields.kind() else {
-                // FIXME(scrabsha): can we still have inferred views?
-                bug!("malformed view type viewed field set");
-            };
-            let extract_frt = |ty: Ty<'tcx>| -> FieldInfo<_> {
-                match ty.kind() {
-                    ty::Adt(base_def_, args_)
-                        if let Some(frt) = base_def_.field_representing_type_info(tcx, args_) =>
-                    {
-                        // sanity check: view types on enums are not a thing.
-                        debug_assert!(frt.variant.is_none());
-                        frt
-                    }
-                    _ => bug!("malformed view type viewed field set"),
-                }
-            };
+            let field_part_of_view =
+                fields.encoded_field_set(tcx).any(|field| field.field_idx == field_idx);
 
-            if tuple_elems.iter().map(extract_frt).all(|frt| frt.field_idx != field_idx) {
-                let fields = tuple_elems.iter().map(extract_frt).map(|frt| frt.name).collect();
+            if !field_part_of_view {
+                let fields = fields.encoded_field_set(tcx).map(|field| field.name).collect();
                 let guar = tcx.dcx().emit_err(FieldNotPartOfView {
                     field: field.name,
                     span: field.span,
@@ -2852,19 +2900,21 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     );
                     // Try to give some advice about indexing tuples.
                     if let ty::Tuple(types) = base_t.kind() {
-                        err.help(
-                            "tuples are indexed with a dot and a literal index: `tuple.0`, `tuple.1`, etc.",
-                        );
                         // If index is an unsuffixed integer, show the fixed expression:
                         if let ExprKind::Lit(lit) = idx.kind
                             && let ast::LitKind::Int(i, ast::LitIntType::Unsuffixed) = lit.node
                             && i.get() < types.len().try_into().expect("tuple length fits in u128")
                         {
-                            err.span_suggestion(
+                            err.span_suggestion_verbose(
                                 brackets_span,
-                                format!("to access tuple element `{i}`, use"),
+                                "tuples are indexed with a dot and a literal index",
                                 format!(".{i}"),
                                 Applicability::MachineApplicable,
+                            );
+                        } else {
+                            err.help(
+                                "tuples are indexed with a dot and a literal index: \
+                                 `tuple.0`, `tuple.1`, etc.",
                             );
                         }
                     }
@@ -2906,9 +2956,13 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         let index_trait_output_def_id = self.tcx.get_diagnostic_item(sym::IndexOutput)?;
 
         let mut relevant_impls = vec![];
-        self.tcx.for_each_relevant_impl(index_trait_def_id, base_ty, |impl_def_id| {
-            relevant_impls.push(impl_def_id);
-        });
+        self.tcx.for_each_impl_reject_via_simplified_self_ty(
+            index_trait_def_id,
+            base_ty,
+            |impl_def_id| {
+                relevant_impls.push(impl_def_id);
+            },
+        );
         let [impl_def_id] = relevant_impls[..] else {
             // Only report unsatisfied impl predicates if there's one impl
             return None;

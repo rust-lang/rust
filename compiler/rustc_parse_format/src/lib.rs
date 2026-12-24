@@ -190,6 +190,10 @@ pub enum Suggestion {
     /// Use Rust format string:
     /// `format!("{x=}")` -> `dbg!(x)`
     UseRustDebugPrintingMacro,
+    /// Replace python conversion:
+    /// `format!("{x!r}")` -> `format!("{x:?}")`
+    /// `format!("{x!s}")` -> `format!("{x}")`
+    ReplacePythonConversion(Range<usize>, char),
 }
 
 /// The parser structure for interpreting the input format string. This is
@@ -491,6 +495,7 @@ impl<'input> Parser<'input> {
                 ('<' | '^' | '>', _) => self.suggest_format_align(c),
                 (',', _) => self.suggest_unsupported_python_numeric_grouping(),
                 ('=', '}') => self.suggest_rust_debug_printing_macro(),
+                ('!', 'r' | 's') => self.suggest_unsupported_python_conversion(nc),
                 ('+', _) => self.suggest_format_missing_colon_for_sign(),
                 _ => self.suggest_positional_arg_instead_of_captured_arg(arg),
             }
@@ -1009,6 +1014,36 @@ impl<'input> Parser<'input> {
                     _ => {}
                 };
             }
+        }
+    }
+
+    fn suggest_unsupported_python_conversion(&mut self, conversion: char) {
+        if let Some((range, _)) = self.consume_pos('!')
+            && let Some((conversion_range, _)) = self.consume_pos(conversion)
+        {
+            let suggestion = match self.peek() {
+                Some((_, _, '}')) => Suggestion::ReplacePythonConversion(
+                    range.start..conversion_range.end,
+                    conversion,
+                ),
+                _ => Suggestion::None,
+            };
+            self.errors.insert(
+                0,
+                ParseError {
+                    description: format!(
+                        "python's `!{conversion}` conversion is not supported in rust format strings"
+                    ),
+                    note: Some(format!("to print `{{`, you can escape it using `{{{{`",)),
+                    label: "expected `}`".to_owned(),
+                    span: range,
+                    secondary_label: self
+                        .last_open_brace
+                        .clone()
+                        .map(|sp| ("because of this opening brace".to_owned(), sp)),
+                    suggestion,
+                },
+            );
         }
     }
 

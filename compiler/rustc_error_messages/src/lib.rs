@@ -281,11 +281,26 @@ pub trait IntoDiagArg {
     /// for displaying on the terminal. This path comes from the `Diag` itself. When rendering
     /// values that come from `TyCtxt`, like `Ty<'_>`, they can use `TyCtxt::short_string`. If a
     /// value has no shortening logic that could be used, the argument can be safely ignored.
-    fn into_diag_arg(self, path: &mut Option<std::path::PathBuf>) -> DiagArgValue;
+    fn into_diag_arg(self, _path: &mut Option<std::path::PathBuf>) -> DiagArgValue
+    where
+        Self: Sized,
+    {
+        self.full_string()
+    }
+
+    /// Convert `Self` into a `DiagArgValue` suitable for rendering in a diagnostic without
+    /// trimming it ever.
+    ///
+    /// This should effectively be equivalent to `.to_string()` and should only be used as a
+    /// fallback for types that are assured to never be long.
+    ///
+    /// This is mainly used to still construct `expect`ed and `allow`ed lints, but without creating
+    /// a file for trimmed types as they don't get presented to the user.
+    fn full_string(self) -> DiagArgValue;
 }
 
 impl IntoDiagArg for DiagArgValue {
-    fn into_diag_arg(self, _: &mut Option<std::path::PathBuf>) -> DiagArgValue {
+    fn full_string(self) -> DiagArgValue {
         self
     }
 }

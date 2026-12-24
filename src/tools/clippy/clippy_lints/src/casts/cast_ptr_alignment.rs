@@ -86,13 +86,7 @@ fn is_used_as_unaligned(cx: &LateContext<'_>, e: &Expr<'_>) -> bool {
             if let ExprKind::Path(path) = &func.kind
                 && let Some(def_id) = cx.qpath_res(path, func.hir_id).opt_def_id()
                 && let Some(name) = cx.tcx.get_diagnostic_name(def_id)
-                && matches!(
-                    name,
-                    sym::ptr_write_unaligned
-                        | sym::ptr_read_unaligned
-                        | sym::intrinsics_unaligned_volatile_load
-                        | sym::intrinsics_unaligned_volatile_store
-                )
+                && matches!(name, sym::ptr_write_unaligned | sym::ptr_read_unaligned)
             {
                 true
             } else {

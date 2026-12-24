@@ -30,7 +30,8 @@ pub(crate) fn check_refining_return_position_impl_trait_in_trait<'tcx>(
     }
 
     // unreachable traits don't have any library guarantees, there's no need to do this check.
-    let is_internal = trait_m
+    let is_internal = || {
+        trait_m
         .container_id(tcx)
         .as_local()
         .is_some_and(|trait_def_id| !tcx.effective_visibilities(()).is_reachable(trait_def_id))
@@ -42,7 +43,8 @@ pub(crate) fn check_refining_return_position_impl_trait_in_trait<'tcx>(
                 return !self_visibility.is_public();
             }
             false
-        });
+        })
+    };
 
     let impl_def_id = impl_m.container_id(tcx);
     let impl_m_args = ty::GenericArgs::identity_for_item(tcx, impl_m.def_id);
@@ -104,7 +106,7 @@ pub(crate) fn check_refining_return_position_impl_trait_in_trait<'tcx>(
                 trait_m.def_id,
                 impl_m.def_id,
                 None,
-                is_internal,
+                is_internal(),
             );
             return;
         };
@@ -125,7 +127,7 @@ pub(crate) fn check_refining_return_position_impl_trait_in_trait<'tcx>(
                 trait_m.def_id,
                 impl_m.def_id,
                 None,
-                is_internal,
+                is_internal(),
             );
             return;
         }
@@ -230,7 +232,7 @@ pub(crate) fn check_refining_return_position_impl_trait_in_trait<'tcx>(
                 trait_m.def_id,
                 impl_m.def_id,
                 Some(span),
-                is_internal,
+                is_internal(),
             );
             return;
         }
@@ -264,7 +266,7 @@ pub(crate) fn check_refining_return_position_impl_trait_in_trait<'tcx>(
                 tcx,
                 impl_opaque.kind.expect_local(),
                 trait_captures,
-                is_internal,
+                is_internal(),
             );
         }
     }

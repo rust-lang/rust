@@ -95,10 +95,20 @@ impl<'a, 'tcx> ConstraintConversion<'a, 'tcx> {
                 TransitiveRelationBuilder::default().freeze(),
                 ty::UniverseIndex::ROOT,
             );
+            let region_bound_pairs = self.region_bound_pairs;
+            let known_type_outlives = self.known_type_outlives_obligations;
+            let body_r =
+                ty::Region::new_var(infcx.tcx, self.universal_regions.implicit_region_bound());
             infcx.destructure_solver_region_constraints(
                 (**constraint).clone().with_spans(self.span),
                 assumptions,
-                self,
+                TypeOutlives::new(
+                    self,
+                    infcx.tcx,
+                    region_bound_pairs,
+                    Some(body_r),
+                    known_type_outlives,
+                ),
             );
         }
     }

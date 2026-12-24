@@ -1,1 +1,1 @@
-pub extern crate std as wgc;
+pub extern crate all_item_types as wgc;

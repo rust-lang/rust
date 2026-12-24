@@ -887,6 +887,11 @@ enum ShortItemInfo {
         feature: String,
         tracking: Option<(String, u32)>,
     },
+    /// An internal-only feature, and optionally a tracking issue URL and number.
+    Internal {
+        feature: String,
+        tracking: Option<(String, u32)>,
+    },
     Portability {
         message: String,
     },
@@ -932,7 +937,7 @@ fn short_item_info(
 
     // Render unstable items. But don't render "rustc_private" crates (internal compiler crates).
     // Those crates are permanently unstable so it makes no sense to render "unstable" everywhere.
-    if let Some((StabilityLevel::Unstable { reason: _, issue, .. }, feature)) = item
+    if let Some((StabilityLevel::Unstable { reason: _, issue, internal, .. }, feature)) = item
         .stability(cx.tcx)
         .as_ref()
         .filter(|stab| stab.feature != sym::rustc_private)
@@ -943,7 +948,11 @@ fn short_item_info(
         } else {
             None
         };
-        extra_info.push(ShortItemInfo::Unstable { feature: feature.to_string(), tracking });
+        if internal {
+            extra_info.push(ShortItemInfo::Internal { feature: feature.to_string(), tracking });
+        } else {
+            extra_info.push(ShortItemInfo::Unstable { feature: feature.to_string(), tracking });
+        }
     }
 
     if let Some(message) = portability(item, parent) {
@@ -3110,7 +3119,10 @@ fn repr_attribute<'tcx>(
         result.push("simd".into());
     }
     if let Some(int) = repr.int {
-        let prefix = if int.is_signed() { 'i' } else { 'u' };
+        let prefix = match int.signedness() {
+            rustc_abi::Signedness::Signed => 'i',
+            rustc_abi::Signedness::Unsigned => 'u',
+        };
         let int = match int {
             rustc_abi::IntegerType::Pointer(_) => format!("{prefix}size"),
             rustc_abi::IntegerType::Fixed(int, _) => {

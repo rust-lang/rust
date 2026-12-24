@@ -22,7 +22,6 @@ use crate::interpret::{
 pub enum ConstEvalErrKind {
     ConstAccessesMutGlobal,
     ModifiedGlobal,
-    RecursiveStatic,
     AssertFailure(AssertKind<ConstInt>),
     Panic {
         msg: Symbol,
@@ -53,9 +52,6 @@ impl fmt::Display for ConstEvalErrKind {
             }
             Panic { msg, .. } => write!(f, "evaluation panicked: {msg}"),
             Abort => write!(f, "the program aborted execution"),
-            RecursiveStatic => {
-                write!(f, "encountered static that tried to access itself during initialization")
-            }
             AssertFailure(x) => write!(f, "{x}"),
             WriteThroughImmutablePointer => {
                 write!(
@@ -177,6 +173,9 @@ pub(super) fn report<'tcx>(
         // Don't emit a new diagnostic for these errors, they are already reported elsewhere or
         // should remain silent.
         err_inval!(AlreadyReported(info)) => ErrorHandled::Reported(info, DUMMY_SP),
+        err_inval!(ErroneousVtable(guar)) => {
+            ErrorHandled::Reported(ReportedErrorInfo::non_const_eval_error(guar), DUMMY_SP)
+        }
         err_inval!(Layout(LayoutError::TooGeneric(_))) | err_inval!(TooGeneric) => {
             ErrorHandled::TooGeneric(DUMMY_SP)
         }

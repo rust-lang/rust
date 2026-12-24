@@ -3,6 +3,8 @@
 //! This are all methods operating on [`TypeId`](core::any::TypeId) which is the
 //! entry point to all compile time reflection.
 
+use crate::marker::DiscriminantKind;
+use crate::mem::type_info::VariantId;
 use crate::ptr;
 
 /// Gets an identifier which is globally unique to the specified type. This
@@ -91,6 +93,13 @@ pub fn type_id_element_ty(_id: crate::any::TypeId) -> Option<crate::any::TypeId>
 #[rustc_intrinsic]
 #[rustc_comptime]
 pub fn type_id_size_of(_id: crate::any::TypeId) -> Option<usize>;
+
+/// Gets the alignment of the type represented by this `TypeId`.
+///
+/// The more user-friendly version of this intrinsic is [`core::any::TypeId::alignment`].
+#[rustc_intrinsic]
+#[rustc_comptime]
+pub fn type_id_align_of(_id: crate::any::TypeId) -> usize;
 
 /// Gets the number of variants of the type represented by this `TypeId`.
 ///
@@ -260,6 +269,14 @@ pub fn type_id_docs(_type_id: crate::any::TypeId) -> &'static [&'static str];
 #[rustc_comptime]
 pub fn type_id_fn_def_to_fn_ptr<P>(_type_id: crate::any::TypeId) -> Option<P>;
 
+/// Returns a `NonNull<Code>` to the function type `TypeId` represents. Returns `None` if `TypeId` is not a function item.
+#[rustc_intrinsic]
+#[unstable(feature = "core_intrinsics", issue = "none")]
+#[rustc_comptime]
+pub fn type_id_fn_def_to_code(
+    _type_id: crate::any::TypeId,
+) -> Option<crate::ptr::NonNull<crate::ops::Code>>;
+
 /// Returns the `TypeId` of a non generic function item type of an inherently associated function named `name` on the struct, enum or union that
 /// `TypeId` represents. Returns `None` if no such inherent function exists, or if `self` does not represent a struct, enum or union.
 ///
@@ -283,3 +300,27 @@ pub fn type_id_get_impl_const(
     _type_id: crate::any::TypeId,
     _name: &'static str,
 ) -> Option<(crate::any::TypeId, *const ())>;
+
+/// Returns a function pointer used to get the `VariantId` of an enum at runtime.
+///
+/// # Safety
+/// See [`core::any::TypeId::variant_getter`].
+///
+/// # Note
+/// The more user-friendly version of this intrinsic is [`core::any::TypeId::variant_getter`]
+#[rustc_intrinsic]
+#[unstable(feature = "core_intrinsics", issue = "none")]
+#[rustc_comptime]
+pub fn type_id_variant_getter(_type_id: crate::any::TypeId) -> unsafe fn(*const ()) -> VariantId;
+
+/// **Please do not use this intrinsic directly.**
+///
+/// This returns a lookup table for converting between VariantId and Discriminant. This is used
+/// internally by [`variant_getter`](core::any::TypeId::variant_getter).
+///
+/// The user-friendly way to get the `VariantId` of an enum at runtime is using
+/// the function pointer returned by [`core::any::TypeId::variant_getter`].
+#[rustc_intrinsic]
+#[unstable(feature = "core_intrinsics", issue = "none")]
+#[rustc_comptime]
+pub fn type_id_variant_lookup_table<T>() -> &'static [<T as DiscriminantKind>::Discriminant];

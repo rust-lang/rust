@@ -7,7 +7,7 @@ use tracing::debug;
 use crate::builder::Builder;
 use crate::builder::expr::as_place::PlaceBase;
 use crate::builder::matches::{
-    Binding, Candidate, FlatPat, MatchPairKind, MatchPairTree, TestableCase,
+    Binding, Candidate, FlatPat, MatchPairKind, MatchPairTree, PatConstKind, TestableCase,
 };
 
 impl<'a, 'tcx> Builder<'a, 'tcx> {
@@ -120,20 +120,20 @@ impl<'a, 'b, 'tcx> FakeBorrowCollector<'a, 'b, 'tcx> {
         }
         self.fake_borrows.insert(place, kind);
         // Also fake borrow the prefixes of any fake borrow.
-        self.fake_borrow_deref_prefixes(place, kind);
+        self.fake_borrow_deref_prefixes(place);
     }
 
     // Fake borrow the prefixes of this place that are dereferences.
-    fn fake_borrow_deref_prefixes(&mut self, place: Place<'tcx>, kind: FakeBorrowKind) {
+    fn fake_borrow_deref_prefixes(&mut self, place: Place<'tcx>) {
         for (place_ref, elem) in place.as_ref().iter_projections().rev() {
             if let ProjectionElem::Deref = elem {
                 // Insert a shallow borrow after a deref. For other projections the borrow of
                 // `place_ref` will conflict with any mutation of `place.base`.
                 let place = place_ref.to_place(self.cx.tcx);
-                if self.fake_borrows.get(&place).is_some_and(|k| *k >= kind) {
+                if self.fake_borrows.get(&place).is_some() {
                     return;
                 }
-                self.fake_borrows.insert(place, kind);
+                self.fake_borrows.insert(place, FakeBorrowKind::Shallow);
             }
         }
     }
@@ -168,7 +168,11 @@ impl<'a, 'b, 'tcx> FakeBorrowCollector<'a, 'b, 'tcx> {
                 }
             }
             MatchPairKind::Testable { place, ref testable_case, ref subpairs } => {
-                if matches!(testable_case, TestableCase::Deref { .. }) {
+                if matches!(
+                    testable_case,
+                    TestableCase::Deref { .. }
+                        | TestableCase::Constant { kind: PatConstKind::Aggregate, .. }
+                ) {
                     // The subpairs of a deref pattern are all places relative to the deref temporary, so we
                     // don't fake borrow them. Problem is, if we only shallowly fake-borrowed
                     // `match_pair.place`, this would allow:
@@ -182,6 +186,10 @@ impl<'a, 'b, 'tcx> FakeBorrowCollector<'a, 'b, 'tcx> {
                     // }
                     // ```
                     // Hence we fake borrow using a deep borrow.
+                    //
+                    // For aggregate comparisons of slices and arrays, we effectively test all sub-
+                    // places of the tested place. Rather than shallowly fake-borrow them each
+                    // individually, we deeply fake-borrow the tested place.
                     self.fake_borrow(place, FakeBorrowKind::Deep);
                 } else {
                     // Insert a Shallow borrow of any place that is switched on.
@@ -226,7 +234,7 @@ impl<'a, 'b, 'tcx> FakeBorrowCollector<'a, 'b, 'tcx> {
         //     _ if { u = true; false } => (),
         //     x => (),
         // }
-        self.fake_borrow_deref_prefixes(*source, FakeBorrowKind::Shallow);
+        self.fake_borrow_deref_prefixes(*source);
     }
 }
 

@@ -2,7 +2,7 @@ use std::mem::variant_count;
 
 use rustc_abi::HasDataLayout;
 
-use crate::shims::files::FdNum;
+use crate::shims::files::{FdNum, FileDescriptorFlags};
 use crate::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -310,7 +310,8 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let Some(fd) = ecx.machine.fds.get(old_fd_num) else {
                     ecx.invalid_handle("DuplicateHandle")?
                 };
-                let Some(new_fd_num) = ecx.machine.fds.insert(fd) else {
+                let Some(new_fd_num) = ecx.machine.fds.insert(fd, FileDescriptorFlags::default())
+                else {
                     throw_unsup_format!("we ran out of FD numbers")
                 };
                 Handle::File(new_fd_num)

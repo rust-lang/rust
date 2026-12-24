@@ -32,26 +32,26 @@ use minicore::*;
 unsafe extern "C" fn read_f64(ap: &mut VaList<'_>) -> f64 {
     // CHECK-LABEL: read_f64
     //
-    // POWERPC: lbz 5, 1(3)
-    // POWERPC-NEXT: cmplwi 5, 7
+    // POWERPC: lbz [[REG1:[0-9]+]], 1(3)
+    // POWERPC-NEXT: cmplwi [[REG1]], 7
     // POWERPC-NEXT: bgt 0, .LBB0_2
-    // POWERPC-NEXT: lwz 4, 8(3)
-    // POWERPC-NEXT: rlwinm 6, 5, 3, 24, 28
-    // POWERPC-NEXT: addi 5, 5, 1
-    // POWERPC-NEXT: add 4, 4, 6
-    // POWERPC-NEXT: addi 4, 4, 32
-    // POWERPC-NEXT: lfd 1, 0(4)
-    // POWERPC-NEXT: stb 5, 1(3)
+    // POWERPC-NEXT: lwz [[REG2:[0-9]+]], 8(3)
+    // POWERPC-NEXT: rlwinm 6, [[REG1]], 3, 24, 28
+    // POWERPC-NEXT: addi [[REG1]], [[REG1]], 1
+    // POWERPC-NEXT: add [[REG2]], [[REG2]], 6
+    // POWERPC-NEXT: addi [[REG2]], [[REG2]], 32
+    // POWERPC-NEXT: lfd 1, 0([[REG2]])
+    // POWERPC-NEXT: stb [[REG1]], 1(3)
     // POWERPC-NEXT: blr
     // POWERPC-NEXT: .LBB0_2:
     // POWERPC-NEXT: lwz 4, 4(3)
     // POWERPC-NEXT: addi 4, 4, 7
-    // POWERPC-NEXT: rlwinm 4, 4, 0, 0, 28
-    // POWERPC-NEXT: addi 5, 4, 8
-    // POWERPC-NEXT: stw 5, 4(3)
-    // POWERPC-NEXT: li 5, 8
-    // POWERPC-NEXT: lfd 1, 0(4)
-    // POWERPC-NEXT: stb 5, 1(3)
+    // POWERPC-NEXT: rlwinm [[REG3:[0-9]+]], 4, 0, 0, 28
+    // POWERPC-NEXT: addi [[REG4:[0-9]+]], [[REG3]], 8
+    // POWERPC-NEXT: stw [[REG4]], 4(3)
+    // POWERPC-NEXT: li [[REG4]], 8
+    // POWERPC-NEXT: lfd 1, 0([[REG3]])
+    // POWERPC-NEXT: stb [[REG4]], 1(3)
     // POWERPC-NEXT: blr
     //
     // SPE: lbz 4, 0(3)
@@ -104,24 +104,24 @@ unsafe extern "C" fn read_f64(ap: &mut VaList<'_>) -> f64 {
 unsafe extern "C" fn read_i32(ap: &mut VaList<'_>) -> i32 {
     // CHECK-LABEL: read_i32
     //
-    // PPC32: lbz 5, 0(3)
-    // PPC32-NEXT: mr 4, 3
-    // PPC32-NEXT: cmplwi 5, 7
+    // PPC32-DAG: lbz [[REG1:[0-9]+]], 0(3)
+    // PPC32-DAG: mr 4, 3
+    // PPC32-NEXT: cmplwi [[REG1]], 7
     // PPC32-NEXT: bgt 0, .LBB1_2
-    // PPC32-NEXT: lwz 3, 8(4)
-    // PPC32-NEXT: rlwinm 6, 5, 2, 24, 29
-    // PPC32-NEXT: addi 5, 5, 1
-    // PPC32-NEXT: add 3, 3, 6
-    // PPC32-NEXT: lwz 3, 0(3)
-    // PPC32-NEXT: stb 5, 0(4)
+    // PPC32-NEXT: lwz [[REG2:[0-9]+]], 8(4)
+    // PPC32-NEXT: rlwinm 6, [[REG1]], 2, 24, 29
+    // PPC32-DAG: addi [[REG3:[0-9]+]], [[REG1]], 1
+    // PPC32-DAG: add [[REG2]], [[REG2]], 6
+    // PPC32-NEXT: lwz 3, 0([[REG2]])
+    // PPC32-NEXT: stb [[REG3]], 0(4)
     // PPC32-NEXT: blr
     // PPC32-NEXT: .LBB1_2:
-    // PPC32-NEXT: lwz 3, 4(4)
-    // PPC32-NEXT: addi 5, 3, 4
-    // PPC32-NEXT: stw 5, 4(4)
-    // PPC32-NEXT: li 5, 8
-    // PPC32-NEXT: lwz 3, 0(3)
-    // PPC32-NEXT: stb 5, 0(4)
+    // PPC32-NEXT: lwz [[REG4:[0-9]+]], 4(4)
+    // PPC32-DAG: addi [[REG5:[0-9]+]], [[REG4]], 4
+    // PPC32-DAG: stw [[REG5]], 4(4)
+    // PPC32-DAG: li [[REG6:[0-9]+]], 8
+    // PPC32-NEXT: lwz 3, 0([[REG4]])
+    // PPC32-NEXT: stb [[REG6]], 0(4)
     // PPC32-NEXT: blr
     //
     // POWERPC64: ld 5, 0(3)

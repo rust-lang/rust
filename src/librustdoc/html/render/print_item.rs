@@ -528,7 +528,11 @@ fn print_extra_info_tags(
         let stability = import_def_id
             .map_or_else(|| item.stability(tcx), |import_did| tcx.lookup_stability(import_did));
         if crate::clean::utils::stability_is_unstable(stability) {
-            write!(f, "{}", tag_html("unstable", "", "Experimental"))?;
+            if stability.is_some_and(|s| s.is_internal()) {
+                write!(f, "{}", tag_html("internal", "", "Internal"))?;
+            } else {
+                write!(f, "{}", tag_html("unstable", "", "Experimental"))?;
+            }
         }
 
         debug!(name = ?item.name, cfg = ?item.cfg, parent_cfg = ?parent.cfg, "Portability");
@@ -716,7 +720,7 @@ fn item_trait(cx: &Context<'_>, it: &clean::Item, t: &clean::Trait) -> impl fmt:
                         &mut w,
                         format_args!(
                             "{count_consts} associated constant{plural_const} and \
-                         {count_fns} method{plural_method}",
+                             {count_fns} method{plural_method}",
                             plural_const = pluralize(count_consts),
                             plural_method = pluralize(count_fns),
                         ),
@@ -750,35 +754,7 @@ fn item_trait(cx: &Context<'_>, it: &clean::Item, t: &clean::Trait) -> impl fmt:
 
                 if !required_fns.is_empty() {
                     writeln!(w, "    // Required method{}", pluralize(required_fns.len()))?;
-                }
-                for (pos, m) in required_fns.iter().enumerate() {
-                    render_assoc_item(
-                        m,
-                        AssocItemLink::Anchor(None),
-                        ItemType::Trait,
-                        4,
-                        Ending::NoNewline,
-                        RenderMode::Normal,
-                        cx,
-                    )
-                    .fmt(w)?;
-                    w.write_str(";\n")?;
-
-                    if pos < required_fns.len() - 1 {
-                        w.write_str("<span class=\"item-spacer\"></span>")?;
-                    }
-                }
-                if !required_fns.is_empty() && !provided_fns.is_empty() {
-                    w.write_str("\n")?;
-                }
-
-                if !provided_fns.is_empty() {
-                    writeln!(w, "    // Provided method{}", pluralize(provided_fns.len()))?;
-                }
-                for (pos, m) in provided_fns.iter().enumerate() {
-                    writeln!(
-                        w,
-                        "{} {{ ... }}",
+                    for (pos, m) in required_fns.iter().enumerate() {
                         render_assoc_item(
                             m,
                             AssocItemLink::Anchor(None),
@@ -788,10 +764,38 @@ fn item_trait(cx: &Context<'_>, it: &clean::Item, t: &clean::Trait) -> impl fmt:
                             RenderMode::Normal,
                             cx,
                         )
-                    )?;
+                        .fmt(w)?;
+                        w.write_str(";\n")?;
 
-                    if pos < provided_fns.len() - 1 {
-                        w.write_str("<span class=\"item-spacer\"></span>")?;
+                        if pos < required_fns.len() - 1 {
+                            w.write_str("<span class=\"item-spacer\"></span>")?;
+                        }
+                    }
+                }
+
+                if !provided_fns.is_empty() {
+                    if !required_fns.is_empty() {
+                        w.write_str("\n")?;
+                    }
+                    writeln!(w, "    // Provided method{}", pluralize(provided_fns.len()))?;
+                    for (pos, m) in provided_fns.iter().enumerate() {
+                        writeln!(
+                            w,
+                            "{} {{ ... }}",
+                            render_assoc_item(
+                                m,
+                                AssocItemLink::Anchor(None),
+                                ItemType::Trait,
+                                4,
+                                Ending::NoNewline,
+                                RenderMode::Normal,
+                                cx,
+                            )
+                        )?;
+
+                        if pos < provided_fns.len() - 1 {
+                            w.write_str("<span class=\"item-spacer\"></span>")?;
+                        }
                     }
                 }
                 if toggle {
@@ -806,7 +810,9 @@ fn item_trait(cx: &Context<'_>, it: &clean::Item, t: &clean::Trait) -> impl fmt:
             let v2;
             write!(
                 w,
-                "<div class=\"impl-restriction\">ⓘ <i>This trait cannot be implemented outside <code>{}</code>.</i></div>",
+                "<div class=\"impl-restriction\">\
+                     ⓘ <i>This trait cannot be implemented outside <code>{}</code>.</i>\
+                 </div>",
                 if cx.cache.document_private {
                     v1 =
                         rustc_middle::ty::print::with_resolve_crate_name!(tcx.def_path_str(def_id));
@@ -867,6 +873,105 @@ fn item_trait(cx: &Context<'_>, it: &clean::Item, t: &clean::Trait) -> impl fmt:
                 }
                 Ok(())
             })
+        }
+
+        fn trait_implementors(
+            cx: &Context<'_>,
+            w: &mut fmt::Formatter<'_>,
+            it: &clean::Item,
+            t: &clean::Trait,
+            synthetic: &[&&Impl],
+            concrete: &[&&Impl],
+            foreign: &[&Impl],
+            implementor_dups: FxHashMap<Symbol, (DefId, bool)>,
+        ) -> fmt::Result {
+            let tcx = cx.tcx;
+            if !foreign.is_empty() {
+                write!(
+                    w,
+                    "{}",
+                    write_section_heading(
+                        "Implementations on Foreign Types",
+                        "foreign-impls",
+                        None,
+                        ""
+                    )
+                )?;
+
+                for implementor in foreign {
+                    let provided_methods = implementor.inner_impl().provided_trait_methods(tcx);
+                    let assoc_link =
+                        AssocItemLink::GotoSource(implementor.impl_item.item_id, &provided_methods);
+                    write!(
+                        w,
+                        "{}",
+                        render_impl(
+                            cx,
+                            implementor,
+                            it,
+                            assoc_link,
+                            RenderMode::Normal,
+                            None,
+                            &[],
+                            ImplRenderingParameters {
+                                show_def_docs: false,
+                                show_default_items: false,
+                                show_non_assoc_items: true,
+                                toggle_open_by_default: false,
+                            },
+                        )
+                    )?;
+                }
+            }
+
+            // even without any implementations to write in, we still want the heading and list, so the
+            // implementors javascript file pulled in below has somewhere to write the impls into
+            write!(
+                w,
+                "{}",
+                write_section_heading(
+                    "Implementors",
+                    "implementors",
+                    None,
+                    "<div id=\"implementors-list\">",
+                )
+            )?;
+            let mut negative_marker = NegativeMarker::new();
+            for implementor in concrete {
+                negative_marker.insert_if_needed(w, implementor)?;
+                write!(w, "{}", render_implementor(cx, implementor, it, &implementor_dups, &[]))?;
+            }
+            w.write_str("</div>")?;
+
+            if t.is_auto(tcx) {
+                write!(
+                    w,
+                    "{}",
+                    write_section_heading(
+                        "Auto implementors",
+                        "synthetic-implementors",
+                        None,
+                        "<div id=\"synthetic-implementors-list\">",
+                    )
+                )?;
+                let mut negative_marker = NegativeMarker::new();
+                for implementor in synthetic {
+                    negative_marker.insert_if_needed(w, implementor)?;
+                    write!(
+                        w,
+                        "{}",
+                        render_implementor(
+                            cx,
+                            implementor,
+                            it,
+                            &implementor_dups,
+                            &collect_paths_for_type(&implementor.inner_impl().for_, &cx.cache,),
+                        )
+                    )?;
+                }
+                w.write_str("</div>")?;
+            }
+            Ok(())
         }
 
         if !required_consts.is_empty() {
@@ -1010,10 +1115,10 @@ fn item_trait(cx: &Context<'_>, it: &clean::Item, t: &clean::Trait) -> impl fmt:
             ),
         )?;
 
+        // The DefId is for the first Type found with that name. The bool is
+        // if any Types with the same name but different DefId have been found.
+        let mut implementor_dups: FxHashMap<Symbol, (DefId, bool)> = FxHashMap::default();
         if let Some(implementors) = cx.cache.implementors.get(&it.item_id.expect_def_id()) {
-            // The DefId is for the first Type found with that name. The bool is
-            // if any Types with the same name but different DefId have been found.
-            let mut implementor_dups: FxHashMap<Symbol, (DefId, bool)> = FxHashMap::default();
             for implementor in implementors {
                 if let Some(did) =
                     implementor.inner_impl().for_.without_borrowed_ref().def_id(&cx.cache)
@@ -1044,115 +1149,9 @@ fn item_trait(cx: &Context<'_>, it: &clean::Item, t: &clean::Trait) -> impl fmt:
             concrete.sort_by_cached_key(|i| ImplString::new_impl(i, cx));
             foreign.sort_by_cached_key(|i| ImplString::new_impl(i, cx));
 
-            if !foreign.is_empty() {
-                write!(
-                    w,
-                    "{}",
-                    write_section_heading(
-                        "Implementations on Foreign Types",
-                        "foreign-impls",
-                        None,
-                        ""
-                    )
-                )?;
-
-                for implementor in foreign {
-                    let provided_methods = implementor.inner_impl().provided_trait_methods(tcx);
-                    let assoc_link =
-                        AssocItemLink::GotoSource(implementor.impl_item.item_id, &provided_methods);
-                    write!(
-                        w,
-                        "{}",
-                        render_impl(
-                            cx,
-                            implementor,
-                            it,
-                            assoc_link,
-                            RenderMode::Normal,
-                            None,
-                            &[],
-                            ImplRenderingParameters {
-                                show_def_docs: false,
-                                show_default_items: false,
-                                show_non_assoc_items: true,
-                                toggle_open_by_default: false,
-                            },
-                        )
-                    )?;
-                }
-            }
-
-            write!(
-                w,
-                "{}",
-                write_section_heading(
-                    "Implementors",
-                    "implementors",
-                    None,
-                    "<div id=\"implementors-list\">",
-                )
-            )?;
-            let mut negative_marker = NegativeMarker::new();
-            for implementor in concrete {
-                negative_marker.insert_if_needed(w, implementor)?;
-                write!(w, "{}", render_implementor(cx, implementor, it, &implementor_dups, &[]))?;
-            }
-            w.write_str("</div>")?;
-
-            if t.is_auto(tcx) {
-                write!(
-                    w,
-                    "{}",
-                    write_section_heading(
-                        "Auto implementors",
-                        "synthetic-implementors",
-                        None,
-                        "<div id=\"synthetic-implementors-list\">",
-                    )
-                )?;
-                let mut negative_marker = NegativeMarker::new();
-                for implementor in synthetic {
-                    negative_marker.insert_if_needed(w, implementor)?;
-                    write!(
-                        w,
-                        "{}",
-                        render_implementor(
-                            cx,
-                            implementor,
-                            it,
-                            &implementor_dups,
-                            &collect_paths_for_type(&implementor.inner_impl().for_, &cx.cache,),
-                        )
-                    )?;
-                }
-                w.write_str("</div>")?;
-            }
+            trait_implementors(cx, w, it, t, &synthetic, &concrete, &foreign, implementor_dups)?;
         } else {
-            // even without any implementations to write in, we still want the heading and list, so the
-            // implementors javascript file pulled in below has somewhere to write the impls into
-            write!(
-                w,
-                "{}",
-                write_section_heading(
-                    "Implementors",
-                    "implementors",
-                    None,
-                    "<div id=\"implementors-list\"></div>",
-                )
-            )?;
-
-            if t.is_auto(tcx) {
-                write!(
-                    w,
-                    "{}",
-                    write_section_heading(
-                        "Auto implementors",
-                        "synthetic-implementors",
-                        None,
-                        "<div id=\"synthetic-implementors-list\"></div>",
-                    )
-                )?;
-            }
+            trait_implementors(cx, w, it, t, &[], &[], &[], implementor_dups)?;
         }
 
         // [RUSTDOCIMPL] trait.impl

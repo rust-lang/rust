@@ -50,13 +50,13 @@ pub struct TokenStaticData {
     ///
     /// For example, in `fn foo() {}` this is the position of `foo`.
     pub definition: Option<FileRange>,
-    /// The position of the entire definition that this token belongs to.
+    /// The position of the entire definition that this token points to.
     ///
-    /// For example, in `fn foo() {}` this is the position from `fn`
-    /// to the closing brace.
+    /// For example, if the token is `foo` in a call `foo(123)`, this is the
+    /// full position from `fn` to the closing brace at the definition site.
     ///
-    /// This excludes trivia (whitespace/comments) other than doc
-    /// comments. This differs from LSP, which includes trivia.
+    /// Note that SCIP and LSP differ on whether trivia (whitespace/comments)
+    /// are included in enclosing ranges, although both include doc comments.
     ///
     /// SCIP:
     ///
@@ -179,6 +179,7 @@ impl<'a> StaticIndex<'a> {
         };
         let tokens = root.descendants_with_tokens().filter_map(|it| match it {
             syntax::NodeOrToken::Node(_) => None,
+            syntax::NodeOrToken::Token(it) if it.kind().is_trivia() => None,
             syntax::NodeOrToken::Token(it) => Some(it),
         });
         let hover_config = if self.include_hovers {
@@ -494,6 +495,21 @@ struct Point {
             VendoredLibrariesConfig::Included {
                 workspace_root: &VfsPath::new_virtual_path("/workspace".to_owned()),
             },
+        );
+    }
+
+    #[test]
+    fn operator_trivia_is_not_a_reference() {
+        check_all_ranges(
+            r#"
+//- minicore: add, builtin_impls
+fn f(a: i32, b: i32) -> i32 {
+// ^ ^  ^^^  ^  ^^^     ^^^
+    a + b
+  //^ ^ ^
+}
+"#,
+            VendoredLibrariesConfig::Excluded,
         );
     }
 

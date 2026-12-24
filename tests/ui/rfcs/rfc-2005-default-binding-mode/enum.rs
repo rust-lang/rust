@@ -20,3 +20,5 @@ pub fn main() {
         break;
     }
 }
+
+//@ reference: patterns.ident.binding.ref

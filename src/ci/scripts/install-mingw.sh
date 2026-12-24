@@ -70,7 +70,7 @@ if isWindows && isKnownToBeMingwBuild; then
             ;;
         *.zip)
             curl -o mingw.zip "${MIRRORS_BASE}/${mingw_archive}"
-            unzip -q mingw.zip
+            7z x mingw.zip
             mv llvm-mingw-20251104-ucrt-$arch $mingw_dir
             # Temporary workaround: https://github.com/mstorsjo/llvm-mingw/issues/493
             mkdir -p $mingw_dir/bin

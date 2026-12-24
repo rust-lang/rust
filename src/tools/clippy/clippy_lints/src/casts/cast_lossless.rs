@@ -87,7 +87,7 @@ fn should_lint(cx: &LateContext<'_>, cast_from: Ty<'_>, cast_to: Ty<'_>, msrv: M
         utils::int_ty_to_nbits(cx.tcx, cast_to),
     ) {
         (Some(from_nbits), Some(to_nbits)) => {
-            let cast_signed_to_unsigned = cast_from.is_signed() && !cast_to.is_signed();
+            let cast_signed_to_unsigned = cast_from.signedness().is_signed() && cast_to.signedness().is_unsigned();
             !is_isize_or_usize(cast_from)
                 && !is_isize_or_usize(cast_to)
                 && from_nbits < to_nbits

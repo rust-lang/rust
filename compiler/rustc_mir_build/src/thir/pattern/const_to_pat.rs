@@ -12,9 +12,7 @@ use rustc_infer::infer::TyCtxtInferExt;
 use rustc_infer::traits::Obligation;
 use rustc_middle::mir::interpret::ErrorHandled;
 use rustc_middle::thir::{FieldPat, Pat, PatKind};
-use rustc_middle::ty::{
-    self, Ty, TyCtxt, TypeSuperVisitable, TypeVisitableExt, TypeVisitor, Unnormalized,
-};
+use rustc_middle::ty::{self, Ty, TyCtxt, TypeSuperVisitable, TypeVisitableExt, TypeVisitor};
 use rustc_span::def_id::DefId;
 use rustc_span::{DUMMY_SP, Span, span_bug};
 use rustc_trait_selection::error_reporting::traits::ambiguity::{
@@ -100,6 +98,132 @@ impl<'tcx> ConstToPat<'tcx> {
         Box::new(Pat { span: self.span, ty, kind: PatKind::Error(err.emit_err()), extra: None })
     }
 
+    /// Emits the error for a constant of a type that does not derive `PartialEq`,
+    /// which therefore cannot be used in a pattern.
+    fn non_structural_err(&self, ty: Ty<'tcx>, adt_def: ty::AdtDef<'tcx>) -> Box<Pat<'tcx>> {
+        let span = self.span;
+        let tcx = self.tcx;
+        // This ADT cannot be used as a constant in patterns.
+        debug!(?adt_def, ?ty, "ADT type in pattern is not `type_marked_structural`");
+        let PartialEqImplStatus {
+            is_derived,
+            possibly_inapplicable_structural_partial_eq,
+            non_blanket_impl,
+            possibly_inapplicable_derived_partial_eq,
+            has_impl,
+            ..
+        } = type_has_partial_eq_impl(self.tcx, self.typing_env, ty);
+
+        // If we have a derived PartialEq impl but it does not apply,
+        // then error about that instead, because `TypeNotStructural` gives advice that is
+        // relevant only when the problem is that `ty` does not derive `PartialEq`.
+        //
+        // Note that this is a duplicate of a check in `alias_to_pat()`,
+        // which we would run later if we weren’t emitting an error now.
+        if possibly_inapplicable_derived_partial_eq && !has_impl {
+            let mut err = self.tcx.dcx().create_err(TypeNotPartialEq { span: self.span, ty });
+            extend_type_not_partial_eq(self.tcx, self.typing_env, ty, &mut err);
+            return self.mk_err(err, ty);
+        }
+
+        let (manual_partialeq_impl_span, manual_partialeq_impl_note) =
+            match (possibly_inapplicable_structural_partial_eq, non_blanket_impl) {
+                (true, _) => (None, false),
+                (_, Some(def_id)) if def_id.is_local() && !is_derived => {
+                    (Some(tcx.def_span(def_id)), false)
+                }
+                _ => (None, true),
+            };
+        let manual_partialeq_impl =
+            manual_partialeq_impl_note || manual_partialeq_impl_span.is_some();
+        let is_local = adt_def.did().is_local();
+        let ty_def_span = tcx.def_span(adt_def.did());
+        let suggestion = if let Ok(name) = tcx.sess.source_map().span_to_snippet(self.span)
+            && (is_local || manual_partialeq_impl)
+        {
+            let mut hir_id = self.id;
+            while let hir::Node::Pat(pat) = tcx.parent_hir_node(hir_id) {
+                hir_id = pat.hir_id;
+            }
+            match tcx.parent_hir_node(hir_id) {
+                hir::Node::Arm(hir::Arm { pat, guard: None, .. }) => {
+                    // Add an if condition to the match arm.
+                    Some(SuggestEq::AddIf {
+                        if_span: pat.span.shrink_to_hi(),
+                        pat_span: self.span,
+                        name,
+                        ty,
+                        manual_partialeq_impl,
+                    })
+                }
+                hir::Node::Arm(hir::Arm { guard: Some(guard), .. }) => {
+                    // Modify the the match arm if condition and add a check for equality.
+                    Some(SuggestEq::AddToIf {
+                        span: guard.span.shrink_to_hi(),
+                        pat_span: self.span,
+                        name,
+                        ty,
+                        manual_partialeq_impl,
+                    })
+                }
+                hir::Node::Expr(hir::Expr { kind: hir::ExprKind::Let(let_expr), span, .. }) => {
+                    if let_expr.pat.span == self.span {
+                        // `if let CONST = expr` -> `if CONST == expr`.
+                        let matching_initializer =
+                            let_expr.init.span.find_ancestor_in_same_ctxt(self.span);
+
+                        matching_initializer.map(|init_span| SuggestEq::ReplaceWithEq {
+                            removal: span.until(self.span),
+                            eq: self.span.between(init_span),
+                            ty,
+                            manual_partialeq_impl,
+                        })
+                    } else if tcx.sess.edition().at_least_rust_2024() {
+                        // `if let Some(CONST) = expr` ->
+                        // `if let Some(binding) = expr && binding == CONST`.
+                        Some(SuggestEq::AddToLetChain {
+                            span: span.shrink_to_hi(),
+                            pat_span: self.span,
+                            name,
+                            ty,
+                            manual_partialeq_impl,
+                        })
+                    } else {
+                        None
+                    }
+                }
+                hir::Node::LetStmt(let_stmt)
+                    if let Some(init) = let_stmt.init
+                        && let Some(els) = let_stmt.els
+                        && init.span.ctxt().is_root()
+                        && els.span.ctxt().is_root() =>
+                {
+                    // `let PAT = expr else {` -> `if PAT == expr {`.
+                    Some(SuggestEq::ReplaceLetElseWithIf {
+                        if_span: let_stmt.span.until(let_stmt.pat.span),
+                        eq: let_stmt.pat.span.between(init.span),
+                        else_span: init.span.between(els.span),
+                        ty,
+                        manual_partialeq_impl,
+                    })
+                }
+                _ => None,
+            }
+        } else {
+            None
+        };
+        let err = TypeNotStructural {
+            span,
+            ty,
+            ty_def_span,
+            manual_partialeq_impl_span,
+            manual_partialeq_impl_note,
+            is_local,
+            suggestion,
+        };
+        return self.mk_err(tcx.dcx().create_err(err), ty);
+    }
+
     fn alias_to_pat(&mut self, alias_const: ty::AliasConst<'tcx>, ty: Ty<'tcx>) -> Box<Pat<'tcx>> {
         // It's not *technically* correct to be revealing opaque types here as borrowcheck has
         // not run yet. However, CTFE itself uses `TypingMode::PostAnalysis` unconditionally even
@@ -133,39 +257,13 @@ impl<'tcx> ConstToPat<'tcx> {
             return self.mk_err(err, ty);
         };
 
-        // Under gca_const_items, `alias_const` might be a regular const declared in a trait, but
-        // is `impl`d as a directly represented const. We do not know whether it is here, so we must
-        // use type system normalization for all consts under gca_const_items.
-        //
-        // We probably want to always use type system normalization on stable too, but that would be
-        // a breaking change (in addition to needing significant improvements to diagnostics), so
-        // right now, we limit this to just gca_const_items.
-        //
+        // FIXME(gca_const_items): Use type system normalization instead of CTFE.
         // See: https://github.com/rust-lang/project-const-generics/issues/105
-        let const_value = if self.tcx.features().gca_const_items()
-            || alias_const.kind.is_direct_const(self.tcx)
-        {
-            let Ok(normalize) = self
-                .tcx
-                .try_normalize_erasing_regions(self.typing_env, Unnormalized::new_wip(self.c))
-            else {
-                let err = self.tcx.dcx().create_err(CouldNotEvalConstPattern { span: self.span });
-                return self.mk_err(err, ty);
-            };
-
-            let ty::ConstKind::Value(value) = normalize.kind() else {
-                let err = self.tcx.dcx().create_err(CouldNotEvalConstPattern { span: self.span });
-                return self.mk_err(err, ty);
-            };
-            value
-        } else {
-            // try to resolve e.g. associated constants to their definition on an impl, and then
-            // evaluate the const.
-            let valtree = match self.tcx.const_eval_resolve_for_typeck(
-                self.typing_env,
-                alias_const,
-                self.span,
-            ) {
+        //
+        // Try to resolve e.g. associated constants to their definition on an impl, and then
+        // evaluate the const.
+        let valtree =
+            match self.tcx.const_eval_resolve_for_typeck(self.typing_env, alias_const, self.span) {
                 Ok(Ok(c)) => c,
                 Err(ErrorHandled::Reported(_, _)) => {
                     // Let's tell the use where this failing const occurs.
@@ -187,6 +285,15 @@ impl<'tcx> ConstToPat<'tcx> {
                     return mk_too_generic_err();
                 }
                 Ok(Err(bad_ty)) => {
+                    // Non-structural types can't be used in patterns, so report that
+                    // instead of whatever made valtree construction fail.
+                    if let ty::Adt(adt_def, _) = ty.kind()
+                        && !adt_def.is_union()
+                        && !self.type_marked_structural(ty)
+                    {
+                        return self.non_structural_err(ty, adt_def);
+                    }
+
                     // The pattern cannot be turned into a valtree.
                     let e = match bad_ty.kind() {
                         ty::Adt(def, ..) => {
@@ -206,9 +313,8 @@ impl<'tcx> ConstToPat<'tcx> {
                 }
             };
 
-            // Lower the valtree to a THIR pattern.
-            ty::Value { ty, valtree }
-        };
+        // Lower the valtree to a THIR pattern.
+        let const_value = ty::Value { ty, valtree };
         if const_value.ty.has_param() {
             return mk_too_generic_err();
         }
@@ -254,130 +360,7 @@ impl<'tcx> ConstToPat<'tcx> {
             // Make sure they are eligible to be used in patterns (structural), and if not, emit an
             // error.
             ty::Adt(adt_def, _) if !self.type_marked_structural(ty) => {
-                // This ADT cannot be used as a constant in patterns.
-                debug!(?adt_def, ?value.ty, "ADT type in pattern is not `type_marked_structural`");
-                let PartialEqImplStatus {
-                    is_derived,
-                    possibly_inapplicable_structural_partial_eq,
-                    non_blanket_impl,
-                    possibly_inapplicable_derived_partial_eq,
-                    has_impl,
-                    ..
-                } = type_has_partial_eq_impl(self.tcx, self.typing_env, ty);
-
-                // If we have a derived PartialEq impl but it does not apply,
-                // then error about that instead, because `TypeNotStructural` gives advice that is
-                // relevant only when the problem is that `ty` does not derive `PartialEq`.
-                //
-                // Note that this is a duplicate of a check in `alias_to_pat()`,
-                // which we would run later if we weren’t emitting an error now.
-                if possibly_inapplicable_derived_partial_eq && !has_impl {
-                    let mut err =
-                        self.tcx.dcx().create_err(TypeNotPartialEq { span: self.span, ty });
-                    extend_type_not_partial_eq(self.tcx, self.typing_env, ty, &mut err);
-                    return self.mk_err(err, ty);
-                }
-
-                let (manual_partialeq_impl_span, manual_partialeq_impl_note) =
-                    match (possibly_inapplicable_structural_partial_eq, non_blanket_impl) {
-                        (true, _) => (None, false),
-                        (_, Some(def_id)) if def_id.is_local() && !is_derived => {
-                            (Some(tcx.def_span(def_id)), false)
-                        }
-                        _ => (None, true),
-                    };
-                let manual_partialeq_impl =
-                    manual_partialeq_impl_note || manual_partialeq_impl_span.is_some();
-                let is_local = adt_def.did().is_local();
-                let ty_def_span = tcx.def_span(adt_def.did());
-                let suggestion = if let Ok(name) = tcx.sess.source_map().span_to_snippet(self.span)
-                    && (is_local || manual_partialeq_impl)
-                {
-                    let mut hir_id = self.id;
-                    while let hir::Node::Pat(pat) = tcx.parent_hir_node(hir_id) {
-                        hir_id = pat.hir_id;
-                    }
-                    match tcx.parent_hir_node(hir_id) {
-                        hir::Node::Arm(hir::Arm { pat, guard: None, .. }) => {
-                            // Add an if condition to the match arm.
-                            Some(SuggestEq::AddIf {
-                                if_span: pat.span.shrink_to_hi(),
-                                pat_span: self.span,
-                                name,
-                                ty,
-                                manual_partialeq_impl,
-                            })
-                        }
-                        hir::Node::Arm(hir::Arm { guard: Some(guard), .. }) => {
-                            // Modify the the match arm if condition and add a check for equality.
-                            Some(SuggestEq::AddToIf {
-                                span: guard.span.shrink_to_hi(),
-                                pat_span: self.span,
-                                name,
-                                ty,
-                                manual_partialeq_impl,
-                            })
-                        }
-                        hir::Node::Expr(hir::Expr {
-                            kind: hir::ExprKind::Let(let_expr),
-                            span,
-                            ..
-                        }) => {
-                            if let_expr.pat.span == self.span {
-                                // `if let CONST = expr` -> `if CONST == expr`.
-                                let matching_initializer =
-                                    let_expr.init.span.find_ancestor_in_same_ctxt(self.span);
-
-                                matching_initializer.map(|init_span| SuggestEq::ReplaceWithEq {
-                                    removal: span.until(self.span),
-                                    eq: self.span.between(init_span),
-                                    ty,
-                                    manual_partialeq_impl,
-                                })
-                            } else if tcx.sess.edition().at_least_rust_2024() {
-                                // `if let Some(CONST) = expr` ->
-                                // `if let Some(binding) = expr && binding == CONST`.
-                                Some(SuggestEq::AddToLetChain {
-                                    span: span.shrink_to_hi(),
-                                    pat_span: self.span,
-                                    name,
-                                    ty,
-                                    manual_partialeq_impl,
-                                })
-                            } else {
-                                None
-                            }
-                        }
-                        hir::Node::LetStmt(let_stmt)
-                            if let Some(init) = let_stmt.init
-                                && let Some(els) = let_stmt.els
-                                && init.span.ctxt().is_root()
-                                && els.span.ctxt().is_root() =>
-                        {
-                            // `let PAT = expr else {` -> `if PAT == expr {`.
-                            Some(SuggestEq::ReplaceLetElseWithIf {
-                                if_span: let_stmt.span.until(let_stmt.pat.span),
-                                eq: let_stmt.pat.span.between(init.span),
-                                else_span: init.span.between(els.span),
-                                ty,
-                                manual_partialeq_impl,
-                            })
-                        }
-                        _ => None,
-                    }
-                } else {
-                    None
-                };
-                let err = TypeNotStructural {
-                    span,
-                    ty,
-                    ty_def_span,
-                    manual_partialeq_impl_span,
-                    manual_partialeq_impl_note,
-                    is_local,
-                    suggestion,
-                };
-                return self.mk_err(tcx.dcx().create_err(err), ty);
+                return self.non_structural_err(ty, adt_def);
             }
             ty::Adt(adt_def, args) if adt_def.is_enum() => {
                 let (&variant_index, fields) = valtree.to_branch().split_first().unwrap();

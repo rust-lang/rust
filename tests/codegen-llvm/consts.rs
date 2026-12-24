@@ -53,3 +53,14 @@ pub fn high_align_const() -> E<i16, i32> {
     // CHECK: memcpy.{{.+}}(ptr align 4 %_0, ptr align 4 {{.*}}[[LOW_HIGH]]{{.*}}, i{{(32|64)}} 8, i1 false)
     *&E::A(0)
 }
+
+// CHECK-LABEL: @addr_wrapping_arithmetic
+#[no_mangle]
+pub fn addr_wrapping_arithmetic() -> *const u8 {
+    // Check that we do not use inbounds arithmetic
+    // Regression test for https://github.com/rust-lang/rust/issues/167049
+    // CHECK: ret ptr getelementptr (i8, ptr
+    // CHECK-NOT: ret ptr getelementptr inbounds (i8, ptr
+    static ANCHOR: u8 = 0;
+    const { (&raw const ANCHOR).wrapping_add(2) }
+}

@@ -11,6 +11,7 @@ import re
 import subprocess
 import sys
 import argparse
+import tempfile
 
 CGREEN  = '\33[32m'
 CBOLD   = '\33[1m'
@@ -148,6 +149,14 @@ def test_cargo_miri_test():
         "test.default.stdout.ref", "test.empty.ref",
         env={'MIRIFLAGS': "-Zmiri-seed=4242"},
     )
+    test("`cargo miri test` (argfile)",
+        cargo_miri("test"),
+        "test.default.stdout.ref", "test.empty.ref",
+        env={
+            'MIRIFLAGS': "-Zmiri-seed=4242",
+            '__CARGO_TEST_FORCE_ARGFILE': "1",
+        },
+    )
     test("`cargo miri test` (no isolation, no doctests)",
         cargo_miri("test") + ["--bins", "--tests"], # no `--lib`, we disabled that in `Cargo.toml`
         "test.no-doc.stdout.ref", "test.empty.ref",
@@ -184,6 +193,10 @@ def test_cargo_miri_test():
             "test.workspace.stdout.ref", "test.workspace.stderr.ref",
             env={'MIRIFLAGS': "-Zmiri-disable-isolation"},
         )
+    test("cargo miri test (short message format)",
+        cargo_miri("test") + ["--message-format", "short"],
+        "test.default.stdout.ref", "test.empty.ref",
+    )
     test("`cargo miri test` (custom target dir)",
         cargo_miri("test") + ["--target-dir=custom-test"],
         "test.default.stdout.ref", "test.empty.ref",

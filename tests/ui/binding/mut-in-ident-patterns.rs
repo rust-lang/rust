@@ -74,3 +74,6 @@ pub fn main() {
     (|A { x: mut t }: A| { t = t+1; t })(A { x: 34 });
 
 }
+
+//@ reference: patterns.ident.bare
+//@ reference: patterns.ident.syntax

@@ -1,8 +1,12 @@
+//@ revisions: old next
+//@ ignore-compare-mode-next-solver (explicit revisions)
+//@[next] compile-flags: -Znext-solver
+//@ check-pass
+
 // Regression test for #71546.
 //
 // Made to pass as part of fixing #98095.
 //
-//@ check-pass
 
 pub fn serialize_as_csv<V>(value: &V) -> Result<String, &str>
 where

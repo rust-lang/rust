@@ -38,3 +38,5 @@ fn main() {
     assert!(!test(Some(Test::Baz)));
     assert!(!test(None));
 }
+
+//@ reference: patterns.behavior.nested-or-patterns

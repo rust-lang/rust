@@ -5,54 +5,42 @@ use rustc_middle::ty::layout::HasTypingEnv as _;
 use crate::codegen_f16_f128;
 use crate::prelude::*;
 
-fn bin_op_to_intcc(bin_op: BinOp, signed: bool) -> IntCC {
+fn bin_op_to_intcc(bin_op: BinOp, signedness: Signedness) -> IntCC {
     use BinOp::*;
     use IntCC::*;
     match bin_op {
         Eq => Equal,
-        Lt => {
-            if signed {
-                SignedLessThan
-            } else {
-                UnsignedLessThan
-            }
-        }
-        Le => {
-            if signed {
-                SignedLessThanOrEqual
-            } else {
-                UnsignedLessThanOrEqual
-            }
-        }
+        Lt => match signedness {
+            Signedness::Signed => SignedLessThan,
+            Signedness::Unsigned => UnsignedLessThan,
+        },
+        Le => match signedness {
+            Signedness::Signed => SignedLessThanOrEqual,
+            Signedness::Unsigned => UnsignedLessThanOrEqual,
+        },
         Ne => NotEqual,
-        Ge => {
-            if signed {
-                SignedGreaterThanOrEqual
-            } else {
-                UnsignedGreaterThanOrEqual
-            }
-        }
-        Gt => {
-            if signed {
-                SignedGreaterThan
-            } else {
-                UnsignedGreaterThan
-            }
-        }
+        Ge => match signedness {
+            Signedness::Signed => SignedGreaterThanOrEqual,
+            Signedness::Unsigned => UnsignedGreaterThanOrEqual,
+        },
+        Gt => match signedness {
+            Signedness::Signed => SignedGreaterThan,
+            Signedness::Unsigned => UnsignedGreaterThan,
+        },
         _ => unreachable!(),
     }
 }
 
 fn codegen_three_way_compare<'tcx>(
     fx: &mut FunctionCx<'_, '_, 'tcx>,
-    signed: bool,
+    signedness: Signedness,
     lhs: Value,
     rhs: Value,
 ) -> CValue<'tcx> {
     // This emits `(lhs > rhs) - (lhs < rhs)`, which is cranelift's preferred form per
     // <https://github.com/bytecodealliance/wasmtime/blob/8052bb9e3b792503b225f2a5b2ba3bc023bff462/cranelift/codegen/src/prelude_opt.isle#L41-L47>
-    let gt_cc = crate::num::bin_op_to_intcc(BinOp::Gt, signed);
-    let lt_cc = crate::num::bin_op_to_intcc(BinOp::Lt, signed);
+    let gt_cc = crate::num::bin_op_to_intcc(BinOp::Gt, signedness);
+    let lt_cc = crate::num::bin_op_to_intcc(BinOp::Lt, signedness);
     let gt = fx.bcx.ins().icmp(gt_cc, lhs, rhs);
     let lt = fx.bcx.ins().icmp(lt_cc, lhs, rhs);
     let val = fx.bcx.ins().isub(gt, lt);
@@ -62,11 +50,11 @@ fn codegen_three_way_compare<'tcx>(
 fn codegen_compare_bin_op<'tcx>(
     fx: &mut FunctionCx<'_, '_, 'tcx>,
     bin_op: BinOp,
-    signed: bool,
+    signedness: Signedness,
     lhs: Value,
     rhs: Value,
 ) -> CValue<'tcx> {
-    let intcc = crate::num::bin_op_to_intcc(bin_op, signed);
+    let intcc = crate::num::bin_op_to_intcc(bin_op, signedness);
     let val = fx.bcx.ins().icmp(intcc, lhs, rhs);
     CValue::by_val(val, fx.layout_of(fx.tcx.types.bool))
 }
@@ -81,22 +69,22 @@ pub(crate) fn codegen_binop<'tcx>(
         BinOp::Eq | BinOp::Lt | BinOp::Le | BinOp::Ne | BinOp::Ge | BinOp::Gt => {
             match in_lhs.layout().ty.kind() {
                 ty::Bool | ty::Uint(_) | ty::Int(_) | ty::Char => {
-                    let signed = type_sign(in_lhs.layout().ty);
+                    let signedness = type_signedness(in_lhs.layout().ty);
                     let lhs = in_lhs.load_scalar(fx);
                     let rhs = in_rhs.load_scalar(fx);
 
-                    return codegen_compare_bin_op(fx, bin_op, signed, lhs, rhs);
+                    return codegen_compare_bin_op(fx, bin_op, signedness, lhs, rhs);
                 }
                 _ => {}
             }
         }
         BinOp::Cmp => match in_lhs.layout().ty.kind() {
             ty::Bool | ty::Uint(_) | ty::Int(_) | ty::Char => {
-                let signed = type_sign(in_lhs.layout().ty);
+                let signedness = type_signedness(in_lhs.layout().ty);
                 let lhs = in_lhs.load_scalar(fx);
                 let rhs = in_rhs.load_scalar(fx);
 
-                return codegen_three_way_compare(fx, signed, lhs, rhs);
+                return codegen_three_way_compare(fx, signedness, lhs, rhs);
             }
             _ => {}
         },
@@ -151,7 +139,7 @@ pub(crate) fn codegen_int_binop<'tcx>(
         return res;
     }
 
-    let signed = type_sign(in_lhs.layout().ty);
+    let signedness = type_signedness(in_lhs.layout().ty);
 
     let lhs = in_lhs.load_scalar(fx);
     let rhs = in_rhs.load_scalar(fx);
@@ -162,31 +150,22 @@ pub(crate) fn codegen_int_binop<'tcx>(
         BinOp::Add | BinOp::AddUnchecked => b.iadd(lhs, rhs),
         BinOp::Sub | BinOp::SubUnchecked => b.isub(lhs, rhs),
         BinOp::Mul | BinOp::MulUnchecked => b.imul(lhs, rhs),
-        BinOp::Div => {
-            if signed {
-                b.sdiv(lhs, rhs)
-            } else {
-                b.udiv(lhs, rhs)
-            }
-        }
-        BinOp::Rem => {
-            if signed {
-                b.srem(lhs, rhs)
-            } else {
-                b.urem(lhs, rhs)
-            }
-        }
+        BinOp::Div => match signedness {
+            Signedness::Signed => b.sdiv(lhs, rhs),
+            Signedness::Unsigned => b.udiv(lhs, rhs),
+        },
+        BinOp::Rem => match signedness {
+            Signedness::Signed => b.srem(lhs, rhs),
+            Signedness::Unsigned => b.urem(lhs, rhs),
+        },
         BinOp::BitXor => b.bxor(lhs, rhs),
         BinOp::BitAnd => b.band(lhs, rhs),
         BinOp::BitOr => b.bor(lhs, rhs),
         BinOp::Shl | BinOp::ShlUnchecked => b.ishl(lhs, rhs),
-        BinOp::Shr | BinOp::ShrUnchecked => {
-            if signed {
-                b.sshr(lhs, rhs)
-            } else {
-                b.ushr(lhs, rhs)
-            }
-        }
+        BinOp::Shr | BinOp::ShrUnchecked => match signedness {
+            Signedness::Signed => b.sshr(lhs, rhs),
+            Signedness::Unsigned => b.ushr(lhs, rhs),
+        },
         BinOp::Offset => unreachable!("Offset is not an integer operation"),
         BinOp::AddWithOverflow | BinOp::SubWithOverflow | BinOp::MulWithOverflow => {
             unreachable!("Overflow binops handled by `codegen_checked_int_binop`")
@@ -209,7 +188,7 @@ pub(crate) fn codegen_checked_int_binop<'tcx>(
     let lhs = in_lhs.load_scalar(fx);
     let rhs = in_rhs.load_scalar(fx);
 
-    let signed = type_sign(in_lhs.layout().ty);
+    let signedness = type_signedness(in_lhs.layout().ty);
 
     let (res, has_overflow) = match bin_op {
         BinOp::Add => {
@@ -217,7 +196,7 @@ pub(crate) fn codegen_checked_int_binop<'tcx>(
             (val, c_out)*/
             // FIXME(CraneStation/cranelift#849) legalize iadd_cout for i8 and i16
             let val = fx.bcx.ins().iadd(lhs, rhs);
-            let has_overflow = if !signed {
+            let has_overflow = if signedness.is_unsigned() {
                 fx.bcx.ins().icmp(IntCC::UnsignedLessThan, val, lhs)
             } else {
                 let rhs_is_negative = fx.bcx.ins().icmp_imm_s(IntCC::SignedLessThan, rhs, 0);
@@ -231,7 +210,7 @@ pub(crate) fn codegen_checked_int_binop<'tcx>(
             (val, b_out)*/
             // FIXME(CraneStation/cranelift#849) legalize isub_bout for i8 and i16
             let val = fx.bcx.ins().isub(lhs, rhs);
-            let has_overflow = if !signed {
+            let has_overflow = if signedness.is_unsigned() {
                 fx.bcx.ins().icmp(IntCC::UnsignedGreaterThan, val, lhs)
             } else {
                 let rhs_is_negative = fx.bcx.ins().icmp_imm_s(IntCC::SignedLessThan, rhs, 0);
@@ -246,8 +225,8 @@ pub(crate) fn codegen_checked_int_binop<'tcx>(
             }
 
             let ty = fx.bcx.func.dfg.value_type(lhs);
-            match ty {
-                types::I8 | types::I16 | types::I32 if !signed => {
+            match (ty, signedness) {
+                (types::I8 | types::I16 | types::I32, Signedness::Unsigned) => {
                     let lhs = fx.bcx.ins().uextend(ty.double_width().unwrap(), lhs);
                     let rhs = fx.bcx.ins().uextend(ty.double_width().unwrap(), rhs);
                     let val = fx.bcx.ins().imul(lhs, rhs);
@@ -259,7 +238,7 @@ pub(crate) fn codegen_checked_int_binop<'tcx>(
                     let val = fx.bcx.ins().ireduce(ty, val);
                     (val, has_overflow)
                 }
-                types::I8 | types::I16 | types::I32 if signed => {
+                (types::I8 | types::I16 | types::I32, Signedness::Signed) => {
                     let lhs = fx.bcx.ins().sextend(ty.double_width().unwrap(), lhs);
                     let rhs = fx.bcx.ins().sextend(ty.double_width().unwrap(), rhs);
                     let val = fx.bcx.ins().imul(lhs, rhs);
@@ -276,9 +255,9 @@ pub(crate) fn codegen_checked_int_binop<'tcx>(
                     let val = fx.bcx.ins().ireduce(ty, val);
                     (val, fx.bcx.ins().bor(has_underflow, has_overflow))
                 }
-                types::I64 => {
+                (types::I64, signedness) => {
                     let val = fx.bcx.ins().imul(lhs, rhs);
-                    let has_overflow = if !signed {
+                    let has_overflow = if signedness.is_unsigned() {
                         let val_hi = fx.bcx.ins().umulhi(lhs, rhs);
                         fx.bcx.ins().icmp_imm_u(IntCC::NotEqual, val_hi, 0)
                     } else {
@@ -296,10 +275,10 @@ pub(crate) fn codegen_checked_int_binop<'tcx>(
                     };
                     (val, has_overflow)
                 }
-                types::I128 => {
+                (types::I128, _) => {
                     unreachable!("i128 should have been handled by codegen_i128::maybe_codegen")
                 }
-                _ => unreachable!("invalid non-integer type {}", ty),
+                _ => unreachable!("invalid non-integer type {ty}"),
             }
         }
         _ => bug!("binop {:?} on checked int/uint lhs: {:?} rhs: {:?}", bin_op, in_lhs, in_rhs),
@@ -317,23 +296,23 @@ pub(crate) fn codegen_saturating_int_binop<'tcx>(
 ) -> CValue<'tcx> {
     assert_eq!(lhs.layout().ty, rhs.layout().ty);
 
-    let signed = type_sign(lhs.layout().ty);
+    let signedness = type_signedness(lhs.layout().ty);
     let clif_ty = fx.clif_type(lhs.layout().ty).unwrap();
-    let (min, max) = type_min_max_value(&mut fx.bcx, clif_ty, signed);
+    let (min, max) = type_min_max_value(&mut fx.bcx, clif_ty, signedness);
 
     let checked_res = crate::num::codegen_checked_int_binop(fx, bin_op, lhs, rhs);
     let (val, has_overflow) = checked_res.load_scalar_pair(fx);
 
-    let val = match (bin_op, signed) {
-        (BinOp::Add, false) => fx.bcx.ins().select(has_overflow, max, val),
-        (BinOp::Sub, false) => fx.bcx.ins().select(has_overflow, min, val),
-        (BinOp::Add, true) => {
+    let val = match (bin_op, signedness) {
+        (BinOp::Add, Signedness::Unsigned) => fx.bcx.ins().select(has_overflow, max, val),
+        (BinOp::Sub, Signedness::Unsigned) => fx.bcx.ins().select(has_overflow, min, val),
+        (BinOp::Add, Signedness::Signed) => {
             let rhs = rhs.load_scalar(fx);
             let rhs_ge_zero = fx.bcx.ins().icmp_imm_s(IntCC::SignedGreaterThanOrEqual, rhs, 0);
             let sat_val = fx.bcx.ins().select(rhs_ge_zero, max, min);
             fx.bcx.ins().select(has_overflow, sat_val, val)
         }
-        (BinOp::Sub, true) => {
+        (BinOp::Sub, Signedness::Signed) => {
             let rhs = rhs.load_scalar(fx);
             let rhs_ge_zero = fx.bcx.ins().icmp_imm_s(IntCC::SignedGreaterThanOrEqual, rhs, 0);
             let sat_val = fx.bcx.ins().select(rhs_ge_zero, min, max);
@@ -448,7 +427,7 @@ fn codegen_ptr_binop<'tcx>(
                 let lhs = in_lhs.load_scalar(fx);
                 let rhs = in_rhs.load_scalar(fx);
 
-                codegen_compare_bin_op(fx, bin_op, false, lhs, rhs)
+                codegen_compare_bin_op(fx, bin_op, Signedness::Unsigned, lhs, rhs)
             }
             BinOp::Offset => {
                 let pointee_ty = in_lhs.layout().ty.builtin_deref(true).unwrap();
@@ -479,9 +458,16 @@ fn codegen_ptr_binop<'tcx>(
             BinOp::Lt | BinOp::Le | BinOp::Ge | BinOp::Gt => {
                 let ptr_eq = fx.bcx.ins().icmp(IntCC::Equal, lhs_ptr, rhs_ptr);
 
-                let ptr_cmp = fx.bcx.ins().icmp(bin_op_to_intcc(bin_op, false), lhs_ptr, rhs_ptr);
-                let extra_cmp =
-                    fx.bcx.ins().icmp(bin_op_to_intcc(bin_op, false), lhs_extra, rhs_extra);
+                let ptr_cmp = fx.bcx.ins().icmp(
+                    bin_op_to_intcc(bin_op, Signedness::Unsigned),
+                    lhs_ptr,
+                    rhs_ptr,
+                );
+                let extra_cmp = fx.bcx.ins().icmp(
+                    bin_op_to_intcc(bin_op, Signedness::Unsigned),
+                    lhs_extra,
+                    rhs_extra,
+                );
 
                 fx.bcx.ins().select(ptr_eq, extra_cmp, ptr_cmp)
             }

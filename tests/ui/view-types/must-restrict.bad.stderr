@@ -1,0 +1,56 @@
+error: inner view does not contain `foo`
+  --> $DIR/must-restrict.rs:16:27
+   |
+LL |     let _field_addition: &view_type!(view_type!(S.{}).{ foo }) = loop {};
+   |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: inner view does not contain `bar`
+  --> $DIR/must-restrict.rs:18:30
+   |
+LL |     let _field_replacement: &view_type!(view_type!(S.{ foo }).{ bar }) = loop {};
+   |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: inner view does not contain `foo`
+  --> $DIR/must-restrict.rs:20:31
+   |
+LL |     let _intermediate_empty: &view_type!(view_type!(view_type!(S.{ foo }).{}).{ foo }) = loop {};
+   |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: field `foo` cannot be viewed from type `&view_type!(S.{})`
+  --> $DIR/must-restrict.rs:26:28
+   |
+LL |     let _field_addition = &view_projection!(tmp.{ foo });
+   |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+note: this expression has type `&view_type!(S.{})`, which does not have such field
+  --> $DIR/must-restrict.rs:26:45
+   |
+LL |     let _field_addition = &view_projection!(tmp.{ foo });
+   |                                             ^^^
+
+error: field `bar` cannot be viewed from type `&view_type!(S.{ foo })`
+  --> $DIR/must-restrict.rs:30:31
+   |
+LL |     let _field_replacement = &view_projection!(tmp.{ bar });
+   |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+note: this expression has type `&view_type!(S.{ foo })`, which does not have such field
+  --> $DIR/must-restrict.rs:30:48
+   |
+LL |     let _field_replacement = &view_projection!(tmp.{ bar });
+   |                                                ^^^
+
+error: field `foo` cannot be viewed from type `&view_type!(S.{})`
+  --> $DIR/must-restrict.rs:35:32
+   |
+LL |     let _intermediate_empty = &view_projection!(tmp.{ foo });
+   |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+note: this expression has type `&view_type!(S.{})`, which does not have such field
+  --> $DIR/must-restrict.rs:35:49
+   |
+LL |     let _intermediate_empty = &view_projection!(tmp.{ foo });
+   |                                                 ^^^
+
+error: aborting due to 6 previous errors
+

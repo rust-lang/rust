@@ -48,8 +48,8 @@ use rustc_structures::{CrateType, Limit};
 use rustc_type_ir::TyKind::*;
 pub use rustc_type_ir::lift::Lift;
 use rustc_type_ir::{
-    CollectAndApply, IncludeSizedImplicitBounds, PlaceholderType, TypeFlags, WithCachedTypeInfo,
-    elaborate, search_graph,
+    CollectAndApply, FieldInfo, IncludeSizedImplicitBounds, PlaceholderType, TypeFlags,
+    WithCachedTypeInfo, elaborate, search_graph,
 };
 use tracing::{debug, instrument};
 
@@ -157,7 +157,7 @@ pub struct CtxtInterners<'tcx> {
     poly_existential_predicates: InternedSet<'tcx, List<PolyExistentialPredicate<'tcx>>>,
     predicate: InternedSet<'tcx, WithCachedTypeInfo<ty::Binder<'tcx, PredicateKind<'tcx>>>>,
     clauses: InternedSet<'tcx, ListWithCachedTypeInfo<Clause<'tcx>>>,
-    projs: InternedSet<'tcx, List<ProjectionKind>>,
+    projs: InternedSet<'tcx, List<ProjectionKind<'tcx>>>,
     place_elems: InternedSet<'tcx, List<PlaceElem<'tcx>>>,
     const_: InternedSet<'tcx, WithCachedTypeInfo<ty::ConstKind<'tcx>>>,
     pat: InternedSet<'tcx, PatternKind<'tcx>>,
@@ -1977,8 +1977,6 @@ macro_rules! nop_list_lift {
 nop_lift! { type_; Ty<'a> => Ty<'tcx> }
 nop_lift! { pat; Pattern<'a> => Pattern<'tcx> }
 nop_lift! { const_allocation; ConstAllocation<'a> => ConstAllocation<'tcx> }
-nop_lift! { predicate; Predicate<'a> => Predicate<'tcx> }
-nop_lift! { predicate; Clause<'a> => Clause<'tcx> }
 nop_lift! { layout; Layout<'a> => Layout<'tcx> }
 nop_lift! { valtree; ValTree<'a> => ValTree<'tcx> }
 
@@ -2003,6 +2001,21 @@ impl<'a, 'tcx> Lift<TyCtxt<'tcx>> for Interned<'a, WithCachedTypeInfo<ConstKind<
         assert!(tcx.interners.const_.contains_pointer_to(&InternedInSet(&*self.0)));
         // SAFETY: we just checked that `self` is interned in this `TyCtxt`, so
         // its pointee is valid for the entire lifetime of the target `TyCtxt`.
+        unsafe { mem::transmute(self) }
+    }
+}
+
+impl<'a, 'tcx> Lift<TyCtxt<'tcx>>
+    for Interned<'a, WithCachedTypeInfo<ty::Binder<'a, ty::PredicateKind<'a>>>>
+{
+    type Lifted = Interned<'tcx, WithCachedTypeInfo<ty::Binder<'tcx, ty::PredicateKind<'tcx>>>>;
+
+    #[track_caller]
+    fn lift_to_interner(self, tcx: TyCtxt<'tcx>) -> Self::Lifted {
+        assert!(tcx.interners.predicate.contains_pointer_to(&InternedInSet(&*self.0)));
+
+        // SAFETY: we just checked that the predicate is interned in this `TyCtxt`,
+        // so it is valid for the lifetime of the target context.
         unsafe { mem::transmute(self) }
     }
 }
@@ -2299,7 +2312,7 @@ slice_interners!(
     type_lists: pub mk_type_list(Ty<'tcx>),
     canonical_var_kinds: pub mk_canonical_var_kinds(CanonicalVarKind<'tcx>),
     poly_existential_predicates: intern_poly_existential_predicates(PolyExistentialPredicate<'tcx>),
-    projs: pub mk_projs(ProjectionKind),
+    projs: pub mk_projs(ProjectionKind<'tcx>),
     place_elems: pub mk_place_elems(PlaceElem<'tcx>),
     bound_variable_kinds: pub mk_bound_variable_kinds(ty::BoundVariableKind<'tcx>),
     fields: pub mk_fields(FieldIdx),
@@ -2610,27 +2623,49 @@ impl<'tcx> TyCtxt<'tcx> {
         if cfg!(debug_assertions) {
             let base_ty = Ty::new_adt(self, base_def, base_args);
 
-            let ty::Tuple(fields) = fields.kind() else {
-                bug!("incompatible encoded viewed fields type: {fields:?}");
+            let mut idxs = fields
+                .encoded_field_set(self)
+                .map(|field| {
+                    assert!(field.variant.is_none(), "view types don't exist on enums");
+                    let ident = field.name;
+                    let ty = field.ty;
+                    assert_eq!(
+                        field.base, base_ty,
+                        "viewed field `{ty}{ident}` does not refer to the base type: {base_ty}",
+                    );
+                    field
+                })
+                .collect::<Vec<_>>();
+
+            let pretty_field_names = |idxs: Vec<FieldInfo<_>>| {
+                fmt::from_fn(move |f| {
+                    let pretty_fields = idxs
+                        .iter()
+                        .map(|field| {
+                            fmt::from_fn(|f| {
+                                let FieldInfo { base, name, field_idx, .. } = field;
+                                write!(f, "{base}.{name} (field {field_idx:?})",)
+                            })
+                        })
+                        .collect::<Vec<_>>();
+                    write!(f, "{pretty_fields:?}")
+                })
             };
 
-            for field in fields {
-                let frt_args = match field.kind() {
-                    ty::Adt(def, args)
-                        if def.flags().contains(ty::AdtFlags::IS_FIELD_REPRESENTING_TYPE) =>
-                    {
-                        args
-                    }
-                    _ => bug!("malformed encoded viewed field type: {field:?}"),
-                };
-
-                let referred_ty = frt_args[0].as_type().expect("first FRT arg is type");
-
-                assert_eq!(
-                    referred_ty, base_ty,
-                    "viewed field ({referred_ty:?}) does not refer to the base type ({base_ty:?})"
-                );
-            }
+            assert!(
+                idxs.is_sorted_by_key(|f| f.field_idx),
+                "encoded field set is not sorted by field index: `{}`",
+                pretty_field_names(idxs),
+            );
+            let pre_dedup_len = idxs.len();
+            idxs.dedup_by_key(|f| f.field_idx);
+            let post_dedup_len = idxs.len();
+            assert_eq!(
+                pre_dedup_len,
+                post_dedup_len,
+                "encoded field set has duplicates: `{}`",
+                pretty_field_names(idxs),
+            );
         }
     }
 
@@ -3058,7 +3093,7 @@ impl<'tcx> TyCtxt<'tcx> {
 
     pub fn named_bound_var(self, id: HirId) -> Option<resolve_bound_vars::ResolvedArg> {
         debug!(?id, "named_region");
-        self.named_variable_map(id.owner).get(&id.local_id).cloned()
+        self.named_variable_map(id.owner).get(&id.local_id).copied()
     }
 
     pub fn is_late_bound(self, id: HirId) -> bool {
@@ -3067,10 +3102,8 @@ impl<'tcx> TyCtxt<'tcx> {
 
     pub fn late_bound_vars(self, id: HirId) -> &'tcx List<ty::BoundVariableKind<'tcx>> {
         self.mk_bound_variable_kinds(
-            &self
-                .late_bound_vars_map(id.owner)
+            self.late_bound_vars_map(id.owner)
                 .get(&id.local_id)
-                .cloned()
                 .unwrap_or_else(|| bug!("No bound vars found for {}", self.hir_id_to_string(id))),
         )
     }
@@ -3217,8 +3250,22 @@ impl<'tcx> TyCtxt<'tcx> {
         self.next_trait_solver_globally()
     }
 
-    pub fn assumptions_on_binders(self) -> bool {
-        self.sess.opts.unstable_opts.assumptions_on_binders
+    /// Whether any `-Zassumptions-on-binders` mode is enabled. Use this to gate
+    /// the shared machinery, e.g. tracking region constraints in the solver.
+    pub fn assumptions_on_binders_any(self) -> bool {
+        self.sess.opts.unstable_opts.assumptions_on_binders.any_is_enabled()
+    }
+
+    /// Whether the full `-Zassumptions-on-binders` mode is enabled, deducing
+    /// assumptions from every binder.
+    pub fn assumptions_on_binders_full(self) -> bool {
+        self.sess.opts.unstable_opts.assumptions_on_binders.is_full()
+    }
+
+    /// Whether `-Zassumptions-on-binders=min_coroutines` is enabled, deducing
+    /// assumptions only from coroutine-witness binders.
+    pub fn assumptions_on_binders_min_coroutines(self) -> bool {
+        self.sess.opts.unstable_opts.assumptions_on_binders.is_min_coroutines()
     }
 
     pub fn is_impl_trait_in_trait(self, def_id: DefId) -> bool {

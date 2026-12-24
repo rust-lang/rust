@@ -911,6 +911,10 @@ impl CommandLineStep for Cargo {
         builder.std(self.build_compiler, builder.host_target);
         builder.std(self.build_compiler, self.target);
 
+        let extra_features = match builder.allocator(self.target) {
+            Allocator::System => vec![],
+            Allocator::Jemalloc => vec!["jemalloc".to_string()],
+        };
         builder.ensure(ToolBuild {
             build_compiler: self.build_compiler,
             target: self.target,
@@ -918,7 +922,7 @@ impl CommandLineStep for Cargo {
             mode: Mode::ToolTarget,
             path: "src/tools/cargo",
             source_type: SourceType::Submodule,
-            extra_features: Vec::new(),
+            extra_features,
             // Cargo is compilable with a stable compiler, but since we run in bootstrap,
             // with RUSTC_BOOTSTRAP being set, some "clever" build scripts enable specialization
             // based on this, which breaks stuff. We thus have to explicitly allow these features

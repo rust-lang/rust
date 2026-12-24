@@ -27,7 +27,7 @@ impl<T> ExpectedFound<T> {
     cfg_attr(not(bootstrap), lint::pass_by_value)
 )]
 pub enum TypeError<I: Interner> {
-    Mismatch,
+    Misc,
     PolarityMismatch(#[type_visitable(ignore)] ExpectedFound<ty::ClausePolarity>),
     SafetyMismatch(#[type_visitable(ignore)] ExpectedFound<I::Safety>),
     AbiMismatch(#[type_visitable(ignore)] ExpectedFound<ExternAbi>),
@@ -52,7 +52,7 @@ pub enum TypeError<I: Interner> {
     /// type).
     CyclicTy(I::Ty),
     CyclicConst(Const<I>),
-    ProjectionMismatched(ExpectedFound<ty::AliasTermKind<I>>),
+    ProjectionMismatch(ExpectedFound<ty::AliasTermKind<I>>),
     ExistentialMismatch(ExpectedFound<I::BoundExistentialPredicates>),
     ConstMismatch(ExpectedFound<Const<I>>),
 
@@ -79,7 +79,7 @@ impl<I: Interner> TypeError<I> {
     pub fn must_include_note(self) -> bool {
         use self::TypeError::*;
         match self {
-            CyclicTy(_) | CyclicConst(_) | SafetyMismatch(_) | PolarityMismatch(_) | Mismatch
+            CyclicTy(_) | CyclicConst(_) | SafetyMismatch(_) | PolarityMismatch(_) | Misc
             | AbiMismatch(_) | ArraySize(_) | ArgumentSorts(..) | Sorts(_)
             | VariadicMismatch(_) | SplatMismatch(_) | TargetFeatureCast(_) => false,
 
@@ -91,7 +91,7 @@ impl<I: Interner> TypeError<I> {
             | RegionsInsufficientlyPolymorphic(..)
             | RegionsPlaceholderMismatch
             | Traits(_)
-            | ProjectionMismatched(_)
+            | ProjectionMismatch(_)
             | ExistentialMismatch(_)
             | ConstMismatch(_)
             | ForceInlineCast

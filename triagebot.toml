@@ -25,7 +25,6 @@ allow-unauthenticated = [
     "-Z*",
     "beta-nominated",
     "CI-spurious-*",
-    "const-hack",
     "llm-assisted",
     "llvm-*",
     "needs-fcp",
@@ -35,7 +34,6 @@ allow-unauthenticated = [
     "regression-*",
     "rla-*",
     "perf-*",
-    "AsyncAwait-OnDeck",
     "needs-triage",
     "has-merge-commits",
 ]
@@ -424,6 +422,11 @@ exclude_labels = [
 [autolabel."A-libtest"]
 trigger_files = [
     "library/test",
+]
+
+[autolabel."A-proc-macros"]
+trigger_files = [
+    "library/proc_macro",
 ]
 
 [autolabel."A-allocators"]

@@ -83,3 +83,5 @@ fn main() {
     assert_eq!(search_with_dummy((true, false)), 5);
     assert_eq!(search_with_dummy((true, true)), 7);
 }
+
+//@ reference: patterns.behavior.nested-or-patterns

@@ -177,7 +177,7 @@ struct PerOwnerLoweringState<'a, 'hir> {
     trait_map: ItemLocalMap<&'hir [TraitCandidate<'hir>]>,
     delayed_lints: Vec<DelayedLint>,
     /// Collect items that were created by lowering the current owner.
-    children: LocalDefIdMap<hir::MaybeOwner<'hir>>,
+    children: LocalDefIdMap<HirId>,
 
     // -- Transient --
     impl_trait_defs: Vec<hir::GenericParam<'hir>>,
@@ -773,7 +773,7 @@ fn lower_to_hir(tcx: TyCtxt<'_>, def_id: LocalDefId) -> hir::MaybeOwner<'_> {
         // OR
         // The item existed in the AST, but is not a HIR owner.
         // Fetch the correct information from its parent.
-        return fallback_to_ancestor();
+        return hir::MaybeOwner::NonOwner(fallback_to_ancestor());
     };
 
     fn with_lctx<'hir>(
@@ -941,7 +941,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
         let hir_id = HirId { owner, local_id };
 
         if let Some(def_id) = self.opt_local_def_id(ast_node_id) {
-            self.curr_owner.children.insert(def_id, hir::MaybeOwner::NonOwner(hir_id));
+            self.curr_owner.children.insert(def_id, hir_id);
         }
 
         if let Some(traits) = self.curr_owner.owner.trait_map.get(&ast_node_id) {
@@ -1090,17 +1090,9 @@ impl<'hir> LoweringContext<'_, 'hir> {
         kind: MissingLifetimeKind,
         source: hir::GenericParamSource,
     ) -> hir::GenericParam<'hir> {
-        // Late resolution delegates to us the creation of the `LocalDefId`.
-        let _def_id = self.create_def(
-            node_id,
-            Some(kw::UnderscoreLifetime),
-            DefKind::LifetimeParam,
-            ident.span,
-        );
-        debug!(?_def_id);
-
         let hir_id = self.lower_node_id(node_id);
         let def_id = self.local_def_id(node_id);
+
         hir::GenericParam {
             hir_id,
             def_id,
@@ -1961,12 +1953,12 @@ impl<'hir> LoweringContext<'_, 'hir> {
         ))
     }
 
-    fn lower_fn_params(&mut self, decl: &FnDecl) -> &'hir [hir::Param<'hir>] {
+    fn lower_bodyless_fn_params(&mut self, decl: &FnDecl) -> &'hir [hir::Param<'hir>] {
         self.arena.alloc_from_iter(
             decl.inputs
                 .iter()
                 .filter(|param| !param.is_const_param())
-                .map(|param| self.lower_param(param)),
+                .map(|param| self.lower_param(param, true)),
         )
     }
 
@@ -2008,6 +2000,16 @@ impl<'hir> LoweringContext<'_, 'hir> {
         } else {
             decl.inputs.len()
         };
+
+        if splatted.is_some()
+            && let Some(const_param) = decl.inputs.iter().find(|param| param.is_const_param())
+        {
+            self.dcx().span_delayed_bug(
+                const_param.span,
+                "`#[rustc_splat]` with a const param should have been rejected",
+            );
+            splatted = None;
+        }
 
         let inputs = decl.inputs.iter().enumerate().take(input_count);
         // Function argument const params are moved from `inputs` into the function's
@@ -2328,10 +2330,9 @@ impl<'hir> LoweringContext<'_, 'hir> {
         let res = if let Some(res) = self.curr_owner.owner.get_lifetime_res(id) {
             match res {
                 LifetimeRes::Param { param, .. } => hir::LifetimeKind::Param(param),
-                LifetimeRes::Fresh { param, .. } => {
+                LifetimeRes::Fresh { def_id, .. } => {
                     assert_eq!(ident.name, kw::UnderscoreLifetime);
-                    let param = self.local_def_id(param);
-                    hir::LifetimeKind::Param(param)
+                    hir::LifetimeKind::Param(def_id)
                 }
                 LifetimeRes::Infer => {
                     assert_eq!(ident.name, kw::UnderscoreLifetime);
@@ -2820,13 +2821,12 @@ impl<'hir> LoweringContext<'_, 'hir> {
         res: Option<Res<NodeId>>,
         context: DirectConstArgContext,
     ) -> Result<(), UnrepresentableConstArgError> {
-        if context.contains(DirectConstArgContext::PATH_ANY) {
-            Ok(())
-        } else if context.contains(DirectConstArgContext::PATH_CONST_CTOR)
-            && matches!(res, Some(Res::Def(DefKind::Ctor(_, CtorKind::Const), _)))
-        {
+        let is_const_ctor = matches!(res, Some(Res::Def(DefKind::Ctor(_, CtorKind::Const), _)));
+        if context.contains(DirectConstArgContext::PATH_CONST_CTOR) && is_const_ctor {
             // FIXME(gca_adts): This check is incomplete. Type-relative paths and other complicating
             // factors make things very difficult - e.g. `<Option<T>>::None`
+            Ok(())
+        } else if context.contains(DirectConstArgContext::PATH_ANY) && !is_const_ctor {
             Ok(())
         } else if context.contains(DirectConstArgContext::PATH_PLAIN_PARAM)
             && qself.is_none()

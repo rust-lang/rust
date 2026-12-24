@@ -91,6 +91,12 @@ raw  { \n
 
     println!("{x=}");
     //~^ ERROR invalid format string: python's f-string debug `=` is not supported in rust, use `dbg(x)` instead
+    println!("{x!r:>10}");
+    //~^ ERROR invalid format string: python's `!r` conversion is not supported in rust format strings
+    println!("{x!}");
+    //~^ ERROR invalid format string: expected `}`, found `!`
+    println!("{x!a}");
+    //~^ ERROR invalid format string: expected `}`, found `!`
 
     println!(
         "fn main() {\n\

@@ -24,3 +24,5 @@ pub fn main() {
     assert_eq!(f.x, 11);
     assert_eq!(f.y, 1);
 }
+
+//@ reference: patterns.struct.binding-shorthand

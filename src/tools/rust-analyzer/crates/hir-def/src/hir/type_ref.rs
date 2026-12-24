@@ -93,8 +93,10 @@ pub struct TraitRef {
 }
 
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
+/// A fn pointer.
 pub struct FnType {
     pub binder: Option<Box<[Name]>>,
+    /// Last element is the return type.
     pub params: Box<[(Option<Name>, TypeRefId)]>,
     pub is_varargs: bool,
     pub is_unsafe: bool,
@@ -135,7 +137,6 @@ pub enum TypeRef {
     Reference(Box<RefType>),
     Array(ArrayType),
     Slice(TypeRefId),
-    /// A fn pointer. Last element of the vector is the return type.
     Fn(Box<FnType>),
     ImplTrait(ThinVec<TypeBound>),
     DynTrait(ThinVec<TypeBound>),

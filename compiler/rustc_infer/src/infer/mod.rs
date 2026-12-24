@@ -17,6 +17,7 @@ use rustc_data_structures::snapshot_vec as sv;
 use rustc_data_structures::undo_log::{Rollback, UndoLogs};
 use rustc_data_structures::unify::{self as ut, UnifyKey, UnifyValue};
 use rustc_errors::{DiagCtxtHandle, ErrorGuaranteed};
+use rustc_hir::def::Namespace;
 use rustc_hir::def_id::{DefId, LocalDefId};
 use rustc_hir::{self as hir, HirId};
 use rustc_index::IndexVec;
@@ -33,7 +34,7 @@ use rustc_middle::ty::{
     Term, Ty, TyCtxt, TyVid, TypeFoldable, TypeFolder, TypeSuperFoldable, TypeVisitable,
     TypeVisitableExt, TypingEnv, TypingMode, fold_regions,
 };
-use rustc_span::{DUMMY_SP, Span, Symbol, bug};
+use rustc_span::{DUMMY_SP, Ident, Span, Symbol, bug};
 use rustc_type_ir::MayBeErased;
 use snapshot::undo_log::InferCtxtUndoLogs;
 use tracing::{debug, instrument};
@@ -121,7 +122,7 @@ pub struct InferCtxtInner<'tcx> {
     /// Map from floating variable to the origin span it came from, and the HirId that should be
     /// used to lint at that location. This is only used for the FCW for the fallback to `f32`,
     /// so can be removed once the `f32` fallback is removed.
-    float_origin_origin_storage: IndexVec<FloatVid, FloatVariableOrigin>,
+    float_origin_storage: IndexVec<FloatVid, FloatVariableOrigin>,
 
     /// Tracks the set of region variables and the constraints between them.
     ///
@@ -167,7 +168,7 @@ pub struct InferCtxtInner<'tcx> {
 }
 
 impl<'tcx> InferCtxtInner<'tcx> {
-    fn new() -> InferCtxtInner<'tcx> {
+    fn new(tcx: TyCtxt<'tcx>) -> InferCtxtInner<'tcx> {
         InferCtxtInner {
             undo_log: InferCtxtUndoLogs::default(),
 
@@ -176,8 +177,8 @@ impl<'tcx> InferCtxtInner<'tcx> {
             const_unification_storage: Default::default(),
             int_unification_storage: Default::default(),
             float_unification_storage: Default::default(),
-            float_origin_origin_storage: Default::default(),
-            region_constraint_storage: Some(Default::default()),
+            float_origin_storage: Default::default(),
+            region_constraint_storage: Some(RegionConstraintStorage::new(tcx)),
             type_outlives_constraints: Default::default(),
             region_assumptions: Default::default(),
             hir_typeck_potentially_region_dependent_goals: Default::default(),
@@ -678,7 +679,7 @@ impl<'tcx> InferCtxtBuilder<'tcx> {
             considering_regions,
             in_hir_typeck,
             skip_leak_check,
-            inner: RefCell::new(InferCtxtInner::new()),
+            inner: RefCell::new(InferCtxtInner::new(tcx)),
             lexical_region_resolutions: RefCell::new(None),
             selection_cache: Default::default(),
             evaluation_cache: Default::default(),
@@ -715,6 +716,15 @@ impl<'tcx> InferOk<'tcx, ()> {
 }
 
 impl<'tcx> InferCtxt<'tcx> {
+    /// Finds item with name `item_ident` defined in impl/trait `def_id`
+    /// and return it, or `None`, if no such item was defined there.
+    pub fn associated_value(&self, def_id: DefId, item_ident: Ident) -> Option<ty::AssocItem> {
+        self.tcx
+            .associated_items(def_id)
+            .find_by_ident_and_namespace(self.tcx, item_ident, Namespace::ValueNS, def_id)
+            .copied()
+    }
+
     pub fn dcx(&self) -> DiagCtxtHandle<'_> {
         self.tcx.dcx().into_taintable(&self.tainted_by_errors)
     }
@@ -764,7 +774,7 @@ impl<'tcx> InferCtxt<'tcx> {
     ///
     /// No attempt is made to resolve `vid` to its root variable.
     pub fn float_var_origin(&self, vid: FloatVid) -> FloatVariableOrigin {
-        self.inner.borrow_mut().float_origin_origin_storage[vid]
+        self.inner.borrow_mut().float_origin_storage[vid]
     }
 
     /// Returns the origin of the const variable identified by `vid`
@@ -955,7 +965,7 @@ impl<'tcx> InferCtxt<'tcx> {
         let mut inner = self.inner.borrow_mut();
         let next_float_var_id = inner.float_unification_table().new_key(ty::FloatVarValue::Unknown);
         let origin = FloatVariableOrigin { span, lint_id };
-        let span_index = inner.float_origin_origin_storage.push(origin);
+        let span_index = inner.float_origin_storage.push(origin);
         debug_assert_eq!(next_float_var_id, span_index);
         Ty::new_float_var(self.tcx, next_float_var_id)
     }

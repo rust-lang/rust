@@ -131,3 +131,5 @@ fn main() {
         | &Tri::C(Ok(mut x) | Err(mut x)) => drop::<u8>(x),
     }
 }
+
+//@ reference: patterns.ident.binding.default-mode

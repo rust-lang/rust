@@ -12,3 +12,6 @@ fn main() {
         _ => {}
     }
 }
+
+//@ reference: patterns.refutable
+//@ reference: patterns.wildcard.refutable

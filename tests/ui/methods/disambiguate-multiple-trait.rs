@@ -3,21 +3,29 @@
 trait A {
     type Type = ();
     const CONST: usize = 1; //~ NOTE candidate #1
+    //~^ NOTE: the associated item is provided by the trait here
     fn foo(&self) {} //~ NOTE candidate #1
+    //~^ NOTE: the associated item is provided by the trait here
 }
 
 trait B {
     type Type = ();
     const CONST: usize = 2; //~ NOTE candidate #2
+    //~^ NOTE: the associated item is provided by the trait here
     fn foo(&self) {} //~ NOTE candidate #2
+    //~^ NOTE: the associated item is provided by the trait here
 }
 
 #[derive(Debug)]
 struct S;
 
 impl<T: std::fmt::Debug> A for T {}
+//~^ NOTE: the trait is implemented for the type here
+//~| NOTE: the trait is implemented for the type here
 
 impl<T: std::fmt::Debug> B for T {}
+//~^ NOTE: the trait is implemented for the type here
+//~| NOTE: the trait is implemented for the type here
 
 fn main() {
     let s = S;

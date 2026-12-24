@@ -3,6 +3,11 @@
 
 #![crate_type = "lib"]
 
+// CHECK: @NESTED_MUT = {{.*}}global {{.*}}ptr [[NESTED:@[^, ]+]]
+// CHECK: [[NESTED]] = {{.*}}global {{.*}}c"\01\02\03"
+#[no_mangle]
+pub static mut NESTED_MUT: &mut [u8] = &mut [1, 2, 3];
+
 // CHECK: define void @test_cfi
 // CHECK-SAME: !type
 // CHECK-NOT: trap

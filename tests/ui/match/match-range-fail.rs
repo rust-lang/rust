@@ -20,3 +20,6 @@ fn main() {
     };
     //~^^^ ERROR mismatched types
 }
+
+//@ reference: patterns.range.bound
+//@ reference: patterns.range.type

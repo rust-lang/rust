@@ -1,7 +1,7 @@
 use tracing::{debug, instrument};
 
 use self::combine::{PredicateEmittingRelation, super_combine_consts, super_combine_tys};
-use crate::region_constraint::{LeafRegionConstraint, NoSpan, RegionConstraint};
+use crate::predicates::Predicate;
 use crate::relate::combine::combine_ty_args;
 pub use crate::relate::*;
 use crate::solve::{Goal, VisibleForLeakCheck};
@@ -15,10 +15,7 @@ pub trait RelateExt: InferCtxtLike {
         variance: ty::Variance,
         rhs: T,
         span: <Self::Interner as Interner>::Span,
-    ) -> Result<
-        Vec<Goal<Self::Interner, <Self::Interner as Interner>::Predicate>>,
-        TypeError<Self::Interner>,
-    >;
+    ) -> Result<Vec<Goal<Self::Interner, Predicate<Self::Interner>>>, TypeError<Self::Interner>>;
 }
 
 impl<Infcx: InferCtxtLike> RelateExt for Infcx {
@@ -29,10 +26,8 @@ impl<Infcx: InferCtxtLike> RelateExt for Infcx {
         variance: ty::Variance,
         rhs: T,
         span: <Self::Interner as Interner>::Span,
-    ) -> Result<
-        Vec<Goal<Self::Interner, <Self::Interner as Interner>::Predicate>>,
-        TypeError<Self::Interner>,
-    > {
+    ) -> Result<Vec<Goal<Self::Interner, Predicate<Self::Interner>>>, TypeError<Self::Interner>>
+    {
         let mut relate = SolverRelating::new(self, variance, param_env, span);
         relate.relate(lhs, rhs)?;
         Ok(relate.goals)
@@ -47,7 +42,7 @@ pub struct SolverRelating<'infcx, Infcx, I: Interner> {
     span: I::Span,
     // Mutable fields.
     ambient_variance: ty::Variance,
-    goals: Vec<Goal<I, I::Predicate>>,
+    goals: Vec<Goal<I, Predicate<I>>>,
 }
 
 impl<'infcx, Infcx, I> SolverRelating<'infcx, Infcx, I>
@@ -203,54 +198,14 @@ where
 
     #[instrument(skip(self), level = "trace")]
     fn regions(&mut self, a: Region<I>, b: Region<I>) -> RelateResult<I, Region<I>> {
-        if self.cx().assumptions_on_binders() {
-            let region_outlives = |a, b| {
-                RegionConstraint::new_leaf(LeafRegionConstraint::RegionOutlives(a, b), NoSpan)
-            };
-
-            match self.ambient_variance {
-                ty::Bivariant => {
-                    unreachable!("Expected bivariance to be handled in relate_with_variance")
-                }
-                _ if a == b => return Ok(a),
-                ty::Covariant => self.infcx.register_solver_region_constraint(
-                    region_outlives(a, b),
-                    VisibleForLeakCheck::Yes,
-                    self.span,
-                ),
-                ty::Contravariant => self.infcx.register_solver_region_constraint(
-                    region_outlives(b, a),
-                    VisibleForLeakCheck::Yes,
-                    self.span,
-                ),
-                ty::Invariant => {
-                    self.infcx.equate_regions(a, b, VisibleForLeakCheck::Yes, self.span);
-                    self.infcx.register_solver_region_constraint(
-                        region_outlives(a, b),
-                        VisibleForLeakCheck::Yes,
-                        self.span,
-                    );
-                    self.infcx.register_solver_region_constraint(
-                        region_outlives(b, a),
-                        VisibleForLeakCheck::Yes,
-                        self.span,
-                    );
-                }
-            }
-        } else {
-            match self.ambient_variance {
-                // Subtype(&'a u8, &'b u8) => Outlives('a: 'b) => SubRegion('b, 'a)
-                ty::Covariant => self.infcx.sub_regions(b, a, VisibleForLeakCheck::Yes, self.span),
-                // Suptype(&'a u8, &'b u8) => Outlives('b: 'a) => SubRegion('a, 'b)
-                ty::Contravariant => {
-                    self.infcx.sub_regions(a, b, VisibleForLeakCheck::Yes, self.span)
-                }
-                ty::Invariant => {
-                    self.infcx.equate_regions(a, b, VisibleForLeakCheck::Yes, self.span)
-                }
-                ty::Bivariant => {
-                    unreachable!("Expected bivariance to be handled in relate_with_variance")
-                }
+        match self.ambient_variance {
+            // Subtype(&'a u8, &'b u8) => Outlives('a: 'b) => SubRegion('b, 'a)
+            ty::Covariant => self.infcx.sub_regions(b, a, VisibleForLeakCheck::Yes, self.span),
+            // Suptype(&'a u8, &'b u8) => Outlives('b: 'a) => SubRegion('a, 'b)
+            ty::Contravariant => self.infcx.sub_regions(a, b, VisibleForLeakCheck::Yes, self.span),
+            ty::Invariant => self.infcx.equate_regions(a, b, VisibleForLeakCheck::Yes, self.span),
+            ty::Bivariant => {
+                unreachable!("Expected bivariance to be handled in relate_with_variance")
             }
         }
 
@@ -357,14 +312,14 @@ where
 
     fn register_predicates(
         &mut self,
-        obligations: impl IntoIterator<Item: ty::Upcast<I, I::Predicate>>,
+        obligations: impl IntoIterator<Item: ty::Upcast<I, Predicate<I>>>,
     ) {
         self.goals.extend(
             obligations.into_iter().map(|pred| Goal::new(self.infcx.cx(), self.param_env, pred)),
         );
     }
 
-    fn register_goals(&mut self, obligations: impl IntoIterator<Item = Goal<I, I::Predicate>>) {
+    fn register_goals(&mut self, obligations: impl IntoIterator<Item = Goal<I, Predicate<I>>>) {
         self.goals.extend(obligations);
     }
 }

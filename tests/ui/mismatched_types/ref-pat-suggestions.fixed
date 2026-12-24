@@ -35,3 +35,5 @@ fn main() {
         }
     }
 }
+
+//@ reference: patterns.ref.mut

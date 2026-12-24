@@ -264,7 +264,7 @@ impl<'tcx> AutoTraitFinder<'tcx> {
         let tcx = self.tcx;
 
         let mut disqualifying_impl = None;
-        tcx.for_each_relevant_impl(trait_did, ty, |impl_def_id| {
+        tcx.for_each_impl_reject_via_simplified_self_ty(trait_did, ty, |impl_def_id| {
             disqualifying_impl = Some(impl_def_id);
         });
         if let Some(impl_def_id) = disqualifying_impl {
@@ -341,7 +341,7 @@ impl<'tcx> AutoTraitFinder<'tcx> {
             // If the type has any explicit impl for the trait, we just add a
             // `where {type}: Trait` bound instead of recursing into its nested fields.
             let mut has_disqualifying_impl = false;
-            tcx.for_each_relevant_impl(trait_did, ty, |_| {
+            tcx.for_each_impl_reject_via_simplified_self_ty(trait_did, ty, |_| {
                 has_disqualifying_impl = true;
             });
             if has_disqualifying_impl {

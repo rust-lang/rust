@@ -1,18 +1,18 @@
 //! Everything related to checking the signature of shim invocations.
 
-use rustc_abi::ExternAbi;
+use rustc_abi::{ExternAbi, Signedness};
 use rustc_middle::ty::{Binder, FnSig, FnSigKind, Ty};
 use rustc_span::Symbol;
 use rustc_target::callconv::FnAbi;
 
+use crate::shims::ShimCall;
 use crate::*;
 
 /// Describes the expected signature of a shim.
-pub struct ShimSig<'tcx, const ARGS: usize> {
+pub struct ShimSig<'tcx, const ARGS: usize, const VARIADIC: bool> {
     pub abi: ExternAbi,
     pub args: [Ty<'tcx>; ARGS],
     pub ret: Ty<'tcx>,
-    pub c_variadic: bool,
 }
 
 /// Construct a `ShimSig` with convenient syntax:
@@ -29,26 +29,40 @@ pub struct ShimSig<'tcx, const ARGS: usize> {
 #[macro_export]
 macro_rules! shim_sig {
     (extern $abi:literal fn($($args:tt)*) -> $($ret:tt)*) => {
-        |ecx| {
-            let (args, c_variadic) = shim_sig_args_sep!(ecx, [$($args)*]);
-            $crate::shims::sig::ShimSig {
+        shim_sig_args_sep! {
+            ecx: ecx,
+            args: [$($args)*],
+            callback: shim_sig!(@sig_resolved [$abi] [$($ret)*]),
+        }
+    };
+    (@sig_resolved [$abi:literal] [$($ret:tt)*] [$ecx:ident] $args:tt [$variadic:tt]) => {
+        |$ecx| {
+            $crate::shims::sig::ShimSig::<'_, _, $variadic> {
                 abi: std::str::FromStr::from_str($abi).expect("incorrect abi specified"),
-                args,
-                ret: shim_sig_arg!(ecx, $($ret)*),
-                c_variadic,
+                args: $args,
+                ret: shim_sig_arg!($ecx, $($ret)*),
             }
         }
     };
 }
 
 /// Computes a list of types for varargs, using the same syntax as `shim_sig!`.
+/// Must end in `...`, since there can always be more variadic arguments.
 #[macro_export]
 macro_rules! shim_varargs {
+    // Have to put this branch first as the normal "entry" branch below would otherwise
+    // cover all possible invocations.
+    (@sig_resolved [$ecx:ident] $args:tt [$variadic:tt]) => {
+        |$ecx| {
+            const _: () = assert!($variadic, "`shim_varargs!` requires variadic argument list");
+            $args
+        }
+    };
     ($($args:tt)*) => {
-        |ecx| {
-            let (args, c_variadic) = shim_sig_args_sep!(ecx, [$($args)*]);
-            assert!(!c_variadic); // don't accept `...` here
-            args
+        shim_sig_args_sep! {
+            ecx: ecx,
+            args: [$($args)*],
+            callback: shim_varargs!(@sig_resolved),
         }
     };
 }
@@ -56,19 +70,22 @@ macro_rules! shim_varargs {
 /// Helper for `shim_sig!`.
 ///
 /// Groups tokens into comma-separated chunks and calls the provided macro on them.
-/// Returns a list of types and a boolean indicating whether there was a trailing `...`.
 ///
 /// # Examples
 ///
 /// ```ignore
-/// shim_sig_args_sep!(ecx, [*_, i32, libc::off64_t]);
+/// shim_sig_args_sep! {
+///     ecx: ecx,
+///     args: [*_, i32, libc::off64_t, ...],
+///     callback: other_macro!(arg1 arg2),
+/// }
 /// // expands to:
-/// [shim_sig_arg!(*_), shim_sig_arg!(i32), shim_sig_arg!(libc::off64_t)];
+/// other_macro!(arg1 arg2 [ecx] [shim_sig_arg!(ecx, *_), shim_sig_arg!(ecx, i32), shim_sig_arg!(ecx, libc::off64_t)] [/* c_variadic */ true])
 /// ```
 #[macro_export]
 macro_rules! shim_sig_args_sep {
-    ($ecx:ident, [$($tt:tt)*]) => {
-        shim_sig_args_sep!(@ $ecx [] [] $($tt)*)
+    (ecx: $ecx:ident, args: [$($tt:tt)*], callback: $cb:ident!($($args:tt)*) $(,)?) => {
+        shim_sig_args_sep! { @iter $ecx [$cb $($args)*] [] [] $($tt)* }
     };
 
     // All below matchers form a fairly simple iterator over the input.
@@ -78,25 +95,30 @@ macro_rules! shim_sig_args_sep {
 
     // Handles `,` token - take collected type and call shim_sig_arg on it.
     // Append the result to the final output.
-    (@ $ecx:ident [$($final:tt)*] [$($collected:tt)*] , $($tt:tt)*) => {
-        shim_sig_args_sep!(@ $ecx [$($final)* shim_sig_arg!($ecx, $($collected)*), ] [] $($tt)*)
+    (@iter $ecx:ident $cb:tt [$($final:tt)*] [$($collected:tt)*] , $($tt:tt)*) => {
+        shim_sig_args_sep! { @iter $ecx $cb [$($final)* shim_sig_arg!($ecx, $($collected)*), ] [] $($tt)* }
     };
     // Handle non-comma token - append to collected type.
-    (@ $ecx:ident [$($final:tt)*] [$($collected:tt)*] $first:tt $($tt:tt)*) => {
-        shim_sig_args_sep!(@ $ecx [$($final)*] [$($collected)* $first] $($tt)*)
+    (@iter $ecx:ident $cb:tt [$($final:tt)*] [$($collected:tt)*] $first:tt $($tt:tt)*) => {
+        shim_sig_args_sep! { @iter $ecx $cb [$($final)*] [$($collected)* $first] $($tt)* }
     };
     // No more tokens, trailing `...` - emit final output, indicate ecx is variadic.
-    (@ $ecx:ident [$($final:tt)*] [...] ) => {
-        ([$($final)*], true)
+    (@iter $ecx:ident $cb:tt [$($final:tt)*] [...] ) => {
+        shim_sig_args_sep! { @emit $ecx $cb [$($final)*] true }
     };
     // No more tokens - emit final output, including final non-comma type.
-    (@ $ecx:ident [$($final:tt)*] [$($collected:tt)+] ) => {
-        ([$($final)* shim_sig_arg!($ecx, $($collected)*)], false)
+    (@iter $ecx:ident $cb:tt [$($final:tt)*] [$($collected:tt)+] ) => {
+        shim_sig_args_sep! { @emit $ecx $cb [$($final)* shim_sig_arg!($ecx, $($collected)*)] false }
     };
     // No more tokens, empty collector - emit final output.
-    (@ $ecx:ident [$($final:tt)*] [] ) => {
-        ([$($final)*], false)
+    (@iter $ecx:ident $cb:tt [$($final:tt)*] [] ) => {
+        shim_sig_args_sep! { @emit $ecx $cb [$($final)*] false }
     };
+
+    // The parsing of the arguments is finished. Invoke the callback.
+    (@emit $ecx:ident [$cb:ident $($cb_args:tt)*] [$($args:tt)*] $variadic:tt) => {
+        $cb! { $($cb_args)* [$ecx] [$($args)*] [/* variadic */ $variadic] }
+    }
 }
 
 /// Helper for `shim_sig!`.
@@ -191,16 +213,70 @@ macro_rules! shim_sig_arg {
     }
 }
 
-impl<'tcx, const ARGS: usize> ShimSig<'tcx, ARGS> {
+impl<'tcx, const ARGS: usize, const VARIADIC: bool> ShimSig<'tcx, ARGS, VARIADIC> {
     fn as_abi(&self, ecx: &MiriInterpCx<'tcx>) -> &FnAbi<'tcx, Ty<'tcx>> {
         let mut inputs_and_output = Vec::with_capacity(ARGS.strict_add(1));
         inputs_and_output.extend(&self.args);
         inputs_and_output.push(self.ret);
         let fn_sig_binder = Binder::dummy(FnSig {
             inputs_and_output: ecx.machine.tcx.mk_type_list(&inputs_and_output),
-            fn_sig_kind: FnSigKind::default().set_c_variadic(self.c_variadic).set_abi(self.abi),
+            fn_sig_kind: FnSigKind::default().set_c_variadic(VARIADIC).set_abi(self.abi),
         });
         ecx.fn_abi_of_fn_ptr(fn_sig_binder, Default::default()).unwrap()
+    }
+}
+
+impl<'tcx, 'a> ShimCall<'tcx, 'a> {
+    pub fn check_sig<const N: usize>(
+        &self,
+        ecx: &mut MiriInterpCx<'tcx>,
+        shim_sig: &ShimSig<'tcx, N, /* VARIADIC */ false>,
+    ) -> InterpResult<'tcx, ([OpTy<'tcx>; N], MPlaceTy<'tcx>)> {
+        // This is basically a copy of `ecx.check_shim_sig`, just that we also fix
+        // the layout of the destination operand.
+
+        // Compute callee ABI.
+        let callee_fn_abi = shim_sig.as_abi(ecx);
+
+        // Check everything.
+        check_shim_abi(ecx, self.link_name, callee_fn_abi, self.abi)?;
+        ecx.check_shim_symbol_clash(self.link_name)?;
+
+        // Transmute arguments.
+        let transmuted_args =
+            std::array::try_from_fn(|i| self.args[i].transmute(callee_fn_abi.args[i].layout, ecx))?;
+
+        // Transmute output destination.
+        let transmuted_dest = self.dest.transmute(callee_fn_abi.ret.layout, ecx)?;
+
+        interp_ok((transmuted_args, transmuted_dest))
+    }
+
+    pub fn check_sig_variadic<const N: usize>(
+        &self,
+        ecx: &mut MiriInterpCx<'tcx>,
+        shim_sig: &ShimSig<'tcx, N, /* VARIADIC */ true>,
+    ) -> InterpResult<'tcx, ([OpTy<'tcx>; N], Varargs<'tcx, 'a>, MPlaceTy<'tcx>)> {
+        // This is basically a copy of `ecx.check_shim_sig_variadic`, just that we also fix
+        // the layout of the destination operand.
+
+        // Compute callee ABI.
+        let callee_fn_abi = shim_sig.as_abi(ecx);
+
+        // Check everything.
+        check_shim_abi(ecx, self.link_name, callee_fn_abi, self.abi)?;
+        ecx.check_shim_symbol_clash(self.link_name)?;
+
+        let Some((fixed, var)) = self.args.split_first_chunk::<N>() else { unreachable!() };
+
+        // Transmute arguments.
+        let transmuted_args =
+            std::array::try_from_fn(|i| fixed[i].transmute(callee_fn_abi.args[i].layout, ecx))?;
+
+        // Transmute output destination.
+        let transmuted_dest = self.dest.transmute(callee_fn_abi.ret.layout, ecx)?;
+
+        interp_ok((transmuted_args, Varargs { args: var, already_gone: N }, transmuted_dest))
     }
 }
 
@@ -300,7 +376,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     /// then returns the list of arguments, transmuted to the expected (shim) types.
     fn check_shim_sig<const N: usize>(
         &self,
-        shim_sig: fn(&MiriInterpCx<'tcx>) -> ShimSig<'tcx, N>,
+        shim_sig: fn(&MiriInterpCx<'tcx>) -> ShimSig<'tcx, N, /* VARIADIC */ false>,
         // We take these as a tuple so that this takes less space on the caller side.
         (link_name, caller_fn_abi, caller_args): (Symbol, &FnAbi<'tcx, Ty<'tcx>>, &[OpTy<'tcx>]),
     ) -> InterpResult<'tcx, [OpTy<'tcx>; N]> {
@@ -308,7 +384,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         // Compute callee ABI.
         let shim_sig = shim_sig(ecx);
-        assert!(!shim_sig.c_variadic);
         let callee_fn_abi = shim_sig.as_abi(ecx);
 
         // Check everything.
@@ -327,7 +402,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     /// The fixed arguments are transmuted to the expected (shim) types.
     fn check_shim_sig_variadic<'a, const N: usize>(
         &self,
-        shim_sig: fn(&MiriInterpCx<'tcx>) -> ShimSig<'tcx, N>,
+        shim_sig: fn(&MiriInterpCx<'tcx>) -> ShimSig<'tcx, N, /* VARIADIC */ true>,
         // We take these as a tuple so that this takes less space on the caller side.
         (link_name, caller_fn_abi, caller_args): (Symbol, &FnAbi<'tcx, Ty<'tcx>>, &'a [OpTy<'tcx>]),
     ) -> InterpResult<'tcx, ([OpTy<'tcx>; N], Varargs<'tcx, 'a>)> {
@@ -335,7 +410,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         // Compute callee ABI.
         let shim_sig = shim_sig(ecx);
-        assert!(shim_sig.c_variadic);
         let callee_fn_abi = shim_sig.as_abi(ecx);
 
         // Check everything.
@@ -385,7 +459,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                         caller_ty = caller_gave.layout.ty,
                     );
                 }
-                VarArgCompatible::CastIntTo { source_is_signed } => {
+                VarArgCompatible::CastIntTo { source_signedness } => {
                     // Check that the value can be represented in the target type: when read as
                     // a signed integer, it must be non-negative.
                     let size = caller_gave.layout.size;
@@ -396,10 +470,9 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                             argument #{n} has value `{value}_{caller_ty}` which cannot be represented in expected type `{callee_expected}`",
                             n = varargs.already_gone.strict_add(n).strict_add(1),
                             caller_ty = caller_gave.layout.ty,
-                            value = if source_is_signed {
-                                scalar.to_int(size)?.to_string()
-                            } else {
-                                scalar.to_uint(size)?.to_string()
+                            value = match source_signedness {
+                                Signedness::Signed => scalar.to_int(size)?.to_string(),
+                                Signedness::Unsigned => scalar.to_uint(size)?.to_string(),
                             }
                         )
                     }

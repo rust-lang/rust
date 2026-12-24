@@ -16,3 +16,5 @@ fn main() {
     //~^ ERROR `..` patterns are not allowed here
     d;
 }
+
+//@ reference: patterns.rest.allowed-patterns

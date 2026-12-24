@@ -185,3 +185,5 @@ fn unreachable_in_binding() {
     while let Some(_) | Some(true) = bool_option {}
     //~^ ERROR unreachable
 }
+
+//@ reference: patterns.constraints.exhaustiveness-or-pattern

@@ -36,3 +36,5 @@ fn main() {
     assert_eq!(test(Some(Test::Qux)), MatchArm::Arm(1));
     assert_eq!(test(None), MatchArm::Wild);
 }
+
+//@ reference: patterns.ident.scrutinized

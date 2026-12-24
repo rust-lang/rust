@@ -1,3 +1,5 @@
+// Output ordering is different on 32-bit due to hashing differences
+//@ ignore-32bit
 #![deny(rustdoc::broken_footnote)]
 
 //! Footnote referenced [^1]. And [^2]. And [^bla].

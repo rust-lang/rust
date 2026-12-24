@@ -91,3 +91,5 @@ fn main() {
     tuple();
     tuple_struct();
 }
+
+//@ reference: patterns.rest.intro

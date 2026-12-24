@@ -1,5 +1,6 @@
+use rustc_ast::literal::LitError;
 use rustc_ast::tokenstream::TokenStream;
-use rustc_ast::{ExprKind, LitIntType, LitKind, StrStyle, UintTy, token};
+use rustc_ast::{ExprKind, LitIntType, LitKind, StrStyle, UintTy};
 use rustc_expand::base::{DummyResult, ExpandResult, ExtCtxt, MacEager, MacroExpanderResult};
 use rustc_session::diagnostics::report_lit_error;
 use rustc_span::{ErrorGuaranteed, Span};
@@ -10,7 +11,7 @@ use crate::util::get_exprs_from_tts;
 /// Emits errors for literal expressions that are invalid inside and outside of an array.
 fn invalid_type_err(
     cx: &ExtCtxt<'_>,
-    token_lit: token::Lit,
+    lit_kind: Result<LitKind, LitError>,
     span: Span,
     is_nested: bool,
 ) -> ErrorGuaranteed {
@@ -19,7 +20,7 @@ fn invalid_type_err(
     };
     let snippet = cx.sess.source_map().span_to_snippet(span).ok();
     let dcx = cx.dcx();
-    match LitKind::from_token_lit(token_lit) {
+    match lit_kind {
         Ok(LitKind::CStr(_, style)) => {
             // Avoid ambiguity in handling of terminal `NUL` by refusing to
             // concatenate C string literals as bytes.
@@ -77,7 +78,7 @@ fn invalid_type_err(
         Ok(LitKind::Int(_, _)) => dcx.emit_err(ConcatBytesNonU8 { span }),
         Ok(LitKind::ByteStr(..) | LitKind::Byte(_)) => unreachable!(),
         Ok(LitKind::Err(guar)) => guar,
-        Err(err) => report_lit_error(&cx.sess.psess, err, token_lit, span),
+        Err(err) => report_lit_error(&cx.sess.psess, err, span),
     }
 }
 
@@ -111,8 +112,8 @@ fn handle_array_element(
                         })
                     });
                 }
-                _ => {
-                    guar.get_or_insert_with(|| invalid_type_err(cx, token_lit, expr.span, true));
+                lit_kind => {
+                    guar.get_or_insert_with(|| invalid_type_err(cx, lit_kind, expr.span, true));
                 }
             };
         }
@@ -183,8 +184,8 @@ pub(crate) fn expand_concat_bytes(
                 Ok(LitKind::ByteStr(ref byte_sym, _)) => {
                     accumulator.extend_from_slice(byte_sym.as_byte_str());
                 }
-                _ => {
-                    guar.get_or_insert_with(|| invalid_type_err(cx, token_lit, e.span, false));
+                lit_kind => {
+                    guar.get_or_insert_with(|| invalid_type_err(cx, lit_kind, e.span, false));
                 }
             },
             ExprKind::IncludedBytes(byte_sym) => {

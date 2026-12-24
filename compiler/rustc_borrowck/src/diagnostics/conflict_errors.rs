@@ -1373,7 +1373,7 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
             let ty_span = self.infcx.tcx.def_span(def.did());
             let mut span: MultiSpan = ty_span.into();
             let mut derive_clone = false;
-            self.infcx.tcx.for_each_relevant_impl(
+            self.infcx.tcx.for_each_impl_reject_via_simplified_self_ty(
                 self.infcx.tcx.lang_items().clone_trait().unwrap(),
                 ty,
                 |def_id| {
@@ -2424,7 +2424,7 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
                 return;
             };
 
-            err.span_suggestion(
+            err.span_suggestion_verbose(
                 swap_call.span,
                 "use `.swap()` to swap elements at the specified indices instead",
                 format!("{obj_str}.swap({index1_str}, {index2_str})"),
@@ -3644,7 +3644,7 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
                     && tcx.is_diagnostic_item(sym::to_owned_method, def_id)
                     && let Some(to_owned_ident) = expr.method_ident()
                 {
-                    err.span_suggestion_short(
+                    err.span_suggestion_label(
                         to_owned_ident.span.shrink_to_lo(),
                         "try using `.into_owned()` if you meant to convert a `Cow<'_, T>` to an owned `T`",
                         "in",
@@ -4265,6 +4265,9 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
                         | ProjectionElem::Index(_)
                         | ProjectionElem::UnwrapUnsafeBinder(_)
                         | ProjectionElem::Wrap(_) => kind,
+
+                        // FIXME(scrabsha):
+                        ProjectionElem::View(_) => unimplemented!(),
                     },
                     place_ty.projection_ty(tcx, elem),
                 )

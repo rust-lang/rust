@@ -263,7 +263,7 @@ impl<'tcx> Instance<'tcx> {
         match self.def {
             InstanceKind::Item(def) => tcx
                 .upstream_monomorphizations_for(def)
-                .and_then(|monos| monos.get(&self.args).cloned()),
+                .and_then(|monos| monos.get(&self.args).copied()),
             InstanceKind::Shim(ShimKind::DropGlue(_, Some(_))) => {
                 tcx.upstream_drop_glue_for(self.args)
             }
@@ -308,10 +308,11 @@ impl<'tcx> InstanceKind<'tcx> {
     pub fn requires_inline(&self, tcx: TyCtxt<'tcx>) -> bool {
         use rustc_hir::definitions::DefPathData;
         match *self {
-            InstanceKind::Item(def_id) => matches!(
-                tcx.def_key(def_id).disambiguated_data.data,
-                DefPathData::Ctor | DefPathData::Closure
-            ),
+            InstanceKind::Item(def_id) => {
+                matches!(tcx.def_key(def_id).disambiguated_data.data, DefPathData::Ctor)
+                    || (matches!(tcx.def_key(def_id).disambiguated_data.data, DefPathData::Closure)
+                        && tcx.cross_crate_inlinable(def_id))
+            }
             InstanceKind::Shim(shim) => shim.requires_inline(),
             InstanceKind::Virtual(..)
             | InstanceKind::Intrinsic(..)
@@ -723,13 +724,13 @@ impl<'tcx> Instance<'tcx> {
         })
     }
 
-    pub fn expect_resolve_for_vtable(
+    pub fn resolve_for_vtable(
         tcx: TyCtxt<'tcx>,
         typing_env: ty::TypingEnv<'tcx>,
         def_id: DefId,
         args: GenericArgs<'tcx>,
         span: Span,
-    ) -> Instance<'tcx> {
+    ) -> Result<Instance<'tcx>, ErrorGuaranteed> {
         debug!("resolve_for_vtable(def_id={:?}, args={:?})", def_id, args);
         let fn_sig = tcx.fn_sig(def_id).instantiate_identity().skip_norm_wip();
         let is_vtable_shim = !fn_sig.inputs().skip_binder().is_empty()
@@ -738,10 +739,14 @@ impl<'tcx> Instance<'tcx> {
 
         if is_vtable_shim {
             debug!(" => associated item with unsizeable self: Self");
-            return Instance { def: InstanceKind::Shim(ShimKind::VTable(def_id)), args };
+            return Ok(Instance { def: InstanceKind::Shim(ShimKind::VTable(def_id)), args });
         }
 
-        let mut resolved = Instance::expect_resolve(tcx, typing_env, def_id, args, span);
+        let mut resolved = match Instance::try_resolve(tcx, typing_env, def_id, args) {
+            Ok(Some(instance)) => instance,
+            Err(guar) => return Err(guar),
+            Ok(None) => Instance::expect_resolve(tcx, typing_env, def_id, args, span),
+        };
 
         let reason = tcx.sess.is_sanitizer_kcfi_enabled().then_some(ReifyReason::Vtable);
         match resolved.def {
@@ -801,7 +806,7 @@ impl<'tcx> Instance<'tcx> {
             _ => {}
         }
 
-        resolved
+        Ok(resolved)
     }
 
     pub fn resolve_closure(

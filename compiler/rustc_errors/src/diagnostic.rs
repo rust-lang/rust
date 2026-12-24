@@ -260,7 +260,16 @@ impl DiagInner {
 
     pub(crate) fn arg(&mut self, name: impl Into<DiagArgName>, arg: impl IntoDiagArg) {
         let name = name.into();
-        let value = arg.into_diag_arg(&mut self.long_ty_path);
+        let value = if let Level::Warning(Some(
+            crate::EmissionOverride::Expected { .. } | crate::EmissionOverride::Allowed,
+        )) = self.level()
+        {
+            // Do not shorten types and save them to disk on lints that will
+            // likely not be shown to the user.
+            arg.full_string()
+        } else {
+            arg.into_diag_arg(&mut self.long_ty_path)
+        };
         // This assertion is to avoid subdiagnostics overwriting an existing diagnostic arg.
         debug_assert!(
             !self.args.contains_key(&name) || self.args.get(&name) == Some(&value),
@@ -835,6 +844,9 @@ impl<'a> Diag<'a> {
     with_fn! { with_span_suggestion,
     /// Prints out a message with a suggested edit of the code.
     ///
+    /// *WILL BE REMOVED: Every use of `span_suggestion` is to be replaced with
+    /// `span_suggestion_short`, as `span_suggestion_verbose` will replace `span_suggestion`.*
+    ///
     /// In case of short messages and a simple suggestion, rustc displays it as a label:
     ///
     /// ```text
@@ -851,6 +863,43 @@ impl<'a> Diag<'a> {
     ///
     /// See [`CodeSuggestion`] for more information.
     pub fn span_suggestion(
+        &mut self,
+        sp: Span,
+        msg: impl Into<DiagMessage>,
+        suggestion: impl ToString,
+        applicability: Applicability,
+    ) -> &mut Self {
+        self.span_suggestion_with_style(
+            sp,
+            msg,
+            suggestion,
+            applicability,
+            SuggestionStyle::ShowCode,
+        );
+        self
+    } }
+
+    with_fn! { with_span_suggestion_short,
+    /// Prints out a message with a suggested edit of the code.
+    ///
+    /// *For now, same as `span_suggestion`.*
+    ///
+    /// In case of short messages and a simple suggestion, rustc displays it as a label:
+    ///
+    /// ```text
+    /// try adding parentheses: `(tup.0).1`
+    /// ```
+    ///
+    /// The message
+    ///
+    /// * should not end in any punctuation (a `:` is added automatically)
+    /// * should not be a question (avoid language like "did you mean")
+    /// * should not contain any phrases like "the following", "as shown", etc.
+    /// * may look like "to do xyz, use" or "to do xyz, use abc"
+    /// * may contain a name of a function, variable, or type, but not whole expressions
+    ///
+    /// See [`CodeSuggestion`] for more information.
+    pub fn span_suggestion_short(
         &mut self,
         sp: Span,
         msg: impl Into<DiagMessage>,
@@ -1001,12 +1050,12 @@ impl<'a> Diag<'a> {
         self
     }
 
-    with_fn! { with_span_suggestion_short,
+    with_fn! { with_span_suggestion_label,
     /// Prints out a message with a suggested edit of the code. If the suggestion is presented
     /// inline, it will only show the message and not the suggestion.
     ///
     /// See [`CodeSuggestion`] for more information.
-    pub fn span_suggestion_short(
+    pub fn span_suggestion_label(
         &mut self,
         sp: Span,
         msg: impl Into<DiagMessage>,

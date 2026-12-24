@@ -42,10 +42,12 @@ where
             {
                 let free = free.instantiate(cx, free_alias.args);
                 let free = self.normalize(goal.param_env, free)?;
-
                 free.into()
             }
             ty::AliasTermKind::FreeConst { .. } => {
+                // It is invalid to call CTFE if the clauses do not hold. Bail if they don't.
+                self.try_evaluate_added_goals()?;
+
                 return self.evaluate_const(
                     goal.param_env,
                     free_alias,

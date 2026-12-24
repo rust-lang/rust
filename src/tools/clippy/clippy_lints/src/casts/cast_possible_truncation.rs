@@ -4,7 +4,7 @@ use clippy_utils::source::snippet;
 use clippy_utils::sugg::Sugg;
 use clippy_utils::ty::{get_discriminant_value, is_isize_or_usize};
 use clippy_utils::{expr_or_init, is_in_const_context, sym};
-use rustc_abi::IntegerType;
+use rustc_abi::{IntegerType, Signedness};
 use rustc_errors::{Applicability, Diag};
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::{BinOpKind, Expr, ExprKind};
@@ -26,13 +26,13 @@ fn get_constant_bits(cx: &LateContext<'_>, expr: &Expr<'_>) -> Option<u64> {
     constant_int(cx, expr).map(|c| u64::from(128 - c.leading_zeros()))
 }
 
-fn apply_reductions(cx: &LateContext<'_>, nbits: u64, expr: &Expr<'_>, signed: bool) -> u64 {
+fn apply_reductions(cx: &LateContext<'_>, nbits: u64, expr: &Expr<'_>, signedness: Signedness) -> u64 {
     match expr_or_init(cx, expr).kind {
-        ExprKind::Cast(inner, _) => apply_reductions(cx, nbits, inner, signed),
-        ExprKind::Block(block, _) => block.expr.map_or(nbits, |e| apply_reductions(cx, nbits, e, signed)),
+        ExprKind::Cast(inner, _) => apply_reductions(cx, nbits, inner, signedness),
+        ExprKind::Block(block, _) => block.expr.map_or(nbits, |e| apply_reductions(cx, nbits, e, signedness)),
         ExprKind::Binary(op, left, right) => match op.node {
             BinOpKind::Div => {
-                apply_reductions(cx, nbits, left, signed).saturating_sub(if signed {
+                apply_reductions(cx, nbits, left, signedness).saturating_sub(if signedness.is_signed() {
                     // let's be conservative here
                     0
                 } else {
@@ -42,18 +42,18 @@ fn apply_reductions(cx: &LateContext<'_>, nbits: u64, expr: &Expr<'_>, signed: b
             },
             BinOpKind::Rem => get_constant_bits(cx, right)
                 .unwrap_or(u64::MAX)
-                .min(apply_reductions(cx, nbits, left, signed)),
+                .min(apply_reductions(cx, nbits, left, signedness)),
             BinOpKind::BitAnd => get_constant_bits(cx, right)
                 .unwrap_or(u64::MAX)
                 .min(get_constant_bits(cx, left).unwrap_or(u64::MAX))
-                .min(apply_reductions(cx, nbits, right, signed))
-                .min(apply_reductions(cx, nbits, left, signed)),
-            BinOpKind::Shr => apply_reductions(cx, nbits, left, signed)
+                .min(apply_reductions(cx, nbits, right, signedness))
+                .min(apply_reductions(cx, nbits, left, signedness)),
+            BinOpKind::Shr => apply_reductions(cx, nbits, left, signedness)
                 .saturating_sub(constant_int(cx, right).map_or(0, |s| u64::try_from(s).unwrap_or_default())),
             _ => nbits,
         },
         ExprKind::MethodCall(method, left, [right], _) => {
-            if signed {
+            if signedness.is_signed() {
                 return nbits;
             }
             let max_bits = if method.ident.name == sym::min {
@@ -61,7 +61,7 @@ fn apply_reductions(cx: &LateContext<'_>, nbits: u64, expr: &Expr<'_>, signed: b
             } else {
                 None
             };
-            apply_reductions(cx, nbits, left, signed).min(max_bits.unwrap_or(u64::MAX))
+            apply_reductions(cx, nbits, left, signedness).min(max_bits.unwrap_or(u64::MAX))
         },
         ExprKind::MethodCall(method, _, [lo, hi], _) => {
             if method.ident.name == sym::clamp
@@ -97,7 +97,7 @@ pub(super) fn check(
                 cx,
                 utils::int_ty_to_nbits(cx.tcx, cast_from).unwrap(),
                 cast_expr,
-                cast_from.is_signed(),
+                cast_from.signedness(),
             );
 
             let (should_lint, suffix) = match (is_isize_or_usize(cast_from), is_isize_or_usize(cast_to)) {

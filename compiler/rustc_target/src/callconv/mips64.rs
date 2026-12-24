@@ -1,7 +1,7 @@
 use arrayvec::ArrayVec;
 use rustc_abi::{
     BackendRepr, CanonAbi, FieldsShape, Float, HasDataLayout, Integer, Numeric, Primitive, Reg,
-    RegKind, Size, TyAbiInterface, TyAndLayout,
+    RegKind, Signedness, Size, TyAbiInterface, TyAndLayout,
 };
 
 use crate::callconv::{
@@ -10,18 +10,16 @@ use crate::callconv::{
 
 enum NonTrivialPair<'a, Ty> {
     Single(TyAndLayout<'a, Ty>),
-    Pair(TyAndLayout<'a, Ty>, TyAndLayout<'a, Ty>),
+    OffsetPair(TyAndLayout<'a, Ty>, Size, TyAndLayout<'a, Ty>),
 }
 
 fn extend_integer_width_mips<Ty>(arg: &mut ArgAbi<'_, Ty>, bits: u64) {
     // Always sign extend u32 values on 64-bit mips
     if let BackendRepr::Scalar(scalar) = arg.layout.backend_repr
-        && let Primitive::Int(i, signed) = scalar.primitive()
-        && !signed
-        && i.size().bits() == 32
+        && let Primitive::Int(Integer::I32, Signedness::Unsigned) = scalar.primitive()
         && let PassMode::Direct(ref mut attrs) = arg.mode
     {
-        attrs.ext(ArgExtension { is_signed: true, with_assumption: true });
+        attrs.ext(ArgExtension { signedness: Signedness::Signed, with_assumption: true });
         return;
     }
 
@@ -46,12 +44,14 @@ where
         }
         match found {
             None => {
+                assert_eq!(layout.fields.offset(field_idx), Size::ZERO);
                 found = Some(NonTrivialPair::Single(field));
             }
             Some(NonTrivialPair::Single(arg0)) => {
-                found = Some(NonTrivialPair::Pair(arg0, field));
+                let offset = layout.fields.offset(field_idx);
+                found = Some(NonTrivialPair::OffsetPair(arg0, offset, field));
             }
-            Some(NonTrivialPair::Pair(..)) => {
+            Some(NonTrivialPair::OffsetPair(..)) => {
                 found = None;
                 break;
             }
@@ -129,12 +129,12 @@ where
                         return;
                     }
                 }
-                Some(NonTrivialPair::Pair(arg0, arg1)) => {
+                Some(NonTrivialPair::OffsetPair(arg0, offset, arg1)) => {
                     if let Some(reg0) = float_reg(arg0)
                         && let Some(reg1) = float_reg(arg1)
                     {
                         ret.cast_to_with_attrs(
-                            CastTarget::pair(reg0, reg1),
+                            CastTarget::offset_pair(reg0, offset, reg1),
                             ArgAttribute::InReg.into(),
                         );
                         return;
@@ -152,7 +152,7 @@ where
     }
 }
 
-fn classify_arg<'a, Ty, C>(cx: &C, arg: &mut ArgAbi<'a, Ty>, offset: &mut Size)
+fn classify_arg<'a, Ty, C>(cx: &C, arg: &mut ArgAbi<'a, Ty>, offset: &mut Size, is_vararg: bool)
 where
     Ty: TyAbiInterface<'a, C> + Copy,
     C: HasDataLayout,
@@ -197,12 +197,10 @@ where
             }
             Numeric::Float(Float::F32 | Float::F64) => {
                 // Only pass a Complex<f32>/Complex<f64> in FPRs when two argument slots are free.
-                if curr_offset.bytes() / slot.bytes() + 2 <= NUM_ARG_SLOTS {
+                // C-variadic arguments are never passed in FPRs.
+                if !is_vararg && curr_offset.bytes() / slot.bytes() + 2 <= NUM_ARG_SLOTS {
                     // Both components claim a slot, even a Complex<f32> which could fit in one
                     // slot.
-                    //
-                    // FIXME(complex_numbers): c-variadic arguments are passed in GPRs, so need a
-                    // special carve-out here and Complex<f32> is bitpacked into one 64-bit GPR.
                     *offset = curr_offset + slot * 2;
                     let unit = Reg { kind: RegKind::Float, size: component.size() };
                     let cast_target = CastTarget::from(Uniform::new(unit, size));
@@ -322,10 +320,10 @@ where
         }
     }
 
-    fn compute_arg_abi(&mut self, cx: &C, arg: &mut ArgAbi<'a, Ty>, _is_vararg: bool) {
+    fn compute_arg_abi(&mut self, cx: &C, arg: &mut ArgAbi<'a, Ty>, is_vararg: bool) {
         if !arg.layout.is_sized() {
             return;
         }
-        classify_arg(cx, arg, &mut self.offset);
+        classify_arg(cx, arg, &mut self.offset, is_vararg);
     }
 }

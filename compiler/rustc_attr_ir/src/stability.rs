@@ -37,6 +37,10 @@ impl Stability {
         self.level.is_stable()
     }
 
+    pub fn is_internal(&self) -> bool {
+        self.level.is_internal()
+    }
+
     pub fn stable_since(&self) -> Option<StableSince> {
         self.level.stable_since()
     }
@@ -133,6 +137,8 @@ pub enum StabilityLevel {
         /// ```
         implied_by: Option<Symbol>,
         old_name: Option<Symbol>,
+        /// Whether this feature is an internal-only API that should not be used outside of the standard library.
+        internal: bool,
     },
     /// `#[stable]`
     Stable {
@@ -163,6 +169,9 @@ impl StabilityLevel {
     }
     pub fn is_stable(&self) -> bool {
         matches!(self, StabilityLevel::Stable { .. })
+    }
+    pub fn is_internal(&self) -> bool {
+        matches!(self, StabilityLevel::Unstable { internal: true, .. })
     }
     pub fn stable_since(&self) -> Option<StableSince> {
         match *self {

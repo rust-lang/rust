@@ -3127,6 +3127,10 @@ pub fn fo$0o() {}
 
 #[test]
 fn test_hover_layout_of_variant() {
+    // NOTE: the alignment is shown as 8, even though the fields of `Variant1` suggest that 2
+    // would've been enough. The reason for this is that currently, the alignment of all the
+    // variants needs to be the same (though this is not specified), and `Variant2`'s `i64`
+    // dictates an alignment of 8.
     check(
         r#"enum Foo {
             Va$0riant1(u8, u16),
@@ -3145,7 +3149,7 @@ fn test_hover_layout_of_variant() {
 
             ---
 
-            size = 4, align = 2, no Drop
+            size = 4, align = 8, no Drop
         "#]],
     );
 }
@@ -6483,8 +6487,6 @@ const FOO$0: (&str, &str) = {
     );
 }
 
-// FIXME(next-solver): this fails to normalize the const, probably due to the solver
-// refusing to give the impl because of the error type.
 #[test]
 fn hover_const_eval_in_generic_trait() {
     // Doesn't compile, but we shouldn't crash.
@@ -6506,16 +6508,12 @@ fn test() {
             *FOO*
 
             ```rust
-            ra_test_fixture::Trait
+            ra_test_fixture::S
             ```
 
             ```rust
-            const FOO: bool = false
+            const FOO: bool = true
             ```
-
-            ---
-
-            `Self` = `S<{unknown}>`
         "#]],
     );
 }

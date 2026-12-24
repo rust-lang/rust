@@ -3,7 +3,8 @@ error[E0308]: mismatched types
    |
 LL | fn trait_method() -> impl Trait {
    |                      ---------- the found opaque type
-...
+LL |     if false {
+LL |         let x = Foo(Default::default(), trait_method());
 LL |         x.trait_method();
    |         - here the type of `x` is inferred to be `Foo<u32, impl Trait>`
 LL |         let _: Foo<i32, _> = x; // Test that we did not apply the deref step

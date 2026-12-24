@@ -1,5 +1,3 @@
-// FIXME(#125418): linking on Windows GNU targets is not yet supported.
-//@ ignore-windows-gnu
 // Tests that one item can't implement two EIIs
 #![feature(extern_item_impls)]
 

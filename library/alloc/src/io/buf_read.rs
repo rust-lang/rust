@@ -54,6 +54,7 @@ use crate::vec::Vec;
 /// ```
 #[stable(feature = "rust1", since = "1.0.0")]
 #[cfg_attr(not(test), rustc_diagnostic_item = "IoBufRead")]
+#[doc(notable_trait(color = "transparent"))]
 pub trait BufRead: Read {
     /// Returns the contents of the internal buffer, filling it with more data, via [`Read`] methods, if empty.
     ///

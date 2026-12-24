@@ -32,6 +32,19 @@ pub(super) enum Stability {
 use Stability::*;
 
 type ImpliedFeatures = &'static [&'static str];
+
+// Shims because those appear out of line in the feature list. If this becomes more common we'll need to update the generator.
+const NVPTX_UNSUPPORTED_COMPUTE_CAPABILITY: Stability = Stability::InternalOnly {
+    reason: "unsupported compute capability",
+    hard_error: true,
+    target_modifier: false,
+};
+
+const NVPTX_UNSUPPORTED_PTX_VERSION: Stability = Stability::InternalOnly {
+    reason: "unsupported PTX version",
+    hard_error: true,
+    target_modifier: false,
+};
     "#,
     );
 

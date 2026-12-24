@@ -1,0 +1,8 @@
+error: `hide<'_, '_, Carrier<'_>>::{opaque#0}<'_, '_>` does not live long enough
+  --> $DIR/specialized-projection-unmentioned-type-arg.rs:52:25
+   |
+LL |     println!("escaped = {escaped:?}, reused = {reused:?}");
+   |                         ^^^^^^^^^^^
+
+error: aborting due to 1 previous error
+

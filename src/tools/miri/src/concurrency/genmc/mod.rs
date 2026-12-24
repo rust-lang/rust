@@ -5,7 +5,7 @@ use genmc_sys::{
     CasOutcome, EstimationResult, GENMC_GLOBAL_ADDRESSES_MASK, GenmcHandlerResult, GenmcScalar,
     MemOrdering, MiriGenmcInterface, RMWBinOp, RmwOutcome, UniquePtr, create_genmc_driver_handle,
 };
-use rustc_abi::{Align, Size};
+use rustc_abi::{Align, Signedness, Size};
 use rustc_const_eval::interpret::{AllocId, InterpCx, InterpResult, interp_ok};
 use rustc_data_structures::fx::FxHashMap;
 use rustc_middle::{throw_ub_format, throw_unsup_format};
@@ -332,7 +332,7 @@ impl GenmcCtx {
         address: Size,
         size: Size,
         atomic_op: AtomicRmwOp,
-        is_signed: bool,
+        signedness: Signedness,
         ordering: AtomicRwOrd,
         rhs_scalar: Scalar,
         old_value: Scalar,
@@ -342,7 +342,7 @@ impl GenmcCtx {
             address,
             size,
             ordering,
-            to_genmc_rmw_op(atomic_op, is_signed),
+            to_genmc_rmw_op(atomic_op, signedness),
             scalar_to_genmc_scalar(ecx, self, rhs_scalar)?,
             scalar_to_genmc_scalar(ecx, self, old_value)?,
         )

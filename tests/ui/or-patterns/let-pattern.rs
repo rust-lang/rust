@@ -15,3 +15,5 @@ fn main() {
     assert_eq!(or_pat_arg(Ok(7)), 7);
     assert_eq!(or_pat_arg(Err(9)), 9);
 }
+
+//@ reference: patterns.or

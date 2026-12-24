@@ -44,3 +44,7 @@ fn khar() {
     m!('a', ..='\u{D7FF}' | '\u{E000}'..);
     m!('a', ..'\u{D7FF}' | '\u{D7FF}' | '\u{E000}'..);
 }
+
+//@ reference: patterns.range.refutable
+//@ reference: patterns.range.refutable-char
+//@ reference: patterns.range.refutable-integer

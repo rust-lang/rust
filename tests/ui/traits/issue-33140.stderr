@@ -34,11 +34,13 @@ LL |     assert_eq!(<Foo<dyn Send + Sync>>::abc(), false);
 note: candidate #1 is defined in an impl for the type `Foo<(dyn Send + Sync + 'static)>`
   --> $DIR/issue-33140.rs:29:5
    |
+LL | impl Foo<dyn Send + Sync> {
 LL |     fn abc() -> bool {
    |     ^^^^^^^^^^^^^^^^
 note: candidate #2 is defined in an impl for the type `Foo<(dyn Send + Sync + 'static)>`
   --> $DIR/issue-33140.rs:35:5
    |
+LL | impl Foo<dyn Sync + Send> {
 LL |     fn abc() -> bool {
    |     ^^^^^^^^^^^^^^^^
 
@@ -51,11 +53,13 @@ LL |     assert_eq!(<Foo<dyn Sync + Send>>::abc(), true);
 note: candidate #1 is defined in an impl for the type `Foo<(dyn Send + Sync + 'static)>`
   --> $DIR/issue-33140.rs:29:5
    |
+LL | impl Foo<dyn Send + Sync> {
 LL |     fn abc() -> bool {
    |     ^^^^^^^^^^^^^^^^
 note: candidate #2 is defined in an impl for the type `Foo<(dyn Send + Sync + 'static)>`
   --> $DIR/issue-33140.rs:35:5
    |
+LL | impl Foo<dyn Sync + Send> {
 LL |     fn abc() -> bool {
    |     ^^^^^^^^^^^^^^^^
 

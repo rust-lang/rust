@@ -71,7 +71,10 @@ impl<'tcx> At<'_, 'tcx> {
 
             Ok(self.infcx.deeply_resolve_ignoring_regions(new_infer))
         } else {
-            Ok(self.normalize(term).into_value_registering_obligations(self.infcx, fulfill_cx))
+            Ok(self
+                .infcx
+                .normalize(self.cause, self.param_env, term)
+                .into_value_registering_obligations(self.infcx, fulfill_cx))
         }
     }
 }

@@ -731,8 +731,10 @@ impl String {
     /// Decodes an iterator of UTF-16 code units into a `String`, returning
     /// [`Err`] on the first lone surrogate. `capacity` should be the number of
     /// code units, which is used to preallocate the output buffer.
-    // This isn't done via collect::<Result<_, _>>() for performance reasons.
-    // FIXME: the function can be simplified again when #48994 is closed.
+    // This isn't done via `collect::<Result<_, _>>()` for performance reasons.
+    // The iterator's `size_hint` counts characters, but the String capacity is
+    // measured in bytes, so it would allocate fewer bytes than needed, causing
+    // it to need to reallocate.
     #[cfg(not(no_global_oom_handling))]
     #[inline]
     fn from_utf16_units(
@@ -776,9 +778,25 @@ impl String {
     #[inline]
     #[stable(feature = "rust1", since = "1.0.0")]
     pub fn from_utf16_lossy(v: &[u16]) -> String {
-        char::decode_utf16(v.iter().cloned())
-            .map(|r| r.unwrap_or(char::REPLACEMENT_CHARACTER))
-            .collect()
+        Self::from_utf16_lossy_units(v.iter().copied(), v.len())
+    }
+
+    /// Decodes an iterator of UTF-16 code units into a `String`, replacing
+    /// invalid data with the replacement character `U+FFFD`.
+    /// `capacity` should be the number of code units, which is used to
+    /// preallocate the output buffer.
+    // This isn't done via `collect::<String>()` for performance reasons.
+    // The iterator's `size_hint` counts characters, but the String capacity is
+    // measured in bytes, so it would allocate fewer bytes than needed, causing
+    // it to need to reallocate.
+    #[cfg(not(no_global_oom_handling))]
+    #[inline]
+    fn from_utf16_lossy_units(units: impl Iterator<Item = u16>, capacity: usize) -> String {
+        let mut ret = String::with_capacity(capacity);
+        for c in char::decode_utf16(units) {
+            ret.push(c.unwrap_or(char::REPLACEMENT_CHARACTER));
+        }
+        ret
     }
 
     /// Decode a UTF-16LE–encoded vector `v` into a `String`,
@@ -848,9 +866,10 @@ impl String {
             (true, ([], v, [_remainder])) => Self::from_utf16_lossy(v) + "\u{FFFD}",
             _ => {
                 let (chunks, remainder) = v.as_chunks::<2>();
-                let string = char::decode_utf16(chunks.iter().copied().map(u16::from_le_bytes))
-                    .map(|r| r.unwrap_or(char::REPLACEMENT_CHARACTER))
-                    .collect();
+                let string = Self::from_utf16_lossy_units(
+                    chunks.iter().copied().map(u16::from_le_bytes),
+                    chunks.len(),
+                );
                 if remainder.is_empty() { string } else { string + "\u{FFFD}" }
             }
         }
@@ -923,9 +942,10 @@ impl String {
             (true, ([], v, [_remainder])) => Self::from_utf16_lossy(v) + "\u{FFFD}",
             _ => {
                 let (chunks, remainder) = v.as_chunks::<2>();
-                let string = char::decode_utf16(chunks.iter().copied().map(u16::from_be_bytes))
-                    .map(|r| r.unwrap_or(char::REPLACEMENT_CHARACTER))
-                    .collect();
+                let string = Self::from_utf16_lossy_units(
+                    chunks.iter().copied().map(u16::from_be_bytes),
+                    chunks.len(),
+                );
                 if remainder.is_empty() { string } else { string + "\u{FFFD}" }
             }
         }

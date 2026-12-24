@@ -12,3 +12,5 @@ fn main() {
         _ => {}
     }
 }
+
+//@ reference: patterns.range.edition2021

@@ -7,11 +7,15 @@ LL |     t.foo();
 note: candidate #1 is defined in the trait `A`
   --> $DIR/disambiguate-multiple-trait-2.rs:4:5
    |
+LL | trait A {
+...
 LL |     fn foo(&self);
    |     ^^^^^^^^^^^^^^
 note: candidate #2 is defined in the trait `B`
   --> $DIR/disambiguate-multiple-trait-2.rs:10:5
    |
+LL | trait B {
+...
 LL |     fn foo(&self);
    |     ^^^^^^^^^^^^^^
 help: disambiguate the method for candidate #1
@@ -34,11 +38,15 @@ LL |     let _ = T::CONST;
 note: candidate #1 is defined in the trait `A`
   --> $DIR/disambiguate-multiple-trait-2.rs:3:5
    |
+LL | trait A {
+LL |     type Type;
 LL |     const CONST: usize = 1;
    |     ^^^^^^^^^^^^^^^^^^
 note: candidate #2 is defined in the trait `B`
   --> $DIR/disambiguate-multiple-trait-2.rs:9:5
    |
+LL | trait B {
+LL |     type Type;
 LL |     const CONST: usize;
    |     ^^^^^^^^^^^^^^^^^^
 help: use fully-qualified syntax to disambiguate
@@ -82,11 +90,15 @@ LL |     S::foo(&s);
 note: candidate #1 is defined in an impl of the trait `A` for the type `T`
   --> $DIR/disambiguate-multiple-trait-2.rs:35:5
    |
+LL | impl<T: std::fmt::Debug> A for T {
+...
 LL |     fn foo(&self) {}
    |     ^^^^^^^^^^^^^
 note: candidate #2 is defined in an impl of the trait `B` for the type `T`
   --> $DIR/disambiguate-multiple-trait-2.rs:41:5
    |
+LL | impl<T: std::fmt::Debug> B for T {
+...
 LL |     fn foo(&self) {}
    |     ^^^^^^^^^^^^^
 help: use fully-qualified syntax to disambiguate
@@ -107,11 +119,15 @@ LL |     let _ = S::CONST;
 note: candidate #1 is defined in an impl of the trait `A` for the type `T`
   --> $DIR/disambiguate-multiple-trait-2.rs:34:5
    |
+LL | impl<T: std::fmt::Debug> A for T {
+LL |     type Type = ();
 LL |     const CONST: usize = 1;
    |     ^^^^^^^^^^^^^^^^^^
 note: candidate #2 is defined in an impl of the trait `B` for the type `T`
   --> $DIR/disambiguate-multiple-trait-2.rs:40:5
    |
+LL | impl<T: std::fmt::Debug> B for T {
+LL |     type Type = ();
 LL |     const CONST: usize = 1;
    |     ^^^^^^^^^^^^^^^^^^
 help: use fully-qualified syntax to disambiguate

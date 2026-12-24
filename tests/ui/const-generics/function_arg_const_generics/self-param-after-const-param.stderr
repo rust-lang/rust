@@ -23,6 +23,7 @@ LL |         self.a() + 2
 note: the candidate is defined in the trait `Foo`
   --> $DIR/self-param-after-const-param.rs:4:5
    |
+LL | trait Foo {
 LL |     fn a(const N: usize, self: [isize; N]) -> isize;
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 help: use associated function syntax instead

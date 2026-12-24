@@ -89,8 +89,12 @@ pub(crate) fn replace_named_generic_with_impl(
                 }
             }
 
-            let type_bound_list = type_bound_list
-                .unwrap_or_else(|| make.type_bound_list([make.type_bound_text("Sized")]).unwrap());
+            let type_bound_list = type_bound_list.unwrap_or_else(|| {
+                make.type_bound_list([
+                    make.type_bound(make.ty_path(make.ident_path("Sized")).into())
+                ])
+                .unwrap()
+            });
             let new_bounds = make.impl_trait_type(type_bound_list);
             for path_type in path_types_to_replace.iter().rev() {
                 editor.replace(path_type.syntax(), new_bounds.syntax());

@@ -2,8 +2,8 @@ use super::*;
 use crate::cmp::Ordering::{Equal, Greater, Less};
 use crate::intrinsics::const_eval_select;
 use crate::marker::{Destruct, PointeeSized};
-use crate::mem::{self, SizedTypeProperties};
 use crate::slice::{self, SliceIndex};
+use crate::{hint, mem};
 
 impl<T: PointeeSized> *mut T {
     #[doc = include_str!("docs/is_null.md")]
@@ -59,7 +59,7 @@ impl<T: PointeeSized> *mut T {
     /// Uses the address value in a new pointer of another type.
     ///
     /// This operation will ignore the address part of its `meta` operand and discard existing
-    /// metadata of `self`. For pointers to a sized types (thin pointers), this has the same effect
+    /// metadata of `self`. For pointers to a sized type (thin pointers), this has the same effect
     /// as a simple cast. For pointers to an unsized type (fat pointers) this recombines the address
     /// with new metadata such as slice lengths or `dyn`-vtable.
     ///
@@ -587,7 +587,7 @@ impl<T: PointeeSized> *mut T {
     #[rustc_const_stable(feature = "const_ptr_is_null", since = "1.84.0")]
     #[inline]
     pub const unsafe fn as_mut<'a>(self) -> Option<&'a mut T> {
-        // SAFETY: the caller must guarantee that `self` is be valid for
+        // SAFETY: the caller must guarantee that `self` is valid for
         // a mutable reference if it isn't null.
         if self.is_null() { None } else { unsafe { Some(&mut *self) } }
     }
@@ -948,9 +948,9 @@ impl<T: PointeeSized> *mut T {
         #[cfg(debug_assertions)]
         #[inline]
         #[rustc_allow_const_fn_unstable(const_eval_select)]
-        const fn runtime_add_nowrap(this: *const (), count: usize, size: usize) -> bool {
+        const fn runtime_add_nowrap(this: *mut (), count: usize, size: usize) -> bool {
             const_eval_select!(
-                @capture { this: *const (), count: usize, size: usize } -> bool:
+                @capture { this: *mut (), count: usize, size: usize } -> bool:
                 if const {
                     true
                 } else {
@@ -968,7 +968,7 @@ impl<T: PointeeSized> *mut T {
             check_language_ub,
             "ptr::add requires that the address calculation does not overflow",
             (
-                this: *const () = self as *const (),
+                this: *mut () = self as *mut (),
                 count: usize = count,
                 size: usize = size_of::<T>(),
             ) => runtime_add_nowrap(this, count, size)
@@ -1030,9 +1030,9 @@ impl<T: PointeeSized> *mut T {
         #[cfg(debug_assertions)]
         #[inline]
         #[rustc_allow_const_fn_unstable(const_eval_select)]
-        const fn runtime_sub_nowrap(this: *const (), count: usize, size: usize) -> bool {
+        const fn runtime_sub_nowrap(this: *mut (), count: usize, size: usize) -> bool {
             const_eval_select!(
-                @capture { this: *const (), count: usize, size: usize } -> bool:
+                @capture { this: *mut (), count: usize, size: usize } -> bool:
                 if const {
                     true
                 } else {
@@ -1049,7 +1049,7 @@ impl<T: PointeeSized> *mut T {
             check_language_ub,
             "ptr::sub requires that the address calculation does not overflow",
             (
-                this: *const () = self as *const (),
+                this: *mut () = self as *mut (),
                 count: usize = count,
                 size: usize = size_of::<T>(),
             ) => runtime_sub_nowrap(this, count, size)
@@ -1059,10 +1059,14 @@ impl<T: PointeeSized> *mut T {
             // Pointer arithmetic does nothing when the pointee is a ZST.
             self
         } else {
-            // SAFETY: the caller must uphold the safety contract for `offset`.
-            // Because the pointee is *not* a ZST, that means that `count` is
-            // at most `isize::MAX`, and thus the negation cannot overflow.
-            unsafe { intrinsics::offset(self, intrinsics::unchecked_sub(0, count as isize)) }
+            // SAFETY: Because the pointee is *not* a ZST, that means that `count` is at most
+            // `isize::MAX`, and thus the cast cannot overflow.
+            // FIXME(const-hack): use `isize::try_from(count).unwrap_unchecked()`.
+            unsafe { hint::assert_unchecked(count <= isize::MAX as usize) };
+            let count = count as isize;
+            // SAFETY: Similar to above, the negation cannot overflow.
+            // The caller must uphold the safety contract for `offset`.
+            unsafe { intrinsics::offset(self, intrinsics::unchecked_sub(0, count)) }
         }
     }
 
@@ -1480,6 +1484,30 @@ impl<T: PointeeSized> *mut T {
         unsafe { write_volatile(self, val) }
     }
 
+    /// Performs a series of volatile writes to set `count * size_of::<T>()` bytes of memory
+    /// starting at `self` to `val`.
+    ///
+    /// Volatile operations are guaranteed to not be elided or reordered by the compiler across
+    /// other volatile operations.
+    ///
+    /// # Safety
+    ///
+    /// See [`ptr::write_bytes_volatile`] for safety concerns and examples.
+    ///
+    /// [`ptr::write_bytes_volatile`]: crate::ptr::write_bytes_volatile()
+    #[unstable(feature = "write_bytes_volatile", issue = "167610")]
+    #[rustc_const_unstable(feature = "write_bytes_volatile", issue = "167610")]
+    // #[rustc_const_unstable(feature = "const_volatile", issue = "159094")]
+    #[inline(always)]
+    #[track_caller]
+    pub const unsafe fn write_bytes_volatile(self, val: u8, count: usize)
+    where
+        T: Sized,
+    {
+        // SAFETY: the caller must uphold the safety contract for `write_bytes_volatile`.
+        unsafe { write_bytes_volatile(self, val, count) }
+    }
+
     /// Overwrites a memory location with the given value without reading or
     /// dropping the old value.
     ///
@@ -1673,6 +1701,13 @@ impl<T: PointeeSized> *mut T {
 }
 
 impl<T> *mut T {
+    /// Casts from a pointer-to-`T` to a pointer-to-`[T; N]`.
+    #[inline]
+    #[unstable(feature = "ptr_cast_array", issue = "144514")]
+    pub const fn cast_array<const N: usize>(self) -> *mut [T; N] {
+        self.cast()
+    }
+
     /// Casts from a type to its maybe-uninitialized version.
     ///
     /// This is always safe, since UB can only occur if the pointer is read
@@ -2017,15 +2052,6 @@ impl<T> *mut [T] {
             // SAFETY: the caller must uphold the safety contract for `as_uninit_slice_mut`.
             Some(unsafe { slice::from_raw_parts_mut(self as *mut MaybeUninit<T>, self.len()) })
         }
-    }
-}
-
-impl<T> *mut T {
-    /// Casts from a pointer-to-`T` to a pointer-to-`[T; N]`.
-    #[inline]
-    #[unstable(feature = "ptr_cast_array", issue = "144514")]
-    pub const fn cast_array<const N: usize>(self) -> *mut [T; N] {
-        self.cast()
     }
 }
 

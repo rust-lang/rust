@@ -3,6 +3,7 @@ use std::ffi::OsStr;
 use std::fs::{File, OpenOptions, read_to_string, remove_dir_all};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
+use std::process::ExitStatus;
 use std::str::FromStr;
 
 use boml::Toml;
@@ -56,6 +57,10 @@ fn get_runners() -> Runners {
     runners.insert("--gcc-asm-tests", ("Run cg_gcc asm tests", test_asm));
     runners.insert("--cargo-tests", ("Run cargo tests", cargo_tests));
     runners.insert("--no-builtins-tests", ("Test #![no_builtins] attribute", no_builtins_tests));
+    runners.insert(
+        "--lto-unavailable-tests",
+        ("Test LTO requests with a libgccjit that cannot find lto1", lto_unavailable_tests),
+    );
     runners.insert("--stdarch-tests", ("Run stdarch tests", test_stdarch as Runner));
     runners
 }
@@ -386,6 +391,76 @@ fn no_builtins_tests(env: &Env, args: &TestArg) -> Result<(), String> {
     Ok(())
 }
 
+/// The warning and the error that `src/back/lto.rs` emits when libgccjit cannot find `lto1`.
+const THIN_LTO_SKIPPED: &str = "libgccjit cannot find `lto1`, so the crate is linked without LTO";
+const LTO_NOT_AVAILABLE: &str = "cannot perform LTO: libgccjit cannot find `lto1`";
+
+/// Checks that, without `lto1`, a ThinLTO request builds without LTO and a fat LTO request fails
+/// with an error. It needs a libgccjit without its GCC install, like the `download-gccjit` one.
+fn lto_unavailable_tests(env: &Env, args: &TestArg) -> Result<(), String> {
+    if args.config_info.host_triple != args.config_info.target_triple {
+        return Err("`--lto-unavailable-tests` only supports the host target".to_string());
+    }
+    let project_dir = Path::new("tests/hello-world");
+    let target_dir = std::env::current_dir()
+        .map_err(|error| format!("Failed to get the current directory: {error:?}"))?
+        .join(crate::BUILD_DIR)
+        .join("lto_unavailable_tests");
+    // Cargo replays the warning of a cached build without running the backend again.
+    match remove_dir_all(&target_dir) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(format!("Failed to remove `{}`: {error:?}", target_dir.display()));
+        }
+    }
+
+    // The dev profile of `tests/hello-world` sets `lto = "thin"`.
+    println!("[TEST] ThinLTO without lto1");
+    let (status, output) = build_hello_world(env, args, project_dir, &target_dir, &[])?;
+    if !status.success() || !output.contains(THIN_LTO_SKIPPED) {
+        return Err(format!(
+            "Expected the ThinLTO build to succeed with the warning `{THIN_LTO_SKIPPED}`"
+        ));
+    }
+    let binary = target_dir.join("debug/hello_world");
+    let program_output = run_command(&[&binary], None)?;
+    if program_output.stdout != b"40\n" {
+        return Err(format!(
+            "Unexpected output of `{}`: {:?}",
+            binary.display(),
+            String::from_utf8_lossy(&program_output.stdout)
+        ));
+    }
+
+    // The release profile sets `lto = "fat"`.
+    println!("[TEST] fat LTO without lto1");
+    let (status, output) = build_hello_world(env, args, project_dir, &target_dir, &["--release"])?;
+    if status.success() || !output.contains(LTO_NOT_AVAILABLE) {
+        return Err(format!(
+            "Expected the fat LTO build to fail with the error `{LTO_NOT_AVAILABLE}`"
+        ));
+    }
+
+    Ok(())
+}
+
+/// Builds `tests/hello-world` and returns cargo's exit status with its merged stdout and stderr.
+fn build_hello_world(
+    env: &Env,
+    args: &TestArg,
+    project_dir: &Path,
+    target_dir: &Path,
+    extra_arguments: &[&str],
+) -> Result<(ExitStatus, String), String> {
+    let mut command: Vec<&dyn AsRef<OsStr>> = vec![&"build", &"--target-dir", &target_dir];
+    command.extend(extra_arguments.iter().map(|argument| argument as &dyn AsRef<OsStr>));
+    run_cargo_command_with_callback(&command, Some(project_dir), env, args, |command, cwd, env| {
+        let (status, output) = run_command_with_output_env_and_capture(command, cwd, Some(env))?;
+        Ok((status, String::from_utf8_lossy(&output).into_owned()))
+    })
+}
+
 fn std_tests(env: &Env, args: &TestArg) -> Result<(), String> {
     let cargo_target_dir = Path::new(&args.config_info.cargo_target_dir);
     // FIXME: create a function "display_if_not_quiet" or something along the line.
@@ -653,15 +728,15 @@ fn run_cargo_command(
     })
 }
 
-fn run_cargo_command_with_callback<F>(
+fn run_cargo_command_with_callback<F, T>(
     command: &[&dyn AsRef<OsStr>],
     cwd: Option<&Path>,
     env: &Env,
     args: &TestArg,
     callback: F,
-) -> Result<(), String>
+) -> Result<T, String>
 where
-    F: Fn(&[&dyn AsRef<OsStr>], Option<&Path>, &Env) -> Result<(), String>,
+    F: Fn(&[&dyn AsRef<OsStr>], Option<&Path>, &Env) -> Result<T, String>,
 {
     let toolchain = get_toolchain()?;
     let toolchain_arg = format!("+{toolchain}");

@@ -1,0 +1,11 @@
+error[E0275]: overflow evaluating the requirement `for<'b> <T as Trait<'b>>::Assoc == _`
+  --> $DIR/normalize-hr-alias-in-assumption-overflow.rs:9:1
+   |
+LL | / fn foo<T>()
+LL | | where
+LL | |     T: for<'a> Trait<'a, Assoc = for<'b> fn(<T as Trait<'b>>::Assoc)>,
+   | |______________________________________________________________________^
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0275`.

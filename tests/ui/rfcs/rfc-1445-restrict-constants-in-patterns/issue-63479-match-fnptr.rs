@@ -39,3 +39,5 @@ fn main() {
     _ => panic!("didn't match")
   }
 }
+
+//@ reference: patterns.const.exhaustive

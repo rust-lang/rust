@@ -1,4 +1,4 @@
-error: Undefined Behavior: using ALLOC as function pointer but it does not point to a function
+error: Undefined Behavior: encountered a null function pointer
   --> tests/fail/validity/cast_fn_ptr_invalid.rs:LL:CC
    |
 LL |             ptr2 = ptr as *mut u8;

@@ -1,9 +1,9 @@
 use std::ops::{Bound, Range};
 
 use rustc_ast as ast;
+use rustc_ast::literal::escape_byte_str_symbol;
 use rustc_ast::token as tk;
 use rustc_ast::tokenstream::{self, DelimSpacing, Spacing, TokenStream};
-use rustc_ast::util::literal::escape_byte_str_symbol;
 use rustc_ast_pretty::pprust;
 use rustc_data_structures::fx::FxHashMap;
 use rustc_errors::{Diag, ErrorGuaranteed, MultiSpan};
@@ -447,9 +447,9 @@ impl ToInternal<rustc_errors::Sublevel> for Level {
     }
 }
 
-fn cancel_diags_into_string(diags: Vec<Diag<'_>>) -> String {
+fn cancel_diags_into_string(diags: Vec<Diag<'_>>, fallback_msg: &str) -> String {
     let mut messages = diags.into_iter().flat_map(Diag::cancel_into_message);
-    let msg = messages.next().expect("no diagnostic has a message");
+    let msg = messages.next().unwrap_or_else(|| fallback_msg.to_string());
     messages.for_each(|_| ()); // consume iterator to cancel the remaining diagnostics
     msg
 }
@@ -519,13 +519,14 @@ impl server::Server for Rustc<'_, '_> {
     }
 
     fn literal_from_str(&mut self, s: &str) -> Result<Literal<Self::Span, Self::Symbol>, String> {
+        let msg = "failed to parse to literal";
         let name = FileName::proc_macro_source_code(s);
 
         let mut parser = rustc_errors::catch_fatal_errors(|| {
             new_parser_from_source_str(self.psess(), name, s.to_owned(), StripTokens::Nothing)
         })
-        .map_err(|_| String::from("failed to parse to literal"))?
-        .map_err(cancel_diags_into_string)?;
+        .map_err(|_| String::from(msg))?
+        .map_err(|diags| cancel_diags_into_string(diags, msg))?;
 
         let (first_span_lo, first_span_hi) = parser.token.span.lo_hi();
         let minus_present = parser.eat(exp!(Minus));
@@ -601,6 +602,7 @@ impl server::Server for Rustc<'_, '_> {
     }
 
     fn ts_from_str(&mut self, src: &str) -> Result<Self::TokenStream, String> {
+        let msg = "failed to parse to tokenstream";
         rustc_errors::catch_fatal_errors(|| {
             source_str_to_stream(
                 self.psess(),
@@ -609,8 +611,8 @@ impl server::Server for Rustc<'_, '_> {
                 Some(self.call_site),
             )
         })
-        .map_err(|_| String::from("failed to parse to tokenstream"))?
-        .map_err(cancel_diags_into_string)
+        .map_err(|_| String::from(msg))?
+        .map_err(|diags| cancel_diags_into_string(diags, msg))
     }
 
     fn ts_to_string(&mut self, stream: &Self::TokenStream) -> String {

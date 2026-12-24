@@ -9,7 +9,10 @@ use rustc_abi::{Align, Size};
 use rustc_ast::Mutability;
 use rustc_target::spec::Os;
 
-use crate::shims::files::{BIG_ACCESS, DynFileDescriptionRef, FdNum, FileDescription};
+use crate::helpers::Flags;
+use crate::shims::files::{
+    BIG_ACCESS, DynFileDescriptionRef, FdNum, FileDescription, FileDescriptorFlags,
+};
 use crate::shims::sig::Varargs;
 use crate::shims::unix::socket::UnixSocketFileDescription;
 use crate::shims::unix::*;
@@ -72,7 +75,7 @@ pub trait UnixFileDescription: FileDescription {
     /// Implementation of fcntl(F_SETFL) for this FD.
     fn set_flags<'tcx>(
         &self,
-        _flag: i32,
+        _flags: i32,
         _ecx: &mut MiriInterpCx<'tcx>,
     ) -> InterpResult<'tcx, Scalar> {
         throw_unsup_format!("fcntl: F_SETFL is not supported on {}", self.name());
@@ -128,7 +131,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let Some(fd) = ecx.machine.fds.get(old_fd_num) else {
             return ecx.set_errno_and_return_neg1_i32(LibcError("EBADF"));
         };
-        let Some(new_fd) = ecx.machine.fds.insert(fd) else {
+        let Some(new_fd) = ecx.machine.fds.insert(fd, FileDescriptorFlags::default()) else {
             return ecx.set_errno_and_return_neg1_i32(LibcError("EMFILE"));
         };
         interp_ok(Scalar::from_i32(new_fd))
@@ -150,7 +153,9 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 assert!(ret.to_i32().unwrap() == 0);
             }
             // Insert new FD in this spot.
-            let Some(actual_fd_num) = ecx.machine.fds.insert_with_min_num(fd, new_fd_num) else {
+            let Some(actual_fd_num) =
+                ecx.machine.fds.insert_with_min_num(fd, new_fd_num, Default::default())
+            else {
                 panic!("we validated new_fd_num above")
             };
             assert_eq!(actual_fd_num, new_fd_num);
@@ -202,17 +207,25 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let fd = ecx.read_scalar(fd)?.to_i32()?;
         let op = ecx.read_scalar(op)?;
 
-        let Some(fd) = ecx.machine.fds.get(fd) else {
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EBADF"));
-        };
-
         // Handle common opcodes.
         let fioclex = ecx.eval_libc("FIOCLEX");
         let fionclex = ecx.eval_libc("FIONCLEX");
         let fionbio = ecx.eval_libc("FIONBIO");
 
         if op == fioclex || op == fionclex {
-            // Since we don't support `exec`, those are NOPs.
+            // This seems to exist on most systems, but e.g. on Solarish the kernel does not support
+            // it despite the constants existing.
+            if !matches!(ecx.tcx.sess.target.os, Os::Linux | Os::Android | Os::MacOs | Os::FreeBsd)
+            {
+                throw_unsup_format!(
+                    "ioctl: FIOCLEX/FIONCLEX is unsupported on target {}",
+                    ecx.tcx.sess.target.os
+                );
+            }
+            let Some(flags) = ecx.machine.fds.get_flags_mut(fd) else {
+                return ecx.set_errno_and_return_neg1_i32(LibcError("EBADF"));
+            };
+            flags.is_cloexec = op == fioclex;
             interp_ok(Scalar::from_i32(0))
         } else if op == fionbio {
             // On these OSes, the Rust standard library uses the ioctl for changing the blocking mode
@@ -225,13 +238,16 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 // Since there might be more targets which do weird things with this option, we use
                 // an allowlist instead of just denying solarish targets.
                 throw_unsup_format!(
-                    "ioctl: setting FIONBIO is unsupported on {} on target {}",
-                    fd.name(),
+                    "ioctl: FIONBIO is unsupported on target {}",
                     ecx.tcx.sess.target.os
                 );
             }
 
-            let ([value_ptr], _) = ecx.check_varargs(shim_varargs![*i32], varargs, "ioctl")?;
+            let Some(fd) = ecx.machine.fds.get(fd) else {
+                return ecx.set_errno_and_return_neg1_i32(LibcError("EBADF"));
+            };
+
+            let ([value_ptr], _) = ecx.check_varargs(shim_varargs![*i32, ...], varargs, "ioctl")?;
             let value = ecx.deref_pointer(&value_ptr)?;
             let non_block = ecx.read_scalar(&value)?.to_i32()? != 0;
 
@@ -253,22 +269,27 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             unix_fd.set_flags(flags & !ecx.setfl_ignored_flags(), ecx)?;
             interp_ok(Scalar::from_i32(0))
         } else {
-            throw_unsup_format!("ioctl: unsupported operation {op:#x} on {}", fd.name())
+            throw_unsup_format!("ioctl: unsupported operation {op:#x}")
         }
     }
 
+    declare_shim! {
+        name: fcntl,
+        sig: extern "C" fn(i32, i32, ...) -> i32,
+    }
     fn fcntl(
         &mut self,
-        fd_num: &OpTy<'tcx>,
-        cmd: &OpTy<'tcx>,
+        [fd_num, cmd]: [&OpTy<'tcx>; 2],
         varargs: Varargs<'tcx, '_>,
-    ) -> InterpResult<'tcx, Scalar> {
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
 
         let fd_num = ecx.read_scalar(fd_num)?.to_i32()?;
         let cmd = ecx.read_scalar(cmd)?.to_i32()?;
 
         let f_getfd = ecx.eval_libc_i32("F_GETFD");
+        let f_setfd = ecx.eval_libc_i32("F_SETFD");
         let f_dupfd = ecx.eval_libc_i32("F_DUPFD");
         let f_dupfd_cloexec = ecx.eval_libc_i32("F_DUPFD_CLOEXEC");
         let f_getfl = ecx.eval_libc_i32("F_GETFL");
@@ -277,60 +298,74 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         // We only support getting the flags for a descriptor.
         match cmd {
             cmd if cmd == f_getfd => {
-                // Currently this is the only flag that `F_GETFD` returns. It is OK to just return the
-                // `FD_CLOEXEC` value without checking if the flag is set for the file because `std`
-                // always sets this flag when opening a file. However we still need to check that the
-                // file itself is open.
-                if !ecx.machine.fds.is_fd_num(fd_num) {
-                    ecx.set_errno_and_return_neg1_i32(LibcError("EBADF"))
-                } else {
-                    interp_ok(ecx.eval_libc("FD_CLOEXEC"))
-                }
+                let Some(fd_flags) = ecx.machine.fds.get_flags(fd_num) else {
+                    return ecx.set_errno_and_return_neg1(LibcError("EBADF"), dest);
+                };
+                let flag = if fd_flags.is_cloexec { ecx.eval_libc_i32("FD_CLOEXEC") } else { 0 };
+                ecx.write_int(flag, dest)
+            }
+            cmd if cmd == f_setfd => {
+                let ([flags], _) =
+                    ecx.check_varargs(shim_varargs![i32, ...], varargs, "fcntl(fd, F_SETFD, ...")?;
+                let flags = ecx.read_scalar(&flags)?.to_i32()?;
+
+                let mut flags = Flags(flags);
+                let cloexec = flags.take(ecx.eval_libc_i32("FD_CLOEXEC"));
+                flags.check_empty("F_SETFD")?;
+
+                let Some(fd_flags) = ecx.machine.fds.get_flags_mut(fd_num) else {
+                    return ecx.set_errno_and_return_neg1(LibcError("EBADF"), dest);
+                };
+                fd_flags.is_cloexec = cloexec;
+
+                ecx.write_int(0, dest)
             }
             cmd if cmd == f_dupfd || cmd == f_dupfd_cloexec => {
-                // Note that we always assume the FD_CLOEXEC flag is set for every open file, in part
-                // because exec() isn't supported. The F_DUPFD and F_DUPFD_CLOEXEC commands only
-                // differ in whether the FD_CLOEXEC flag is pre-set on the new file descriptor,
-                // thus they can share the same implementation here.
                 let cmd_name = if cmd == f_dupfd {
                     "fcntl(fd, F_DUPFD, ...)"
                 } else {
                     "fcntl(fd, F_DUPFD_CLOEXEC, ...)"
                 };
 
-                let ([start], _) = ecx.check_varargs(shim_varargs![i32], varargs, cmd_name)?;
+                let ([start], _) = ecx.check_varargs(shim_varargs![i32, ...], varargs, cmd_name)?;
                 let start = ecx.read_scalar(&start)?.to_i32()?;
 
                 let Some(fd) = ecx.machine.fds.get(fd_num) else {
-                    return ecx.set_errno_and_return_neg1_i32(LibcError("EBADF"));
+                    return ecx.set_errno_and_return_neg1(LibcError("EBADF"), dest);
                 };
                 if !FdTable::fd_num_valid(start) {
-                    return ecx.set_errno_and_return_neg1_i32(LibcError("EINVAL"));
+                    return ecx.set_errno_and_return_neg1(LibcError("EINVAL"), dest);
                 }
-                let Some(new_fd_num) = ecx.machine.fds.insert_with_min_num(fd, start) else {
-                    return ecx.set_errno_and_return_neg1_i32(LibcError("EMFILE"));
+                let Some(new_fd_num) = ecx.machine.fds.insert_with_min_num(
+                    fd,
+                    start,
+                    FileDescriptorFlags { is_cloexec: cmd == f_dupfd_cloexec },
+                ) else {
+                    return ecx.set_errno_and_return_neg1(LibcError("EMFILE"), dest);
                 };
-                interp_ok(Scalar::from_i32(new_fd_num))
+                ecx.write_int(new_fd_num, dest)
             }
             cmd if cmd == f_getfl => {
                 // Check if this is a valid open file descriptor.
                 let Some(fd) = ecx.machine.fds.get(fd_num) else {
-                    return ecx.set_errno_and_return_neg1_i32(LibcError("EBADF"));
+                    return ecx.set_errno_and_return_neg1(LibcError("EBADF"), dest);
                 };
 
-                fd.as_unix().get_flags(ecx)
+                let scalar = fd.as_unix().get_flags(ecx)?;
+                ecx.write_scalar(scalar, dest)
             }
             cmd if cmd == f_setfl => {
                 // Check if this is a valid open file descriptor.
                 let Some(fd) = ecx.machine.fds.get(fd_num) else {
-                    return ecx.set_errno_and_return_neg1_i32(LibcError("EBADF"));
+                    return ecx.set_errno_and_return_neg1(LibcError("EBADF"), dest);
                 };
 
                 let ([flag], _) =
-                    ecx.check_varargs(shim_varargs![i32], varargs, "fcntl(fd, F_SETFL, ...)")?;
+                    ecx.check_varargs(shim_varargs![i32, ...], varargs, "fcntl(fd, F_SETFL, ...)")?;
                 let flag = ecx.read_scalar(&flag)?.to_i32()?;
 
-                fd.as_unix().set_flags(flag & !ecx.setfl_ignored_flags(), ecx)
+                let scalar = fd.as_unix().set_flags(flag & !ecx.setfl_ignored_flags(), ecx)?;
+                ecx.write_scalar(scalar, dest)
             }
             cmd if ecx.tcx.sess.target.os == Os::MacOs
                 && cmd == ecx.eval_libc_i32("F_FULLFSYNC") =>
@@ -338,24 +373,25 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 // Reject if isolation is enabled.
                 if let IsolatedOp::Reject(reject_with) = ecx.machine.isolated_op {
                     ecx.reject_in_isolation("`fcntl`", reject_with)?;
-                    return ecx.set_errno_and_return_neg1_i32(ErrorKind::PermissionDenied);
+                    return ecx.set_errno_and_return_neg1(ErrorKind::PermissionDenied, dest);
                 }
 
-                ecx.ffullsync_fd(fd_num)
+                let scalar = ecx.ffullsync_fd(fd_num)?;
+                ecx.write_scalar(scalar, dest)
             }
             cmd if ecx.tcx.sess.target.os == Os::MacOs
                 && ecx.frame_in_std()
                 && cmd == ecx.eval_libc_i32("F_GETPATH") =>
             {
                 // Std uses this when debug-printing `File`. We stub it out by returning an error.
-                ecx.set_errno_and_return_neg1_i32(LibcError("EOPNOTSUPP"))
+                ecx.set_errno_and_return_neg1(LibcError("EOPNOTSUPP"), dest)
             }
             cmd if ecx.tcx.sess.target.os == Os::FreeBsd
                 && ecx.frame_in_std()
                 && cmd == ecx.eval_libc_i32("F_KINFO") =>
             {
                 // Std uses this when debug-printing `File`. We stub it out by returning an error.
-                ecx.set_errno_and_return_neg1_i32(LibcError("EOPNOTSUPP"))
+                ecx.set_errno_and_return_neg1(LibcError("EOPNOTSUPP"), dest)
             }
             cmd => {
                 throw_unsup_format!("fcntl: unsupported command {cmd:#x}");
@@ -462,15 +498,24 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         )
     }
 
+    declare_shim! {
+        name: readv,
+        sig: extern "C" fn(i32, *libc::iovec, i32) -> isize,
+        call: |ecx, args, dest| ecx.readv(args, /* offset */ None, dest),
+    }
+    declare_shim! {
+        name: preadv,
+        sig: extern "C" fn(i32, *libc::iovec, i32, libc::off_t) -> isize,
+        available_on: |tcx| tcx.sess.target.os != Os::Solaris,
+        call: |ecx, [args @ .., offset], dest| ecx.readv(args, Some(offset), dest),
+    }
     /// Vectored reads are implemented by first reading bytes from `fd`
     /// into a temporary buffer which has the combined size of all buffers in
     /// `iov`. After that we split the bytes of the combined buffer into the
     /// buffers of `iov`. This ensures that the vectored read occurs atomically.
     fn readv(
         &mut self,
-        fd: &OpTy<'tcx>,
-        iov: &OpTy<'tcx>,
-        iovcnt: &OpTy<'tcx>,
+        [fd, iov, iovcnt]: [&OpTy<'tcx>; 3],
         offset: Option<&OpTy<'tcx>>,
         dest: &MPlaceTy<'tcx>,
     ) -> InterpResult<'tcx> {
@@ -481,16 +526,8 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let iovcnt = ecx.read_scalar(iovcnt)?.to_i32()?;
 
         // `readv` is the same as `preadv` without an offset.
-        let offset = if let Some(offset) = offset {
-            if matches!(ecx.tcx.sess.target.os, Os::Solaris) {
-                throw_unsup_format!(
-                    "preadv: vectored reads with offsets aren't supported on Solaris"
-                )
-            }
-            Some(ecx.read_int::<i64>(offset)?)
-        } else {
-            None
-        };
+        let offset =
+            if let Some(offset) = offset { Some(ecx.read_int::<i64>(offset)?) } else { None };
 
         let Ok(iovcnt) = u64::try_from(iovcnt) else {
             return ecx.set_errno_and_return_neg1(LibcError("EINVAL"), dest);
@@ -572,14 +609,23 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         )
     }
 
+    declare_shim! {
+        name: writev,
+        sig: extern "C" fn(i32, *libc::iovec, i32) -> isize,
+        call: |ecx, args, dest| ecx.writev(args, /* offset */ None, dest),
+    }
+    declare_shim! {
+        name: pwritev,
+        sig: extern "C" fn(i32, *libc::iovec, i32, libc::off_t) -> isize,
+        available_on: |tcx| tcx.sess.target.os != Os::Solaris,
+        call: |ecx, [args @ .., offset], dest| ecx.writev(args, Some(offset), dest),
+    }
     /// Vectored writes are implemented by first writing the bytes from all
     /// buffers of `iov` into a combined temporary buffer and then writing this
     /// combined buffer into `fd`. This ensures that the vectored write occurs atomically.
     fn writev(
         &mut self,
-        fd: &OpTy<'tcx>,
-        iov: &OpTy<'tcx>,
-        iovcnt: &OpTy<'tcx>,
+        [fd, iov, iovcnt]: [&OpTy<'tcx>; 3],
         offset: Option<&OpTy<'tcx>>,
         dest: &MPlaceTy<'tcx>,
     ) -> InterpResult<'tcx> {
@@ -589,16 +635,8 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let iov = ecx.deref_pointer(iov)?;
         let iovcnt = ecx.read_scalar(iovcnt)?.to_i32()?;
         // `writev` is the same as `pwritev` without an offset.
-        let offset = if let Some(offset) = offset {
-            if matches!(ecx.tcx.sess.target.os, Os::Solaris) {
-                throw_unsup_format!(
-                    "pwritev: vectored writes with offsets aren't supported on Solaris"
-                )
-            }
-            Some(ecx.read_int::<i64>(offset)?)
-        } else {
-            None
-        };
+        let offset =
+            if let Some(offset) = offset { Some(ecx.read_int::<i64>(offset)?) } else { None };
 
         let Ok(iovcnt) = u64::try_from(iovcnt) else {
             return ecx.set_errno_and_return_neg1(LibcError("EINVAL"), dest);

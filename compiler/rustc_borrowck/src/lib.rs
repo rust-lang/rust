@@ -2036,6 +2036,9 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
                 | ProjectionElem::UnwrapUnsafeBinder(_)
                 | ProjectionElem::PhantomDeref
                 | ProjectionElem::Wrap(_) => (),
+
+                // FIXME(scrabsha):
+                ProjectionElem::View(_) => unimplemented!(),
             }
 
             place_ty = place_ty.projection_ty(tcx, elem);
@@ -2326,6 +2329,9 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
                         _ => {}
                     }
                 }
+
+                // FIXME(scrabsha):
+                ProjectionElem::View(_) => unimplemented!(),
             }
         }
 
@@ -2684,7 +2690,8 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
                     | ProjectionElem::Subslice { .. }
                     | ProjectionElem::OpaqueCast { .. }
                     | ProjectionElem::Downcast(..)
-                    | ProjectionElem::UnwrapUnsafeBinder(_) => {
+                    | ProjectionElem::UnwrapUnsafeBinder(_)
+                    | ProjectionElem::View(..) => {
                         let upvar_field_projection = self.is_upvar_field_projection(place);
                         if let Some(field) = upvar_field_projection {
                             let upvar = &self.upvars[field.index()];

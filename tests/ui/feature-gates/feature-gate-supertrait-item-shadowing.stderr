@@ -7,11 +7,13 @@ LL |     x.method();
 note: candidate #1 is defined in the trait `Sup`
   --> $DIR/feature-gate-supertrait-item-shadowing.rs:2:5
    |
+LL | trait Sup {
 LL |     fn method(&self) {}
    |     ^^^^^^^^^^^^^^^^
 note: candidate #2 is defined in the trait `Trait`
   --> $DIR/feature-gate-supertrait-item-shadowing.rs:6:5
    |
+LL | trait Trait: Sup {
 LL |     fn method(&self) {}
    |     ^^^^^^^^^^^^^^^^
 help: disambiguate the method for candidate #1
@@ -34,13 +36,21 @@ LL |     1.method();
 note: candidate #1 is defined in an impl of the trait `Sup` for the type `i32`
   --> $DIR/feature-gate-supertrait-item-shadowing.rs:2:5
    |
+LL | trait Sup {
 LL |     fn method(&self) {}
-   |     ^^^^^^^^^^^^^^^^
+   |     ^^^^^^^^^^^^^^^^ the associated item is provided by the trait here
+...
+LL | impl Sup for i32 {}
+   | ---------------- the trait is implemented for the type here
 note: candidate #2 is defined in an impl of the trait `Trait` for the type `i32`
   --> $DIR/feature-gate-supertrait-item-shadowing.rs:6:5
    |
+LL | trait Trait: Sup {
 LL |     fn method(&self) {}
-   |     ^^^^^^^^^^^^^^^^
+   |     ^^^^^^^^^^^^^^^^ the associated item is provided by the trait here
+...
+LL | impl Trait for i32 {}
+   | ------------------ the trait is implemented for the type here
 help: disambiguate the method for candidate #1
    |
 LL -     1.method();
