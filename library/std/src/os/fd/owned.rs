@@ -16,7 +16,6 @@ use crate::mem::ManuallyDrop;
 #[cfg(not(any(
     all(target_family = "wasm", not(target_os = "emscripten")),
     target_env = "sgx",
-    target_os = "hermit",
     target_os = "trusty",
     target_os = "motor"
 )))]
@@ -129,11 +128,13 @@ impl BorrowedFd<'_> {
     #[stable(feature = "io_safety", since = "1.63.0")]
     pub fn try_clone_to_owned(&self) -> io::Result<OwnedFd> {
         cfg_select! {
-            any(
-                all(target_family = "wasm", not(target_os = "emscripten")),
-                target_os = "hermit",
-                target_os = "trusty"
-            ) => Err(io::Error::UNSUPPORTED_PLATFORM),
+            any(all(target_family = "wasm", not(target_os = "emscripten")), target_os = "trusty") => {
+                Err(io::Error::UNSUPPORTED_PLATFORM)
+            }
+            target_os = "hermit" => {
+                let fd = cvt(unsafe { hermit_abi::dup(self.as_raw_fd()) })?;
+                Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+            }
             target_os = "motor" => {
                 let fd = moto_rt::fs::duplicate(self.as_raw_fd())
                     .map_err(crate::sys::map_motor_error)?;
