@@ -16,7 +16,9 @@ use rustc_data_structures::fx::FxHashMap;
 use rustc_data_structures::unord::UnordMap;
 use rustc_hir::def_id::{DefId, DefIdMap};
 use rustc_middle::ty::layout::{HasTypingEnv, LayoutOf};
-use rustc_middle::ty::{self, GenericArgs, Instance, Ty, TypeVisitableExt, Unnormalized};
+use rustc_middle::ty::{
+    self, GenericArgs, Instance, InstanceKind, ShimKind, Ty, TypeVisitableExt, Unnormalized,
+};
 use rustc_session::Session;
 use rustc_session::config::{self, DebugInfo};
 use rustc_span::{
@@ -175,8 +177,22 @@ impl<'ll, 'tcx> DebugInfoBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
         let loc = self.lookup_debug_loc(span.lo());
         let file_metadata = file_metadata(self, &loc.file);
 
-        let function_type_metadata =
-            create_subroutine_type(self, &get_function_signature(self, fn_abi, span));
+        let should_have_detailed_debuginfo = self.sess().opts.debuginfo == DebugInfo::Full
+            && match instance.def {
+                InstanceKind::Shim(ShimKind::DropGlue(..)) => false,
+                InstanceKind::Item(_)
+                | InstanceKind::Intrinsic(_)
+                | InstanceKind::LlvmIntrinsic(_)
+                | InstanceKind::Virtual(_, _)
+                | InstanceKind::Shim(_) => true,
+            };
+
+        let signature = if should_have_detailed_debuginfo {
+            &get_function_signature(self, fn_abi, span)
+        } else {
+            &vec![]
+        };
+        let function_type_metadata = create_subroutine_type(self, signature);
 
         let mut name = String::with_capacity(64);
         type_names::push_item_name(tcx, def_id, false, &mut name);
@@ -207,7 +223,11 @@ impl<'ll, 'tcx> DebugInfoBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
             &mut name,
         );
 
-        let template_parameters = get_template_parameters(self, generics, args);
+        let template_parameters = if should_have_detailed_debuginfo {
+            get_template_parameters(self, generics, args)
+        } else {
+            create_DIArray(DIB(self), &[])
+        };
 
         let linkage_name = &mangled_name_of_instance(self, instance).name;
         // Omit the linkage_name if it is the same as subprogram name.
@@ -285,10 +305,6 @@ impl<'ll, 'tcx> DebugInfoBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
             fn_abi: &FnAbi<'tcx, Ty<'tcx>>,
             span: Span,
         ) -> Vec<Option<&'ll llvm::Metadata>> {
-            if cx.sess().opts.debuginfo != DebugInfo::Full {
-                return vec![];
-            }
-
             let mut signature = Vec::with_capacity(fn_abi.args.len() + 1);
 
             // Return type -- llvm::DIBuilder wants this at index 0
@@ -343,29 +359,19 @@ impl<'ll, 'tcx> DebugInfoBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
                 return create_DIArray(DIB(cx), &[]);
             }
 
-            // Again, only create type information if full debuginfo is enabled
-            let template_params: Vec<_> = if cx.sess().opts.debuginfo == DebugInfo::Full {
-                let names = get_parameter_names(cx, generics);
-                iter::zip(args, names)
-                    .filter_map(|(kind, name)| {
-                        // FIXME: debug info for consts (using `createTemplateValueParameter`?)
-                        kind.as_type().map(|ty| {
-                            let actual_type = cx.tcx.normalize_erasing_regions(
-                                cx.typing_env(),
-                                Unnormalized::new_wip(ty),
-                            );
-                            let actual_type_metadata = type_di_node(cx, actual_type);
-                            Some(cx.create_template_type_parameter(
-                                name.as_str(),
-                                actual_type_metadata,
-                            ))
-                        })
+            let names = get_parameter_names(cx, generics);
+            let template_params: Vec<_> = iter::zip(args, names)
+                .filter_map(|(kind, name)| {
+                    // FIXME: debug info for consts (using `createTemplateValueParameter`?)
+                    kind.as_type().map(|ty| {
+                        let actual_type = cx
+                            .tcx
+                            .normalize_erasing_regions(cx.typing_env(), Unnormalized::new_wip(ty));
+                        let actual_type_metadata = type_di_node(cx, actual_type);
+                        Some(cx.create_template_type_parameter(name.as_str(), actual_type_metadata))
                     })
-                    .collect()
-            } else {
-                vec![]
-            };
-
+                })
+                .collect();
             create_DIArray(DIB(cx), &template_params)
         }
 
