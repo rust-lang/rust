@@ -236,66 +236,14 @@ pub(crate) struct DropImplOnWrongItem {
 }
 
 #[derive(Diagnostic)]
-pub(crate) enum FieldAlreadyDeclared {
-    #[diag("field `{$field_name}` is already declared", code = E0124)]
-    NotNested {
-        field_name: Ident,
-        #[primary_span]
-        #[label("field already declared")]
-        span: Span,
-        #[label("`{$field_name}` first declared here")]
-        prev_span: Span,
-    },
-    #[diag("field `{$field_name}` is already declared")]
-    CurrentNested {
-        field_name: Ident,
-        #[primary_span]
-        #[label("field `{$field_name}` declared in this unnamed field")]
-        span: Span,
-        #[note("field `{$field_name}` declared here")]
-        nested_field_span: Span,
-        #[subdiagnostic]
-        help: FieldAlreadyDeclaredNestedHelp,
-        #[label("`{$field_name}` first declared here")]
-        prev_span: Span,
-    },
-    #[diag("field `{$field_name}` is already declared")]
-    PreviousNested {
-        field_name: Ident,
-        #[primary_span]
-        #[label("field already declared")]
-        span: Span,
-        #[label("`{$field_name}` first declared here in this unnamed field")]
-        prev_span: Span,
-        #[note("field `{$field_name}` first declared here")]
-        prev_nested_field_span: Span,
-        #[subdiagnostic]
-        prev_help: FieldAlreadyDeclaredNestedHelp,
-    },
-    #[diag("field `{$field_name}` is already declared")]
-    BothNested {
-        field_name: Ident,
-        #[primary_span]
-        #[label("field `{$field_name}` declared in this unnamed field")]
-        span: Span,
-        #[note("field `{$field_name}` declared here")]
-        nested_field_span: Span,
-        #[subdiagnostic]
-        help: FieldAlreadyDeclaredNestedHelp,
-        #[label("`{$field_name}` first declared here in this unnamed field")]
-        prev_span: Span,
-        #[note("field `{$field_name}` first declared here")]
-        prev_nested_field_span: Span,
-        #[subdiagnostic]
-        prev_help: FieldAlreadyDeclaredNestedHelp,
-    },
-}
-
-#[derive(Subdiagnostic)]
-#[help("fields from the type of this unnamed field are considered fields of the outer type")]
-pub(crate) struct FieldAlreadyDeclaredNestedHelp {
+#[diag("field `{$field_name}` is already declared", code = E0124)]
+pub(crate) struct FieldAlreadyDeclared {
+    pub field_name: Ident,
     #[primary_span]
+    #[label("field already declared")]
     pub span: Span,
+    #[label("`{$field_name}` first declared here")]
+    pub prev_span: Span,
 }
 
 #[derive(Diagnostic)]

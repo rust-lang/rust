@@ -15,12 +15,13 @@
 //! crate as a kind of pass. This should eventually be factored away.
 
 use std::cell::Cell;
+use std::collections::hash_map::Entry;
 use std::{assert_matches, debug_assert_matches, iter};
 
 use rustc_abi::{ExternAbi, Integer, IntegerType, Signedness};
 use rustc_ast::Recovered;
 use rustc_attr_ir::find_attr;
-use rustc_data_structures::fx::{FxHashSet, FxIndexMap};
+use rustc_data_structures::fx::{FxHashMap, FxHashSet};
 use rustc_data_structures::thin_vec::{ThinVec, thin_vec};
 use rustc_errors::{
     Applicability, Diag, DiagCtxtHandle, Diagnostic, E0228, E0732, ErrorGuaranteed, Level,
@@ -934,97 +935,6 @@ pub(super) fn check_enum_variant_types(tcx: TyCtxt<'_>, def_id: LocalDefId) {
     }
 }
 
-#[derive(Clone, Copy)]
-struct NestedSpan {
-    span: Span,
-    nested_field_span: Span,
-}
-
-impl NestedSpan {
-    fn to_field_already_declared_nested_help(&self) -> diagnostics::FieldAlreadyDeclaredNestedHelp {
-        diagnostics::FieldAlreadyDeclaredNestedHelp { span: self.span }
-    }
-}
-
-#[derive(Clone, Copy)]
-enum FieldDeclSpan {
-    NotNested(Span),
-    Nested(NestedSpan),
-}
-
-impl From<Span> for FieldDeclSpan {
-    fn from(span: Span) -> Self {
-        Self::NotNested(span)
-    }
-}
-
-impl From<NestedSpan> for FieldDeclSpan {
-    fn from(span: NestedSpan) -> Self {
-        Self::Nested(span)
-    }
-}
-
-struct FieldUniquenessCheckContext<'tcx> {
-    tcx: TyCtxt<'tcx>,
-    seen_fields: FxIndexMap<Ident, FieldDeclSpan>,
-}
-
-impl<'tcx> FieldUniquenessCheckContext<'tcx> {
-    fn new(tcx: TyCtxt<'tcx>) -> Self {
-        Self { tcx, seen_fields: FxIndexMap::default() }
-    }
-
-    /// Check if a given field `ident` declared at `field_decl` has been declared elsewhere before.
-    fn check_field_decl(&mut self, field_name: Ident, field_decl: FieldDeclSpan) {
-        use FieldDeclSpan::*;
-        let field_name = field_name.normalize_to_macros_2_0();
-        match (field_decl, self.seen_fields.get(&field_name).copied()) {
-            (NotNested(span), Some(NotNested(prev_span))) => {
-                self.tcx.dcx().emit_err(diagnostics::FieldAlreadyDeclared::NotNested {
-                    field_name,
-                    span,
-                    prev_span,
-                });
-            }
-            (NotNested(span), Some(Nested(prev))) => {
-                self.tcx.dcx().emit_err(diagnostics::FieldAlreadyDeclared::PreviousNested {
-                    field_name,
-                    span,
-                    prev_span: prev.span,
-                    prev_nested_field_span: prev.nested_field_span,
-                    prev_help: prev.to_field_already_declared_nested_help(),
-                });
-            }
-            (
-                Nested(current @ NestedSpan { span, nested_field_span, .. }),
-                Some(NotNested(prev_span)),
-            ) => {
-                self.tcx.dcx().emit_err(diagnostics::FieldAlreadyDeclared::CurrentNested {
-                    field_name,
-                    span,
-                    nested_field_span,
-                    help: current.to_field_already_declared_nested_help(),
-                    prev_span,
-                });
-            }
-            (Nested(current @ NestedSpan { span, nested_field_span }), Some(Nested(prev))) => {
-                self.tcx.dcx().emit_err(diagnostics::FieldAlreadyDeclared::BothNested {
-                    field_name,
-                    span,
-                    nested_field_span,
-                    help: current.to_field_already_declared_nested_help(),
-                    prev_span: prev.span,
-                    prev_nested_field_span: prev.nested_field_span,
-                    prev_help: prev.to_field_already_declared_nested_help(),
-                });
-            }
-            (field_decl, None) => {
-                self.seen_fields.insert(field_name, field_decl);
-            }
-        }
-    }
-}
-
 fn lower_variant<'tcx>(
     tcx: TyCtxt<'tcx>,
     variant_did: Option<LocalDefId>,
@@ -1034,12 +944,24 @@ fn lower_variant<'tcx>(
     adt_kind: ty::AdtKind,
     parent_did: LocalDefId,
 ) -> ty::VariantDef {
-    let mut field_uniqueness_check_ctx = FieldUniquenessCheckContext::new(tcx);
+    let mut seen_fields = FxHashMap::default();
     let fields = def
         .fields()
         .iter()
         .inspect(|field| {
-            field_uniqueness_check_ctx.check_field_decl(field.ident, field.span.into());
+            let field_name = field.ident.normalize_to_macros_2_0();
+            match seen_fields.entry(field_name) {
+                Entry::Occupied(previous) => {
+                    tcx.dcx().emit_err(diagnostics::FieldAlreadyDeclared {
+                        field_name,
+                        span: field.span,
+                        prev_span: *previous.get(),
+                    });
+                }
+                Entry::Vacant(vacant) => {
+                    vacant.insert(field.span);
+                }
+            }
         })
         .map(|f| ty::FieldDef {
             did: f.def_id.to_def_id(),
