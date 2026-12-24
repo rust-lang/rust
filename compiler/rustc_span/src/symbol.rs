@@ -1135,6 +1135,7 @@ symbols! {
         half_open_range_patterns,
         half_open_range_patterns_in_slices,
         hash,
+        hasher,
         hexagon,
         hexagon_target_feature,
         hidden,

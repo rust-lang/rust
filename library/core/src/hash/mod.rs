@@ -310,6 +310,7 @@ pub use macros::Hash;
 /// [`write_u8`]: Hasher::write_u8
 /// [`write_u32`]: Hasher::write_u32
 #[stable(feature = "rust1", since = "1.0.0")]
+#[lang = "hasher"]
 pub trait Hasher {
     /// Returns the hash value for the values written so far.
     ///

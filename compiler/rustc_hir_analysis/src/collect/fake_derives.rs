@@ -206,8 +206,18 @@ pub(super) fn explicit_clauses_of(
             }
         }
         FakeDerive::Method(method) => {
-            // Fake derives do not have methods with bounds.
-            ty::GenericClauses { parent: Some(method.impl_id.to_def_id()), clauses: &[] }
+            let clauses: &[_] = if method.trait_kind == FakeDeriveTrait::Hash {
+                let span = tcx.def_span(id);
+                let h = &tcx.generics_of(id).own_params[0];
+                let ty = Ty::new_param(tcx, h.index, h.name);
+                tcx.arena.alloc_from_iter([LangItem::Sized, LangItem::Hasher].map(|item| {
+                    let bound = ty::TraitRef::new(tcx, tcx.require_lang_item(item, span), [ty]);
+                    (bound.upcast(tcx), span)
+                }))
+            } else {
+                &[]
+            };
+            ty::GenericClauses { parent: Some(method.impl_id.to_def_id()), clauses }
         }
     })
 }

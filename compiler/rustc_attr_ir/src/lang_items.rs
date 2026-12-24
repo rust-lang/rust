@@ -164,6 +164,7 @@ language_item_table! {
     Debug,                   sym::debug,               debug_trait,                Target::Trait,          GenericRequirement::Exact(0);
     Default,                 kw::Default,              default_trait,              Target::Trait,          GenericRequirement::Exact(0);
     Hash,                    sym::hash,                hash_trait,                 Target::Trait,          GenericRequirement::Exact(0);
+    Hasher,                  sym::hasher,              hasher_trait,               Target::Trait,          GenericRequirement::Exact(0);
     Copy,                    sym::copy,                copy_trait,                 Target::Trait,          GenericRequirement::Exact(0);
     Clone,                   sym::clone,               clone_trait,                Target::Trait,          GenericRequirement::None;
     CloneFn,                 sym::clone_fn,            clone_fn,                   Target::Method(MethodKind::Trait { body: false }), GenericRequirement::None;
