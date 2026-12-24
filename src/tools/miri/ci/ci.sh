@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Since FreeBSD stores user-installed binaries in `/usr/local/bin` we
-# cannot use the `/bin/bash` shebang and instead use the the bash from PATH.
+# cannot use the `/bin/bash` shebang and instead use the bash from PATH.
 
 set -eu
 
