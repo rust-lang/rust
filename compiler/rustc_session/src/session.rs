@@ -1920,6 +1920,11 @@ impl EarlyDiagCtxt {
         self.dcx.handle().err(msg)
     }
 
+    #[must_use = "raise_fatal must be called on the returned ErrorGuaranteed in order to exit with a non-zero status code"]
+    pub fn early_emit_err<'a>(&'a self, diagnostic: impl Diagnostic<'a>) -> ErrorGuaranteed {
+        self.dcx.handle().emit_err(diagnostic)
+    }
+
     pub fn early_fatal(&self, msg: impl Into<DiagMessage>) -> ! {
         self.dcx.handle().fatal(msg)
     }

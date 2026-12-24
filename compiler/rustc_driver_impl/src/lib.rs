@@ -152,6 +152,7 @@ pub trait Callbacks {
 
 #[derive(Default)]
 pub struct TimePassesCallbacks {
+    install_ctrlc: bool,
     time_passes: Option<TimePassesFormat>,
 }
 
@@ -159,6 +160,10 @@ impl Callbacks for TimePassesCallbacks {
     // JUSTIFICATION: the session doesn't exist at this point.
     #[allow(rustc::bad_opt_access)]
     fn config(&mut self, config: &mut interface::Config) {
+        if self.install_ctrlc {
+            install_ctrlc_handler_with_format(config.opts.error_format);
+        }
+
         // If a --print=... option has been given, we don't print the "total"
         // time because it will mess up the --print output. See #64339.
         //
@@ -1674,6 +1679,10 @@ pub fn init_logger_with_additional_layer<F, T>(
 /// Install our usual `ctrlc` handler, which sets [`rustc_const_eval::CTRL_C_RECEIVED`].
 /// Making this handler optional lets tools can install a different handler, if they wish.
 pub fn install_ctrlc_handler() {
+    install_ctrlc_handler_with_format(ErrorOutputType::default());
+}
+
+fn install_ctrlc_handler_with_format(_format: ErrorOutputType) {
     #[cfg(all(not(miri), not(target_family = "wasm")))]
     ctrlc::set_handler(move || {
         // Indicate that we have been signaled to stop, then give the rest of the compiler a bit of
@@ -1684,7 +1693,21 @@ pub fn install_ctrlc_handler() {
         std::thread::sleep(std::time::Duration::from_millis(100));
         std::process::exit(1);
     })
-    .expect("Unable to install ctrlc handler");
+    .unwrap_or_else(|error| {
+        let dcx = EarlyDiagCtxt::new(_format);
+        let error = match error {
+            ctrlc::Error::System(error) => error,
+            other => io::Error::other(other),
+        };
+        if error.raw_os_error().is_some() {
+            dcx.early_emit_err(rustc_session::diagnostics::FailedToSpawn {
+                what: "Ctrl-C handler thread",
+                error,
+            })
+            .raise_fatal();
+        }
+        dcx.early_fatal(format!("failed to install Ctrl-C handler: {error}"))
+    });
 }
 
 pub fn main() -> ExitCode {
@@ -1695,9 +1718,8 @@ pub fn main() -> ExitCode {
 
     init_rustc_env_logger(&early_dcx);
     signal_handler::install();
-    let mut callbacks = TimePassesCallbacks::default();
+    let mut callbacks = TimePassesCallbacks { install_ctrlc: true, ..Default::default() };
     install_ice_hook(DEFAULT_BUG_REPORT_URL, |_| ());
-    install_ctrlc_handler();
 
     let exit_code =
         catch_with_exit_code(|| compiler_entrypoint(&args::raw_args(&early_dcx), &mut callbacks));

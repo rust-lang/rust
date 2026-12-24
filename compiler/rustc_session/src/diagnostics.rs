@@ -1,3 +1,4 @@
+use std::io;
 use std::num::{NonZero, ParseIntError};
 
 use rustc_ast::literal::LitError;
@@ -13,6 +14,14 @@ use rustc_target::spec::{SplitDebuginfo, StackProtector, TargetTuple};
 use crate::Session;
 use crate::lint::builtin::UNSTABLE_SYNTAX_PRE_EXPANSION;
 use crate::parse::ParseSess;
+
+#[derive(Diagnostic)]
+#[diag("failed to spawn {$what}: {$error}")]
+#[help("the operating system may have reached a process or thread limit")]
+pub struct FailedToSpawn {
+    pub what: &'static str,
+    pub error: io::Error,
+}
 
 /// Construct a diagnostic for a language feature error due to the given `span`.
 /// The `feature`'s `Symbol` is the one you used in `unstable.rs` and `rustc_span::symbol`.

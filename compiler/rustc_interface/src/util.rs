@@ -25,7 +25,8 @@ pub use rustc_session::config::DEFAULT_STACK_SIZE;
 use rustc_session::config::{
     Cfg, Jobs, OptionsTargetModifiers, OutFileName, OutputFilenames, Sysroot, host_tuple,
 };
-use rustc_session::output::OutputTypes;
+use rustc_session::diagnostics::FailedToSpawn;
+use rustc_session::output::{ErrorOutputType, OutputTypes};
 use rustc_session::{CodegenBackendInit, EarlyDiagCtxt, EarlySession, Session, filesearch};
 use rustc_span::edition::Edition;
 use rustc_span::source_map::SourceMapInputs;
@@ -197,6 +198,7 @@ fn init_stack_size(early_dcx: &EarlyDiagCtxt) -> usize {
 }
 
 fn run_in_thread_with_globals<F: FnOnce(CurrentGcx) -> R + Send, R: Send>(
+    early_dcx: &EarlyDiagCtxt,
     thread_stack_size: usize,
     edition: Edition,
     sm_inputs: SourceMapInputs,
@@ -214,8 +216,6 @@ fn run_in_thread_with_globals<F: FnOnce(CurrentGcx) -> R + Send, R: Send>(
     // We build the session globals and run `f` on the spawned thread, because
     // `SessionGlobals` does not impl `Send` in the non-parallel compiler.
     thread::scope(|s| {
-        // `unwrap` is ok here because `spawn_scoped` only panics if the thread
-        // name contains null bytes.
         let r = builder
             .spawn_scoped(s, move || {
                 rustc_span::create_session_globals_then(
@@ -225,7 +225,11 @@ fn run_in_thread_with_globals<F: FnOnce(CurrentGcx) -> R + Send, R: Send>(
                     || f(CurrentGcx::new()),
                 )
             })
-            .unwrap()
+            .unwrap_or_else(|error| {
+                early_dcx
+                    .early_emit_err(FailedToSpawn { what: "compiler thread", error })
+                    .raise_fatal()
+            })
             .join();
 
         match r {
@@ -237,6 +241,7 @@ fn run_in_thread_with_globals<F: FnOnce(CurrentGcx) -> R + Send, R: Send>(
 
 pub(crate) fn run_in_thread_pool_with_globals<F: FnOnce(CurrentGcx) -> R + Send, R: Send>(
     thread_builder_diag: &EarlyDiagCtxt,
+    error_format: ErrorOutputType,
     edition: Edition,
     jobs: Jobs,
     extra_symbols: &[&'static str],
@@ -257,6 +262,7 @@ pub(crate) fn run_in_thread_pool_with_globals<F: FnOnce(CurrentGcx) -> R + Send,
     let Some(proof) = sync::check_dyn_thread_safe() else {
         assert_eq!(jobs_frontend.get(), 1);
         return run_in_thread_with_globals(
+            thread_builder_diag,
             thread_stack_size,
             edition,
             sm_inputs,
@@ -273,7 +279,11 @@ pub(crate) fn run_in_thread_pool_with_globals<F: FnOnce(CurrentGcx) -> R + Send,
     let current_gcx = proof.derive(CurrentGcx::new());
     let current_gcx2 = current_gcx.clone();
 
-    let proxy = Proxy::new();
+    let proxy = Proxy::try_new().unwrap_or_else(|error| {
+        thread_builder_diag
+            .early_emit_err(FailedToSpawn { what: "jobserver helper thread", error })
+            .raise_fatal()
+    });
 
     // Explicitly drop and join helper thread before rustc exits,
     // so all job server tokens are returned.
@@ -298,7 +308,7 @@ pub(crate) fn run_in_thread_pool_with_globals<F: FnOnce(CurrentGcx) -> R + Send,
             let session_globals = rustc_span::with_session_globals(|session_globals| {
                 session_globals as *const SessionGlobals as usize
             });
-            thread::Builder::new()
+            let spawn_result = thread::Builder::new()
                 .name("rustc query cycle handler".to_string())
                 .spawn(move || {
                     let on_panic = defer(|| {
@@ -338,8 +348,14 @@ internal compiler error: query cycle handler thread panicked, aborting process";
                     });
 
                     on_panic.disable();
-                })
-                .unwrap();
+                });
+            if let Err(error) = spawn_result {
+                // The blocked workers cannot make progress without the cycle handler.
+                let early_dcx = EarlyDiagCtxt::new(error_format);
+                let _ = early_dcx
+                    .early_emit_err(FailedToSpawn { what: "query cycle handler thread", error });
+                process::abort();
+            }
         })
         .stack_size(thread_stack_size);
 

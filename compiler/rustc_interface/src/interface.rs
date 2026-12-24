@@ -407,6 +407,7 @@ pub fn run_compiler<R: Send>(config: Config, f: impl FnOnce(&Compiler) -> R + Se
 
     util::run_in_thread_pool_with_globals(
         &early_dcx,
+        config.opts.error_format,
         config.opts.edition,
         jobs,
         &config.extra_symbols,

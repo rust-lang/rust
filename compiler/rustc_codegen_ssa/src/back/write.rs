@@ -26,6 +26,7 @@ use rustc_session::config::{
     self, JobsMode, Lto, OptimizationObjective, OutFileName, OutputFilenames, Passes,
     SwitchWithOptPath,
 };
+use rustc_session::diagnostics::FailedToSpawn;
 use rustc_session::output::OutputType;
 use rustc_span::source_map::SourceMap;
 use rustc_span::{BytePos, FileName, InnerSpan, Span, SyntaxContext, bug};
@@ -1014,7 +1015,9 @@ fn do_thin_lto<B: WriteBackendMethods>(
             .into_helper_thread(move |token| {
                 drop(coordinator_send2.send(ThinLtoMessage::Token(token)));
             })
-            .expect("failed to spawn helper thread")
+            .unwrap_or_else(|error| {
+                dcx.emit_fatal(FailedToSpawn { what: "jobserver helper thread", error })
+            })
     });
 
     let mut work_items = vec![];
@@ -1236,7 +1239,9 @@ fn start_executing_work<B: WriteBackendMethods>(
             .into_helper_thread(move |token| {
                 drop(coordinator_send2.send(Message::Token::<B>(token)));
             })
-            .expect("failed to spawn helper thread")
+            .unwrap_or_else(|error| {
+                sess.dcx().emit_fatal(FailedToSpawn { what: "jobserver helper thread", error })
+            })
     });
 
     let remark_dir = if let Some(ref dir) = sess.opts.unstable_opts.remark_dir {
@@ -1775,10 +1780,9 @@ fn start_executing_work<B: WriteBackendMethods>(
             }),
         }))
     };
-    return std::thread::Builder::new()
-        .name("coordinator".to_owned())
-        .spawn(f)
-        .expect("failed to spawn coordinator thread");
+    return std::thread::Builder::new().name("coordinator".to_owned()).spawn(f).unwrap_or_else(
+        |error| sess.dcx().emit_fatal(FailedToSpawn { what: "coordinator thread", error }),
+    );
 
     // A heuristic that determines if we have enough LLVM WorkItems in the
     // queue so that the main thread can do LLVM work instead of codegen
@@ -1863,6 +1867,8 @@ fn spawn_work<'a, B: WriteBackendMethods>(
     let prof = prof.clone();
 
     let name = work.short_description();
+    let emitter = shared_emitter.clone();
+    let sender = coordinator_send.clone();
     let f = move || {
         let _profiler = if cgcx.time_trace { B::thread_profiler() } else { Box::new(()) };
 
@@ -1893,11 +1899,11 @@ fn spawn_work<'a, B: WriteBackendMethods>(
         };
         drop(coordinator_send.send(msg));
     };
-    std::thread::Builder::new()
-        .name(name)
-        .stack_size(stack_size)
-        .spawn(f)
-        .expect("failed to spawn work thread");
+    if let Err(error) = thread::Builder::new().name(name).stack_size(stack_size).spawn(f) {
+        let dcx = DiagCtxt::new(Box::new(emitter));
+        dcx.handle().emit_err(FailedToSpawn { what: "codegen worker thread", error });
+        drop(sender.send(Message::<B>::WorkItem { result: Err(Some(WorkerFatalError)) }));
+    }
 }
 
 fn spawn_thin_lto_work<B: WriteBackendMethods>(
@@ -1914,6 +1920,8 @@ fn spawn_thin_lto_work<B: WriteBackendMethods>(
     let prof = prof.clone();
 
     let name = work.short_description();
+    let emitter = shared_emitter.clone();
+    let sender = coordinator_send.clone();
     let f = move || {
         let _profiler = if cgcx.time_trace { B::thread_profiler() } else { Box::new(()) };
 
@@ -1945,11 +1953,11 @@ fn spawn_thin_lto_work<B: WriteBackendMethods>(
         };
         drop(coordinator_send.send(msg));
     };
-    std::thread::Builder::new()
-        .name(name)
-        .stack_size(stack_size)
-        .spawn(f)
-        .expect("failed to spawn work thread");
+    if let Err(error) = thread::Builder::new().name(name).stack_size(stack_size).spawn(f) {
+        let dcx = DiagCtxt::new(Box::new(emitter));
+        dcx.handle().emit_err(FailedToSpawn { what: "thin LTO worker thread", error });
+        drop(sender.send(ThinLtoMessage::WorkItem { result: Err(Some(WorkerFatalError)) }));
+    }
 }
 
 enum SharedEmitterMessage {

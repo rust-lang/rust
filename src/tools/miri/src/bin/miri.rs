@@ -376,13 +376,11 @@ fn run_compiler_and_exit(
     args: &[String],
     callbacks: &mut (dyn rustc_driver::Callbacks + Send),
 ) -> ! {
-    // Install the ctrlc handler that sets `rustc_const_eval::CTRL_C_RECEIVED`, even if
-    // MIRI_BE_RUSTC is set. We do this late so that when `native_lib::init_sv` is called,
-    // there are no other threads.
-    rustc_driver::install_ctrlc_handler();
-
-    // Invoke compiler, catch any unwinding panics and handle return code.
     let exit_code = rustc_driver::catch_with_exit_code(move || {
+        // Install the ctrlc handler that sets `rustc_const_eval::CTRL_C_RECEIVED`, even if
+        // MIRI_BE_RUSTC is set. We do this late so that when `native_lib::init_sv` is called,
+        // there are no other threads.
+        rustc_driver::install_ctrlc_handler();
         rustc_driver::compiler_entrypoint(args, callbacks)
     });
     exit(if exit_code == ExitCode::SUCCESS {
