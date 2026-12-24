@@ -490,9 +490,8 @@ impl<'tcx> interpret::Machine<'tcx> for CompileTimeMachine<'tcx> {
         let do_fallback = |ecx: &mut InterpCx<'tcx, Self>| {
             // We haven't handled the intrinsic, let's see if we can use a fallback body.
             if ecx.tcx.intrinsic(instance.def_id()).unwrap().must_be_overridden {
-                throw_unsup_format!(
-                    "intrinsic `{intrinsic_name}` is not supported at compile-time"
-                );
+                let path = ecx.tcx.def_path_str(instance.def_id());
+                throw_unsup_format!("intrinsic `{path}` is not supported at compile-time");
             }
             return interp_ok(Some(ty::Instance {
                 def: ty::InstanceKind::Item(instance.def_id()),
@@ -647,7 +646,7 @@ impl<'tcx> interpret::Machine<'tcx> for CompileTimeMachine<'tcx> {
     }
 
     #[inline(always)]
-    fn init_frame(
+    fn before_stack_push(
         ecx: &mut InterpCx<'tcx, Self>,
         frame: Frame<'tcx>,
     ) -> InterpResult<'tcx, Frame<'tcx>> {
@@ -782,7 +781,7 @@ impl<'tcx> interpret::Machine<'tcx> for CompileTimeMachine<'tcx> {
         }
         // Check if this is the currently evaluated static.
         if Some(alloc_id) == machine.static_root_ids.map(|(id, _)| id) {
-            return Err(ConstEvalErrKind::RecursiveStatic).into();
+            throw_inval!(RecursiveStatic);
         }
         // If this is another static, make sure we fire off the query to detect cycles.
         // But only do that when checks for static recursion are enabled.

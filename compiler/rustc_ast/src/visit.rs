@@ -15,14 +15,15 @@
 
 pub use rustc_ast_ir::visit::VisitorResult;
 pub use rustc_ast_ir::{try_visit, visit_opt, walk_list, walk_visitable_list};
-use rustc_macros::StableHash;
+use rustc_macros::{Decodable, Encodable, StableHash};
 use rustc_span::{Ident, Span, Spanned, Symbol};
 use thin_vec::ThinVec;
 
 use crate::ast::*;
 use crate::tokenstream::DelimSpan;
 
-#[derive(Copy, Clone, Hash, Debug, PartialEq, Eq, StableHash)]
+#[derive(Copy, Clone, Hash, Debug, PartialEq, Eq)]
+#[derive(Encodable, Decodable, StableHash)]
 pub enum AssocCtxt {
     Trait,
     Impl { of_trait: bool },
@@ -1120,6 +1121,8 @@ macro_rules! common_visitor_and_walkers {
                     visit_visitable!(vis, expr),
                 ExprKind::Rescope(kind, label, expr) =>
                     visit_visitable!(vis, kind, label, expr),
+                ExprKind::ViewProjection(expr, fields) =>
+                    visit_visitable!(vis, expr, fields),
                 ExprKind::Err(_guar) => {}
                 ExprKind::Dummy => {}
             }

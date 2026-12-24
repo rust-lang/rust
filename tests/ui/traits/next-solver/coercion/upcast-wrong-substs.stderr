@@ -1,6 +1,7 @@
 error[E0308]: mismatched types
   --> $DIR/upcast-wrong-substs.rs:9:30
    |
+LL |     let x: &dyn Foo = todo!();
 LL |     let y: &dyn Bar<usize> = x;
    |            ---------------   ^ expected trait `Bar`, found trait `Foo`
    |            |

@@ -87,7 +87,7 @@ fn floating_point_operand_info<T: Display + PartialOrd + From<f32>>(f: &T) -> Op
 }
 
 fn might_have_negative_value(t: Ty<'_>) -> bool {
-    t.is_signed() || t.is_floating_point()
+    t.signedness().is_signed() || t.is_floating_point()
 }
 
 fn check_const_operands<'tcx>(

@@ -220,12 +220,14 @@ impl SearchScope {
             }
         };
         entries.entry(file_id).or_insert(range);
+        entries.extend(module.included_files(db).map(|file_id| (file_id, None)));
 
         let mut to_visit: Vec<_> = module.children(db).collect();
         while let Some(module) = to_visit.pop() {
             if let Some(file_id) = module.as_source_file_id(db) {
                 entries.insert(file_id, None);
             }
+            entries.extend(module.included_files(db).map(|file_id| (file_id, None)));
             to_visit.extend(module.children(db));
         }
         SearchScope { entries }

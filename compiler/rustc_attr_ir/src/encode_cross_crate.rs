@@ -150,6 +150,7 @@ impl AttributeKind {
             RustcDumpLayout(..) => No,
             RustcDumpObjectLifetimeDefaults => No,
             RustcDumpSymbolName(..) => Yes,
+            RustcDumpTarget { .. } => No,
             RustcDumpUserArgs => No,
             RustcDumpVariances => No,
             RustcDumpVariancesOfOpaques => No,
@@ -176,7 +177,7 @@ impl AttributeKind {
             RustcNoImplicitBounds => No,
             RustcNoMirInline => Yes,
             RustcNoWritable => Yes,
-            RustcNonConstTraitMethod => No, // should be reported via other queries like `constness`
+            RustcNonConstTraitMethod(_) => No, // should be reported via other queries like `constness`
             RustcNonnullOptimizationGuaranteed => Yes,
             RustcNounwind => No,
             RustcObjcClass { .. } => No,
@@ -370,6 +371,7 @@ impl AttributeKind {
             RustcDumpLayout(..) => false,
             RustcDumpObjectLifetimeDefaults => false,
             RustcDumpSymbolName(..) => false,
+            RustcDumpTarget { .. } => false,
             RustcDumpUserArgs => false,
             RustcDumpVariances => false,
             RustcDumpVariancesOfOpaques => false,
@@ -396,7 +398,7 @@ impl AttributeKind {
             RustcNoImplicitBounds => false,
             RustcNoMirInline => false,
             RustcNoWritable => false,
-            RustcNonConstTraitMethod => false,
+            RustcNonConstTraitMethod(_) => false,
             RustcNonnullOptimizationGuaranteed => false,
             RustcNounwind => false,
             RustcObjcClass { .. } => false,

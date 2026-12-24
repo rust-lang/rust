@@ -16,7 +16,7 @@ impl Command {
         default: Stdio,
         needs_stdin: bool,
     ) -> io::Result<(Process, StdioPipes)> {
-        let envp = self.capture_env();
+        let envp = self.capture_env()?;
 
         if self.saw_nul() {
             return Err(io::const_error!(
@@ -243,6 +243,13 @@ impl ExitStatus {
     pub fn code(&self) -> Option<i32> {
         // FIXME: support extracting return code as an i64
         self.0.try_into().ok()
+    }
+
+    pub fn exit_code(self) -> Option<ExitCode> {
+        match u8::try_from(self.0) {
+            Ok(code) => Some(ExitCode::from(code)),
+            Err(_) => Some(ExitCode::FAILURE),
+        }
     }
 
     pub fn signal(&self) -> Option<i32> {

@@ -808,10 +808,7 @@ pub(crate) fn check_item_type(tcx: TyCtxt<'_>, def_id: LocalDefId) -> Result<(),
 
             check_static_inhabited(tcx, def_id);
             check_static_linkage(tcx, def_id);
-            let ty = tcx.type_of(def_id).instantiate_identity().skip_norm_wip();
-            res = res.and(wfcheck::check_static_item(
-                tcx, def_id, ty, /* should_check_for_sync */ true,
-            ));
+            res = res.and(wfcheck::check_static_item(tcx, def_id));
 
             // Only `Node::Item` and `Node::ForeignItem` still have HIR based
             // checks. Returning early here does not miss any checks and

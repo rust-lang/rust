@@ -16,3 +16,5 @@ fn main() {
     // Verify that we recover enough to run typeck.
     let _: usize = 3usize; //~ ERROR mismatched types
 }
+
+//@ reference: patterns.struct.syntax

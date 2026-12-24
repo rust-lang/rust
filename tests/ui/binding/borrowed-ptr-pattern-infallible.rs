@@ -6,3 +6,5 @@ pub fn main() {
     assert_eq!(x, 3);
     assert_eq!(y, 'a');
 }
+
+//@ reference: patterns.ref.refutable

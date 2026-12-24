@@ -54,3 +54,6 @@ struct BracketZero;
 struct BraceZero;
 
 fn main() {}
+
+//@ reference: cfg.cfg_attr.attribute-list
+//@ reference: cfg.cfg_attr.syntax

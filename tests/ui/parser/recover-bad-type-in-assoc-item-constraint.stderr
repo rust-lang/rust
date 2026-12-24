@@ -1,0 +1,8 @@
+error: expected type, found `,`
+  --> $DIR/recover-bad-type-in-assoc-item-constraint.rs:5:47
+   |
+LL | fn my_iter() -> impl Iterator<Item = (&'static, u16)> {
+   |                                               ^ expected type
+
+error: aborting due to 1 previous error
+

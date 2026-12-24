@@ -26,6 +26,8 @@ note: function defined here
 error[E0308]: mismatched types
   --> $DIR/masked-load-store-check-fail.rs:25:13
    |
+LL |         let default = Simd::<u8, 4>([9; 4]);
+...
 LL |         let _x: Simd<u32, 4> = simd_masked_load::<_, _, _, { SimdAlign::Element }>(
    |                                --------------------------------------------------- arguments to this function are incorrect
 ...

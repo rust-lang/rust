@@ -25,3 +25,6 @@ fn main() {
     core::sync::atomic::AtomicU64::from_mut(&mut 0u64);
     //[alignment_mismatch]~^ ERROR no associated function or constant named `from_mut` found for struct `Atomic<u64>`
 }
+
+//@ reference: cfg.target_has_atomic_primitive_alignment.def
+//@ reference: cfg.target_has_atomic_primitive_alignment.values

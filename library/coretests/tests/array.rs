@@ -436,7 +436,7 @@ fn array_try_from_fn_drops_inserted_elements_on_err() {
         }
     }
 
-    let _ = catch_unwind_silent(move || {
+    let _ = std::panic::catch_unwind(move || {
         let _: Result<[CountDrop; 4], ()> = core::array::try_from_fn(|idx| {
             if idx == 2 {
                 return Err(());
@@ -460,7 +460,7 @@ fn array_try_from_fn_drops_inserted_elements_on_panic() {
         }
     }
 
-    let _ = catch_unwind_silent(move || {
+    let _ = std::panic::catch_unwind(move || {
         let _: Result<[CountDrop; 4], ()> = core::array::try_from_fn(|idx| {
             if idx == 2 {
                 panic!("peek a boo");
@@ -470,19 +470,6 @@ fn array_try_from_fn_drops_inserted_elements_on_panic() {
     });
 
     assert_eq!(DROP_COUNTER.load(Ordering::SeqCst), 2);
-}
-
-#[cfg(not(panic = "abort"))]
-// https://stackoverflow.com/a/59211505
-fn catch_unwind_silent<F, R>(f: F) -> std::thread::Result<R>
-where
-    F: FnOnce() -> R + core::panic::UnwindSafe,
-{
-    let prev_hook = std::panic::take_hook();
-    std::panic::set_hook(Box::new(|_| {}));
-    let result = std::panic::catch_unwind(f);
-    std::panic::set_hook(prev_hook);
-    result
 }
 
 #[test]

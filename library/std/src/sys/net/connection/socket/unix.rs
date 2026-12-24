@@ -112,7 +112,7 @@ impl Socket {
         }
     }
 
-    #[cfg(not(any(target_os = "vxworks", target_os = "wasi")))]
+    #[cfg(not(any(target_os = "vxworks", target_os = "wasi", target_os = "web")))]
     pub fn new_pair(fam: c_int, ty: c_int) -> io::Result<(Socket, Socket)> {
         unsafe {
             let mut fds = [0, 0];
@@ -270,7 +270,7 @@ impl Socket {
         self.0.duplicate().map(Socket)
     }
 
-    #[cfg(not(target_os = "wasi"))]
+    #[cfg(not(any(target_os = "wasi", target_os = "web")))]
     pub fn send_with_flags(&self, buf: &[u8], flags: c_int) -> io::Result<usize> {
         let len = cmp::min(buf.len(), super::MAX_SEND_LEN) as wrlen_t;
         let ret = cvt(unsafe {
@@ -357,13 +357,41 @@ impl Socket {
         self.recv_from_with_flags(buf, MSG_PEEK)
     }
 
-    #[cfg(not(target_os = "wasi"))]
+    #[cfg(not(any(target_os = "wasi", target_os = "web")))]
     pub fn write(&self, buf: &[u8]) -> io::Result<usize> {
         self.0.write(buf)
     }
 
     pub fn write_vectored(&self, bufs: &[IoSlice<'_>]) -> io::Result<usize> {
-        self.0.write_vectored(bufs)
+        cfg_select! {
+            all(
+                any(
+                    target_os = "linux",
+                    target_os = "android",
+                    target_os = "hurd",
+                    target_os = "dragonfly",
+                    target_os = "freebsd",
+                    target_os = "openbsd",
+                    target_os = "netbsd",
+                    target_os = "solaris",
+                    target_os = "illumos",
+                    target_os = "haiku",
+                    target_os = "nto",
+                    target_os = "qnx",
+                    target_os = "cygwin",
+                ),
+                // FIXME(https://github.com/rust-lang/miri/issues/5762): sendmsg does not work in Miri
+                not(miri),
+            ) => {
+                let mut msg: libc::msghdr = unsafe { mem::zeroed() };
+                msg.msg_iov = bufs.as_ptr() as *mut libc::iovec;
+                msg.msg_iovlen = cmp::min(bufs.len(), crate::sys::fd::max_iov()) as _;
+                let ret =
+                    cvt(unsafe { libc::sendmsg(self.as_raw_fd(), &msg, libc::MSG_NOSIGNAL) })?;
+                Ok(ret as usize)
+            }
+            _ => self.0.write_vectored(bufs),
+        }
     }
 
     #[inline]
@@ -373,7 +401,7 @@ impl Socket {
 
     #[cfg(any(target_os = "android", target_os = "linux", target_os = "cygwin"))]
     pub fn send_msg(&self, msg: &mut libc::msghdr) -> io::Result<usize> {
-        let n = cvt(unsafe { libc::sendmsg(self.as_raw_fd(), msg, 0) })?;
+        let n = cvt(unsafe { libc::sendmsg(self.as_raw_fd(), msg, libc::MSG_NOSIGNAL) })?;
         Ok(n as usize)
     }
 
@@ -490,39 +518,6 @@ impl Socket {
         Ok((raw != 0).then(|| Duration::from_secs(raw as u64)))
     }
 
-    #[cfg(any(target_os = "freebsd", target_os = "netbsd"))]
-    pub fn set_acceptfilter(&self, name: &CStr) -> io::Result<()> {
-        if !name.to_bytes().is_empty() {
-            const AF_NAME_MAX: usize = 16;
-            let mut buf = [0; AF_NAME_MAX];
-            for (src, dst) in name.to_bytes().iter().zip(&mut buf[..AF_NAME_MAX - 1]) {
-                *dst = *src as libc::c_char;
-            }
-            let mut arg: libc::accept_filter_arg = unsafe { mem::zeroed() };
-            arg.af_name = buf;
-            unsafe { setsockopt(self, libc::SOL_SOCKET, libc::SO_ACCEPTFILTER, &mut arg) }
-        } else {
-            unsafe {
-                setsockopt(
-                    self,
-                    libc::SOL_SOCKET,
-                    libc::SO_ACCEPTFILTER,
-                    core::ptr::null_mut() as *mut c_void,
-                )
-            }
-        }
-    }
-
-    #[cfg(any(target_os = "freebsd", target_os = "netbsd"))]
-    pub fn acceptfilter(&self) -> io::Result<&CStr> {
-        let arg: libc::accept_filter_arg =
-            unsafe { getsockopt(self, libc::SOL_SOCKET, libc::SO_ACCEPTFILTER)? };
-        let s: &[u8] =
-            unsafe { core::slice::from_raw_parts(arg.af_name.as_ptr() as *const u8, 16) };
-        let name = CStr::from_bytes_with_nul(s).unwrap();
-        Ok(name)
-    }
-
     #[cfg(any(target_os = "solaris", target_os = "illumos"))]
     pub fn set_exclbind(&self, excl: bool) -> io::Result<()> {
         // not yet on libc crate
@@ -581,33 +576,33 @@ impl Socket {
         Ok(local_creds_persistent != 0)
     }
 
-    #[cfg(not(any(target_os = "solaris", target_os = "illumos", target_os = "vita")))]
     pub fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
-        let mut nonblocking = nonblocking as libc::c_int;
-        cvt(unsafe { libc::ioctl(self.as_raw_fd(), libc::FIONBIO, &mut nonblocking) }).map(drop)
-    }
-
-    #[cfg(target_os = "vita")]
-    pub fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
-        let option = nonblocking as libc::c_int;
-        unsafe { setsockopt(self, libc::SOL_SOCKET, libc::SO_NONBLOCK, option) }
-    }
-
-    #[cfg(any(target_os = "solaris", target_os = "illumos"))]
-    pub fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
-        // FIONBIO is inadequate for sockets on illumos/Solaris, so use the
-        // fcntl(F_[GS]ETFL)-based method provided by FileDesc instead.
-        self.0.set_nonblocking(nonblocking)
+        cfg_select! {
+            any(target_os = "solaris", target_os = "illumos") => {
+                // FIONBIO is inadequate for sockets on illumos/Solaris, so use the
+                // fcntl(F_[GS]ETFL)-based method provided by FileDesc instead.
+                self.0.set_nonblocking(nonblocking)
+            }
+            target_os = "vita" => {
+                let option = nonblocking as libc::c_int;
+                unsafe { setsockopt(self, libc::SOL_SOCKET, libc::SO_NONBLOCK, option) }
+            }
+            _ => {
+                // Where possible we prefer a single atomic syscall.
+                let mut nonblocking = nonblocking as libc::c_int;
+                cvt(unsafe { libc::ioctl(self.as_raw_fd(), libc::FIONBIO, &mut nonblocking) })
+                    .map(drop)
+            }
+        }
     }
 
     #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))]
     pub fn set_mark(&self, mark: u32) -> io::Result<()> {
-        #[cfg(target_os = "linux")]
-        let option = libc::SO_MARK;
-        #[cfg(target_os = "freebsd")]
-        let option = libc::SO_USER_COOKIE;
-        #[cfg(target_os = "openbsd")]
-        let option = libc::SO_RTABLE;
+        let option = cfg_select! {
+            target_os = "linux" => libc::SO_MARK,
+            target_os = "freebsd" => libc::SO_USER_COOKIE,
+            target_os = "openbsd" => libc::SO_RTABLE,
+        };
         unsafe { setsockopt(self, libc::SOL_SOCKET, option, mark as libc::c_int) }
     }
 

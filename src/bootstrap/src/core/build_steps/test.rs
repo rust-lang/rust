@@ -38,8 +38,8 @@ use crate::core::builder::{
 use crate::core::compiler::Compiler;
 use crate::core::config::TargetSelection;
 use crate::core::config::flags::{Subcommand, get_completion, top_level_help};
+use crate::core::debuggers;
 use crate::core::session::{CLang, Mode};
-use crate::core::{android, debuggers};
 use crate::utils::build_stamp::{self, BuildStamp};
 use crate::utils::exec::{BootstrapCommand, command};
 use crate::utils::helpers::{
@@ -2772,21 +2772,12 @@ Please disable assertions with `rust.debug-assertions = false`.
             builder.config.python.as_ref().expect("python is required for running rustdoc tests"),
         );
 
-        // Discover and set some flags related to running tests on Android targets.
-        let android = android::discover_android(builder, target);
-        if let Some(android::Android { adb_path, adb_test_dir, android_cross_path }) = &android {
-            cmd.arg("--adb-path").arg(adb_path);
-            cmd.arg("--adb-test-dir").arg(adb_test_dir);
-            cmd.arg("--android-cross-path").arg(android_cross_path);
-        }
-
         if mode == CompiletestMode::Debuginfo {
             if let Some(debuggers::Cdb { cdb }) = debuggers::discover_cdb(target) {
                 cmd.arg("--cdb").arg(cdb);
             }
 
-            if let Some(debuggers::Gdb { gdb }) = debuggers::discover_gdb(builder, android.as_ref())
-            {
+            if let Some(debuggers::Gdb { gdb }) = debuggers::discover_gdb(builder) {
                 cmd.arg("--gdb").arg(gdb);
             }
 
@@ -3427,9 +3418,6 @@ fn markdown_test(builder: &Builder<'_>, compiler: Compiler, markdown: &Path) -> 
     builder.do_if_verbose(|| println!("doc tests for: {}", markdown.display()));
     let mut cmd = builder.rustdoc_cmd(compiler);
     builder.add_rust_test_threads(&mut cmd);
-    // FIXME(#160895): While the new solver is already enabled by default,
-    // we don't want to use it in our tests for now.
-    cmd.arg("-Znext-solver=coherence");
     // allow for unstable options such as new editions
     cmd.arg("-Z");
     cmd.arg("unstable-options");

@@ -6,7 +6,7 @@ use rustc_data_structures::fingerprint::Fingerprint;
 use rustc_data_structures::fx::FxHashMap;
 use rustc_data_structures::stable_hash::{StableHash, StableHasher};
 use rustc_macros::StableHash;
-use rustc_middle::ty::{self, ExistentialTraitRef, Ty, TyCtxt};
+use rustc_middle::ty::{self, ExistentialTraitRef, Ty, TyCtxt, TypeFoldable};
 use rustc_span::bug;
 
 use super::{DefinitionLocation, SmallVec, UNKNOWN_LINE_NUMBER, unknown_file_metadata};
@@ -48,14 +48,18 @@ pub(super) enum UniqueTypeId<'tcx> {
     VTableTy(Ty<'tcx>, Option<ExistentialTraitRef<'tcx>>, private::HiddenZst),
 }
 
+fn assert_fully_normalized<'tcx>(tcx: TyCtxt<'tcx>, value: impl TypeFoldable<TyCtxt<'tcx>> + Eq) {
+    tcx.assert_fully_normalized(ty::TypingEnv::fully_monomorphized(), value);
+}
+
 impl<'tcx> UniqueTypeId<'tcx> {
     pub(crate) fn for_ty(tcx: TyCtxt<'tcx>, t: Ty<'tcx>) -> Self {
-        tcx.assert_fully_normalized(ty::TypingEnv::fully_monomorphized(), t);
+        assert_fully_normalized(tcx, t);
         UniqueTypeId::Ty(t, private::HiddenZst)
     }
 
     pub(crate) fn for_enum_variant_part(tcx: TyCtxt<'tcx>, enum_ty: Ty<'tcx>) -> Self {
-        tcx.assert_fully_normalized(ty::TypingEnv::fully_monomorphized(), enum_ty);
+        assert_fully_normalized(tcx, enum_ty);
         UniqueTypeId::VariantPart(enum_ty, private::HiddenZst)
     }
 
@@ -64,7 +68,7 @@ impl<'tcx> UniqueTypeId<'tcx> {
         enum_ty: Ty<'tcx>,
         variant_idx: VariantIdx,
     ) -> Self {
-        tcx.assert_fully_normalized(ty::TypingEnv::fully_monomorphized(), enum_ty);
+        assert_fully_normalized(tcx, enum_ty);
         UniqueTypeId::VariantStructType(enum_ty, variant_idx, private::HiddenZst)
     }
 
@@ -73,7 +77,7 @@ impl<'tcx> UniqueTypeId<'tcx> {
         enum_ty: Ty<'tcx>,
         variant_idx: VariantIdx,
     ) -> Self {
-        tcx.assert_fully_normalized(ty::TypingEnv::fully_monomorphized(), enum_ty);
+        assert_fully_normalized(tcx, enum_ty);
         UniqueTypeId::VariantStructTypeCppLikeWrapper(enum_ty, variant_idx, private::HiddenZst)
     }
 
@@ -82,8 +86,8 @@ impl<'tcx> UniqueTypeId<'tcx> {
         self_type: Ty<'tcx>,
         implemented_trait: Option<ExistentialTraitRef<'tcx>>,
     ) -> Self {
-        tcx.assert_fully_normalized(ty::TypingEnv::fully_monomorphized(), self_type);
-        tcx.assert_fully_normalized(ty::TypingEnv::fully_monomorphized(), implemented_trait);
+        assert_fully_normalized(tcx, self_type);
+        assert_fully_normalized(tcx, implemented_trait);
         UniqueTypeId::VTableTy(self_type, implemented_trait, private::HiddenZst)
     }
 

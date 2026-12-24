@@ -7,7 +7,7 @@ use rustc_errors::timings::TimingSection;
 use rustc_hir::def_id::LOCAL_CRATE;
 use rustc_incremental::prepare_session_directory;
 use rustc_metadata::EncodedMetadata;
-use rustc_middle::dep_graph::{DepGraph, IncrCompSession, WorkProduct};
+use rustc_middle::dep_graph::{IncrCompSession, WorkProduct};
 use rustc_middle::ty::TyCtxt;
 use rustc_session::config::{self, OutputFilenames};
 use rustc_session::output::OutputType;
@@ -17,7 +17,6 @@ use crate::diagnostics::FailedWritingFile;
 use crate::passes;
 
 pub struct Linker {
-    dep_graph: DepGraph,
     output_filenames: Arc<OutputFilenames>,
     local_crate_id: StableCrateId,
     crate_info: CrateInfo,
@@ -34,7 +33,6 @@ impl Linker {
         let (ongoing_codegen, crate_info) = passes::start_codegen(codegen_backend, tcx);
 
         Linker {
-            dep_graph: tcx.dep_graph.clone(),
             output_filenames: Arc::clone(tcx.output_filenames(())),
             local_crate_id: tcx.stable_crate_id(LOCAL_CRATE),
             crate_info,
@@ -77,9 +75,6 @@ impl Linker {
         }
 
         let _timer = sess.timer("link");
-
-        let prof = sess.prof.clone();
-        prof.generic_activity("drop_dep_graph").run(move || drop(self.dep_graph));
 
         // Now that we won't touch anything in the incremental compilation directory
         // any more, we can finalize it (which involves renaming it)

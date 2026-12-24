@@ -4,7 +4,7 @@ use std::collections::HashMap;
 #[cfg(feature = "master")]
 use gccjit::FnAttribute;
 use gccjit::{Block, CType, Context, Function, FunctionType, LValue, Location, RValue, Type};
-use rustc_abi::{Align, HasDataLayout, PointeeInfo, Size, TargetDataLayout, VariantIdx};
+use rustc_abi::{Align, HasDataLayout, TargetDataLayout, VariantIdx};
 use rustc_codegen_ssa::base::wants_msvc_seh;
 use rustc_codegen_ssa::diagnostics as ssa_errors;
 use rustc_codegen_ssa::traits::{BackendTypes, BaseTypeCodegenMethods, MiscCodegenMethods};
@@ -146,8 +146,6 @@ pub struct CodegenCx<'gcc, 'tcx> {
     #[cfg(feature = "master")]
     pub rust_try_fn: Cell<Option<Function<'gcc>>>,
 
-    pub pointee_infos: RefCell<FxHashMap<(Ty<'tcx>, Size), Option<PointeeInfo>>>,
-
     /// Cleanup landing pads, with the variable holding the exception they unwind with, so `invoke`
     /// can tell an unwind edge into a cleanup from a catch/terminate.
     #[cfg(feature = "master")]
@@ -190,10 +188,9 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
             context.set_filename(codegen_unit.name().as_str());
         }
 
+        let typing_env = ty::TypingEnv::fully_monomorphized();
         let create_type = |ctype, rust_type| {
-            let layout = tcx
-                .layout_of(ty::TypingEnv::fully_monomorphized().as_query_input(rust_type))
-                .unwrap();
+            let layout = tcx.layout_of(typing_env.as_query_input(rust_type)).unwrap();
             let align = layout.align.bytes();
             // For types with size 1, the alignment can be 1 and only 1
             // So, we can skip the call to ``get_aligned`.
@@ -210,7 +207,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
             {
                 // Since libgccjit 12 doesn't contain the fix to compare aligned integer types,
                 // only align u128 and i128.
-                if layout.ty.int_size_and_signed(tcx).0.bytes() == 16 {
+                if layout.ty.int_size_and_signedness(tcx).0.bytes() == 16 {
                     context.new_c_type(ctype).get_aligned(align)
                 } else {
                     context.new_c_type(ctype)
@@ -270,7 +267,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
 
         let mut cx = Self {
             int128_align: tcx
-                .layout_of(ty::TypingEnv::fully_monomorphized().as_query_input(tcx.types.i128))
+                .layout_of(typing_env.as_query_input(tcx.types.i128))
                 .expect("Can't get the layout of `i128`")
                 .align,
             const_cache: Default::default(),
@@ -342,7 +339,6 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
             eh_personality: Cell::new(None),
             #[cfg(feature = "master")]
             rust_try_fn: Cell::new(None),
-            pointee_infos: Default::default(),
             #[cfg(feature = "master")]
             landing_pads: Default::default(),
             #[cfg(feature = "master")]
@@ -378,6 +374,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
             let function = existing_function.unwrap_or_else(|| {
                 let function = self.declare_func(name, self.type_void(), &[void_pointer], false);
                 function.add_attribute(FnAttribute::Cold);
+                function.add_attribute(FnAttribute::NoReturn);
                 function
             });
             self.unwind_resume.set(Some(function));

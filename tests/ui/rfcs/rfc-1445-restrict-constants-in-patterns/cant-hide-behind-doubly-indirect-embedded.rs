@@ -24,3 +24,7 @@ fn main() {
         _ => { println!("WRAP_DOUBLY_INDIRECT_INLINE correctly did not match itself"); }
     }
 }
+
+//@ reference: patterns.const.aggregate
+//@ reference: patterns.const.exhaustive
+//@ reference: patterns.const.ref

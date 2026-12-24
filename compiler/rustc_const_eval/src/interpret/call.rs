@@ -5,7 +5,7 @@ use std::assert_matches;
 use std::borrow::Cow;
 
 use either::{Left, Right};
-use rustc_abi::{self as abi, ExternAbi, FieldIdx, Integer, VariantIdx};
+use rustc_abi::{self as abi, ExternAbi, FieldIdx, Integer, Signedness, VariantIdx};
 use rustc_attr_ir::find_attr;
 use rustc_hir::def_id::DefId;
 use rustc_middle::mir;
@@ -336,9 +336,9 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         // `char` counts as `u32.`
         let int_ty = |ty: Ty<'tcx>| {
             Some(match ty.kind() {
-                ty::Int(ity) => (Integer::from_int_ty(&self.tcx, ity), /* signed */ true),
-                ty::Uint(uty) => (Integer::from_uint_ty(&self.tcx, uty), /* signed */ false),
-                ty::Char => (Integer::I32, /* signed */ false),
+                ty::Int(ity) => (Integer::from_int_ty(&self.tcx, ity), Signedness::Signed),
+                ty::Uint(uty) => (Integer::from_uint_ty(&self.tcx, uty), Signedness::Unsigned),
+                ty::Char => (Integer::I32, Signedness::Unsigned),
                 _ => return None,
             })
         };
@@ -713,9 +713,6 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
             throw_ub_format!("calling a function with more arguments than it expected");
         }
 
-        // All function arguments have gotten initialized, call corresponding hook.
-        M::after_stack_frame_init(self)?;
-
         // Done!
         self.push_stack_frame_done()
     }
@@ -929,7 +926,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
 
                 // Now determine the actual method to call. Usually we use the easy way of just
                 // looking up the method at index `idx`.
-                let vtable_entries = self.vtable_entries(receiver_trait.principal(), dyn_ty);
+                let vtable_entries = self.vtable_entries(receiver_trait.principal(), dyn_ty)?;
                 let Some(ty::VtblEntry::Method(fn_inst)) = vtable_entries.get(idx).copied() else {
                     // FIXME(fee1-dead) these could be variants of the UB info enum instead of this
                     throw_ub_format!("`dyn` call trying to call something that is not a method");
@@ -985,8 +982,8 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         let concrete_trait_ref = existential_trait_ref.with_self_ty(tcx, dyn_ty);
 
         let concrete_method = {
-            let _trace = enter_trace_span!(M, resolve::expect_resolve_for_vtable, ?def_id);
-            Instance::expect_resolve_for_vtable(
+            let _trace = enter_trace_span!(M, resolve::resolve_for_vtable, ?def_id);
+            Instance::resolve_for_vtable(
                 tcx,
                 self.typing_env,
                 def_id,
@@ -994,7 +991,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 self.cur_span(),
             )
         };
-        assert_eq!(concrete_instance, concrete_method);
+        assert_eq!(Ok(concrete_instance), concrete_method);
     }
 
     /// Initiate a tail call to this function -- popping the current stack frame, pushing the new

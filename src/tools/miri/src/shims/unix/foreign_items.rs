@@ -1,55 +1,20 @@
 use std::ffi::OsStr;
-use std::str;
 use std::time::Duration;
+use std::{iter, str};
 
 use rustc_abi::Size;
 use rustc_middle::ty::Ty;
 use rustc_span::Symbol;
 use rustc_target::callconv::FnAbi;
-use rustc_target::spec::{Env, Os, Target};
+use rustc_target::spec::{Env, Os};
 
-use self::shims::unix::android::foreign_items as android;
-use self::shims::unix::freebsd::foreign_items as freebsd;
-use self::shims::unix::linux::foreign_items as linux;
-use self::shims::unix::macos::foreign_items as macos;
-use self::shims::unix::netbsd::foreign_items as netbsd;
-use self::shims::unix::solarish::foreign_items as solarish;
+use crate::shims::ShimmedSymbol;
 use crate::shims::alloc::EvalContextExt as _;
 use crate::shims::cpu_affinity::EvalContextExt as _;
 use crate::shims::files::FD_LIMIT;
 use crate::shims::tls::TlsKey;
 use crate::shims::unix::*;
 use crate::{shim_sig, *};
-
-pub fn is_dyn_sym(name: &str, target: &Target) -> bool {
-    match name {
-        // Used for (std and Miri) tests.
-        "strlen" => true,
-        // `signal` is set up as a weak symbol in `init_extern_statics` (on Android) so we might as
-        // well allow it in `dlsym`.
-        "signal" => true,
-        // needed at least on macOS to avoid file-based fallback in getrandom
-        "getentropy" | "getrandom" => true,
-        // These are set up as a weak symbol in `init_extern_statics` (on Android), so we
-        // allow them here too (they exist on all our Unix targets).
-        "futimens" | "utimensat" => true,
-        // `preadv`/`pwritev` are set up as weak symbols in `init_extern_statics` (on Android,
-        // where std uses them via `weak!` since bionic only gained them in API level 24), so
-        // we allow them here too. They do not exist on Solaris.
-        "preadv" | "pwritev" if !matches!(target.os, Os::Solaris) => true,
-        // Give specific OSes a chance to allow their symbols.
-        _ =>
-            match target.os {
-                Os::Android => android::is_dyn_sym(name),
-                Os::FreeBsd => freebsd::is_dyn_sym(name),
-                Os::Linux => linux::is_dyn_sym(name, target),
-                Os::MacOs => macos::is_dyn_sym(name),
-                Os::Solaris | Os::Illumos => solarish::is_dyn_sym(name),
-                Os::NetBsd => netbsd::is_dyn_sym(name),
-                _ => false,
-            },
-    }
-}
 
 impl<'tcx> EvalContextExt<'tcx> for crate::MiriInterpCx<'tcx> {}
 pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
@@ -113,6 +78,81 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         }
     }
 
+    declare_shim! {
+        name: signal,
+        sig: extern "C" fn(i32, libc::sighandler_t) -> libc::sighandler_t,
+        only_in_std: true,
+    }
+    fn signal(
+        &mut self,
+        [_sig, _func]: [&OpTy<'tcx>; 2],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
+        let ecx = self.eval_context_mut();
+
+        ecx.write_int(0, dest)
+    }
+
+    declare_shim! {
+        name: getentropy,
+        sig: extern "C" fn(*_, usize) -> i32,
+        // This function is non-standard but exists with the same signature and behavior on
+        // Linux, macOS, FreeBSD and Solaris/Illumos.
+        available_on: |tcx|
+            matches!(
+                tcx.sess.target.os,
+                Os::Linux | Os::MacOs | Os::FreeBsd | Os::Illumos | Os::Solaris | Os::Android
+            ),
+    }
+    fn getentropy(
+        &mut self,
+        [buf, bufsize]: [&OpTy<'tcx>; 2],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
+        let ecx = self.eval_context_mut();
+
+        let buf = ecx.read_pointer(buf)?;
+        let bufsize = ecx.read_target_usize(bufsize)?;
+
+        // getentropy sets errno to EIO when the buffer size exceeds 256 bytes.
+        // FreeBSD: https://man.freebsd.org/cgi/man.cgi?query=getentropy&sektion=3&format=html
+        // Linux: https://man7.org/linux/man-pages/man3/getentropy.3.html
+        // macOS: https://keith.github.io/xcode-man-pages/getentropy.2.html
+        // Solaris/Illumos: https://illumos.org/man/3C/getentropy
+        if bufsize > 256 {
+            ecx.set_errno_and_return_neg1(LibcError("EIO"), dest)
+        } else {
+            ecx.gen_random(buf, bufsize)?;
+            ecx.write_int(0, dest)
+        }
+    }
+
+    declare_shim! {
+        name: getrandom,
+        sig: extern "C" fn(*_, usize, u32) -> isize,
+        // This function is non-standard but exists with the same signature and behavior on
+        // Linux, FreeBSD and Solaris/Illumos.
+        available_on: |tcx|
+            matches!(
+                tcx.sess.target.os,
+                Os::Linux | Os::FreeBsd | Os::Illumos | Os::Solaris | Os::Android
+            ),
+    }
+    fn getrandom(
+        &mut self,
+        [ptr, len, flags]: [&OpTy<'tcx>; 3],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
+        let ecx = self.eval_context_mut();
+
+        let ptr = ecx.read_pointer(ptr)?;
+        let len = ecx.read_target_usize(len)?;
+        let _flags = ecx.read_scalar(flags)?.to_i32()?;
+        // FIXME: We ignore the flags, just always use the same PRNG / host RNG.
+        ecx.gen_random(ptr, len)?;
+        ecx.write_scalar(Scalar::from_target_usize(len, ecx), dest)
+    }
+
     fn emulate_foreign_item_inner(
         &mut self,
         link_name: Symbol,
@@ -134,6 +174,61 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         // See `fn emulate_foreign_item_inner` in `shims/foreign_items.rs` for the general pattern.
         match link_name.as_str() {
+            "posix_spawnp" => {
+                ecx.check_target_os(
+                    &[Os::Linux, Os::MacOs, Os::Solaris, Os::Illumos, Os::FreeBsd, Os::NetBsd],
+                    link_name,
+                )?;
+                let [pid, path, file_actions, attrp, argv, envp] = &ecx.check_shim_sig(
+                    shim_sig!(extern "C" fn(*libc::pid_t, *_, *libc::posix_spawn_file_actions_t, *libc::posix_spawnattr_t, *_, *_) -> i32),
+                    (link_name, abi, args),
+                )?;
+                ecx.posix_spawnp(pid, path, file_actions, attrp, argv, envp, dest)?;
+            }
+            "posix_spawn_file_actions_init" => {
+                ecx.check_target_os(
+                    &[Os::Linux, Os::MacOs, Os::Solaris, Os::Illumos, Os::FreeBsd, Os::NetBsd],
+                    link_name,
+                )?;
+                let [file_actions] = &ecx.check_shim_sig(
+                    shim_sig!(extern "C" fn(*libc::posix_spawn_file_actions_t) -> i32),
+                    (link_name, abi, args),
+                )?;
+                ecx.posix_spawn_file_actions_init(file_actions, dest)?;
+            }
+            "posix_spawn_file_actions_destroy" => {
+                ecx.check_target_os(
+                    &[Os::Linux, Os::MacOs, Os::Solaris, Os::Illumos, Os::FreeBsd, Os::NetBsd],
+                    link_name,
+                )?;
+                let [file_actions] = &ecx.check_shim_sig(
+                    shim_sig!(extern "C" fn(*libc::posix_spawn_file_actions_t) -> i32),
+                    (link_name, abi, args),
+                )?;
+                ecx.posix_spawn_file_actions_destroy(file_actions, dest)?;
+            }
+            "posix_spawnattr_init" => {
+                ecx.check_target_os(
+                    &[Os::Linux, Os::MacOs, Os::Solaris, Os::Illumos, Os::FreeBsd, Os::NetBsd],
+                    link_name,
+                )?;
+                let [attr] = &ecx.check_shim_sig(
+                    shim_sig!(extern "C" fn(*libc::posix_spawnattr_t) -> i32),
+                    (link_name, abi, args),
+                )?;
+                ecx.posix_spawnattr_init(attr, dest)?;
+            }
+            "posix_spawnattr_destroy" => {
+                ecx.check_target_os(
+                    &[Os::Linux, Os::MacOs, Os::Solaris, Os::Illumos, Os::FreeBsd, Os::NetBsd],
+                    link_name,
+                )?;
+                let [attr] = &ecx.check_shim_sig(
+                    shim_sig!(extern "C" fn(*libc::posix_spawnattr_t) -> i32),
+                    (link_name, abi, args),
+                )?;
+                ecx.posix_spawnattr_destroy(attr, dest)?;
+            }
             // Environment related shims
             "getenv" => {
                 let [name] = &ecx
@@ -231,20 +326,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 trace!("Called write({:?}, {:?}, {:?})", fd, buf, count);
                 ecx.write(fd, buf, count, None, dest)?;
             }
-            "readv" => {
-                let [fd, iov, iovcnt] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *libc::iovec, i32) -> isize),
-                    (link_name, abi, args),
-                )?;
-                ecx.readv(fd, iov, iovcnt, None, dest)?;
-            }
-            "writev" => {
-                let [fd, iov, iovcnt] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *libc::iovec, i32) -> isize),
-                    (link_name, abi, args),
-                )?;
-                ecx.writev(fd, iov, iovcnt, None, dest)?;
-            }
             "pread" => {
                 let [fd, buf, count, offset] = &ecx.check_shim_sig(
                     shim_sig!(extern "C" fn(i32, *_, usize, libc::off_t) -> isize),
@@ -268,34 +349,12 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 trace!("Called pwrite({:?}, {:?}, {:?}, {:?})", fd, buf, count, offset);
                 ecx.write(fd, buf, count, Some(offset), dest)?;
             }
-            "preadv" => {
-                let [fd, iov, iovcnt, offset] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *libc::iovec, i32, libc::off_t) -> isize),
-                    (link_name, abi, args),
-                )?;
-                ecx.readv(fd, iov, iovcnt, Some(offset), dest)?;
-            }
-            "pwritev" => {
-                let [fd, iov, iovcnt, offset] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *libc::iovec, i32, libc::off_t) -> isize),
-                    (link_name, abi, args),
-                )?;
-                ecx.writev(fd, iov, iovcnt, Some(offset), dest)?;
-            }
 
             "close" => {
                 let [fd] = &ecx
                     .check_shim_sig(shim_sig!(extern "C" fn(i32) -> i32), (link_name, abi, args))?;
                 let fd = ecx.read_scalar(fd)?.to_i32()?;
                 let result = ecx.close(fd)?;
-                ecx.write_scalar(result, dest)?;
-            }
-            "fcntl" => {
-                let ([fd_num, cmd], varargs) = ecx.check_shim_sig_variadic(
-                    shim_sig!(extern "C" fn(i32, i32, ...) -> i32),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.fcntl(&fd_num, &cmd, varargs)?;
                 ecx.write_scalar(result, dest)?;
             }
             "dup" => {
@@ -456,20 +515,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let result = ecx.chmod(Some(dirfd), path, mode, Some(flags))?;
                 ecx.write_scalar(result, dest)?;
             }
-            "rename" => {
-                let [oldpath, newpath] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(*_, *_) -> i32),
-                    (link_name, abi, args),
-                )?;
-                ecx.rename(None, oldpath, None, newpath, None, dest)?;
-            }
-            "renameat" => {
-                let [oldfd, oldpath, newfd, newpath] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *_, i32, *_) -> i32),
-                    (link_name, abi, args),
-                )?;
-                ecx.rename(Some(oldfd), oldpath, Some(newfd), newpath, None, dest)?;
-            }
             "mkdir" => {
                 let [path, mode] = &ecx.check_shim_sig(
                     shim_sig!(extern "C" fn(*_, libc::mode_t) -> i32),
@@ -549,22 +594,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let result = ecx.fdatasync(fd)?;
                 ecx.write_scalar(result, dest)?;
             }
-            "futimens" => {
-                let [fd, times] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *libc::timespec) -> i32),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.futimens(fd, times)?;
-                ecx.write_scalar(result, dest)?;
-            }
-            "utimensat" => {
-                let [dirfd, path, times, flags] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *_, *libc::timespec, i32) -> i32),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.utimensat(dirfd, path, times, flags)?;
-                ecx.write_scalar(result, dest)?;
-            }
             "readlink" => {
                 let [pathname, buf, bufsize] = &ecx.check_shim_sig(
                     shim_sig!(extern "C" fn(*_, *_, usize) -> isize),
@@ -630,15 +659,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 ecx.mkfifo(path, mode, dest)?;
             }
 
-            // Poll
-            "poll" => {
-                let [fds, nfds, timeout] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(*libc::pollfd, libc::nfds_t, i32) -> i32),
-                    (link_name, abi, args),
-                )?;
-                ecx.poll(fds, nfds, timeout, dest)?;
-            }
-
             // Sockets and pipes
             "socketpair" => {
                 let [domain, type_, protocol, sv] = &ecx.check_shim_sig(
@@ -693,20 +713,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 )?;
                 let result = ecx.listen(socket, backlog)?;
                 ecx.write_scalar(result, dest)?;
-            }
-            "accept" => {
-                let [socket, address, address_len] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *libc::sockaddr, *libc::socklen_t) -> i32),
-                    (link_name, abi, args),
-                )?;
-                ecx.accept4(socket, address, address_len, /* flags */ None, dest)?;
-            }
-            "accept4" => {
-                let [socket, address, address_len, flags] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *libc::sockaddr, *libc::socklen_t, i32) -> i32),
-                    (link_name, abi, args),
-                )?;
-                ecx.accept4(socket, address, address_len, Some(flags), dest)?;
             }
             "connect" => {
                 let [socket, address, address_len] = &ecx.check_shim_sig(
@@ -810,12 +816,11 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 ecx.write_scalar(result, dest)?;
             }
             "localtime_r" => {
-                let [timep, result_op] = &ecx.check_shim_sig(
+                let [timep, result] = &ecx.check_shim_sig(
                     shim_sig!(extern "C" fn(*libc::time_t, *libc::tm) -> *libc::tm),
                     (link_name, abi, args),
                 )?;
-                let result = ecx.localtime_r(timep, result_op)?;
-                ecx.write_pointer(result, dest)?;
+                ecx.localtime_r(timep, result, dest)?;
             }
             "tzset" => {
                 let [] =
@@ -929,7 +934,12 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 if ecx.is_dyn_sym(name) {
                     let ptr = ecx.fn_ptr(FnVal::Other(DynSym::from_str(name)));
                     ecx.write_pointer(ptr, dest)?;
-                } else if let Some(&ptr) = ecx.machine.extern_statics.get(&Symbol::intern(name)) {
+                } else if let Some(shim) = ecx.machine.shims.get(Symbol::intern(name)) {
+                    let ptr = match shim {
+                        ShimmedSymbol::Function(_) =>
+                            ecx.fn_ptr(FnVal::Other(DynSym::from_str(name))),
+                        ShimmedSymbol::StaticData(ptr) => ptr,
+                    };
                     ecx.write_pointer(ptr, dest)?;
                 } else if ecx.machine.error_on_unknown_optional_symbols {
                     throw_unsup_format!("dlsym: encountered unknown symbol {name:?}");
@@ -1352,52 +1362,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let result = ecx.strerror_r(errnum, buf, buflen)?;
                 ecx.write_scalar(result, dest)?;
             }
-            "getentropy" => {
-                // This function is non-standard but exists with the same signature and behavior on
-                // Linux, macOS, FreeBSD and Solaris/Illumos.
-                ecx.check_target_os(
-                    &[Os::Linux, Os::MacOs, Os::FreeBsd, Os::Illumos, Os::Solaris, Os::Android],
-                    link_name,
-                )?;
-
-                let [buf, bufsize] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(*_, usize) -> i32),
-                    (link_name, abi, args),
-                )?;
-                let buf = ecx.read_pointer(buf)?;
-                let bufsize = ecx.read_target_usize(bufsize)?;
-
-                // getentropy sets errno to EIO when the buffer size exceeds 256 bytes.
-                // FreeBSD: https://man.freebsd.org/cgi/man.cgi?query=getentropy&sektion=3&format=html
-                // Linux: https://man7.org/linux/man-pages/man3/getentropy.3.html
-                // macOS: https://keith.github.io/xcode-man-pages/getentropy.2.html
-                // Solaris/Illumos: https://illumos.org/man/3C/getentropy
-                if bufsize > 256 {
-                    ecx.set_errno_and_return_neg1(LibcError("EIO"), dest)?;
-                } else {
-                    ecx.gen_random(buf, bufsize)?;
-                    ecx.write_int(0, dest)?;
-                }
-            }
-            "getrandom" => {
-                // This function is non-standard but exists with the same signature and behavior on
-                // Linux, FreeBSD and Solaris/Illumos.
-                ecx.check_target_os(
-                    &[Os::Linux, Os::FreeBsd, Os::Illumos, Os::Solaris, Os::Android],
-                    link_name,
-                )?;
-
-                let [ptr, len, flags] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(*_, usize, u32) -> isize),
-                    (link_name, abi, args),
-                )?;
-                let ptr = ecx.read_pointer(ptr)?;
-                let len = ecx.read_target_usize(len)?;
-                let _flags = ecx.read_scalar(flags)?.to_i32()?;
-                // We ignore the flags, just always use the same PRNG / host RNG.
-                ecx.gen_random(ptr, len)?;
-                ecx.write_scalar(Scalar::from_target_usize(len, ecx), dest)?;
-            }
             "arc4random_buf" => {
                 // This function is non-standard but exists with the same signature and
                 // same behavior (eg never fails) on FreeBSD and Solaris/Illumos.
@@ -1437,8 +1401,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     shim_sig!(extern "C" fn(*_) -> panic_unwind::imp::uw::_Unwind_Reason_Code),
                     (link_name, abi, args),
                 )?;
-                ecx.handle_miri_start_unwind(payload)?;
-                return interp_ok(EmulateItemResult::NeedsUnwind);
+                return ecx.handle_miri_start_unwind([payload]);
             }
             "getuid" | "geteuid" => {
                 let [] = &ecx.check_shim_sig(
@@ -1495,13 +1458,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 ecx.write_int(0, dest)?;
             }
 
-            "signal" if ecx.frame_in_std() => {
-                let [_, _] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, libc::sighandler_t) -> libc::sighandler_t),
-                    (link_name, abi, args),
-                )?;
-                ecx.write_int(0, dest)?;
-            }
             "sigaltstack" if ecx.frame_in_std() => {
                 let [_, _] = &ecx.check_shim_sig(
                     shim_sig!(extern "C" fn(*_, *_) -> i32),
@@ -1512,6 +1468,36 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             "sigaction" if ecx.frame_in_std() => {
                 let [_, _, _] = &ecx.check_shim_sig(
                     shim_sig!(extern "C" fn(i32, *_, *_) -> i32),
+                    (link_name, abi, args),
+                )?;
+                ecx.write_int(0, dest)?;
+            }
+            "sigemptyset" if ecx.frame_in_std() => {
+                let [set] = &ecx.check_shim_sig(
+                    shim_sig!(extern "C" fn(*libc::sigset_t) -> i32),
+                    (link_name, abi, args),
+                )?;
+                let set_place = ecx.deref_pointer(set)?;
+                // Initialize `set` with `0`.
+                ecx.write_bytes_ptr(
+                    set_place.ptr(),
+                    iter::repeat_n(0u8, set_place.layout.size.bytes_usize()),
+                )?;
+                // Return success.
+                ecx.write_int(0, dest)?;
+            }
+            "sigaddset" if ecx.frame_in_std() => {
+                let [_, _] = &ecx.check_shim_sig(
+                    shim_sig!(extern "C" fn(*libc::sigset_t, i32) -> i32),
+                    (link_name, abi, args),
+                )?;
+                ecx.write_int(0, dest)?;
+            }
+            "posix_spawnattr_setsigdefault" if ecx.frame_in_std() => {
+                // We don't support changing signal handlers, so child processes
+                // will anyway inherit the default signal handler.
+                let [_, _] = &ecx.check_shim_sig(
+                    shim_sig!(extern "C" fn(*libc::posix_spawnattr_t, *libc::sigset_t) -> i32),
                     (link_name, abi, args),
                 )?;
                 ecx.write_int(0, dest)?;
@@ -1541,7 +1527,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 ecx.write_uninit(&pwd)?;
 
                 // We only set the home_dir field.
-                #[allow(deprecated)]
                 let home_dir = std::env::home_dir().unwrap();
                 let (written, _) = ecx.write_path_to_c_str(&home_dir, buf, buflen)?;
                 let pw_dir = ecx.project_field_named(&pwd, "pw_dir")?;
@@ -1561,27 +1546,27 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let target_os = &ecx.tcx.sess.target.os;
                 return match target_os {
                     Os::Android =>
-                        android::EvalContextExt::emulate_foreign_item_inner(
+                        android::foreign_items::EvalContextExt::emulate_foreign_item_inner(
                             ecx, link_name, abi, args, dest,
                         ),
                     Os::FreeBsd =>
-                        freebsd::EvalContextExt::emulate_foreign_item_inner(
+                        freebsd::foreign_items::EvalContextExt::emulate_foreign_item_inner(
                             ecx, link_name, abi, args, dest,
                         ),
                     Os::Linux =>
-                        linux::EvalContextExt::emulate_foreign_item_inner(
+                        linux::foreign_items::EvalContextExt::emulate_foreign_item_inner(
                             ecx, link_name, abi, args, dest,
                         ),
                     Os::MacOs =>
-                        macos::EvalContextExt::emulate_foreign_item_inner(
+                        macos::foreign_items::EvalContextExt::emulate_foreign_item_inner(
                             ecx, link_name, abi, args, dest,
                         ),
                     Os::Solaris | Os::Illumos =>
-                        solarish::EvalContextExt::emulate_foreign_item_inner(
+                        solarish::foreign_items::EvalContextExt::emulate_foreign_item_inner(
                             ecx, link_name, abi, args, dest,
                         ),
                     Os::NetBsd =>
-                        netbsd::EvalContextExt::emulate_foreign_item_inner(
+                        netbsd::foreign_items::EvalContextExt::emulate_foreign_item_inner(
                             ecx, link_name, abi, args, dest,
                         ),
                     _ => interp_ok(EmulateItemResult::NotSupported),

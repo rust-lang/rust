@@ -909,7 +909,7 @@ mod desc {
         "a comma-separated list of strings, with elements beginning with + or -";
     pub(crate) const parse_pointer_authentication_list_with_polarity: &str = "a comma-separated list of options, each of the form `+<name>` or `-<name>`, where `<name>` is one of: `aarch64-jump-table-hardening`, `auth-traps`, `calls`, `elf-got`, `function-pointer-type-discrimination`, `indirect-gotos`, `init-fini`, `init-fini-address-discrimination`, `intrinsics`, `return-addresses`, `typeinfo-vt-ptr-discrimination`, `vt-ptr-addr-discrimination` or `vt-ptr-type-discrimination`";
     pub(crate) const parse_autodiff: &str = "a comma separated list of settings: `Enable`, `PrintSteps`, `PrintTA`, `PrintTAFn`, `PrintAA`, `PrintPerf`, `PrintModBefore`, `PrintModAfter`, `PrintModFinal`, `PrintPasses`, `NoPostopt`, `LooseTypes`, `Inline`, `NoTT`";
-    pub(crate) const parse_offload: &str = "a comma separated list of settings: `Host`, `HostMetadata=<Absolute-Path>`, `DeviceImage=<Absolute-Path>`, `Device` (empty manifest) or `Device=<Absolute-Path>`";
+    pub(crate) const parse_offload: &str = "a comma separated list of settings: `Host`, `LibOffload`, `HostMetadata=<Absolute-Path>`, `DeviceImage=<Absolute-Path>`, `Device` (empty manifest) or `Device=<Absolute-Path>`";
     pub(crate) const parse_comma_list: &str = "a comma-separated list of strings";
     pub(crate) const parse_opt_comma_list: &str = parse_comma_list;
     pub(crate) const parse_number: &str = "a number";
@@ -944,6 +944,8 @@ mod desc {
     pub(crate) const parse_instrument_xray: &str = "either a boolean (`yes`, `no`, `on`, `off`, etc), or a comma separated list of settings: `always` or `never` (mutually exclusive), `ignore-loops`, `instruction-threshold=N`, `skip-entry`, `skip-exit`";
     pub(crate) const parse_unpretty: &str = "`string` or `string=string`";
     pub(crate) const parse_treat_err_as_bug: &str = "either no value or a non-negative number";
+    pub(crate) const parse_assumptions_on_binders: &str =
+        "either a boolean (`yes`, `no`, `on`, `off`, etc), or `min_coroutines`";
     pub(crate) const parse_next_solver_config: &str =
         "either `globally` (when used without an argument), or `coherence` (default)";
     pub(crate) const parse_lto: &str =
@@ -1046,6 +1048,20 @@ pub mod parse {
             }
             _ => false,
         }
+    }
+
+    pub(crate) fn parse_assumptions_on_binders(
+        slot: &mut AssumptionsOnBinders,
+        v: Option<&str>,
+    ) -> bool {
+        *slot = match v {
+            Some("y") | Some("yes") | Some("on") | Some("true") | None => AssumptionsOnBinders::All,
+            Some("n") | Some("no") | Some("off") | Some("false") => AssumptionsOnBinders::Disabled,
+            Some("min_coroutines") => AssumptionsOnBinders::MinCoroutines,
+            Some("constraints") => AssumptionsOnBinders::Constraints,
+            Some(_) => return false,
+        };
+        true
     }
 
     /// Use this for any boolean option that lacks a static default. (The
@@ -1622,6 +1638,13 @@ pub mod parse {
                         Offload::DeviceImage(p.to_string())
                     } else {
                         return false;
+                    }
+                }
+                "LibOffload" => {
+                    if let Some(_) = arg {
+                        return false;
+                    } else {
+                        Offload::LibOffload
                     }
                 }
                 _ => {
@@ -2490,9 +2513,11 @@ options! {
          either `loaded` or `not-loaded`."),
     assume_incomplete_release: bool = (false, parse_bool, [TRACKED],
         "make cfg(version) treat the current version as incomplete (default: no)"),
-    assumptions_on_binders: bool = (false, parse_bool, [TRACKED],
-        "allow deducing higher-ranked outlives assumptions from all binders (`for<'a>`); \
-         implies `-Znext-solver=globally`"),
+    assumptions_on_binders: AssumptionsOnBinders = (AssumptionsOnBinders::Disabled,
+        parse_assumptions_on_binders, [TRACKED],
+        "allow deducing higher-ranked outlives assumptions from all binders (`for<'a>`), or only \
+         coroutine-witness binders with `min_coroutines`. Enable the new style constraints but not\
+         assumptions with `constraints`. This option implies `-Znext-solver=globally`"),
     async_panic: bool = (true, parse_bool, [TRACKED],
         "let async blocks and functions panic when polled after completion"),
     autodiff: Vec<crate::config::AutoDiff> = (Vec::new(), parse_autodiff, [TRACKED],
@@ -2523,7 +2548,7 @@ options! {
     #[rustc_lint_opt_deny_field_access("use `Session::branch_protection` instead of this field")]
     branch_protection: Option<BranchProtection> = (None, parse_branch_protection, [TRACKED] { TARGET_MODIFIER: BranchProtection },
         "set options for branch target identification and pointer authentication on AArch64"),
-    build_sdylib_interface: bool = (false, parse_bool, [UNTRACKED],
+    build_sdylib_interface: bool = (false, parse_bool, [TRACKED],
         "whether the stable interface is being built"),
     cache_proc_macros: bool = (false, parse_bool, [TRACKED],
         "cache the results of derive proc macro invocations (potentially unsound!) (default: no"),
@@ -2537,7 +2562,7 @@ options! {
         "the backend to use"),
     codegen_emit_retag: Option<CodegenRetagOptions> = (None, parse_codegen_retag_options, [TRACKED],
         "emit retag function calls in generated code"),
-    codegen_source_order: bool = (false, parse_bool, [UNTRACKED],
+    codegen_source_order: bool = (false, parse_bool, [TRACKED_NO_CRATE_HASH],
         "emit mono items in the order of spans in source files (default: no)"),
     contract_checks: Option<bool> = (None, parse_opt_bool, [TRACKED],
         "emit runtime checks for contract pre- and post-conditions (default: no)"),
@@ -2547,6 +2572,8 @@ options! {
         "inject the given attribute in the crate"),
     cross_crate_inline_threshold: InliningThreshold = (InliningThreshold::Sometimes(100), parse_inlining_threshold, [TRACKED],
         "threshold to allow cross crate inlining of functions"),
+    debug_info_const_items: bool = (false, parse_bool, [TRACKED],
+        "emit debug information for const items (default: no)"),
     debug_info_type_line_numbers: bool = (false, parse_bool, [TRACKED],
         "emit type and line information for additional data types (default: no)"),
     debuginfo_compression: DebugInfoCompression = (DebugInfoCompression::None, parse_debuginfo_compression, [TRACKED],
@@ -2613,7 +2640,7 @@ options! {
         "embed metadata in rlibs and dylibs (default: yes)"),
     embed_source: bool = (false, parse_bool, [TRACKED],
         "embed source text in DWARF debug sections (default: no)"),
-    emit_stack_sizes: bool = (false, parse_bool, [UNTRACKED],
+    emit_stack_sizes: bool = (false, parse_bool, [TRACKED_NO_CRATE_HASH],
         "emit a section containing stack size metadata (default: no)"),
     enforce_type_length_limit: bool = (false, parse_bool, [TRACKED],
         "enforce the type length limit when monomorphizing instances in codegen"),
@@ -2646,7 +2673,7 @@ options! {
         "replace returns with jumps to `__x86_return_thunk` (default: `keep`)"),
     function_sections: Option<bool> = (None, parse_opt_bool, [TRACKED],
         "whether each function should go in its own section"),
-    future_incompat_test: bool = (false, parse_bool, [UNTRACKED],
+    future_incompat_test: bool = (false, parse_bool, [TRACKED],
         "forces all lints to be future incompatible, used for internal testing (default: no)"),
     graphviz_dark_mode: bool = (false, parse_bool, [UNTRACKED],
         "use dark-themed colors in graphviz output (default: no)"),
@@ -2815,7 +2842,7 @@ options! {
         "omit DWARF address ranges that give faster lookups"),
     no_implied_bounds_compat: bool = (false, parse_bool, [TRACKED],
         "disable the compatibility version of the `implied_bounds_ty` query"),
-    no_leak_check: bool = (false, parse_no_value, [UNTRACKED],
+    no_leak_check: bool = (false, parse_no_value, [TRACKED],
         "disable the 'leak check' for subtyping; unsound, but useful for tests"),
     no_link: bool = (false, parse_no_value, [TRACKED],
         "compile without linking"),
@@ -2832,10 +2859,7 @@ options! {
     normalize_docs: bool = (false, parse_bool, [TRACKED],
         "normalize associated items in rustdoc when generating documentation"),
     offload: Vec<crate::config::Offload> = (Vec::new(), parse_offload, [TRACKED],
-        "a list of offload flags to enable
-        Mandatory setting:
-        `=Enable`
-        Currently the only option available"),
+        "configure GPU offloading for host and device compilation"),
     on_broken_pipe: OnBrokenPipe = (OnBrokenPipe::Default, parse_on_broken_pipe, [TRACKED],
         "behavior of std::io::ErrorKind::BrokenPipe (SIGPIPE)"),
     osx_rpath_install_name: bool = (false, parse_bool, [TRACKED],
@@ -3058,7 +3082,7 @@ written to standard error output)"),
     treat_err_as_bug: Option<NonZero<usize>> = (None, parse_treat_err_as_bug, [TRACKED],
         "treat the `val`th error that occurs as bug (default if not specified: 0 - don't treat errors as bugs. \
         default if specified without a value: 1 - treat the first error as bug)"),
-    trim_diagnostic_paths: bool = (true, parse_bool, [UNTRACKED],
+    trim_diagnostic_paths: bool = (true, parse_bool, [TRACKED_NO_CRATE_HASH],
         "in diagnostics, use heuristics to shorten paths referring to items"),
     tune_cpu: Option<String> = (None, parse_opt_string, [TRACKED],
         "select processor to schedule for (`rustc --print target-cpus` for details)"),

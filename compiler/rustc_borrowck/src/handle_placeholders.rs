@@ -61,24 +61,26 @@ impl scc::Annotations<RegionVid> for SccAnnotations<'_, '_, RegionTracker> {
     type SccIdx = ConstraintSccIndex;
 }
 
-#[derive(Copy, Debug, Clone, PartialEq, Eq)]
+#[derive(Copy, Debug, Clone)]
 struct PlaceholderReachability {
-    /// The largest-universed placeholder we can reach
-    max_universe: (UniverseIndex, RegionVid),
-
-    /// The placeholder with the smallest ID
-    min_placeholder: RegionVid,
-
-    /// The placeholder with the largest ID
-    max_placeholder: RegionVid,
+    /// The largest placeholder universe we reach.
+    max_universe: UniverseIndex,
+    /// The placeholder `max_universe` belongs to.
+    culprit: RegionVid,
 }
 
 impl PlaceholderReachability {
     /// Merge the reachable placeholders of two graph components.
     fn merge(&mut self, other: &Self) {
-        self.max_universe = self.max_universe.max(other.max_universe);
-        self.min_placeholder = self.min_placeholder.min(other.min_placeholder);
-        self.max_placeholder = self.max_placeholder.max(other.max_placeholder);
+        // Prefer larger universes. If universes are equal, prefer smaller
+        // rvids. This is primarily for determinism; it doesn't seem to affect
+        // error reporting.
+        if self.max_universe < other.max_universe
+            || other.max_universe == self.max_universe && other.culprit < self.culprit
+        {
+            *self = *other;
+        };
+        // Otherwise this is a no op; we already are the largest or they're equal.
     }
 }
 
@@ -88,12 +90,12 @@ impl PlaceholderReachability {
 pub(crate) struct RegionTracker {
     reachable_placeholders: Option<PlaceholderReachability>,
 
-    /// The largest universe nameable from this SCC.
-    /// It is the smallest nameable universes of all
-    /// existential regions reachable from it. Small Rvids are preferred.
+    /// The largest universe nameable from this SCC. It is the smallest nameable
+    /// universes of all existential regions reachable from it.
     max_nameable_universe: (UniverseIndex, RegionVid),
 
-    /// The representative Region Variable Id for this SCC.
+    /// The representative Region Variable Id for this SCC. Small Rvids are
+    /// preferred.
     pub(crate) representative: Representative,
 }
 
@@ -101,11 +103,7 @@ impl RegionTracker {
     pub(crate) fn new(rvid: RegionVid, definition: &RegionDefinition<'_>) -> Self {
         let reachable_placeholders =
             if matches!(definition.origin, NllRegionVariableOrigin::Placeholder(_)) {
-                Some(PlaceholderReachability {
-                    max_universe: (definition.universe, rvid),
-                    min_placeholder: rvid,
-                    max_placeholder: rvid,
-                })
+                Some(PlaceholderReachability { max_universe: definition.universe, culprit: rvid })
             } else {
                 None
             };
@@ -125,13 +123,13 @@ impl RegionTracker {
     }
 
     pub(crate) fn max_placeholder_universe_reached(self) -> UniverseIndex {
-        self.reachable_placeholders.map(|pls| pls.max_universe.0).unwrap_or(UniverseIndex::ROOT)
+        self.reachable_placeholders.map(|pls| pls.max_universe).unwrap_or(UniverseIndex::ROOT)
     }
 
     /// Can all reachable placeholders be named from `from`?
     /// True vacuously in case no placeholders were reached.
     fn placeholders_can_be_named_by(&self, from: UniverseIndex) -> bool {
-        self.reachable_placeholders.is_none_or(|pls| from.can_name(pls.max_universe.0))
+        self.reachable_placeholders.is_none_or(|pls| from.can_name(pls.max_universe))
     }
 
     /// Determine if we can name all the placeholders in `other`.
@@ -146,8 +144,8 @@ impl RegionTracker {
     /// If this SCC reaches a placeholder it can't name, return it.
     fn unnameable_placeholder(&self) -> Option<(UniverseIndex, RegionVid)> {
         self.reachable_placeholders
-            .filter(|pls| !self.max_nameable_universe().can_name(pls.max_universe.0))
-            .map(|pls| pls.max_universe)
+            .filter(|pls| !self.max_nameable_universe().can_name(pls.max_universe))
+            .map(|pls| (pls.max_universe, pls.culprit))
     }
 }
 
@@ -367,7 +365,10 @@ pub(crate) fn rewrite_placeholder_outlives<'tcx>(
         };
 
         // FIXME: if we can extract a useful blame span here, future error
-        // reporting and constraint search can be simplified.
+        // reporting and constraint search can be simplified. This can be done
+        // by refactoring out the constraint graph walking and blame calculation
+        // from region inference and using it here as opposed to tracking a
+        // placeholder region.
 
         added_constraints = true;
         outlives_constraints.push(OutlivesConstraint {

@@ -64,3 +64,5 @@ fn main() {
     //~^ ERROR mismatched types
     //~| ERROR mismatched types
 }
+
+//@ reference: patterns.constraints.pattern

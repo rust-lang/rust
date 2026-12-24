@@ -11,6 +11,7 @@ LL |     x.default_hello();
 note: the candidate is defined in an impl for the type `GenericAssocMethod<T>`
   --> $DIR/suggest-assoc-fn-call-with-turbofish-placeholder.rs:4:5
    |
+LL | impl<T> GenericAssocMethod<T> {
 LL |     fn default_hello() {}
    |     ^^^^^^^^^^^^^^^^^^
 help: use associated function syntax instead

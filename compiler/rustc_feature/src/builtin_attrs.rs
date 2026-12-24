@@ -57,7 +57,13 @@ const GATED_CFGS: &[GatedCfg] = &[
     ),
     (sym::target_has_threads, sym::cfg_target_has_threads, Features::cfg_target_has_threads),
     (sym::target_object_format, sym::cfg_target_object_format, Features::cfg_target_object_format),
+    (sym::target_c_char, sym::cfg_c_types, Features::cfg_c_types),
+    (sym::target_c_short, sym::cfg_c_types, Features::cfg_c_types),
     (sym::target_c_int, sym::cfg_c_types, Features::cfg_c_types),
+    (sym::target_c_long, sym::cfg_c_types, Features::cfg_c_types),
+    (sym::target_c_longlong, sym::cfg_c_types, Features::cfg_c_types),
+    (sym::target_c_float, sym::cfg_c_types, Features::cfg_c_types),
+    (sym::target_c_double, sym::cfg_c_types, Features::cfg_c_types),
 ];
 
 /// Find a gated cfg matching `name`.
@@ -205,6 +211,7 @@ pub static BUILTIN_ATTRIBUTES: &[Symbol] = &[
     sym::rustc_dump_layout,
     sym::rustc_dump_object_lifetime_defaults,
     sym::rustc_dump_symbol_name,
+    sym::rustc_dump_target,
     sym::rustc_dump_user_args,
     sym::rustc_dump_variances,
     sym::rustc_dump_variances_of_opaques,

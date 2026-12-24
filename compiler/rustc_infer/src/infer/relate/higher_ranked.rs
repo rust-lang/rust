@@ -1,5 +1,7 @@
-//! Helper routines for higher-ranked things. See the `doc` module at
-//! the end of the file for details.
+//! Helper routines for higher-ranked things.
+//!
+//! To learn more, please look at
+//! <https://rustc-dev-guide.rust-lang.org/borrow-check/region-inference/placeholders-and-universes.html>.
 
 use rustc_middle::ty::{self, FnMutDelegate, Ty, TyCtxt, TypeFoldable, TypeVisitableExt};
 use tracing::{debug, instrument};

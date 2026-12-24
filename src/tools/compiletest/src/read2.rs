@@ -4,8 +4,7 @@
 #[cfg(test)]
 mod tests;
 
-use std::io::{self, Write};
-use std::process::{Child, Output};
+use std::io;
 
 use self::imp::read2;
 
@@ -16,18 +15,17 @@ pub(crate) enum Truncated {
 }
 
 pub(crate) fn read2_abbreviated(
-    mut child: Child,
-    filter_paths_from_len: &[String],
-) -> io::Result<(Output, Truncated)> {
-    let mut stdout = ProcOutput::new();
-    let mut stderr = ProcOutput::new();
+    mut child: std::process::Child,
+) -> io::Result<(std::process::Output, Truncated)> {
+    let mut stdout = TruncatingOutput::new();
+    let mut stderr = TruncatingOutput::new();
 
     drop(child.stdin.take());
     read2(
         child.stdout.take().unwrap(),
         child.stderr.take().unwrap(),
         &mut |is_stdout, data, _| {
-            if is_stdout { &mut stdout } else { &mut stderr }.extend(data, filter_paths_from_len);
+            if is_stdout { &mut stdout } else { &mut stderr }.extend(data);
             data.clear();
         },
     )?;
@@ -35,101 +33,51 @@ pub(crate) fn read2_abbreviated(
 
     let truncated =
         if stdout.truncated() || stderr.truncated() { Truncated::Yes } else { Truncated::No };
-    Ok((Output { status, stdout: stdout.into_bytes(), stderr: stderr.into_bytes() }, truncated))
+    Ok((
+        std::process::Output { status, stdout: stdout.into_bytes(), stderr: stderr.into_bytes() },
+        truncated,
+    ))
 }
 
-const MAX_OUT_LEN: usize = 512 * 1024;
+/// If stdout/stderr exceeds this many `'\n'` characters, stop collecting more of that output.
+const MAX_NEWLINES: usize = 5000;
 
-// Whenever a path is filtered when counting the length of the output, we need to add some
-// placeholder length to ensure a compiler emitting only filtered paths doesn't cause a OOM.
-//
-// 32 was chosen semi-arbitrarily: it was the highest power of two that still allowed the test
-// suite to pass at the moment of implementing path filtering.
-const FILTERED_PATHS_PLACEHOLDER_LEN: usize = 32;
-
-enum ProcOutput {
-    Full { bytes: Vec<u8>, filtered_len: usize },
-    Abbreviated { head: Vec<u8>, skipped: usize },
+struct TruncatingOutput {
+    buf: Vec<u8>,
+    n_newlines: usize,
+    n_bytes_dropped: usize,
 }
 
-impl ProcOutput {
+impl TruncatingOutput {
     fn new() -> Self {
-        ProcOutput::Full { bytes: Vec::new(), filtered_len: 0 }
+        TruncatingOutput { buf: vec![], n_newlines: 0, n_bytes_dropped: 0 }
     }
 
     fn truncated(&self) -> bool {
-        matches!(self, Self::Abbreviated { .. })
+        self.n_bytes_dropped > 0
     }
 
-    fn extend(&mut self, data: &[u8], filter_paths_from_len: &[String]) {
-        let new_self = match *self {
-            ProcOutput::Full { ref mut bytes, ref mut filtered_len } => {
-                let old_len = bytes.len();
-                bytes.extend_from_slice(data);
-                *filtered_len += data.len();
-
-                // We had problems in the past with tests failing only in some environments,
-                // due to the length of the base path pushing the output size over the limit.
-                //
-                // To make those failures deterministic across all environments we ignore known
-                // paths when calculating the string length, while still including the full
-                // path in the output. This could result in some output being larger than the
-                // threshold, but it's better than having nondeterministic failures.
-                //
-                // The compiler emitting only excluded strings is addressed by adding a
-                // placeholder size for each excluded segment, which will eventually reach
-                // the configured threshold.
-                for path in filter_paths_from_len {
-                    let path_bytes = path.as_bytes();
-                    // We start matching `path_bytes - 1` into the previously loaded data,
-                    // to account for the fact a path_bytes might be included across multiple
-                    // `extend` calls. Starting from `- 1` avoids double-counting paths.
-                    let matches = (&bytes[(old_len.saturating_sub(path_bytes.len() - 1))..])
-                        .windows(path_bytes.len())
-                        .filter(|window| window == &path_bytes)
-                        .count();
-                    *filtered_len -= matches * path_bytes.len();
-
-                    // We can't just remove the length of the filtered path from the output length,
-                    // otherwise a compiler emitting only filtered paths would OOM compiletest. Add
-                    // a fixed placeholder length for each path to prevent that.
-                    *filtered_len += matches * FILTERED_PATHS_PLACEHOLDER_LEN;
-                }
-
-                let new_len = bytes.len();
-                if (*filtered_len).min(new_len) <= MAX_OUT_LEN {
-                    return;
-                }
-
-                let mut head = std::mem::take(bytes);
-                // Don't truncate if this as a whole line.
-                // That should make it less likely that we cut a JSON line in half.
-                if head.last() != Some(&b'\n') {
-                    head.truncate(MAX_OUT_LEN);
-                }
-                let skipped = new_len - head.len();
-                ProcOutput::Abbreviated { head, skipped }
-            }
-            ProcOutput::Abbreviated { ref mut skipped, .. } => {
-                *skipped += data.len();
-                return;
-            }
-        };
-        *self = new_self;
-    }
-
-    fn into_bytes(self) -> Vec<u8> {
-        match self {
-            ProcOutput::Full { bytes, .. } => bytes,
-            ProcOutput::Abbreviated { mut head, skipped } => {
-                let head_note =
-                    format!("<<<<<< TRUNCATED, SHOWING THE FIRST {} BYTES >>>>>>\n\n", head.len());
-                head.splice(0..0, head_note.into_bytes());
-                write!(&mut head, "\n\n<<<<<< TRUNCATED, DROPPED {} BYTES >>>>>>", skipped)
-                    .unwrap();
-                head
-            }
+    fn extend(&mut self, data: &[u8]) {
+        if self.n_newlines >= MAX_NEWLINES || self.truncated() {
+            self.n_bytes_dropped = self.n_bytes_dropped.saturating_add(data.len());
+            return;
         }
+
+        self.n_newlines += memchr::memchr_iter(b'\n', data).count();
+        self.buf.extend_from_slice(data);
+    }
+
+    fn into_bytes(mut self) -> Vec<u8> {
+        if self.truncated() {
+            let head_note =
+                format!("<<<<<< TRUNCATED, SHOWING THE FIRST {} LINES >>>>>>\n\n", self.n_newlines);
+            let tail_note =
+                format!("\n<<<<<< TRUNCATED, DROPPED {} BYTES >>>>>>", self.n_bytes_dropped);
+            self.buf.splice(0..0, head_note.into_bytes());
+            self.buf.extend_from_slice(tail_note.as_bytes());
+        }
+
+        self.buf
     }
 }
 

@@ -33,8 +33,8 @@ LL +     fn fun() {}
    |
 help: ... and declare the impl to be const instead
    |
-LL | impl const Trait for u32 {
-   |      +++++
+LL | const impl Trait for u32 {
+   | +++++
 
 error[E0379]: functions in traits cannot be declared const
   --> $DIR/trait-fn-const.rs:17:5

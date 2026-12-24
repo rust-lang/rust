@@ -1,5 +1,4 @@
 //@ run-pass
-//@ reference: cfg.predicate-literal
 
 #![feature(link_cfg)]
 
@@ -28,3 +27,6 @@ fn main() {
     assert!(cfg!(any(true)));
     assert!(!cfg!(not(true)));
 }
+
+//@ reference: cfg.macro
+//@ reference: cfg.predicate-literal

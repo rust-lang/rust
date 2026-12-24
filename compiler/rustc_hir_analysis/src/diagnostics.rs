@@ -1,5 +1,7 @@
 //! Errors emitted by `rustc_hir_analysis`.
 
+use std::borrow::Cow;
+
 use rustc_abi::ExternAbi;
 use rustc_errors::codes::*;
 use rustc_errors::{
@@ -168,9 +170,10 @@ pub(crate) enum AssocItemNotFoundSugg<'a> {
         applicability: Applicability,
     },
     #[suggestion(
-        "`{$qself}` has the following associated {$assoc_kind}",
+        "`{$qself}` has associated {$assoc_kind} `{$suggested_name}`",
         code = "{suggested_name}",
-        applicability = "maybe-incorrect"
+        applicability = "maybe-incorrect",
+        style = "verbose"
     )]
     Other {
         #[primary_span]
@@ -1140,7 +1143,7 @@ pub(crate) enum LateBoundInApit {
     "this associated type has a `where Self: Sized` bound, and while the associated type can be specified, it cannot be used because trait objects are never `Sized`"
 )]
 pub(crate) struct UnusedAssociatedTypeBounds {
-    #[suggestion("remove this bound", code = "")]
+    #[suggestion("remove this bound", code = "", style = "label")]
     pub span: Span,
 }
 
@@ -1418,9 +1421,7 @@ pub(crate) struct CoerceSharedOmittedSourceFieldNotCopyOrReborrow<'tcx> {
 }
 
 #[derive(Diagnostic)]
-#[diag(
-    "implementing `{$trait_name}` requires source and target structs to use the same field style"
-)]
+#[diag("implementing `{$trait_name}` requires source and target types to use the same field style")]
 pub(crate) struct CoerceSharedFieldStyleMismatch {
     #[primary_span]
     pub span: Span,
@@ -2131,7 +2132,7 @@ pub(crate) struct OnlyStructsCanBeViewedAdt<'tcx> {
     pub span: Span,
     pub ty: Ty<'tcx>,
     pub article: &'static str,
-    pub kind: &'static str,
+    pub kind: Cow<'static, str>,
 }
 
 #[derive(Diagnostic)]
@@ -2162,4 +2163,19 @@ pub(crate) struct UnevaluatedDefaultFieldValue {
     )]
     pub(crate) struct_start: Span,
     pub(crate) padding: String,
+}
+
+#[derive(Diagnostic)]
+#[diag("inferred viewed field set must be resolved at this point")]
+pub(crate) struct InferredViewedFieldSet {
+    #[primary_span]
+    pub(crate) span: Span,
+}
+
+#[derive(Diagnostic)]
+#[diag("inner view does not contain `{$field}`")]
+pub(crate) struct InnerViewDoesNotContainField {
+    #[primary_span]
+    pub(crate) span: Span,
+    pub(crate) field: Symbol,
 }

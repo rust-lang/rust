@@ -3260,6 +3260,27 @@ const FOO$0: i32 = 0;
     }
 
     #[test]
+    fn goto_ref_on_private_function_from_included_file() {
+        check(
+            r#"
+//- minicore:include
+//- /lib.rs
+mod example;
+//- /example/mod.rs
+include!("usage.rs");
+fn target$0() {}
+//- /example/usage.rs
+fn run() { target(); }
+"#,
+            expect![[r#"
+                target Function FileId(1) 22..36 25..31 example
+
+                FileId(2) 11..17
+            "#]],
+        );
+    }
+
+    #[test]
     fn test_highlight_if_let_match_combined() {
         check(
             r#"

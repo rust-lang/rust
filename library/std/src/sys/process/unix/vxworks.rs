@@ -19,7 +19,7 @@ impl Command {
         needs_stdin: bool,
     ) -> io::Result<(Process, StdioPipes)> {
         use crate::sys::cvt_r;
-        let envp = self.capture_env();
+        let envp = self.capture_env()?;
 
         if self.saw_nul() {
             return Err(io::const_error!(
@@ -229,6 +229,11 @@ impl ExitStatus {
 
     pub fn code(&self) -> Option<i32> {
         if self.exited() { Some(libc::WEXITSTATUS(self.0)) } else { None }
+    }
+
+    pub fn exit_code(self) -> Option<ExitCode> {
+        // The code is always at most 8 bits.
+        self.code().map(|c| ExitCode::from(c as u8))
     }
 
     pub fn signal(&self) -> Option<i32> {

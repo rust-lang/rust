@@ -1,0 +1,35 @@
+error[E0597]: `v` does not live long enough
+  --> $DIR/specialized-projection-hidden-lifetime.rs:46:29
+   |
+LL |         let v = vec![42];
+   |             - binding `v` declared here
+LL |         escaped = run::<T>(&v[0]);
+   |                             ^ borrowed value does not live long enough
+LL |
+LL |     }
+   |     - `v` dropped here while still borrowed
+LL |     let reused = vec![7];
+LL |     println!("escaped = {escaped:?}, reused = {reused:?}");
+   |                          ------- borrow later used here
+
+error: lifetime bound not satisfied
+  --> $DIR/specialized-projection-hidden-lifetime.rs:54:5
+   |
+LL |     generic::<Special>();
+   |     ^^^^^^^^^^^^^^^^^^^^
+   |
+note: the lifetime `'a` defined here...
+  --> $DIR/specialized-projection-hidden-lifetime.rs:42:19
+   |
+LL | fn generic<T: for<'a, 'b, 'c> Tr<'a, 'b, 'c>>() {
+   |                   ^^
+note: ...must outlive the lifetime `'c` defined here
+  --> $DIR/specialized-projection-hidden-lifetime.rs:42:27
+   |
+LL | fn generic<T: for<'a, 'b, 'c> Tr<'a, 'b, 'c>>() {
+   |                           ^^
+   = note: this is a known limitation that will be removed in the future (see issue #100013 <https://github.com/rust-lang/rust/issues/100013> for more information)
+
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0597`.

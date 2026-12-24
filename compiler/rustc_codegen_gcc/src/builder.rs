@@ -8,7 +8,7 @@ use gccjit::{
     UnaryOp,
 };
 use rustc_abi as abi;
-use rustc_abi::{Align, HasDataLayout, Size, TargetDataLayout, WrappingRange};
+use rustc_abi::{Align, HasDataLayout, Signedness, Size, TargetDataLayout, WrappingRange};
 use rustc_apfloat::{Float, Round, Status, ieee};
 use rustc_codegen_ssa::MemFlags;
 use rustc_codegen_ssa::common::{
@@ -982,9 +982,22 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
     }
 
     fn fneg(&mut self, a: RValue<'gcc>) -> RValue<'gcc> {
+        let ty = a.get_type();
+        if let Some(vector) = ty.fully_unqualified().dyncast_vector() {
+            let lane_type = vector.get_element_type();
+            if self.cx.is_emulated_f16(lane_type) {
+                let sign_bit = self.context.new_rvalue_from_int(lane_type, 0x8000);
+                let lanes = vec![sign_bit; vector.get_num_units()];
+                let mask = self.context.new_rvalue_from_vector(self.location, ty, &lanes);
+                return self.xor(a, mask);
+            }
+        } else if self.cx.is_emulated_f16(ty) {
+            let sign_bit = self.context.new_rvalue_from_int(ty, 0x8000);
+            return self.xor(a, sign_bit);
+        }
         set_rvalue_location(
             self,
-            self.cx.context.new_unary_op(self.location, UnaryOp::Minus, a.get_type(), a),
+            self.cx.context.new_unary_op(self.location, UnaryOp::Minus, ty, a),
         )
     }
 
@@ -1393,11 +1406,11 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
 
     fn ptrtoint(&mut self, value: RValue<'gcc>, dest_ty: Type<'gcc>) -> RValue<'gcc> {
         let usize_value = self.cx.context.new_cast(None, value, self.cx.type_isize());
-        self.intcast(usize_value, dest_ty, false)
+        self.intcast(usize_value, dest_ty, Signedness::Unsigned)
     }
 
     fn inttoptr(&mut self, value: RValue<'gcc>, dest_ty: Type<'gcc>) -> RValue<'gcc> {
-        let usize_value = self.intcast(value, self.cx.type_isize(), false);
+        let usize_value = self.intcast(value, self.cx.type_isize(), Signedness::Unsigned);
         self.cx.context.new_cast(None, usize_value, dest_ty)
     }
 
@@ -1409,13 +1422,13 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         &mut self,
         mut value: RValue<'gcc>,
         dest_typ: Type<'gcc>,
-        is_signed: bool,
+        signedness: Signedness,
     ) -> RValue<'gcc> {
         let value_type = value.get_type();
-        if is_signed && !value_type.is_signed(self.cx) {
+        if signedness.is_signed() && !value_type.is_signed(self.cx) {
             let signed_type = value_type.to_signed(self.cx);
             value = self.gcc_int_cast(value, signed_type);
-        } else if !is_signed && value_type.is_signed(self.cx) {
+        } else if signedness.is_unsigned() && value_type.is_signed(self.cx) {
             let unsigned_type = value_type.to_unsigned(self.cx);
             value = self.gcc_int_cast(value, unsigned_type);
         }
@@ -1508,7 +1521,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         _tt: Option<rustc_ast::expand::typetree::FncTree>, // Autodiff TypeTrees are LLVM-only, ignored in GCC backend
     ) {
         assert!(!flags.contains(MemFlags::NONTEMPORAL), "non-temporal memcpy not supported");
-        let size = self.intcast(size, self.type_size_t(), false);
+        let size = self.intcast(size, self.type_size_t(), Signedness::Unsigned);
         let dst = self.pointercast(dst, self.type_i8p());
         let dst = self.assume_aligned(dst, dst_align);
         let src = self.pointercast(src, self.type_ptr_to(self.type_void()));
@@ -1533,7 +1546,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         flags: MemFlags,
     ) {
         assert!(!flags.contains(MemFlags::NONTEMPORAL), "non-temporal memmove not supported");
-        let size = self.intcast(size, self.type_size_t(), false);
+        let size = self.intcast(size, self.type_size_t(), Signedness::Unsigned);
         let dst = self.pointercast(dst, self.type_i8p());
         let dst = self.assume_aligned(dst, dst_align);
         let src = self.pointercast(src, self.type_ptr_to(self.type_void()));
@@ -1562,7 +1575,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         let ptr = self.assume_aligned(ptr, align);
         let memset = self.context.get_builtin_function("memset");
         let fill_byte = self.context.new_cast(self.location, fill_byte, self.i32_type);
-        let size = self.intcast(size, self.type_size_t(), false);
+        let size = self.intcast(size, self.type_size_t(), Signedness::Unsigned);
         self.block.add_eval(
             self.location,
             self.context.new_call(self.location, memset, &[ptr, fill_byte, size]),

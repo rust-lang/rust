@@ -122,16 +122,12 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
         }
 
         let invalid_monomorphization_int_type = |ty| -> ErrorGuaranteed {
-            bx.tcx().dcx().emit_err(InvalidMonomorphization::BasicIntegerType {
-                span,
-                name: Intrinsic::Rustc(name),
-                ty,
-            })
+            bx.tcx().dcx().emit_err(InvalidMonomorphization::BasicIntegerType { span, name, ty })
         };
         let invalid_monomorphization_int_or_ptr_type = |ty| -> ErrorGuaranteed {
             bx.tcx().dcx().emit_err(InvalidMonomorphization::BasicIntegerOrPtrType {
                 span,
-                name: Intrinsic::Rustc(name),
+                name,
                 ty,
             })
         };
@@ -288,9 +284,8 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                 );
                 OperandValue::ZeroSized
             }
-            sym::volatile_store | sym::unaligned_volatile_store => {
+            sym::volatile_store => {
                 let dst = args[0].deref(bx.cx());
-                let dst = if name == sym::volatile_store { dst } else { dst.unaligned() };
                 args[1].val.volatile_store(bx, dst);
                 OperandValue::ZeroSized
             }
@@ -308,12 +303,10 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                         bx.exactudiv(args[0].immediate(), args[1].immediate())
                     }),
                     None => {
-                        let err =
-                            bx.tcx().dcx().emit_err(InvalidMonomorphization::BasicIntegerType {
-                                span,
-                                name: Intrinsic::Rustc(name),
-                                ty,
-                            });
+                        let err = bx
+                            .tcx()
+                            .dcx()
+                            .emit_err(InvalidMonomorphization::BasicIntegerType { span, name, ty });
                         return IntrinsicResult::Err(err);
                     }
                 }
@@ -332,7 +325,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                         let err =
                             bx.tcx().dcx().emit_err(InvalidMonomorphization::BasicFloatType {
                                 span,
-                                name: Intrinsic::Rustc(name),
+                                name,
                                 ty: args[0].layout.ty,
                             });
                         return IntrinsicResult::Err(err);
@@ -365,7 +358,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                 None => {
                     let err = bx.tcx().dcx().emit_err(InvalidMonomorphization::BasicFloatType {
                         span,
-                        name: Intrinsic::Rustc(name),
+                        name,
                         ty: args[0].layout.ty,
                     });
                     return IntrinsicResult::Err(err);
@@ -637,6 +630,10 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                 'blk: {
                     // The backend_repr of x87_f80 is not a scalar, so it needs special-casing.
                     if result_layout.is_x87_f80(bx) {
+                        break 'blk;
+                    }
+
+                    if result_layout.complex_float(bx).is_some() {
                         break 'blk;
                     }
 

@@ -127,7 +127,7 @@ impl AttributeParser for InlineParser {
 
     const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::ManuallyChecked;
 
-    fn finalize(self, _cx: &FinalizeContext<'_, '_>) -> Option<AttributeKind> {
+    fn finalize(self, _cx: &mut FinalizeContext<'_, '_>) -> Option<AttributeKind> {
         self.0.map(|(a, s)| AttributeKind::Inline(a, s))
     }
 

@@ -1,5 +1,5 @@
 error: expected one of `:`, `@`, or `|`, found `<`
-  --> $DIR/issue-64252-self-type.rs:4:15
+  --> $DIR/issue-64252-self-type.rs:14:15
    |
 LL | pub fn foo(Box<Self>) { }
    |               ^ expected one of `:`, `@`, or `|`
@@ -10,7 +10,18 @@ LL | pub fn foo(_: Box<Self>) { }
    |            ++
 
 error: expected one of `:`, `@`, or `|`, found `<`
-  --> $DIR/issue-64252-self-type.rs:10:15
+  --> $DIR/issue-64252-self-type.rs:18:16
+   |
+LL | pub fn free(Box<self>) { }
+   |                ^ expected one of `:`, `@`, or `|`
+   |
+help: if this is a type, explicitly ignore the parameter name
+   |
+LL | pub fn free(_: Box<self>) { }
+   |             ++
+
+error: expected one of `:`, `@`, or `|`, found `<`
+  --> $DIR/issue-64252-self-type.rs:24:15
    |
 LL |     fn bar(Box<Self>) { }
    |               ^ expected one of `:`, `@`, or `|`
@@ -24,5 +35,193 @@ help: if this is a type, explicitly ignore the parameter name
 LL |     fn bar(_: Box<Self>) { }
    |            ++
 
-error: aborting due to 2 previous errors
+error: expected one of `:`, `@`, or `|`, found `<`
+  --> $DIR/issue-64252-self-type.rs:27:15
+   |
+LL |     fn baz(Box<self>) { }
+   |               ^ expected one of `:`, `@`, or `|`
+   |
+help: if this is a `self` type, give it a parameter name (notice the capitalization)
+   |
+LL -     fn baz(Box<self>) { }
+LL +     fn baz(self: Box<Self>) { }
+   |
+help: if this is a type, explicitly ignore the parameter name (notice the capitalization)
+   |
+LL -     fn baz(Box<self>) { }
+LL +     fn baz(_: Box<Self>) { }
+   |
+
+error: expected one of `:`, `@`, or `|`, found `<`
+  --> $DIR/issue-64252-self-type.rs:30:15
+   |
+LL |     fn qux(Pin<&mut self>) { }
+   |               ^ expected one of `:`, `@`, or `|`
+   |
+help: if this is a `self` type, give it a parameter name (notice the capitalization)
+   |
+LL -     fn qux(Pin<&mut self>) { }
+LL +     fn qux(self: Pin<&mut Self>) { }
+   |
+help: if this is a type, explicitly ignore the parameter name (notice the capitalization)
+   |
+LL -     fn qux(Pin<&mut self>) { }
+LL +     fn qux(_: Pin<&mut Self>) { }
+   |
+
+error: expected one of `:`, `@`, or `|`, found `<`
+  --> $DIR/issue-64252-self-type.rs:33:20
+   |
+LL |     fn corge(Option<(u8, self)>) { }
+   |                    ^ expected one of `:`, `@`, or `|`
+   |
+help: if this is a `self` type, give it a parameter name (notice the capitalization)
+   |
+LL -     fn corge(Option<(u8, self)>) { }
+LL +     fn corge(self: Option<(u8, Self)>) { }
+   |
+help: if this is a type, explicitly ignore the parameter name (notice the capitalization)
+   |
+LL -     fn corge(Option<(u8, self)>) { }
+LL +     fn corge(_: Option<(u8, Self)>) { }
+   |
+
+error: expected one of `:`, `@`, or `|`, found `<`
+  --> $DIR/issue-64252-self-type.rs:37:16
+   |
+LL |     fn quux(Box<self::Bar>) { }
+   |                ^ expected one of `:`, `@`, or `|`
+   |
+help: if this is a `self` type, give it a parameter name
+   |
+LL |     fn quux(self: Box<self::Bar>) { }
+   |             +++++
+help: if this is a type, explicitly ignore the parameter name
+   |
+LL |     fn quux(_: Box<self::Bar>) { }
+   |             ++
+
+error: expected one of `:`, `@`, or `|`, found `<`
+  --> $DIR/issue-64252-self-type.rs:41:18
+   |
+LL |     fn grault(Box<const self>) { }
+   |                  ^ expected one of `:`, `@`, or `|`
+   |
+help: if this is a `self` type, give it a parameter name
+   |
+LL |     fn grault(self: Box<const self>) { }
+   |               +++++
+help: if this is a type, explicitly ignore the parameter name
+   |
+LL |     fn grault(_: Box<const self>) { }
+   |               ++
+
+error: expected one of `:`, `@`, or `|`, found `<`
+  --> $DIR/issue-64252-self-type.rs:45:18
+   |
+LL |     fn garply(Box<Self, y: &str) { }
+   |                  ^ expected one of `:`, `@`, or `|`
+   |
+help: if this is a `self` type, give it a parameter name
+   |
+LL |     fn garply(self: Box<Self, y: &str) { }
+   |               +++++
+help: if this is a type, explicitly ignore the parameter name
+   |
+LL |     fn garply(_: Box<Self, y: &str) { }
+   |               ++
+
+error: expected one of `:`, `@`, or `|`, found `<`
+  --> $DIR/issue-64252-self-type.rs:48:17
+   |
+LL |     fn waldo(Box<ty!(self)>) { }
+   |                 ^ expected one of `:`, `@`, or `|`
+   |
+help: if this is a `self` type, give it a parameter name
+   |
+LL |     fn waldo(self: Box<ty!(self)>) { }
+   |              +++++
+help: if this is a type, explicitly ignore the parameter name
+   |
+LL |     fn waldo(_: Box<ty!(self)>) { }
+   |              ++
+
+error: expected one of `:`, `@`, or `|`, found `<`
+  --> $DIR/issue-64252-self-type.rs:51:16
+   |
+LL |     fn fred(Box<[u8; self.len()]>) { }
+   |                ^ expected one of `:`, `@`, or `|`
+   |
+help: if this is a `self` type, give it a parameter name
+   |
+LL |     fn fred(self: Box<[u8; self.len()]>) { }
+   |             +++++
+help: if this is a type, explicitly ignore the parameter name
+   |
+LL |     fn fred(_: Box<[u8; self.len()]>) { }
+   |             ++
+
+error: expected one of `:`, `@`, or `|`, found `<`
+  --> $DIR/issue-64252-self-type.rs:54:17
+   |
+LL |     fn plugh(Box<([u8; { 1 }], self)>) { }
+   |                 ^ expected one of `:`, `@`, or `|`
+   |
+help: if this is a `self` type, give it a parameter name (notice the capitalization)
+   |
+LL -     fn plugh(Box<([u8; { 1 }], self)>) { }
+LL +     fn plugh(self: Box<([u8; { 1 }], Self)>) { }
+   |
+help: if this is a type, explicitly ignore the parameter name (notice the capitalization)
+   |
+LL -     fn plugh(Box<([u8; { 1 }], self)>) { }
+LL +     fn plugh(_: Box<([u8; { 1 }], Self)>) { }
+   |
+
+error: expected one of `:`, `@`, or `|`, found `<`
+  --> $DIR/issue-64252-self-type.rs:58:17
+   |
+LL |     fn xyzzy(Box<[u8; 1 << 1]>, y: ty!(self)) { }
+   |                 ^ expected one of `:`, `@`, or `|`
+   |
+help: if this is a `self` type, give it a parameter name
+   |
+LL |     fn xyzzy(self: Box<[u8; 1 << 1]>, y: ty!(self)) { }
+   |              +++++
+help: if this is a type, explicitly ignore the parameter name
+   |
+LL |     fn xyzzy(_: Box<[u8; 1 << 1]>, y: ty!(self)) { }
+   |              ++
+
+error: expected one of `:`, `@`, or `|`, found `<`
+  --> $DIR/issue-64252-self-type.rs:62:23
+   |
+LL |     fn thud(&self, Box<self>) { }
+   |                       ^ expected one of `:`, `@`, or `|`
+   |
+help: if this is a type, explicitly ignore the parameter name (notice the capitalization)
+   |
+LL -     fn thud(&self, Box<self>) { }
+LL +     fn thud(&self, _: Box<Self>) { }
+   |
+
+error: expected one of `:`, `@`, or `|`, found `<`
+  --> $DIR/issue-64252-self-type.rs:67:15
+   |
+LL |     fn foo(Box<self>);
+   |               ^ expected one of `:`, `@`, or `|`
+   |
+   = note: anonymous parameters are removed in the 2018 edition (see RFC 1685)
+help: if this is a `self` type, give it a parameter name (notice the capitalization)
+   |
+LL -     fn foo(Box<self>);
+LL +     fn foo(self: Box<Self>);
+   |
+help: if this is a type, explicitly ignore the parameter name (notice the capitalization)
+   |
+LL -     fn foo(Box<self>);
+LL +     fn foo(_: Box<Self>);
+   |
+
+error: aborting due to 15 previous errors
 

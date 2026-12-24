@@ -15,7 +15,6 @@ use rustc_data_structures::memmap::{Mmap, MmapMut};
 use rustc_data_structures::owned_slice::slice_owned;
 use rustc_data_structures::stable_hash::{StableHash, StableHasher};
 use rustc_data_structures::sync::{par_for_each_in, par_join};
-use rustc_data_structures::temp_dir::MaybeTempDir;
 use rustc_data_structures::thousands::usize_with_underscores;
 use rustc_hir as hir;
 use rustc_hir::def_id::{CRATE_DEF_ID, LOCAL_CRATE, LocalDefId, LocalDefIdSet};
@@ -46,6 +45,7 @@ use rustc_span::{
     StableSourceFileId, Symbol, SyntaxContext, bug, span_bug, sym,
 };
 use rustc_structures::CrateType;
+use tempfile::TempDir;
 use tracing::{debug, instrument, trace};
 use twox_hash::XxHash3_128;
 
@@ -427,7 +427,9 @@ impl<'tcx> Encodable<EncodeContext<'tcx>> for [u8] {
     }
 }
 
-impl<'tcx> TyEncoder<'tcx> for EncodeContext<'tcx> {
+impl<'tcx> TyEncoder for EncodeContext<'tcx> {
+    type Interner = TyCtxt<'tcx>;
+
     const CLEAR_CROSS_CRATE: bool = true;
 
     fn position(&self) -> usize {
@@ -1693,9 +1695,9 @@ impl<'tcx> EncodeContext<'tcx> {
                     .type_alias_is_checked(local_id, tcx.type_alias_is_checked(def_id));
 
                 if tcx.type_alias_is_checked(def_id) {
-                    self.table_writer().args_known_to_outlive_alias_params(
+                    self.table_writer().live_args_for_alias_params(
                         local_id,
-                        tcx.args_known_to_outlive_alias_params(def_id),
+                        tcx.live_args_for_alias_params(def_id),
                     );
                 }
             }
@@ -1710,24 +1712,24 @@ impl<'tcx> EncodeContext<'tcx> {
                         tcx.explicit_implied_const_bounds(def_id).skip_binder(),
                     );
                 }
-                self.table_writer().args_known_to_outlive_alias_params(
-                    local_id,
-                    tcx.args_known_to_outlive_alias_params(def_id),
-                );
+                self.table_writer()
+                    .live_args_for_alias_params(local_id, tcx.live_args_for_alias_params(def_id));
+                self.table_writer()
+                    .captured_args_for_opaque(local_id, tcx.captured_args_for_opaque(def_id));
             }
             if let DefKind::AssocTy = def_kind {
                 let assoc_item = tcx.associated_item(def_id);
                 match assoc_item.container {
                     ty::AssocContainer::Trait => {
-                        self.table_writer().args_known_to_outlive_alias_params(
+                        self.table_writer().live_args_for_alias_params(
                             local_id,
-                            tcx.args_known_to_outlive_alias_params(def_id),
+                            tcx.live_args_for_alias_params(def_id),
                         );
                     }
                     ty::AssocContainer::InherentImpl => {
-                        self.table_writer().args_known_to_outlive_alias_params(
+                        self.table_writer().live_args_for_alias_params(
                             local_id,
-                            tcx.args_known_to_outlive_alias_params(def_id),
+                            tcx.live_args_for_alias_params(def_id),
                         );
                     }
                     ty::AssocContainer::TraitImpl(_) => {}
@@ -1956,21 +1958,21 @@ impl<'tcx> EncodeContext<'tcx> {
 
             debug!("EntryBuilder::encode_mir({:?})", def_id);
             if encode_opt {
-                self.table_writer().optimized_mir(def_id, tcx.optimized_mir(def_id));
+                let mir = tcx.optimized_mir(def_id);
+                self.table_writer().optimized_mir(def_id, mir);
 
                 self.table_writer()
                     .cross_crate_inlinable(def_id, tcx.cross_crate_inlinable(def_id));
+
+                // Normally we'd encode tcx.body_is_nounwind(def_id), but since the implementation
+                // of that query is so simple we can repeat its implementation here to generate
+                // fewer dep graph edges.
+                self.table_writer().body_is_nounwind(def_id, !mir.can_unwind());
 
                 self.table_writer().closure_saved_names_of_captured_variables(
                     def_id,
                     tcx.closure_saved_names_of_captured_variables(def_id),
                 );
-
-                if tcx.is_coroutine(def_id.to_def_id())
-                    && let Some(witnesses) = tcx.mir_coroutine_witnesses(def_id)
-                {
-                    self.table_writer().mir_coroutine_witnesses(def_id, witnesses);
-                }
             }
             let mut is_trivial = false;
             if encode_const {
@@ -2536,9 +2538,9 @@ pub struct EncodedMetadata {
     stub_metadata: Option<Vec<u8>>,
     // The path containing the metadata, to record as work product.
     path: Option<Box<Path>>,
-    // We need to carry MaybeTempDir to avoid deleting the temporary
+    // We need to carry TempDir to avoid deleting the temporary
     // directory while accessing the Mmap.
-    _temp_dir: Option<MaybeTempDir>,
+    _temp_dir: Option<TempDir>,
 }
 
 impl EncodedMetadata {
@@ -2546,7 +2548,7 @@ impl EncodedMetadata {
     pub fn from_path(
         path: PathBuf,
         stub_path: Option<PathBuf>,
-        temp_dir: Option<MaybeTempDir>,
+        temp_dir: Option<TempDir>,
     ) -> std::io::Result<Self> {
         let file = std::fs::File::open(&path)?;
         let file_metadata = file.metadata()?;
@@ -2724,6 +2726,20 @@ pub fn encode_metadata(tcx: TyCtxt<'_>, path: &Path, ref_path: Option<&Path>) {
     }
 }
 
+fn upstream_crates(tcx: TyCtxt<'_>) -> Vec<(StableCrateId, Svh)> {
+    let mut upstream_crates: Vec<_> = tcx
+        .crates(())
+        .iter()
+        .map(|&cnum| {
+            let stable_crate_id = tcx.stable_crate_id(cnum);
+            let hash = tcx.crate_hash(cnum);
+            (stable_crate_id, hash)
+        })
+        .collect();
+    upstream_crates.sort_unstable_by_key(|&(stable_crate_id, _)| stable_crate_id);
+    upstream_crates
+}
+
 fn with_encode_metadata_header(
     tcx: TyCtxt<'_>,
     path: &Path,
@@ -2742,12 +2758,16 @@ fn with_encode_metadata_header(
         // Fold in inputs that are not part of the encoded metadata bytes, reduced to a single
         // fingerprint via the stable hasher and then mixed into the byte digest.
         let hir_body_hash = compute_hir_hash(tcx);
+        let upstream_crates = upstream_crates(tcx);
         let supplement: Fingerprint = tcx.with_stable_hashing_context(|mut hcx| {
             let mut hasher = StableHasher::new();
             // Add dep_tracking_hash to ensure the SVH changes when any tracked flag changes.
             tcx.sess.opts.dep_tracking_hash(true).stable_hash(&mut hcx, &mut hasher);
             // Add HIR hash for untracked elements, e.g. DefKind::GlobalAsm.
             hir_body_hash.stable_hash(&mut hcx, &mut hasher);
+            // Ensure that all dependencies are included in the hash.
+            upstream_crates.stable_hash(&mut hcx, &mut hasher);
+
             hasher.finish()
         });
         metadata_hasher.lock().unwrap().write(&supplement.to_le_bytes());
@@ -2945,19 +2965,26 @@ pub fn rendered_const<'tcx>(tcx: TyCtxt<'tcx>, body: &hir::Body<'_>, def_id: Loc
     // * underscores
     // * character escapes
     //
-    // However, for certain literal-producing macros (i.e. `include_*`),
+    // However, for certain literal-producing macros (i.e. `include_bytes`),
     // emitting a source snippet is clearer.
     //
     // FIXME: This passes through `-/*spacer*/0` verbatim.
     fn use_snippet_for_literal(tcx: TyCtxt<'_>, expr: &hir::Expr<'_>) -> bool {
         if !expr.span.from_expansion() {
+            return true;
+        }
+        let Some(def_id) = expr.span.ctxt().outer_expn_data().macro_def_id else {
+            return false;
+        };
+        if tcx.is_diagnostic_item(sym::include_bytes_macro, def_id)
+            && let hir::ExprKind::Lit(lit) = expr.kind
+            && let ast::LitKind::ByteStr(bytes, _) = lit.node
+            && let bytes = bytes.as_byte_str()
+            && (bytes.len() > 64 || str::from_utf8(bytes).is_err())
+        {
             true
         } else {
-            const UNEXPANDED_MACROS: &[Symbol] =
-                &[sym::include_bytes_macro, sym::include_str_macro];
-            expr.span.ctxt().outer_expn_data().macro_def_id.is_some_and(|def_id| {
-                UNEXPANDED_MACROS.iter().any(|&mac| tcx.is_diagnostic_item(mac, def_id))
-            })
+            false
         }
     }
 

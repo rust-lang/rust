@@ -1,0 +1,15 @@
+error[E0080]: evaluation panicked: N must not be zero
+  --> $DIR/where-bound-unchecked-through-generic-caller.rs:14:9
+   |
+LL |         assert!(N > 0, "N must not be zero");
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `<Dummy<0> as HasCheck>::CHECK` failed here
+
+note: the above error was encountered while instantiating `fn f::<0>`
+  --> $DIR/where-bound-unchecked-through-generic-caller.rs:28:5
+   |
+LL |     f::<N>()
+   |     ^^^^^^^^
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0080`.

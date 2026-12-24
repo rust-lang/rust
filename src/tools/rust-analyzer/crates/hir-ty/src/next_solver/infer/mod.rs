@@ -5,9 +5,10 @@ use std::ops::Range;
 use std::sync::Arc;
 
 pub use BoundRegionConversionTime::*;
-use ena::unify as ut;
+use ena::snapshot_vec;
+use ena::unify::{self as ut, UnifyKey, UnifyValue};
 use hir_def::{GenericParamId, TraitId};
-use opaque_types::{OpaqueHiddenType, OpaqueTypeStorage};
+use opaque_types::{OpaqueTypeStorage, ProvisionalHiddenType};
 use region_constraints::{RegionConstraintCollector, RegionConstraintStorage};
 use rustc_next_trait_solver::solve::{GoalEvaluation, SolverDelegateEvalExt};
 use rustc_type_ir::{
@@ -15,9 +16,7 @@ use rustc_type_ir::{
     IntVarValue, IntVid, OutlivesPredicate, RegionVid, TermKind, TyVid, TypeFoldable, TypeFolder,
     TypeSuperFoldable, TypeVisitableExt, UniverseIndex,
     error::{ExpectedFound, TypeError},
-    inherent::{
-        Const as _, GenericArg as _, GenericArgs as _, IntoKind, SliceLike, Term as _, Ty as _,
-    },
+    inherent::{Const as _, GenericArg as _, GenericArgs as _, IntoKind, Term as _, Ty as _},
 };
 use rustc_type_ir::{
     Upcast,
@@ -28,12 +27,14 @@ use tracing::{debug, instrument};
 use traits::{ObligationCause, PredicateObligations};
 use unify_key::{ConstVariableValue, ConstVidKey};
 
+use crate::next_solver::infer::snapshot::undo_log::UndoLog;
 pub use crate::next_solver::infer::traits::ObligationInspector;
+use crate::next_solver::infer::type_variable::TypeVariableValue;
 use crate::{
     Span,
     next_solver::{
         ArgOutlivesPredicate, BoundConst, BoundRegion, BoundTy, BoundVariableKind, Goal, Predicate,
-        SolverContext,
+        SolverContext, TypingEnv,
         fold::BoundVarReplacerDelegate,
         infer::{at::ToTrace, select::EvaluationResult, traits::PredicateObligation},
         obligation_ctxt::ObligationCtxt,
@@ -384,6 +385,14 @@ impl<'db> InferCtxt<'db> {
         self.typing_mode
     }
 
+    #[inline]
+    pub fn typing_env(&self, param_env: ParamEnv<'db>) -> TypingEnv<'db> {
+        // FIXME: rustc removes defining opaques/generators here, should we?
+        // https://github.com/rust-lang/rust/blob/bd4c6cc4aeef0eb9919c6f73c1e690677e9c6b38/compiler/rustc_infer/src/infer/mod.rs#L1676-L1697
+        let typing_mode = self.typing_mode;
+        TypingEnv { typing_mode, krate: self.interner.expect_crate(), param_env }
+    }
+
     /// Evaluates whether the predicate can be satisfied (by any means)
     /// in the given `ParamEnv`.
     pub fn predicate_may_hold(&self, obligation: &PredicateObligation<'db>) -> bool {
@@ -608,27 +617,20 @@ impl<'db> InferCtxt<'db> {
         traits::type_known_to_meet_bound_modulo_regions(self, param_env, ty, use_cloned_def_id)
     }
 
-    pub fn unresolved_variables(&self) -> Vec<Ty<'db>> {
+    pub fn unresolved_root_variables(&self) -> (Vec<TyVid>, Vec<IntVid>, Vec<FloatVid>) {
         let mut inner = self.inner.borrow_mut();
-        let mut vars: Vec<Ty<'db>> = inner
-            .type_variables()
-            .unresolved_variables()
-            .into_iter()
-            .map(|t| Ty::new_var(self.interner, t))
-            .collect();
-        vars.extend(
-            (0..inner.int_unification_table().len())
-                .map(IntVid::from_usize)
-                .filter(|&vid| inner.int_unification_table().probe_value(vid).is_unknown())
-                .map(|v| Ty::new_int_var(self.interner, v)),
+
+        let ty = inner.type_variables().unresolved_root_variables();
+
+        let int =
+            unresolved_root_variables_of(inner.int_unification_table(), IntVarValue::is_unknown);
+
+        let float = unresolved_root_variables_of(
+            inner.float_unification_table(),
+            FloatVarValue::is_unknown,
         );
-        vars.extend(
-            (0..inner.float_unification_table().len())
-                .map(FloatVid::from_usize)
-                .filter(|&vid| inner.float_unification_table().probe_value(vid).is_unknown())
-                .map(|v| Ty::new_float_var(self.interner, v)),
-        );
-        vars
+
+        (ty, int, float)
     }
 
     #[instrument(skip(self), level = "debug")]
@@ -723,15 +725,15 @@ impl<'db> InferCtxt<'db> {
     }
 
     pub fn next_ty_vid(&self, span: Span) -> TyVid {
-        self.next_ty_var_id_in_universe(self.universe(), span)
+        self.next_ty_vid_in_universe(self.universe(), span)
     }
 
-    pub fn next_ty_var_id_in_universe(&self, universe: UniverseIndex, span: Span) -> TyVid {
+    pub fn next_ty_vid_in_universe(&self, universe: UniverseIndex, span: Span) -> TyVid {
         self.inner.borrow_mut().type_variables().new_var(universe, span)
     }
 
     pub fn next_ty_var_in_universe(&self, universe: UniverseIndex, span: Span) -> Ty<'db> {
-        let vid = self.next_ty_var_id_in_universe(universe, span);
+        let vid = self.next_ty_vid_in_universe(universe, span);
         Ty::new_var(self.interner, vid)
     }
 
@@ -877,12 +879,12 @@ impl<'db> InferCtxt<'db> {
     #[instrument(level = "debug", skip(self))]
     pub fn take_opaque_types(
         &self,
-    ) -> impl IntoIterator<Item = (OpaqueTypeKey<'db>, OpaqueHiddenType<'db>)> + use<'db> {
+    ) -> impl IntoIterator<Item = (OpaqueTypeKey<'db>, ProvisionalHiddenType<'db>)> + use<'db> {
         self.inner.borrow_mut().opaque_type_storage.take_opaque_types()
     }
 
     #[instrument(level = "debug", skip(self), ret)]
-    pub fn clone_opaque_types(&self) -> Vec<(OpaqueTypeKey<'db>, OpaqueHiddenType<'db>)> {
+    pub fn clone_opaque_types(&self) -> Vec<(OpaqueTypeKey<'db>, ProvisionalHiddenType<'db>)> {
         self.inner.borrow_mut().opaque_type_storage.iter_opaque_types().collect()
     }
 
@@ -902,26 +904,24 @@ impl<'db> InferCtxt<'db> {
         })
     }
 
-    #[inline(always)]
-    pub fn can_define_opaque_ty(&self, id: impl Into<SolverDefId<'db>>) -> bool {
-        match self.typing_mode_raw().assert_not_erased() {
-            TypingMode::Analysis { defining_opaque_types_and_generators } => {
-                defining_opaque_types_and_generators.contains(&id.into())
-            }
-            TypingMode::Coherence | TypingMode::PostAnalysis => false,
-            TypingMode::Borrowck { defining_opaque_types: _ } => unimplemented!(),
-            TypingMode::PostBorrowckAnalysis { defined_opaque_types: _ } => unimplemented!(),
-        }
-    }
-
     /// If `TyVar(vid)` resolves to a type, return that type. Else, return the
     /// universe index of `TyVar(vid)`.
-    pub fn probe_ty_var(&self, vid: TyVid) -> Result<Ty<'db>, UniverseIndex> {
+    pub fn try_resolve_ty_var(&self, vid: TyVid) -> Result<Ty<'db>, UniverseIndex> {
         use self::type_variable::TypeVariableValue;
 
         match self.inner.borrow_mut().type_variables().probe(vid) {
             TypeVariableValue::Known { value, .. } => Ok(value),
             TypeVariableValue::Unknown { universe, .. } => Err(universe),
+        }
+    }
+
+    /// If `vid` resolves to a type, return that type. Otherwise return the root variable id for `vid`.
+    pub fn shallow_resolve_ty_var_or_get_root(&self, vid: TyVid) -> Result<Ty<'db>, TyVid> {
+        let (root, value) = self.inner.borrow_mut().type_variables().probe_with_root_vid(vid);
+
+        match value {
+            TypeVariableValue::Known { value } => Ok(value),
+            TypeVariableValue::Unknown { universe: _ } => Err(root),
         }
     }
 
@@ -1070,7 +1070,7 @@ impl<'db> InferCtxt<'db> {
         value.fold_with(&mut r)
     }
 
-    pub fn probe_const_var(&self, vid: ConstVid) -> Result<Const<'db>, UniverseIndex> {
+    pub fn try_resolve_const_var(&self, vid: ConstVid) -> Result<Const<'db>, UniverseIndex> {
         match self.inner.borrow_mut().const_unification_table().probe_value(vid) {
             ConstVariableValue::Known { value } => Ok(value),
             ConstVariableValue::Unknown { span: _, universe } => Err(universe),
@@ -1370,4 +1370,24 @@ pub struct MemberConstraint<'db> {
 
     /// The options `O1..On`.
     pub choice_regions: Arc<Vec<Region<'db>>>,
+}
+
+/// Returns unresolved root variables from `table`, according to `is_unresolved`.
+fn unresolved_root_variables_of<V>(
+    mut table: UnificationTable<'_, '_, V>,
+    is_unresolved: impl Fn(V::Value) -> bool,
+) -> Vec<V>
+where
+    V: UnifyKey + Eq,
+    V::Value: UnifyValue,
+    for<'a> UndoLog<'a>: From<snapshot_vec::UndoLog<ut::Delegate<V>>>,
+{
+    (0..table.len() as u32)
+        .map(V::from_index)
+        .filter(|&vid| {
+            // NB: as of writing this `ena` doesn't provide a non-inlined `probe_key_value`...
+            let (root, value) = table.inlined_probe_key_value(vid);
+            root == vid && is_unresolved(value)
+        })
+        .collect()
 }

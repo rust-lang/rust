@@ -76,7 +76,7 @@ pub(crate) struct BuiltinNoMangleGeneric {
     // fix may be to monomorphize source by hand
     #[suggestion(
         "remove this attribute",
-        style = "short",
+        style = "label",
         code = "",
         applicability = "maybe-incorrect"
     )]
@@ -90,7 +90,7 @@ pub(crate) struct BuiltinEllipsisInclusiveRangePatterns {
     pub span: Span,
     #[suggestion(
         "use `..=` for an inclusive range",
-        style = "short",
+        style = "label",
         code = "{replace}",
         applicability = "machine-applicable"
     )]
@@ -130,7 +130,8 @@ pub(crate) struct ShadowedIntoIterDiag {
     #[suggestion(
         "use `.iter()` instead of `.into_iter()` to avoid ambiguity",
         code = "iter",
-        applicability = "machine-applicable"
+        applicability = "machine-applicable",
+        style = "label"
     )]
     pub suggestion: Span,
     #[subdiagnostic]
@@ -220,7 +221,7 @@ pub(crate) struct ImplicitUnsafeAutorefsSuggestion {
 pub(crate) struct BuiltinWhileTrue {
     #[suggestion(
         "use `loop`",
-        style = "short",
+        style = "label",
         code = "{replace}",
         applicability = "machine-applicable"
     )]
@@ -297,7 +298,11 @@ impl<'a> Diagnostic<'a> for BuiltinMissingDebugImpl<'_> {
 #[derive(Diagnostic)]
 #[diag("anonymous parameters are deprecated and will be removed in the next edition")]
 pub(crate) struct BuiltinAnonymousParams<'a> {
-    #[suggestion("try naming the parameter or explicitly ignoring it", code = "_: {ty_snip}")]
+    #[suggestion(
+        "try naming the parameter or explicitly ignoring it",
+        code = "_: {ty_snip}",
+        style = "verbose"
+    )]
     pub suggestion: (Span, Applicability),
     pub ty_snip: &'a str,
 }
@@ -316,7 +321,12 @@ pub(crate) struct BuiltinDuplicateParameterNames {
 #[derive(Diagnostic)]
 #[diag("const items should never be `#[no_mangle]`")]
 pub(crate) struct BuiltinConstNoMangle {
-    #[suggestion("try a static value", code = "pub static ", applicability = "machine-applicable")]
+    #[suggestion(
+        "try a static value",
+        code = "pub static ",
+        applicability = "machine-applicable",
+        style = "verbose"
+    )]
     pub suggestion: Option<Span>,
 }
 
@@ -514,7 +524,7 @@ pub(crate) enum BuiltinEllipsisInclusiveRangePatternsLint {
     NonParenthesise {
         #[suggestion(
             "use `..=` for an inclusive range",
-            style = "short",
+            style = "label",
             code = "..=",
             applicability = "machine-applicable"
         )]
@@ -530,7 +540,8 @@ pub(crate) struct BuiltinKeywordIdents {
     #[suggestion(
         "you can use a raw identifier to stay compatible",
         code = "{prefix}r#{kw}",
-        applicability = "machine-applicable"
+        applicability = "machine-applicable",
+        style = "short"
     )]
     pub suggestion: Span,
     pub prefix: &'static str,
@@ -1170,7 +1181,7 @@ pub(crate) enum InvalidReferenceCastingDiag<'tcx> {
 
 // map_unit_fn.rs
 #[derive(Diagnostic)]
-#[diag("`Iterator::map` call that discard the iterator's values")]
+#[diag("`Iterator::map` call that discards the iterator's values")]
 #[note(
     "`Iterator::map`, like many of the methods on `Iterator`, gets executed lazily, meaning that its effects won't be visible until it is iterated"
 )]
@@ -1448,13 +1459,6 @@ pub(crate) struct UnknownLintFromCommandLine {
     pub requested_level: RequestedLevel,
 }
 
-#[derive(Diagnostic)]
-#[diag("{$level}({$lint_name}) is ignored unless specified at crate level")]
-pub(crate) struct IgnoredUnlessCrateSpecified<'a> {
-    pub level: &'a str,
-    pub lint_name: LintName,
-}
-
 // dangling.rs
 #[derive(Diagnostic)]
 #[diag("this creates a dangling pointer because temporary `{$ty}` is dropped at end of statement")]
@@ -1620,10 +1624,10 @@ pub(crate) struct NonFmtPanicBraces {
 
 // nonstandard_style.rs
 #[derive(Diagnostic)]
-#[diag("{$sort} `{$name}` should have an upper camel case name")]
+#[diag("{$sort} `{$ident}` should have an upper camel case name")]
 pub(crate) struct NonCamelCaseType<'a> {
     pub sort: &'a str,
-    pub name: &'a str,
+    pub ident: &'a Ident,
     #[subdiagnostic]
     pub sub: NonCamelCaseTypeSub,
 }
@@ -1638,7 +1642,8 @@ pub(crate) enum NonCamelCaseTypeSub {
     #[suggestion(
         "convert the identifier to upper camel case",
         code = "{replace}",
-        applicability = "maybe-incorrect"
+        applicability = "maybe-incorrect",
+        style = "short"
     )]
     Suggestion {
         #[primary_span]
@@ -1675,7 +1680,7 @@ impl Subdiagnostic for NonSnakeCaseDiagSub {
                 diag.help(msg!("convert the identifier to snake case: `{$sc}`"));
             }
             NonSnakeCaseDiagSub::ConvertSuggestion { span, suggestion } => {
-                diag.span_suggestion(
+                diag.span_suggestion_short(
                     span,
                     msg!("convert the identifier to snake case"),
                     suggestion,
@@ -1683,7 +1688,7 @@ impl Subdiagnostic for NonSnakeCaseDiagSub {
                 );
             }
             NonSnakeCaseDiagSub::RenameOrConvertSuggestion { span, suggestion } => {
-                diag.span_suggestion(
+                diag.span_suggestion_short(
                     span,
                     msg!("rename the identifier or convert it to a snake case raw identifier"),
                     suggestion,
@@ -1693,12 +1698,7 @@ impl Subdiagnostic for NonSnakeCaseDiagSub {
             NonSnakeCaseDiagSub::SuggestionAndNote { sc, span } => {
                 diag.arg("sc", sc);
                 diag.note(msg!("`{$sc}` cannot be used as a raw identifier"));
-                diag.span_suggestion(
-                    span,
-                    msg!("rename the identifier"),
-                    "",
-                    Applicability::MaybeIncorrect,
-                );
+                diag.span_label(span, "rename the identifier");
             }
         }
     }
@@ -1722,7 +1722,7 @@ pub(crate) enum NonUpperCaseGlobalSub {
         #[primary_span]
         span: Span,
     },
-    #[suggestion("convert the identifier to upper case", code = "{replace}")]
+    #[suggestion("convert the identifier to upper case", code = "{replace}", style = "short")]
     Suggestion {
         #[primary_span]
         span: Span,
@@ -1755,7 +1755,12 @@ pub(crate) struct NoopMethodCallDiag<'a> {
     pub method: Ident,
     pub orig_ty: Ty<'a>,
     pub trait_: Symbol,
-    #[suggestion("remove this redundant call", code = "", applicability = "machine-applicable")]
+    #[suggestion(
+        "remove this redundant call",
+        code = "",
+        applicability = "machine-applicable",
+        style = "label"
+    )]
     pub label: Span,
     #[suggestion(
         "if you meant to clone `{$orig_ty}`, implement `Clone` for it",
@@ -2179,7 +2184,8 @@ pub(crate) struct OnlyCastu8ToChar {
     #[suggestion(
         "use a `char` literal instead",
         code = "'\\u{{{literal:X}}}'",
-        applicability = "machine-applicable"
+        applicability = "machine-applicable",
+        style = "verbose"
     )]
     pub span: Span,
     pub literal: u128,
@@ -2714,7 +2720,11 @@ pub(crate) struct UnusedDelim<'a> {
 }
 
 #[derive(Subdiagnostic)]
-#[multipart_suggestion("remove these {$delim}", applicability = "machine-applicable")]
+#[multipart_suggestion(
+    "remove these {$delim}",
+    applicability = "machine-applicable",
+    style = "label"
+)]
 pub(crate) struct UnusedDelimSuggestion {
     #[suggestion_part(code = "{start_replace}")]
     pub start_span: Span,

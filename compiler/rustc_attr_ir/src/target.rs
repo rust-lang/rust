@@ -10,7 +10,7 @@ use rustc_ast::{
     InlineAsm, MacroDef, ModKind, Param, Pat, Safety, StaticItem, Stmt, Trait, TraitAlias, TyAlias,
     UseTree, Variant, VariantData, WherePredicate, ast,
 };
-use rustc_macros::StableHash;
+use rustc_macros::{Decodable, Encodable, StableHash};
 use rustc_span::{Ident, Symbol};
 
 /// This enum lists all possible types of AST items.
@@ -76,7 +76,8 @@ pub enum ConstTypeAstTarget<'a> {
     ConstBlockItem(&'a ConstBlockItem),
 }
 
-#[derive(Copy, Clone, Hash, PartialEq, Debug, Eq, StableHash)]
+#[derive(Copy, Clone, Hash, PartialEq, Debug, Eq)]
+#[derive(Encodable, Decodable, StableHash)]
 pub enum MethodKind {
     /// Method in a `trait Trait` block
     Trait {
@@ -91,7 +92,8 @@ pub enum MethodKind {
 
 // FIXME(rtjkro): `AstTarget` has nearly one-to-one mapping with `Target`, barring the extra fields from `AssocConst`, `Method`, and `AssocTy`.
 // In the future, remove `Target` and use `AstTarget` instead.
-#[derive(Copy, Clone, Hash, PartialEq, Debug, Eq, StableHash)]
+#[derive(Copy, Clone, Hash, PartialEq, Debug, Eq)]
+#[derive(Encodable, Decodable, StableHash)]
 pub enum Target {
     ExternCrate,
     Use,

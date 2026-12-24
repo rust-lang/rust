@@ -20,7 +20,7 @@ fn test(ptr: fn(), overwrite: fn(&mut fn())) {
         }
 
         ret = {
-            ptr2 = ptr as *mut u8; //~ERROR: does not point to a function
+            ptr2 = ptr as *mut u8; //~ERROR: null function pointer
             Return()
         }
     }
@@ -31,6 +31,6 @@ fn f() {}
 fn main() {
     test(f, |ptrptr| unsafe {
         let ptrptr = std::ptr::from_mut(ptrptr);
-        ptrptr.cast::<*const ()>().write(&())
+        ptrptr.cast::<usize>().write(0)
     });
 }

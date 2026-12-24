@@ -281,3 +281,10 @@ fn usages() {
     let t2: Thing2;
     //~^ ERROR cannot find type `Thing2` in this scope [E0425]
 }
+
+//@ reference: cfg.cfg_select.braces
+//@ reference: cfg.cfg_select.fallthrough
+//@ reference: cfg.cfg_select.first-arm
+//@ reference: cfg.cfg_select.syntax
+//@ reference: cfg.cfg_select.well-formed
+//@ reference: cfg.cfg_select.wildcard

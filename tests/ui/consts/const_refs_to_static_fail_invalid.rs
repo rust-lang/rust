@@ -46,3 +46,5 @@ fn mutable() {
 }
 
 fn main() {}
+
+//@ reference: patterns.const.immutable

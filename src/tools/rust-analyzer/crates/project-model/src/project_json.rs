@@ -384,6 +384,9 @@ pub enum RunnableKind {
     /// May include {label} which will get the label from the `build` section of a crate.
     Flycheck,
 
+    /// Template for checking a workspace, emitting rustc JSON diagnostics.
+    FlycheckWorkspace,
+
     /// For forwards-compatibility, i.e. old rust-analyzer binary with newer workspace discovery tools
     Unknown,
 }
@@ -491,6 +494,7 @@ struct RunnableData {
 #[serde(rename_all = "camelCase")]
 enum RunnableKindData {
     Flycheck,
+    FlycheckWorkspace,
     Check,
     Run,
     TestOne,
@@ -573,6 +577,7 @@ impl From<RunnableKindData> for RunnableKind {
             RunnableKindData::DocTestOne => RunnableKind::DocTestOne,
             RunnableKindData::BenchOne => RunnableKind::BenchOne,
             RunnableKindData::Flycheck => RunnableKind::Flycheck,
+            RunnableKindData::FlycheckWorkspace => RunnableKind::FlycheckWorkspace,
             RunnableKindData::Unknown => RunnableKind::Unknown,
         }
     }

@@ -18,3 +18,7 @@ pub fn main() {
         println!("{} {}", m, n);
     }
 }
+
+//@ reference: patterns.ident.binding.auto-deref
+//@ reference: patterns.ident.binding.ref
+//@ reference: patterns.ident.binding.ref-mut

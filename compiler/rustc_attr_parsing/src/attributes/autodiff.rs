@@ -34,11 +34,10 @@ impl SingleAttributeParser for RustcAutodiffParser {
 
     fn convert(cx: &mut AcceptContext<'_, '_>, args: &ArgParser) -> Option<AttributeKind> {
         let list = match args {
-            ArgParser::NoArgs => return Some(AttributeKind::RustcAutodiff(None)),
             ArgParser::List(list) => list,
-            ArgParser::NameValue(_) => {
+            ArgParser::NameValue(_) | ArgParser::NoArgs => {
                 let attr_span = cx.attr_span;
-                cx.adcx().expected_list_or_no_args(attr_span);
+                cx.adcx().expect_list(args, attr_span);
                 return None;
             }
         };
@@ -105,11 +104,11 @@ impl SingleAttributeParser for RustcAutodiffParser {
             return None;
         };
 
-        Some(AttributeKind::RustcAutodiff(Some(Box::new(RustcAutodiff {
+        Some(AttributeKind::RustcAutodiff(Box::new(RustcAutodiff {
             mode,
             width,
             input_activity: activities,
             ret_activity,
-        }))))
+        })))
     }
 }

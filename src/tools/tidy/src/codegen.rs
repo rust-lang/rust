@@ -1,17 +1,12 @@
 //! Tidy check for codegen backend TODO policy.
 
 use std::ffi::OsStr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::diagnostics::{CheckId, TidyCtx};
-use crate::walk::walk;
+use crate::walk::walk_many;
 
-fn is_codegen_repo_path(path: &Path) -> bool {
-    const CODEGEN_REPO_PATHS: &[&str] =
-        &["compiler/rustc_codegen_cranelift", "compiler/rustc_codegen_gcc"];
-
-    CODEGEN_REPO_PATHS.iter().any(|repo| path.ancestors().any(|p| p.ends_with(Path::new(repo))))
-}
+const CODEGEN_REPO_PATHS: &[&str] = &["rustc_codegen_cranelift", "rustc_codegen_gcc"];
 
 fn has_supported_extension(path: &Path) -> bool {
     const EXTENSIONS: &[&str] =
@@ -36,18 +31,15 @@ pub fn check(path: &Path, tidy_ctx: TidyCtx) {
         !has_supported_extension(path)
     }
 
-    walk(path, skip, &mut |entry, contents| {
+    let paths: Vec<PathBuf> = CODEGEN_REPO_PATHS.iter().map(|p| path.join(p)).collect();
+    let paths: Vec<&Path> = paths.iter().map(|p| p.as_path()).collect();
+
+    walk_many(&paths, skip, &mut |entry, contents| {
         let file = entry.path();
 
-        if !is_codegen_repo_path(file) {
-            return;
-        }
-
         for (i, line) in contents.split('\n').enumerate() {
-            let trimmed = line.trim();
-
             // TODO policy for codegen-only trees.
-            if trimmed.contains("TODO") {
+            if line.contains("TODO") {
                 check.error(format!(
                     "{}:{}: TODO is used for tasks that should be done before merging a PR; \
                      if you want to leave a message in the codebase use FIXME",

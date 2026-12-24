@@ -28,10 +28,10 @@ use smallvec::SmallVec;
 use tracing::debug;
 
 pub(crate) use self::di_builder::DIBuilderExt;
-pub(crate) use self::metadata::build_global_var_di_node;
 use self::metadata::{
     UNKNOWN_COLUMN_NUMBER, UNKNOWN_LINE_NUMBER, file_metadata, spanned_type_di_node, type_di_node,
 };
+pub(crate) use self::metadata::{build_const_var_di_node, build_global_var_di_node};
 use self::namespace::mangled_name_of_instance;
 use self::utils::{DIB, create_DIArray, debug_context, is_node_local_to_unit};
 use crate::builder::Builder;
@@ -190,9 +190,20 @@ impl<'ll, 'tcx> DebugInfoBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
         let generics = tcx.generics_of(enclosing_fn_def_id);
         let args = instance.args.truncate_to(tcx, generics);
 
+        let name_args = if is_method {
+            // If this is an inherent method, we don't want to include the generics
+            // of the type itself, only of the method, so we skip the first `parent_count`
+            // args.
+            // We cannot do this for other functions (e.g., trait impl methods) because
+            // multiple functions may exist in the same namespace with the same name,
+            // differing only by their generics.
+            tcx.mk_args(&args.as_slice()[generics.parent_count..])
+        } else {
+            args
+        };
         type_names::push_generic_args(
             tcx,
-            tcx.normalize_erasing_regions(self.typing_env(), Unnormalized::new_wip(args)),
+            tcx.normalize_erasing_regions(self.typing_env(), Unnormalized::new_wip(name_args)),
             &mut name,
         );
 

@@ -1371,7 +1371,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
         if !matches!(tail_expr.kind, hir::ExprKind::Err(_))
             && self.predicate_must_hold_modulo_regions(&new_obligation)
         {
-            err.span_suggestion_short(
+            err.span_suggestion_label(
                 stmt.span.with_lo(tail_expr.span.hi()),
                 "remove this semicolon",
                 "",
@@ -1623,7 +1623,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
         // implied by wf, but also because that would possibly result in
         // erroneous errors later on.
         let InferOk { value: output, obligations: _ } =
-            self.at(&ObligationCause::dummy(), param_env).normalize(Unnormalized::new_wip(output));
+            self.normalize(&ObligationCause::dummy(), param_env, Unnormalized::new_wip(output));
 
         if output.is_ty_var() { None } else { Some((def_id_or_name, output, inputs)) }
     }
@@ -2643,7 +2643,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                 trait_pred.print_modifiers_and_trait_path()
             ),
         );
-        err.span_suggestion(
+        err.span_suggestion_label(
             self.tcx.sess.source_map().end_point(stmt.span),
             "remove this semicolon",
             "",
@@ -3962,15 +3962,17 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
             | ObligationCauseCode::HostEffectInExpr(item_def_id, span, ..)
                 if !span.is_dummy() =>
             {
-                if let ObligationCauseCode::WhereClauseInExpr(_, _, hir_id, pos) = &cause_code {
+                if let ObligationCauseCode::WhereClauseInExpr(_, _, hir_id, _) = &cause_code {
                     if let Node::Expr(expr) = tcx.parent_hir_node(*hir_id)
                         && let hir::ExprKind::Call(_, args) = expr.kind
-                        && let Some(expr) = args.get(*pos)
+                        && let Some(expr) =
+                            args.iter().find(|arg| Some(arg.span) == err.span.primary_span())
                     {
                         suggest_remove_deref(err, &expr);
                     } else if let Node::Expr(expr) = self.tcx.hir_node(*hir_id)
                         && let hir::ExprKind::MethodCall(_, _, args, _) = expr.kind
-                        && let Some(expr) = args.get(*pos)
+                        && let Some(expr) =
+                            args.iter().find(|arg| Some(arg.span) == err.span.primary_span())
                     {
                         suggest_remove_deref(err, &expr);
                     }
@@ -5006,7 +5008,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                     && let Ok(snippet) = tcx.sess.source_map().span_to_snippet(span)
                     && span != expr.span
                 {
-                    err.span_suggestion(
+                    err.span_suggestion_verbose(
                         span,
                         "`!` can be coerced to any type; consider casting it to a concrete type that implements the trait",
                         format!("{snippet} as /* Type */"),
@@ -5066,9 +5068,11 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                 [trait_pred.self_ty()],
             )
         });
-        let InferOk { value: projection_ty, .. } = self
-            .at(&obligation.cause, obligation.param_env)
-            .normalize(Unnormalized::new_wip(projection_ty));
+        let InferOk { value: projection_ty, .. } = self.normalize(
+            &obligation.cause,
+            obligation.param_env,
+            Unnormalized::new_wip(projection_ty),
+        );
 
         debug!(
             normalized_projection_type = ?self.deeply_resolve_ignoring_regions(projection_ty)
@@ -5556,7 +5560,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
             // Extract `<U as Deref>::Target` assoc type and check that it is `T`
             && let Some(deref_target_did) = tcx.lang_items().deref_target()
             && let projection = Ty::new_projection_from_args(tcx,ty::IsRigid::No, deref_target_did, tcx.mk_args(&[ty::GenericArg::from(found_ty)]))
-            && let InferOk { value: deref_target, obligations } = infcx.at(&ObligationCause::dummy(), param_env).normalize(Unnormalized::new_wip(projection))
+            && let InferOk { value: deref_target, obligations } = infcx.normalize(&ObligationCause::dummy(), param_env, Unnormalized::new_wip(projection))
             && obligations.iter().all(|obligation| infcx.predicate_must_hold_modulo_regions(obligation))
             && infcx.can_eq(param_env, deref_target, target_ty)
         {
@@ -6621,6 +6625,18 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
             _ => {}
         };
 
+        // A function parameter that takes `T` by value needs `T: Sized`, so `T: ?Sized` would not
+        // help here.
+        if !self.tcx.features().unsized_fn_params()
+            && let Some(decl) = node.fn_decl()
+            && decl.inputs.iter().any(|ty| {
+                matches!(ty.kind, hir::TyKind::Path(hir::QPath::Resolved(None, path))
+                    if path.res == Res::Def(DefKind::TyParam, param.def_id.to_def_id()))
+            })
+        {
+            return;
+        }
+
         // Didn't add an indirection suggestion, so add a general suggestion to relax `Sized`.
         let (span, separator, open_paren_sp) =
             if let Some((s, open_paren_sp)) = generics.bounds_span_for_suggestions(param.def_id) {
@@ -6700,19 +6716,35 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                     && let Some(lhs_ty) = typeck_results.expr_ty_opt(lhs)
                     && let Some(rhs_ty) = typeck_results.expr_ty_opt(rhs) =>
             {
+                // An unsuffixed literal leaves an inference variable behind (`{integer}`/`{float}`).
+                // Check the swapped impl with the inference variable left intact first, so an impl
+                // for a non-default numeric type (e.g. `PartialEq<u8>`) is still found. Only when
+                // that is inconclusive do we fall back to the type the literal defaults to
+                // (`i32`/`f64`), which is needed for operands that stay ambiguous with raw inference
+                // variables (e.g. comparing `[{integer}; 3]` with `Vec<{integer}>`).
+                let swapped = self.infcx.deeply_resolve_ignoring_regions((rhs_ty, lhs_ty));
                 if let Some(pred) = predicate.as_trait_clause()
                     && tcx.is_lang_item(pred.def_id(), LangItem::PartialEq)
-                    && self
-                        .infcx
-                        .type_implements_trait(pred.def_id(), [rhs_ty, lhs_ty], param_env)
-                        .must_apply_modulo_regions()
+                    // An error type satisfies every bound, which says nothing about a swap.
+                    && !swapped.references_error()
+                    && [swapped, self.infcx.resolve_numeric_literals_with_default(swapped)]
+                        .into_iter()
+                        .any(|(self_ty, rhs_ty)| {
+                            self.infcx
+                                .type_implements_trait(pred.def_id(), [self_ty, rhs_ty], param_env)
+                                .must_apply_modulo_regions()
+                        })
                 {
                     let lhs_span = tcx.hir_span(lhs_hir_id);
                     let sm = tcx.sess.source_map();
-                    if let Ok(rhs_snippet) = sm.span_to_snippet(rhs_span)
+                    err.note(format!("`{rhs_ty}` implements `PartialEq<{lhs_ty}>`"));
+                    // The operands of e.g. `assert_eq!` are compared inside of the macro, where
+                    // there is nothing for the user to swap (#139050), so only the note is given.
+                    if !lhs_span.in_external_macro(sm)
+                        && !rhs_span.in_external_macro(sm)
+                        && let Ok(rhs_snippet) = sm.span_to_snippet(rhs_span)
                         && let Ok(lhs_snippet) = sm.span_to_snippet(lhs_span)
                     {
-                        err.note(format!("`{rhs_ty}` implements `PartialEq<{lhs_ty}>`"));
                         err.multipart_suggestion(
                             "consider swapping the equality",
                             vec![(lhs_span, rhs_snippet), (rhs_span, lhs_snippet)],

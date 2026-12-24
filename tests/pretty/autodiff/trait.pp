@@ -15,7 +15,6 @@ struct Foo {
 }
 
 trait MyTrait {
-    #[rustc_autodiff]
     fn f(&self, x: f64) -> f64;
     #[rustc_autodiff(Reverse, 1, Const, Active, Active)]
     fn df(&self, x: f64, seed: f64) -> (f64, f64) {

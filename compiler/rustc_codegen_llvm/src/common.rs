@@ -435,7 +435,7 @@ impl<'ll, 'tcx> ConstCodegenMethods for CodegenCx<'ll, 'tcx> {
                     }
                 };
                 let llval = unsafe {
-                    llvm::LLVMConstInBoundsGEP2(
+                    llvm::LLVMConstGEP2(
                         self.type_i8(),
                         // Cast to the required address space if necessary
                         self.const_pointercast(base_addr, self.type_ptr_ext(base_addr_space)),
@@ -452,7 +452,11 @@ impl<'ll, 'tcx> ConstCodegenMethods for CodegenCx<'ll, 'tcx> {
         }
     }
 
-    fn const_ptr_byte_offset(&self, base_addr: Self::Value, offset: abi::Size) -> Self::Value {
+    fn const_ptr_byte_offset_inbounds(
+        &self,
+        base_addr: Self::Value,
+        offset: abi::Size,
+    ) -> Self::Value {
         unsafe {
             llvm::LLVMConstInBoundsGEP2(
                 self.type_i8(),

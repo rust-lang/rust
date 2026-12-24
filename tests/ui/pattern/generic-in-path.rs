@@ -15,3 +15,5 @@ fn broken<const N: usize>(x: Thing<N>) {
 }
 
 fn main() {}
+
+//@ reference: patterns.const.generic

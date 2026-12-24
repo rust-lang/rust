@@ -11,16 +11,19 @@ LL |     _a.new(1);
 note: candidate #1 is defined in the trait `M`
   --> $DIR/disambiguate-associated-function-first-arg.rs:10:5
    |
+LL | trait M {
 LL |     fn new(_a: i32);
    |     ^^^^^^^^^^^^^^^^
 note: candidate #2 is defined in the trait `N`
   --> $DIR/disambiguate-associated-function-first-arg.rs:17:5
    |
+LL | trait N {
 LL |     fn new(_a: Self, _b: i32);
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
 note: candidate #3 is defined in the trait `O`
   --> $DIR/disambiguate-associated-function-first-arg.rs:24:5
    |
+LL | trait O {
 LL |     fn new(_a: Self, _b: i32);
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
 help: disambiguate the associated function for candidate #1
@@ -48,11 +51,13 @@ LL |     S.f();
 note: candidate #1 is defined in an impl of the trait `TraitA` for the type `T`
   --> $DIR/disambiguate-associated-function-first-arg.rs:40:5
    |
+LL | impl<T> TraitA for T {
 LL |     fn f(self) {}
    |     ^^^^^^^^^^
 note: candidate #2 is defined in an impl of the trait `TraitB` for the type `T`
   --> $DIR/disambiguate-associated-function-first-arg.rs:43:5
    |
+LL | impl<T> TraitB for T {
 LL |     fn f(self) {}
    |     ^^^^^^^^^^
 help: disambiguate the method for candidate #1

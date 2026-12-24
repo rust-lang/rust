@@ -13,3 +13,5 @@ pub fn main() {
     let y = Some(3);
     assert_eq!(select(&x, &y).unwrap(), 3);
 }
+
+//@ reference: patterns.ref.intro

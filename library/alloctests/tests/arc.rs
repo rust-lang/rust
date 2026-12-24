@@ -347,6 +347,22 @@ fn issue_158875_make_mut_dont_leak_allocator() {
 }
 
 #[test]
+fn issue_167233_into_inner_dont_leak_allocator() {
+    use std::alloc::Global;
+
+    let alloc = Rc::new(Global);
+
+    {
+        let arc = Arc::new_in(123, alloc.clone());
+        let arc2 = arc.clone();
+        assert_eq!(Arc::into_inner(arc), None);
+        assert_eq!(Arc::into_inner(arc2), Some(123));
+    }
+
+    assert_eq!(Rc::strong_count(&alloc), 1);
+}
+
+#[test]
 #[should_panic = "capacity overflow"]
 fn new_uninit_slice_capacity_overflow() {
     let _ = Arc::<[u8]>::new_uninit_slice(isize::MAX as usize);

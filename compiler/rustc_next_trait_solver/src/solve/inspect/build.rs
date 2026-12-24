@@ -7,8 +7,9 @@
 use std::marker::PhantomData;
 
 use derive_where::derive_where;
+use rustc_type_ir::Interner;
 use rustc_type_ir::inherent::*;
-use rustc_type_ir::{self as ty, Interner};
+use rustc_type_ir::predicates::Predicate;
 
 use crate::canonical;
 use crate::delegate::SolverDelegate;
@@ -146,7 +147,7 @@ impl<I: Interner> WipProbe<I> {
 
 #[derive_where(PartialEq, Debug; I: Interner)]
 enum WipProbeStep<I: Interner> {
-    AddGoal(GoalSource, inspect::CanonicalState<I, Goal<I, I::Predicate>>),
+    AddGoal(GoalSource, inspect::CanonicalState<I, Goal<I, Predicate<I>>>),
     NestedProbe(WipProbe<I>),
     MakeCanonicalResponse { shallow_certainty: Certainty },
     RecordImplArgs { impl_args: inspect::CanonicalState<I, I::GenericArgs> },
@@ -214,14 +215,9 @@ impl<D: SolverDelegate<Interner = I>, I: Interner> EvaluationStepBuilder<D> {
         }
     }
 
-    pub(crate) fn probe_final_state(
-        &mut self,
-        delegate: &D,
-        max_input_universe: ty::UniverseIndex,
-    ) {
+    pub(crate) fn probe_final_state(&mut self, delegate: &D) {
         if let Some(this) = self.as_mut() {
-            let final_state =
-                canonical::make_canonical_state(delegate, &this.var_values, max_input_universe, ());
+            let final_state = canonical::make_canonical_state(delegate, &this.var_values, ());
             let prev = this.current_evaluation_scope().final_state.replace(final_state);
             assert_eq!(prev, None);
         }
@@ -230,34 +226,18 @@ impl<D: SolverDelegate<Interner = I>, I: Interner> EvaluationStepBuilder<D> {
     pub(crate) fn add_goal(
         &mut self,
         delegate: &D,
-        max_input_universe: ty::UniverseIndex,
         source: GoalSource,
-        goal: Goal<I, I::Predicate>,
+        goal: Goal<I, Predicate<I>>,
     ) {
         if let Some(this) = self.as_mut() {
-            let goal = canonical::make_canonical_state(
-                delegate,
-                &this.var_values,
-                max_input_universe,
-                goal,
-            );
+            let goal = canonical::make_canonical_state(delegate, &this.var_values, goal);
             this.current_evaluation_scope().steps.push(WipProbeStep::AddGoal(source, goal))
         }
     }
 
-    pub(crate) fn record_impl_args(
-        &mut self,
-        delegate: &D,
-        max_input_universe: ty::UniverseIndex,
-        impl_args: I::GenericArgs,
-    ) {
+    pub(crate) fn record_impl_args(&mut self, delegate: &D, impl_args: I::GenericArgs) {
         if let Some(this) = self.as_mut() {
-            let impl_args = canonical::make_canonical_state(
-                delegate,
-                &this.var_values,
-                max_input_universe,
-                impl_args,
-            );
+            let impl_args = canonical::make_canonical_state(delegate, &this.var_values, impl_args);
             this.current_evaluation_scope().steps.push(WipProbeStep::RecordImplArgs { impl_args });
         }
     }

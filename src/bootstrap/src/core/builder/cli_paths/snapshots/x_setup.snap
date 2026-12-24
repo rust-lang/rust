@@ -2,19 +2,19 @@
 source: src/bootstrap/src/core/builder/cli_paths/tests.rs
 expression: setup
 ---
-[Setup] setup::Profile
+[Setup] setup::bootstrap_toml::BootstrapToml
     targets: [aarch64-unknown-linux-gnu]
     - Set({compiler})
     - Set({dist})
     - Set({library})
     - Set({none})
     - Set({tools})
-[Setup] setup::Hook
+[Setup] setup::hook::Hook
     targets: [aarch64-unknown-linux-gnu]
     - Set({hook})
-[Setup] setup::Link
+[Setup] setup::link::Link
     targets: [aarch64-unknown-linux-gnu]
     - Set({link})
-[Setup] setup::Editor
+[Setup] setup::editor::Editor
     targets: [aarch64-unknown-linux-gnu]
     - Set({editor})

@@ -2,17 +2,10 @@ use rustc_middle::ty::Ty;
 use rustc_span::Symbol;
 use rustc_target::callconv::FnAbi;
 
-use crate::shims::unix::env::EvalContextExt as _;
 use crate::shims::unix::linux_like::epoll::EvalContextExt as _;
-use crate::shims::unix::linux_like::eventfd::EvalContextExt as _;
 use crate::shims::unix::linux_like::syscall::syscall;
-use crate::shims::unix::linux_like::thread::prctl;
 use crate::shims::unix::*;
 use crate::*;
-
-pub fn is_dyn_sym(name: &str) -> bool {
-    matches!(name, "gettid" | "renameat2")
-}
 
 impl<'tcx> EvalContextExt<'tcx> for crate::MiriInterpCx<'tcx> {}
 pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
@@ -26,13 +19,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let ecx = self.eval_context_mut();
         match link_name.as_str() {
             // File related shims
-            "renameat2" => {
-                let [oldfd, oldpath, newfd, newpath, flags] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *_, i32, *_, u32) -> i32),
-                    (link_name, abi, args),
-                )?;
-                ecx.rename(Some(oldfd), oldpath, Some(newfd), newpath, Some(flags), dest)?;
-            }
             "pread64" => {
                 let [fd, buf, count, offset] = &ecx.check_shim_sig(
                     shim_sig!(extern "C" fn(i32, *_, usize, libc::off64_t) -> isize),
@@ -99,14 +85,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 )?;
                 ecx.epoll_wait(epfd, events, maxevents, timeout, dest)?;
             }
-            "eventfd" => {
-                let [val, flag] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(u32, i32) -> i32),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.eventfd(val, flag)?;
-                ecx.write_scalar(result, dest)?;
-            }
 
             // Miscellaneous
             "__errno" => {
@@ -116,20 +94,8 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 ecx.write_scalar(errno_place.to_ref(ecx).to_scalar(), dest)?;
             }
 
-            "gettid" => {
-                let [] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn() -> libc::pid_t),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.unix_gettid(link_name.as_str())?;
-                ecx.write_scalar(result, dest)?;
-            }
-
             // Dynamically invoked syscalls
             "syscall" => syscall(ecx, link_name, abi, args, dest)?,
-
-            // Threading
-            "prctl" => prctl(ecx, link_name, abi, args, dest)?,
 
             // std-only stubs
             "sendfile" if ecx.frame_in_std() => {

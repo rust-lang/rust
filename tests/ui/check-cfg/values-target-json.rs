@@ -23,3 +23,6 @@ compile_error!("target_os from target JSON not wired through");
 
 #[cfg(not(target_arch = "tamirdarch"))]
 compile_error!("target_arch from target JSON not wired through");
+
+//@ reference: cfg.target_arch.def
+//@ reference: cfg.target_os.def

@@ -2,6 +2,7 @@ use clippy_utils::diagnostics::span_lint_and_sugg;
 use clippy_utils::res::MaybeResPath as _;
 use clippy_utils::source::snippet_with_applicability;
 use clippy_utils::sym;
+use rustc_abi::Signedness;
 use rustc_ast::ast;
 use rustc_errors::Applicability;
 use rustc_hir::def::Res;
@@ -46,10 +47,9 @@ pub(super) fn check_sub_unwrap_or_default(
         return;
     }
 
-    let mm = if ty.is_signed() {
-        return; // iN::default() is 0, which is neither MIN nor MAX
-    } else {
-        MinMax::Min // uN::default() is 0, which is also the MIN
+    let mm = match ty.signedness() {
+        Signedness::Signed => return, // iN::default() is 0, which is neither MIN nor MAX
+        Signedness::Unsigned => MinMax::Min, // uN::default() is 0, which is also the MIN
     };
 
     let checked_arith = CheckedArith::Sub;
@@ -70,7 +70,7 @@ fn check(
     use self::Sign::{Neg, Pos};
     use CheckedArith::{Add, Mul, Sub};
 
-    if ty.is_signed() {
+    if ty.signedness().is_signed() {
         let Some(sign) = lit_sign(arith_rhs) else {
             return;
         };
@@ -164,7 +164,7 @@ fn is_min_or_max(cx: &LateContext<'_>, expr: &Expr<'_>) -> Option<MinMax> {
 
     // Literals
     let bits = cx.layout_of(ty).unwrap().size.bits();
-    let (minval, maxval): (u128, u128) = if ty.is_signed() {
+    let (minval, maxval): (u128, u128) = if ty.signedness().is_signed() {
         let minval = 1 << (bits - 1);
         let mut maxval = !(1 << (bits - 1));
         if bits != 128 {
@@ -191,11 +191,11 @@ fn is_min_or_max(cx: &LateContext<'_>, expr: &Expr<'_>) -> Option<MinMax> {
         None
     };
 
-    if let r @ Some(_) = check_lit(expr, !ty.is_signed()) {
+    if let r @ Some(_) = check_lit(expr, ty.signedness().is_unsigned()) {
         return r;
     }
 
-    if ty.is_signed()
+    if ty.signedness().is_signed()
         && let hir::ExprKind::Unary(hir::UnOp::Neg, val) = &expr.kind
     {
         return check_lit(val, true);

@@ -7,7 +7,7 @@ use std::fmt::Display;
 use std::mem;
 use std::ops::Range;
 
-use rustc_ast::util::comments::may_have_doc_links;
+use rustc_ast::comments::may_have_doc_links;
 use rustc_attr_ir::{Attribute, AttributeKind, find_attr};
 use rustc_data_structures::fx::{FxHashMap, FxHashSet, FxIndexMap, FxIndexSet};
 use rustc_data_structures::intern::Interned;
@@ -849,7 +849,7 @@ fn trait_impls_for<'tcx>(
     let mut impls = FxIndexSet::default();
 
     for &trait_ in tcx.doc_link_traits_in_scope(module) {
-        tcx.for_each_relevant_impl(trait_, ty, |impl_| {
+        tcx.for_each_impl_reject_via_simplified_self_ty(trait_, ty, |impl_| {
             let trait_ref = tcx.impl_trait_ref(impl_);
             // Check if these are the same type.
             let impl_type = trait_ref.skip_binder().self_ty();

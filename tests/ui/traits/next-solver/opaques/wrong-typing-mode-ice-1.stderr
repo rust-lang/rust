@@ -1,9 +1,33 @@
-error[E0080]: evaluation panicked: not yet implemented
-  --> $DIR/wrong-typing-mode-ice-1.rs:24:26
+error[E0391]: cycle detected when checking that `POOL` is well-formed
+  --> $DIR/wrong-typing-mode-ice-1.rs:24:1
    |
 LL | static POOL: Task<Foo> = todo!();
-   |                          ^^^^^^^ evaluation of `POOL` failed here
+   | ^^^^^^^^^^^^^^^^^^^^^^
+   |
+note: ...which requires computing layout of `Task<Foo>`...
+  --> $DIR/wrong-typing-mode-ice-1.rs:11:1
+   |
+LL | struct Task<F>(F);
+   | ^^^^^^^^^^^^^^
+   = note: ...which requires normalizing `Task<Foo>`...
+note: ...which requires computing type of `Foo::{opaque#0}`...
+  --> $DIR/wrong-typing-mode-ice-1.rs:16:12
+   |
+LL | type Foo = impl Sized;
+   |            ^^^^^^^^^^
+   = note: ...which requires computing type of opaque `Foo::{opaque#0}`...
+note: ...which requires borrow-checking `foo`...
+  --> $DIR/wrong-typing-mode-ice-1.rs:19:1
+   |
+LL | fn foo() {
+   | ^^^^^^^^
+   = note: ...which requires promoting constants in MIR for `foo`...
+   = note: ...which requires checking if `foo` contains FFI-unwind calls...
+   = note: ...which requires building MIR for `foo`...
+   = note: ...which again requires checking that `POOL` is well-formed, completing the cycle
+   = note: cycle used when checking that types are well-formed
+   = note: for more information, see <https://rustc-dev-guide.rust-lang.org/overview.html#queries> and <https://rustc-dev-guide.rust-lang.org/query.html>
 
 error: aborting due to 1 previous error
 
-For more information about this error, try `rustc --explain E0080`.
+For more information about this error, try `rustc --explain E0391`.

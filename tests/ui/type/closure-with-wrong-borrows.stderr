@@ -1,6 +1,7 @@
 error[E0308]: mismatched types
   --> $DIR/closure-with-wrong-borrows.rs:9:7
    |
+LL |     let inner: fn(_, _) = unimplemented!();
 LL |     f(inner);
    |     - ^^^^^ one type is more general than the other
    |     |

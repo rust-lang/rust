@@ -166,3 +166,7 @@ fn with_macro_expr_var() {
 
     mac!(0);
 }
+
+//@ reference: patterns.range.bound
+//@ reference: patterns.range.edition2021
+//@ reference: patterns.range.syntax

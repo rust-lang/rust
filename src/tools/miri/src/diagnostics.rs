@@ -158,6 +158,12 @@ pub enum NonHaltingDiagnostic {
         timezone: String,
     },
     FileModeIgnored,
+    ProcessArg0Ignored,
+    ChangedStdFdIgnored,
+    NonCloexecIgnored {
+        fd_num: i32,
+        fd_kind: &'static str,
+    },
 }
 
 /// Level of Miri specific diagnostics
@@ -318,11 +324,8 @@ pub fn report_result<'tcx>(
                 ]
             }
             StackedBorrowsUb { help, history, .. } => {
-                main_span_labels.extend(help.clone());
-                let mut helps = vec![
-                    help!("this indicates a potential bug in the program: it performed an invalid operation, but the Stacked Borrows rules it violated are still experimental"),
-                    help!("see https://github.com/rust-lang/unsafe-code-guidelines/blob/master/wip/stacked-borrows.md for further information"),
-                ];
+                let mut helps = vec![];
+                helps.extend(help.iter().map(|msg| help!("{msg}")));
                 if let Some(TagHistory {created, invalidated, protected}) = history.clone() {
                     helps.push((ExtraKind::Help, Some(created.1), created.0));
                     if let Some((msg, span)) = invalidated {
@@ -332,19 +335,24 @@ pub fn report_result<'tcx>(
                         helps.push(help_span!(protector_span, "{protector_msg}"));
                     }
                 }
+                helps.extend([
+                    help!("this indicates a potential bug in the program: it performed an invalid operation, but the Stacked Borrows rules it violated are still experimental"),
+                    help!("see https://github.com/rust-lang/unsafe-code-guidelines/blob/master/wip/stacked-borrows.md for further information"),
+                ]);
                 helps
             },
             TreeBorrowsUb { title: _, details, history } => {
-                let mut helps = vec![
-                    help!("this indicates a potential bug in the program: it performed an invalid operation, but the Tree Borrows rules it violated are still experimental"),
-                    help!("see https://github.com/rust-lang/unsafe-code-guidelines/blob/master/wip/tree-borrows.md for further information"),
-                ];
+                let mut helps = vec![];
                 for m in details {
                     helps.push(help!("{m}"));
                 }
                 for (span, msg) in history.events.clone() {
                     helps.push((ExtraKind::Help, span, msg));
                 }
+                helps.extend([
+                    help!("this indicates a potential bug in the program: it performed an invalid operation, but the Tree Borrows rules it violated are still experimental"),
+                    help!("see https://github.com/rust-lang/unsafe-code-guidelines/blob/master/wip/tree-borrows.md for further information"),
+                ]);
                 helps
             }
             MultipleSymbolDefinitions { first, first_crate, second, second_crate, .. } =>
@@ -686,6 +694,9 @@ impl<'tcx> MiriMachine<'tcx> {
             SocketAddressResolution { error } => format!("address resolution failed: {error}"),
             UnknownTimezone { timezone } => format!("TZ environment variable is set to unknown timezone {timezone:?}"),
             FileModeIgnored => format!("mode for creating new files is ignored"),
+            ProcessArg0Ignored => format!("non-standard argv[0] value ignored during process spawning"),
+            ChangedStdFdIgnored => format!("non-default standard file descriptor (FD 0/1/2) ignored during process spawning"),
+            NonCloexecIgnored { .. } => format!("non-CLOEXEC file descriptor not inherited during process spawning"),
         };
 
         let (main_span_label, diag_level) = match &e {
@@ -715,6 +726,15 @@ impl<'tcx> MiriMachine<'tcx> {
                 ("failed to resvoled timezone name".to_string(), DiagLevel::Warning),
             FileModeIgnored =>
                 ("opening file with non-default file creation mode".to_string(), DiagLevel::Warning),
+            ProcessArg0Ignored =>
+                ("spawning process with non-standard argv[0]".to_string(), DiagLevel::Warning),
+            ChangedStdFdIgnored =>
+                (
+                    "spawning process with non-default standard FD in place".to_string(),
+                    DiagLevel::Warning,
+                ),
+            NonCloexecIgnored { .. } =>
+                ("spawning process with non-CLOEXEC FD in place".to_string(), DiagLevel::Warning),
         };
 
         let extras = match &e {
@@ -837,6 +857,27 @@ impl<'tcx> MiriMachine<'tcx> {
                     note!("this warning is only shown once per program execution"),
                 ]
             }
+            ProcessArg0Ignored =>
+                vec![
+                    note!(
+                        "this process was supposed to be spawned with a value in argv[0] that's different from the program path, which is not supported on Windows hosts"
+                    ),
+                    note!("this warning is only shown once per program execution"),
+                ],
+            ChangedStdFdIgnored =>
+                vec![
+                    note!(
+                        "this process was supposed to inherit a non-default standard file descriptor (stdin/stdout/stderr), which is not supported by Miri"
+                    ),
+                    note!("this warning is only shown once per program execution"),
+                ],
+            NonCloexecIgnored { fd_num, fd_kind } =>
+                vec![
+                    note!(
+                        "this process was supposed to inherit non-CLOEXEC file descriptor {fd_num} (FD kind: {fd_kind}), which is not supported by Miri"
+                    ),
+                    note!("this warning is only shown once per program execution"),
+                ],
             _ => vec![],
         };
 

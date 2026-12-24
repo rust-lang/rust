@@ -18,3 +18,5 @@ fn main() {
         unreachable!();
     }
 }
+
+//@ reference: patterns.behavior.nested-or-patterns

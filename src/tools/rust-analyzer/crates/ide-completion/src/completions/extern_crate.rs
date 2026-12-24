@@ -19,7 +19,7 @@ pub(crate) fn complete_extern_crate(acc: &mut Completions, ctx: &CompletionConte
         let mut item = CompletionItem::new(
             CompletionItemKind::SymbolKind(SymbolKind::CrateRoot),
             ctx.source_range(),
-            name.display_no_db(ctx.edition).to_smolstr(),
+            name.display(ctx.db, ctx.edition).to_smolstr(),
             ctx.edition,
         );
         item.set_documentation(module.docs(ctx.db));

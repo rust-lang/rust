@@ -2,7 +2,7 @@
 
 use std::{fmt, iter};
 
-use rustc_abi::{Float, Integer, IntegerType, Size};
+use rustc_abi::{Float, Integer, IntegerType, Signedness, Size};
 use rustc_apfloat::Float as _;
 use rustc_attr_ir::{NotableTraitColor, find_attr};
 use rustc_data_structures::fx::{FxHashMap, FxHashSet};
@@ -33,7 +33,7 @@ use crate::ty::{
     TypeFolder, TypeSuperFoldable, TypeVisitableExt, Unnormalized,
 };
 
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct Discr<'tcx> {
     /// Bit representation of the discriminant (e.g., `-1i8` is `0xFF_u128`).
     pub val: u128,
@@ -81,8 +81,8 @@ impl<'tcx> Discr<'tcx> {
         self.checked_add(tcx, 1).0
     }
     pub fn checked_add(self, tcx: TyCtxt<'tcx>, n: u128) -> (Self, bool) {
-        let (size, signed) = self.ty.int_size_and_signed(tcx);
-        let (val, oflo) = if signed {
+        let (size, signedness) = self.ty.int_size_and_signedness(tcx);
+        let (val, oflo) = if signedness.is_signed() {
             let min = size.signed_int_min();
             let max = size.signed_int_max();
             let val = size.sign_extend(self.val);
@@ -109,8 +109,8 @@ impl<'tcx> Discr<'tcx> {
 impl IntegerType {
     fn to_ty<'tcx>(&self, tcx: TyCtxt<'tcx>) -> Ty<'tcx> {
         match self {
-            IntegerType::Pointer(true) => tcx.types.isize,
-            IntegerType::Pointer(false) => tcx.types.usize,
+            IntegerType::Pointer(Signedness::Signed) => tcx.types.isize,
+            IntegerType::Pointer(Signedness::Unsigned) => tcx.types.usize,
             IntegerType::Fixed(i, s) => i.to_ty(tcx, *s),
         }
     }
@@ -235,7 +235,7 @@ impl<'tcx> TyCtxt<'tcx> {
 
         let tail = self.struct_tail_for_codegen(ty, typing_env);
         match tail.kind() {
-            ty::Foreign(..) => false,
+            ty::Foreign(..) | ty::View(..) => false,
             ty::Str | ty::Slice(..) | ty::Dynamic(..) => true,
             _ => bug!("unexpected unsized tail: {:?}", tail),
         }
@@ -1114,10 +1114,10 @@ impl<'tcx> Ty<'tcx> {
         }
     }
 
-    pub fn int_size_and_signed(self, tcx: TyCtxt<'tcx>) -> (Size, bool) {
+    pub fn int_size_and_signedness(self, tcx: TyCtxt<'tcx>) -> (Size, Signedness) {
         match self.kind() {
-            ty::Int(ity) => (Integer::from_int_ty(&tcx, ity).size(), true),
-            ty::Uint(uty) => (Integer::from_uint_ty(&tcx, uty).size(), false),
+            ty::Int(ity) => (Integer::from_int_ty(&tcx, ity).size(), Signedness::Signed),
+            ty::Uint(uty) => (Integer::from_uint_ty(&tcx, uty).size(), Signedness::Unsigned),
             _ => bug!("non integer discriminant"),
         }
     }
@@ -1128,10 +1128,15 @@ impl<'tcx> Ty<'tcx> {
         use rustc_apfloat::ieee::{Double, Half, Quad, Single};
         Some(match self.kind() {
             ty::Int(_) | ty::Uint(_) => {
-                let (size, signed) = self.int_size_and_signed(tcx);
-                let min = if signed { size.truncate(size.signed_int_min() as u128) } else { 0 };
-                let max =
-                    if signed { size.signed_int_max() as u128 } else { size.unsigned_int_max() };
+                let (size, signedness) = self.int_size_and_signedness(tcx);
+                let min = match signedness {
+                    Signedness::Signed => size.truncate(size.signed_int_min() as u128),
+                    Signedness::Unsigned => 0,
+                };
+                let max = match signedness {
+                    Signedness::Signed => size.signed_int_max() as u128,
+                    Signedness::Unsigned => size.unsigned_int_max(),
+                };
                 (min, max)
             }
             ty::Char => (0, std::char::MAX as u128),
@@ -1217,10 +1222,8 @@ impl<'tcx> Ty<'tcx> {
             | ty::Infer(_)
             | ty::Alias(..)
             | ty::Param(_)
-            | ty::Placeholder(_) => false,
-
-            // FIXME(scrabsha)
-            ty::View(..) => unimplemented!(),
+            | ty::Placeholder(_)
+            | ty::View(..) => false,
         }
     }
 
@@ -1560,7 +1563,8 @@ pub fn needs_drop_components_with_async<'tcx>(
         | ty::Char
         | ty::RawPtr(_, _)
         | ty::Ref(..)
-        | ty::Str => Ok(SmallVec::new()),
+        | ty::Str
+        | ty::View(_, _, _) => Ok(SmallVec::new()),
 
         // Foreign types can never have destructors.
         ty::Foreign(..) => Ok(SmallVec::new()),
@@ -1608,9 +1612,6 @@ pub fn needs_drop_components_with_async<'tcx>(
         | ty::Coroutine(..)
         | ty::CoroutineWitness(..)
         | ty::UnsafeBinder(_) => Ok(smallvec![ty]),
-
-        // FIXME(scrabsha)
-        ty::View(..) => unimplemented!(),
     }
 }
 

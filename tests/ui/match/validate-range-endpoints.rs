@@ -52,3 +52,6 @@ fn main() {
         -10000.. => {}
     }
 }
+
+//@ reference: patterns.range.constraint-nonempty
+//@ reference: patterns.range.literal-value

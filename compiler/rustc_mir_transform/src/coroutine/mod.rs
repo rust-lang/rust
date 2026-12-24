@@ -452,6 +452,9 @@ impl<'tcx> MutVisitor<'tcx> for TransformVisitor<'tcx> {
             | PlaceElem::Downcast(..)
             | PlaceElem::PhantomDeref
             | PlaceElem::Wrap(_) => None,
+
+            // FIXME(scrabsha):
+            PlaceElem::View(_) => unimplemented!(),
         }
     }
 
@@ -463,7 +466,7 @@ impl<'tcx> MutVisitor<'tcx> for TransformVisitor<'tcx> {
         | StatementKind::StorageAlloc(l) = stmt.kind
             && self.remap.contains(l)
         {
-            stmt.make_nop(true);
+            stmt.make_nop();
         }
         self.super_statement(stmt, location);
     }
@@ -846,8 +849,7 @@ fn can_unwind<'tcx>(tcx: TyCtxt<'tcx>, body: &Body<'tcx>) -> bool {
         return false;
     }
 
-    // If we don't find an unwinding terminator, the function cannot unwind.
-    body.basic_blocks.iter().any(|block| block.terminator.unwind().is_some())
+    body.can_unwind()
 }
 
 // Poison the coroutine when it unwinds

@@ -3,26 +3,32 @@ use std::net::{TcpListener, TcpStream};
 
 use emmy_dap_types::errors::ServerError;
 use emmy_dap_types::prelude::events::{ExitedEventBody, StoppedEventBody};
-use emmy_dap_types::prelude::requests::SetBreakpointsArguments;
+use emmy_dap_types::prelude::requests::{InitializeArguments, SetBreakpointsArguments};
 use emmy_dap_types::prelude::responses::{
-    ContinueResponse, ScopesResponse, SetBreakpointsResponse, StackTraceResponse, ThreadsResponse,
-    VariablesResponse,
+    ContinueResponse, Response, ScopesResponse, SetBreakpointsResponse, StackTraceResponse,
+    ThreadsResponse, VariablesResponse,
 };
 use emmy_dap_types::prelude::types::{
     Breakpoint as DapBreakpoint, Capabilities, Scope, ScopePresentationhint, Source, StackFrame,
-    StoppedEventReason, Thread, Variable,
+    StackFramePresentationhint, StoppedEventReason, Thread, Variable,
 };
 use emmy_dap_types::prelude::{Command, Event, Request, ResponseBody, Server};
 use miri::{InterpErrorInfo, InterpErrorKind, InterpResult, TerminationInfo};
 use rustc_span::bug;
 
-use crate::debugger::{ExecutionResult, LocalDesc, PrirodaContext, StepResult};
+use crate::debugger::{ExecutionResult, LocalDesc, PrirodaContext, SourceLocation, StepResult};
 
-// Priroda still exposes one interpreted thread and one selected frame to DAP.
-// Keep the ids stable so editor follow-up requests can address the stopped state.
+// Priroda exposes one interpreted thread. Frame ids are depths within that
+// thread; exposing multiple threads will require a session-wide id allocator.
 const THREAD_ID: i64 = 1;
-const STACK_FRAME_ID: i64 = 1;
 const LOCALS_VARIABLES_REFERENCE: i64 = 1;
+
+struct FrameSource {
+    source: Source,
+    line: i64,
+    // Computing the UTF-16 column needs the source text.
+    column: Option<i64>,
+}
 
 enum HandlerResponse {
     Success(ResponseBody),
@@ -90,10 +96,68 @@ impl Dap {
     }
 }
 
+/// Coordinate base the client asked for during `initialize`.
+#[derive(Clone, Copy)]
+struct Coordinates {
+    lines_start_at_1: bool,
+    columns_start_at_1: bool,
+}
+
+impl Default for Coordinates {
+    fn default() -> Self {
+        Self { lines_start_at_1: true, columns_start_at_1: true }
+    }
+}
+
+impl Coordinates {
+    fn from_initialize(args: &InitializeArguments) -> Self {
+        Self {
+            lines_start_at_1: args.lines_start_at1.unwrap_or(true),
+            columns_start_at_1: args.columns_start_at1.unwrap_or(true),
+        }
+    }
+
+    /// Convert a 1-based position to the client's base.
+    fn to_client(value: usize, start_at_1: bool) -> i64 {
+        if value == 0 {
+            return 0;
+        }
+        let value = i64::try_from(value).unwrap_or_else(|_| bug!("position exceeds i64"));
+        if start_at_1 { value } else { value - 1 }
+    }
+
+    fn line_to_client(self, line: usize) -> i64 {
+        Self::to_client(line, self.lines_start_at_1)
+    }
+
+    fn column_to_client(self, column: usize) -> i64 {
+        Self::to_client(column, self.columns_start_at_1)
+    }
+
+    /// Convert a client column to 1-based, or `None` if out of range.
+    fn column_from_client(self, column: i64) -> Option<usize> {
+        let column = if self.columns_start_at_1 { column } else { column.checked_add(1)? };
+        if column < 1 {
+            return None;
+        }
+        usize::try_from(column).ok()
+    }
+
+    /// Convert a client line to 1-based, or `None` if out of range.
+    fn line_from_client(self, line: i64) -> Option<usize> {
+        let line = if self.lines_start_at_1 { line } else { line.checked_add(1)? };
+        if line < 1 {
+            return None;
+        }
+        usize::try_from(line).ok()
+    }
+}
+
 /// Owns a DAP transport and dispatches requests into Priroda handlers.
 struct DapSession<R: Read, W: Write> {
     server: Server<R, W>,
     state: DapState,
+    coordinates: Coordinates,
 }
 
 impl DapSession<io::StdinLock<'static>, io::StdoutLock<'static>> {
@@ -104,6 +168,7 @@ impl DapSession<io::StdinLock<'static>, io::StdoutLock<'static>> {
                 BufWriter::new(io::stdout().lock()),
             ),
             state: DapState::Fresh,
+            coordinates: Coordinates::default(),
         }
     }
 }
@@ -127,6 +192,7 @@ impl DapSession<TcpStream, TcpStream> {
         Self {
             server: Server::new(BufReader::new(reader), BufWriter::new(stream)),
             state: DapState::Fresh,
+            coordinates: Coordinates::default(),
         }
     }
 }
@@ -161,7 +227,7 @@ impl<R: Read, W: Write> DapSession<R, W> {
                 Ok(s) => {
                     let response = match s.response {
                         HandlerResponse::Success(body) => request.success(body),
-                        HandlerResponse::Error(message) => request.error(&message),
+                        HandlerResponse::Error(message) => Self::error_response(request, &message),
                     };
                     self.server.respond(response)?;
                     if let Some(st) = s.state {
@@ -175,14 +241,14 @@ impl<R: Read, W: Write> DapSession<R, W> {
                     }
                 }
                 Err(msg) => {
-                    self.server.respond(request.error(msg))?;
+                    self.server.respond(Self::error_response(request, msg))?;
                 }
             }
         }
     }
 
     fn dispatch_request<'tcx>(
-        &self,
+        &mut self,
         request: &Request,
         session: &mut PrirodaContext<'tcx>,
     ) -> Result<HandlerSuccess, &'static str> {
@@ -191,7 +257,7 @@ impl<R: Read, W: Write> DapSession<R, W> {
         }
 
         match &request.command {
-            Command::Initialize(_) => self.handle_initialize(),
+            Command::Initialize(args) => self.handle_initialize(args),
             Command::Launch(_) => self.handle_launch(),
             Command::Attach(_) => self.handle_attach(),
             Command::ConfigurationDone => self.handle_configuration_done(session),
@@ -270,46 +336,44 @@ impl<R: Read, W: Write> DapSession<R, W> {
         session: &PrirodaContext<'tcx>,
     ) -> Result<HandlerSuccess, &'static str> {
         self.require_stopped()?;
-        Self::require_frame_id(frame_id)?;
 
-        let (source, line, column) = match &session.current_location {
-            Some(location) => {
-                let source = session.local_path(location).as_ref().map(|path| {
-                    Source {
-                        name: path.file_name().map(|name| name.to_string_lossy().into_owned()),
-                        path: Some(path.display().to_string()),
-                        source_reference: Some(0),
-                        presentation_hint: None,
-                        origin: None,
-                        sources: None,
-                        checksums: None,
-                    }
-                });
-                let line =
-                    location.line.try_into().unwrap_or_else(|_| bug!("source line exceeds i64"));
-                let column = location
-                    .column
-                    .try_into()
-                    .unwrap_or_else(|_| bug!("source column exceeds i64"));
-                (source, Some(line), Some(column))
-            }
-            None => (None, None, None),
+        let frames = session.frames();
+        let Some(selected) =
+            frames.iter().position(|frame| Self::frame_id(frame.depth) == frame_id)
+        else {
+            return Err("unknown frameId");
         };
+
+        // FIXME: `list_locals` only reads the innermost raw frame (`depth == 0`), so caller
+        // frames and filtered-top stops cannot expose locals yet (`ghost_local_in_frame_to_op`
+        // on `ecx` can read caller frames, but the renderer is not wired to it).
+        let has_locals = selected == 0 && frames[0].depth == 0;
+        let mut scope = Scope {
+            name: if has_locals {
+                "Locals".to_string()
+            } else {
+                "Locals (not available for this frame)".to_string()
+            },
+            presentation_hint: has_locals.then_some(ScopePresentationhint::Locals),
+            variables_reference: if has_locals { LOCALS_VARIABLES_REFERENCE } else { 0 },
+            named_variables: None,
+            indexed_variables: has_locals.then_some(0),
+            expensive: false,
+            source: None,
+            line: None,
+            column: None,
+            end_line: None,
+            end_column: None,
+        };
+        if has_locals && let Some(location) = self.frame_source(session, frames[0].source.as_ref())
+        {
+            scope.source = Some(location.source);
+            scope.line = Some(location.line);
+            scope.column = location.column;
+        }
         Ok(HandlerSuccess {
             response: HandlerResponse::Success(ResponseBody::Scopes(ScopesResponse {
-                scopes: vec![Scope {
-                    name: "Locals".to_string(),
-                    presentation_hint: Some(ScopePresentationhint::Locals),
-                    variables_reference: LOCALS_VARIABLES_REFERENCE,
-                    named_variables: None,
-                    indexed_variables: Some(0),
-                    expensive: false,
-                    source,
-                    line,
-                    column,
-                    end_line: None,
-                    end_column: None,
-                }],
+                scopes: vec![scope],
             })),
             state: None,
             events: Vec::new(),
@@ -324,6 +388,11 @@ impl<R: Read, W: Write> DapSession<R, W> {
     ) -> Result<HandlerSuccess, &'static str> {
         self.require_stopped()?;
         Self::require_variables_reference(variables_reference)?;
+        // Re-check that the raw top frame is displayed (matching `handle_scopes`), since
+        // `list_locals` reads the innermost raw frame and `LOCALS_VARIABLES_REFERENCE` has no stop identity.
+        if session.frames().first().is_none_or(|frame| frame.depth != 0) {
+            return Err("unknown variablesReference");
+        }
 
         let variables = if variables_reference == LOCALS_VARIABLES_REFERENCE {
             session.list_locals().into_iter().map(Self::local_to_variable).collect()
@@ -404,7 +473,8 @@ impl<R: Read, W: Write> DapSession<R, W> {
         })
     }
 
-    /// FIXME: report all frames once Priroda exposes a frontend-facing stack model.
+    /// Return the whole displayed stack. `startFrame` and `levels` are ignored
+    /// because delayed stack-trace loading is not advertised.
     fn handle_stack_trace<'tcx>(
         &self,
         thread_id: i64,
@@ -413,41 +483,31 @@ impl<R: Read, W: Write> DapSession<R, W> {
         self.require_stopped()?;
         Self::require_thread_id(thread_id)?;
 
-        let stack_frames = match &session.current_location {
-            Some(location) => {
-                let path = session.local_path(location);
-                vec![StackFrame {
-                    id: STACK_FRAME_ID,
-                    name: session.current_frame_name().unwrap_or_else(|| "<unknown>".to_string()),
-                    source: path.as_ref().map(|path| {
-                        Source {
-                            name: path.file_name().map(|name| name.to_string_lossy().into_owned()),
-                            path: Some(path.display().to_string()),
-                            source_reference: Some(0),
-                            presentation_hint: None,
-                            origin: None,
-                            sources: None,
-                            checksums: None,
-                        }
-                    }),
-                    line: location
-                        .line
-                        .try_into()
-                        .unwrap_or_else(|_| bug!("source line exceeds i64")),
-                    column: location
-                        .column
-                        .try_into()
-                        .unwrap_or_else(|_| bug!("source column exceeds i64")),
+        let stack_frames: Vec<StackFrame> = session
+            .frames()
+            .into_iter()
+            .map(|frame| {
+                let mut stack_frame = StackFrame {
+                    id: Self::frame_id(frame.depth),
+                    name: frame.name,
+                    source: None,
+                    line: 0,
+                    column: 0,
                     end_line: None,
                     end_column: None,
                     can_restart: None,
                     instruction_pointer_reference: None,
                     module_id: None,
-                    presentation_hint: None,
-                }]
-            }
-            None => Vec::new(),
-        };
+                    presentation_hint: frame.fallback.then_some(StackFramePresentationhint::Subtle),
+                };
+                if let Some(location) = self.frame_source(session, frame.source.as_ref()) {
+                    stack_frame.source = Some(location.source);
+                    stack_frame.line = location.line;
+                    stack_frame.column = location.column.unwrap_or(0);
+                }
+                stack_frame
+            })
+            .collect();
         let total_frames: i64 =
             stack_frames.len().try_into().unwrap_or_else(|_| bug!("frame count exceeds i64"));
         Ok(HandlerSuccess {
@@ -462,10 +522,14 @@ impl<R: Read, W: Write> DapSession<R, W> {
     }
 
     /// FIXME: grow capabilities as Priroda adds DAP features.
-    fn handle_initialize(&self) -> Result<HandlerSuccess, &'static str> {
+    fn handle_initialize(
+        &mut self,
+        args: &InitializeArguments,
+    ) -> Result<HandlerSuccess, &'static str> {
         if self.state != DapState::Fresh {
             return Err("initialize may only be sent once");
         }
+        self.coordinates = Coordinates::from_initialize(args);
 
         Ok(HandlerSuccess {
             response: HandlerResponse::Success(ResponseBody::Initialize(Capabilities {
@@ -589,24 +653,46 @@ impl<R: Read, W: Write> DapSession<R, W> {
         };
 
         let path = std::path::PathBuf::from(path_str);
+        // Reject the deprecated `lines`-only form; if `breakpoints` is present (including
+        // `[]` to clear), ignore any deprecated `lines` mirror beside it.
+        #[allow(deprecated)]
+        let deprecated_lines_only = args.breakpoints.is_none() && args.lines.is_some();
+        if deprecated_lines_only {
+            return Err("the deprecated lines[] form is not supported");
+        }
         let mut breakpoints = Vec::new();
+        // Validate all entries before mutating state so a rejected request preserves existing breakpoints.
+        let mut lines = Vec::new();
         if let Some(ref req_bps) = args.breakpoints {
             for req_bp in req_bps {
-                let line = usize::try_from(req_bp.line).unwrap();
-                session.set_breakpoint(path.clone(), line);
-                breakpoints.push(DapBreakpoint {
-                    verified: true,
-                    message: None,
-                    source: Some(args.source.clone()),
-                    line: Some(req_bp.line),
-                    column: req_bp.column,
-                    end_line: None,
-                    end_column: None,
-                    id: None,
-                    instruction_reference: None,
-                    offset: None,
-                });
+                let line = self
+                    .coordinates
+                    .line_from_client(req_bp.line)
+                    .ok_or("invalid breakpoint line")?;
+                if let Some(column) = req_bp.column {
+                    self.coordinates
+                        .column_from_client(column)
+                        .ok_or("invalid breakpoint column")?;
+                }
+                lines.push(line);
             }
+        }
+        // Empty or omitted `breakpoints` clears the source's breakpoints (omitted is an adapter choice).
+        session.replace_breakpoints(path, lines.iter().copied());
+        for line in &lines {
+            breakpoints.push(DapBreakpoint {
+                verified: true,
+                message: None,
+                source: Some(args.source.clone()),
+                line: Some(self.coordinates.line_to_client(*line)),
+                // Breakpoints are line-only; don't echo an unresolved column.
+                column: None,
+                end_line: None,
+                end_column: None,
+                id: None,
+                instruction_reference: None,
+                offset: None,
+            });
         }
 
         Ok(HandlerSuccess {
@@ -661,6 +747,75 @@ impl<R: Read, W: Write> DapSession<R, W> {
         Ok(())
     }
 
+    fn error_response(request: Request, message: &str) -> Response {
+        match Self::error_body(&request.command) {
+            Some(body) => request.error_with_body(message, body),
+            None => request.error(message),
+        }
+    }
+
+    /// Return an empty typed body so `emmy_dap_types` populates `command` on error
+    /// responses. `emmy_dap_types` derives `command` from the response body (leaving
+    /// body-bearing requests unnamed and mapping `restart` to `next`) and cannot
+    /// represent `ErrorResponse.body.error`; `success` remains `false`.
+    fn error_body(command: &Command) -> Option<ResponseBody> {
+        match command {
+            Command::Initialize(_) => Some(ResponseBody::Initialize(Capabilities::default())),
+            Command::Threads =>
+                Some(ResponseBody::Threads(ThreadsResponse { threads: Vec::new() })),
+            Command::StackTrace(_) =>
+                Some(ResponseBody::StackTrace(StackTraceResponse {
+                    stack_frames: Vec::new(),
+                    total_frames: None,
+                })),
+            Command::Scopes(_) => Some(ResponseBody::Scopes(ScopesResponse { scopes: Vec::new() })),
+            Command::Variables(_) =>
+                Some(ResponseBody::Variables(VariablesResponse { variables: Vec::new() })),
+            Command::SetBreakpoints(_) =>
+                Some(ResponseBody::SetBreakpoints(SetBreakpointsResponse {
+                    breakpoints: Vec::new(),
+                })),
+            Command::Continue(_) =>
+                Some(ResponseBody::Continue(ContinueResponse { all_threads_continued: None })),
+            // `emmy_dap_types` maps `restart` errors to `command: "next"`.
+            Command::Restart(_) => Some(ResponseBody::Restart),
+            Command::Launch(_)
+            | Command::Attach(_)
+            | Command::ConfigurationDone
+            | Command::Next(_)
+            | Command::StepIn(_)
+            | Command::StepOut(_)
+            | Command::Disconnect(_)
+            | Command::BreakpointLocations(_)
+            | Command::Cancel(_)
+            | Command::Completions(_)
+            | Command::DataBreakpointInfo(_)
+            | Command::Disassemble(_)
+            | Command::Evaluate(_)
+            | Command::ExceptionInfo(_)
+            | Command::Goto(_)
+            | Command::GotoTargets(_)
+            | Command::LoadedSources
+            | Command::Modules(_)
+            | Command::Pause(_)
+            | Command::ReadMemory(_)
+            | Command::RestartFrame(_)
+            | Command::ReverseContinue(_)
+            | Command::SetDataBreakpoints(_)
+            | Command::SetExceptionBreakpoints(_)
+            | Command::SetExpression(_)
+            | Command::SetFunctionBreakpoints(_)
+            | Command::SetInstructionBreakpoints(_)
+            | Command::SetVariable(_)
+            | Command::Source(_)
+            | Command::StepBack(_)
+            | Command::StepInTargets(_)
+            | Command::Terminate(_)
+            | Command::TerminateThreads(_)
+            | Command::WriteMemory(_) => None,
+        }
+    }
+
     fn require_stopped(&self) -> Result<(), &'static str> {
         if self.state != DapState::Stopped {
             return Err("request requires a stopped frame");
@@ -675,11 +830,49 @@ impl<R: Read, W: Write> DapSession<R, W> {
         Ok(())
     }
 
-    fn require_frame_id(frame_id: i64) -> Result<(), &'static str> {
-        if frame_id != STACK_FRAME_ID {
-            return Err("unknown frameId");
-        }
-        Ok(())
+    /// 1-based DAP frame ID derived from raw stack `depth` (valid for the current stop only).
+    fn frame_id(depth: usize) -> i64 {
+        let id = depth.checked_add(1).and_then(|id| i32::try_from(id).ok());
+        i64::from(id.unwrap_or_else(|| bug!("frame depth exceeds the frame id bound")))
+    }
+
+    /// 1-based UTF-16 column of `location.span.lo()` (DAP counts UTF-16 code units),
+    /// or `None` if source text is unavailable.
+    fn utf16_column<'tcx>(
+        session: &PrirodaContext<'tcx>,
+        location: &SourceLocation,
+    ) -> Option<usize> {
+        let source_map = session.ecx.tcx.sess.source_map();
+        let loc = source_map.lookup_char_pos(location.span.lo());
+        // Imported source text may need loading before its exact column is known.
+        source_map.ensure_source_file_source_present(&loc.file);
+        loc.line
+            .checked_sub(1)
+            .and_then(|line| loc.file.get_line(line))
+            .map(|text| text.chars().take(loc.col.0).map(char::len_utf16).sum::<usize>() + 1)
+    }
+
+    /// Source and position of one frame in the client's coordinate base.
+    fn frame_source<'tcx>(
+        &self,
+        session: &PrirodaContext<'tcx>,
+        location: Option<&SourceLocation>,
+    ) -> Option<FrameSource> {
+        let location = location?;
+        let path = session.local_path(location)?;
+        let source = Source {
+            name: path.file_name().map(|name| name.to_string_lossy().into_owned()),
+            path: Some(path.display().to_string()),
+            source_reference: Some(0),
+            presentation_hint: None,
+            origin: None,
+            sources: None,
+            checksums: None,
+        };
+        let line = self.coordinates.line_to_client(location.line);
+        let column =
+            Self::utf16_column(session, location).map(|col| self.coordinates.column_to_client(col));
+        Some(FrameSource { source, line, column })
     }
 
     fn require_variables_reference(variables_reference: i64) -> Result<(), &'static str> {

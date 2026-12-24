@@ -2,6 +2,8 @@
 
 #![feature(generic_const_exprs)]
 #![feature(gca_min_const_items)]
+#![feature(min_adt_const_params)]
+#![feature(gca_adts)]
 
 use std::gca;
 

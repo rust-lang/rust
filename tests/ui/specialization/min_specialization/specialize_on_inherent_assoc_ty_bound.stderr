@@ -1,0 +1,8 @@
+error: cannot specialize on trait `Clone`
+  --> $DIR/specialize_on_inherent_assoc_ty_bound.rs:22:9
+   |
+LL | impl<T: Clone> X for (T, S<T>::Assoc) {
+   |         ^^^^^
+
+error: aborting due to 1 previous error
+

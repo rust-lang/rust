@@ -125,23 +125,15 @@ fn region_element_ty<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Option<Ty<'tcx>> 
 
 // FIXME(Sa4dUs): implement a solid logic to determine the payload size
 fn get_payload_size<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> OffloadSize {
+    let typing_env = TypingEnv::fully_monomorphized();
     match ty.kind() {
         ty::Slice(elem_ty) => {
-            let layout = tcx.layout_of(PseudoCanonicalInput {
-                typing_env: TypingEnv::fully_monomorphized(),
-                value: elem_ty,
-            });
+            let layout = tcx.layout_of(PseudoCanonicalInput { typing_env, value: elem_ty });
             OffloadSize::Slice { element_size: layout.unwrap().size.bytes() }
         }
         ty::RawPtr(inner, _) | ty::Ref(_, inner, _) => get_payload_size(tcx, inner),
         _ => OffloadSize::Static(
-            tcx.layout_of(PseudoCanonicalInput {
-                typing_env: TypingEnv::fully_monomorphized(),
-                value: ty,
-            })
-            .unwrap()
-            .size
-            .bytes(),
+            tcx.layout_of(PseudoCanonicalInput { typing_env, value: ty }).unwrap().size.bytes(),
         ),
     }
 }

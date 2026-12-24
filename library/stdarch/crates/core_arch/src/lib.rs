@@ -42,7 +42,11 @@
     min_adt_const_params,
     num_internals,
     f16b,
-    cfg_target_has_reliable_f16b
+    cfg_target_has_reliable_f16b,
+    const_index,
+    ub_checks,
+    panic_internals,
+    fmt_arguments_from_str
 )]
 #![cfg_attr(
     any(target_arch = "powerpc", target_arch = "powerpc64"),

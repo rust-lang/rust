@@ -335,7 +335,11 @@ impl<'gcc, 'tcx> ConstCodegenMethods for CodegenCx<'gcc, 'tcx> {
         }
     }
 
-    fn const_ptr_byte_offset(&self, base_addr: Self::Value, offset: abi::Size) -> Self::Value {
+    fn const_ptr_byte_offset_inbounds(
+        &self,
+        base_addr: Self::Value,
+        offset: abi::Size,
+    ) -> Self::Value {
         self.context
             .new_array_access(None, base_addr, self.const_usize(offset.bytes()))
             .get_address(None)

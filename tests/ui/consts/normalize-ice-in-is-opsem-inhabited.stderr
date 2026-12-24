@@ -31,6 +31,29 @@ help: consider restricting type parameter `T` with trait `Tr`
 LL | struct A2<T: Tr>(&'static S2<T>);
    |            ++++
 
-error: aborting due to 2 previous errors
+error[E0080]: evaluation panicked: explicit panic
+  --> $DIR/normalize-ice-in-is-opsem-inhabited.rs:29:39
+   |
+LL |     struct S2<T: Tr>(&'static (), [T; panic!()]);
+   |                                       ^^^^^^^^ evaluation of `issue_167500::S2::1::{constant#0}` failed here
 
-For more information about this error, try `rustc --explain E0277`.
+error[E0277]: the trait bound `T: issue_167500::Tr` is not satisfied
+  --> $DIR/normalize-ice-in-is-opsem-inhabited.rs:31:27
+   |
+LL |     struct A2<T>(&'static S2<T>);
+   |                           ^^^^^ the trait `issue_167500::Tr` is not implemented for `T`
+   |
+note: required by a bound in `issue_167500::S2`
+  --> $DIR/normalize-ice-in-is-opsem-inhabited.rs:29:18
+   |
+LL |     struct S2<T: Tr>(&'static (), [T; panic!()]);
+   |                  ^^ required by this bound in `S2`
+help: consider restricting type parameter `T` with trait `Tr`
+   |
+LL |     struct A2<T: issue_167500::Tr>(&'static S2<T>);
+   |                ++++++++++++++++++
+
+error: aborting due to 4 previous errors
+
+Some errors have detailed explanations: E0080, E0277.
+For more information about an error, try `rustc --explain E0080`.

@@ -61,7 +61,7 @@ error: fn_abi_of(test) = FnAbi {
                            regular: NoUndef,
                            arg_ext: Some(
                                ArgExtension {
-                                   is_signed: false,
+                                   signedness: Unsigned,
                                    with_assumption: true,
                                },
                            ),
@@ -103,7 +103,7 @@ error: fn_abi_of(test) = FnAbi {
                        regular: NoUndef,
                        arg_ext: Some(
                            ArgExtension {
-                               is_signed: false,
+                               signedness: Unsigned,
                                with_assumption: true,
                            },
                        ),
@@ -198,7 +198,7 @@ error: fn_abi_of(test_unsized) = FnAbi {
                        regular: NoUndef,
                        arg_ext: Some(
                            ArgExtension {
-                               is_signed: false,
+                               signedness: Unsigned,
                                with_assumption: true,
                            },
                        ),
@@ -251,7 +251,7 @@ error: fn_abi_of(TestFnPtr) = FnAbi {
                            regular: NoUndef,
                            arg_ext: Some(
                                ArgExtension {
-                                   is_signed: false,
+                                   signedness: Unsigned,
                                    with_assumption: true,
                                },
                            ),
@@ -405,7 +405,7 @@ error: ABIs are not compatible
                            regular: NoUndef,
                            arg_ext: Some(
                                ArgExtension {
-                                   is_signed: false,
+                                   signedness: Unsigned,
                                    with_assumption: true,
                                },
                            ),
@@ -474,7 +474,7 @@ error: ABIs are not compatible
                            regular: NoUndef,
                            arg_ext: Some(
                                ArgExtension {
-                                   is_signed: true,
+                                   signedness: Signed,
                                    with_assumption: true,
                                },
                            ),
@@ -761,7 +761,7 @@ error: ABIs are not compatible
                            regular: NoUndef,
                            arg_ext: Some(
                                ArgExtension {
-                                   is_signed: true,
+                                   signedness: Signed,
                                    with_assumption: true,
                                },
                            ),
@@ -836,7 +836,7 @@ error: ABIs are not compatible
                            regular: NoUndef,
                            arg_ext: Some(
                                ArgExtension {
-                                   is_signed: true,
+                                   signedness: Signed,
                                    with_assumption: true,
                                },
                            ),
@@ -905,7 +905,7 @@ error: ABIs are not compatible
                            regular: NoUndef,
                            arg_ext: Some(
                                ArgExtension {
-                                   is_signed: true,
+                                   signedness: Signed,
                                    with_assumption: true,
                                },
                            ),

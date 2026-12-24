@@ -154,7 +154,7 @@ impl<'tcx> InferCtxt<'tcx> {
         sub_region: Region<'tcx>,
         cause: &ObligationCause<'tcx>,
     ) {
-        assert!(!self.tcx.assumptions_on_binders());
+        assert!(!self.tcx.assumptions_on_binders_any());
 
         // `is_global` means the type has no params, infer, placeholder, or non-`'static`
         // free regions. If the type has none of these things, then we can skip registering
@@ -228,6 +228,9 @@ impl<'tcx> InferCtxt<'tcx> {
         &self,
         outlives_env: &OutlivesEnvironment<'tcx>,
     ) {
+        assert!(self.tcx.assumptions_on_binders_any());
+        assert!(self.next_trait_solver());
+
         // `FreeRegionMap::relation` stores `'sub <= 'sup` edges while
         // `Assumptions::region_outlives` expects `'longer: 'shorter` ones, so the
         // edges have to be inverted here.
@@ -245,18 +248,29 @@ impl<'tcx> InferCtxt<'tcx> {
             region_outlives.freeze(),
             ty::UniverseIndex::ROOT,
         );
-        let constraint = self.get_solver_region_constraint();
-        self.destructure_solver_region_constraints(constraint, assumptions, self);
+        let constraint =
+            self.inner.borrow_mut().unwrap_region_constraints().take_and_reset_solver_data();
+        self.destructure_solver_region_constraints(
+            constraint,
+            assumptions,
+            TypeOutlives::new(
+                self,
+                self.tcx,
+                outlives_env.region_bound_pairs(),
+                None,
+                outlives_env.known_type_outlives(),
+            ),
+        );
     }
 
-    #[instrument(level = "debug", skip(self, conversion))]
+    #[instrument(level = "debug", skip(self, outlives))]
     pub fn destructure_solver_region_constraints(
         &self,
         constraint: SolverRegionConstraint<'tcx>,
         assumptions: rustc_type_ir::region_constraint::Assumptions<TyCtxt<'tcx>>,
-        mut conversion: impl TypeOutlivesDelegate<'tcx>,
+        mut outlives: TypeOutlives<'_, 'tcx, impl TypeOutlivesDelegate<'tcx>>,
     ) {
-        assert!(self.tcx.assumptions_on_binders());
+        assert!(self.tcx.assumptions_on_binders_any());
         assert!(self.next_trait_solver());
         use LeafRegionConstraint::*;
 
@@ -311,12 +325,35 @@ impl<'tcx> InferCtxt<'tcx> {
                 RegionOutlives(a, b) => {
                     let origin = SubregionOrigin::SolverRegionConstraint(span);
                     let category = origin.to_constraint_category();
-                    conversion.push_sub_region_constraint(
+                    outlives.delegate.push_sub_region_constraint(
                         origin, // we flip these because regionck is silly :>
                         b, a, category,
                     );
                 }
-                AliasTyOutlivesViaEnv(..) | PlaceholderTyOutlives(..) => {
+                AliasOutlives(alias, region) => {
+                    assert!(self.tcx.assumptions_on_binders_min_coroutines());
+                    #[allow(rustc::usage_of_type_ir_traits)]
+                    let (alias, region) =
+                        self.deeply_resolve_via_unification_table((alias, region));
+                    let origin = SubregionOrigin::SolverRegionConstraint(span);
+                    outlives.alias_ty_must_outlive(origin, region, alias);
+                }
+                PlaceholderTyOutlives(ty, region) => {
+                    assert!(self.tcx.assumptions_on_binders_min_coroutines());
+                    #[allow(rustc::usage_of_type_ir_traits)]
+                    let (ty, region) = self.deeply_resolve_via_unification_table((ty, region));
+                    let origin = SubregionOrigin::SolverRegionConstraint(span);
+                    match ty.kind() {
+                        ty::Param(param_ty) => {
+                            outlives.param_ty_must_outlive(origin, region, param_ty);
+                        }
+                        ty::Placeholder(placeholder_ty) => {
+                            outlives.placeholder_ty_must_outlive(origin, region, placeholder_ty);
+                        }
+                        _ => bug!("unexpected ty in PlaceholderTyOutlives: {ty:?}"),
+                    }
+                }
+                AliasTyOutlivesViaEnv(..) => {
                     unreachable!()
                 }
             }
@@ -342,7 +379,17 @@ impl<'tcx> InferCtxt<'tcx> {
             "cannot process registered type outlives constraints in a snapshot"
         );
 
-        if self.tcx.assumptions_on_binders() {
+        if self.tcx.assumptions_on_binders_any() {
+            assert!(
+                self.inner
+                    .borrow()
+                    .region_constraint_storage
+                    .as_ref()
+                    .unwrap()
+                    .legacy_data
+                    .constraints
+                    .is_empty()
+            );
             self.destructure_solver_region_constraints_for_regionck(outlives_env);
         }
 

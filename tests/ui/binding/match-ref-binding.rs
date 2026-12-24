@@ -10,3 +10,5 @@ fn destructure(x: Option<isize>) -> isize {
 pub fn main() {
     assert_eq!(destructure(Some(22)), 22);
 }
+
+//@ reference: patterns.ident.ref

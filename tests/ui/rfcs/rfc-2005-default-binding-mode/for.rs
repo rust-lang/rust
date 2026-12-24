@@ -7,3 +7,5 @@ pub fn main() {
         //~^ ERROR cannot move out of a shared reference
     }
 }
+
+//@ reference: patterns.ident.binding.mode-limitations-binding-edition2024

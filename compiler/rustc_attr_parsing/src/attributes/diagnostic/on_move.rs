@@ -39,7 +39,7 @@ impl AttributeParser for OnMoveParser {
         Allow(Target::Union),
     ]);
 
-    fn finalize(self, _cx: &FinalizeContext<'_, '_>) -> Option<AttributeKind> {
+    fn finalize(self, _cx: &mut FinalizeContext<'_, '_>) -> Option<AttributeKind> {
         if let Some(_span) = self.span {
             Some(AttributeKind::OnMove { directive: self.directive.map(|d| Box::new(d.1)) })
         } else {

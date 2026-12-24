@@ -10,3 +10,5 @@ pub fn main() {
         (None, (), (), ..) => panic!(),
     }
 }
+
+//@ reference: patterns.ident.binding.auto-deref

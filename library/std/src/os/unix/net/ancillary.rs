@@ -781,12 +781,11 @@ impl<'a> SocketAncillary<'a> {
             &mut self.length,
             creds,
             libc::SOL_SOCKET,
-            #[cfg(not(any(target_os = "netbsd", target_os = "freebsd")))]
-            libc::SCM_CREDENTIALS,
-            #[cfg(target_os = "freebsd")]
-            libc::SCM_CREDS2,
-            #[cfg(target_os = "netbsd")]
-            libc::SCM_CREDS,
+            cfg_select! {
+                target_os = "freebsd" => libc::SCM_CREDS2,
+                target_os = "netbsd" => libc::SCM_CREDS,
+                _ => libc::SCM_CREDENTIALS,
+            },
         )
     }
 

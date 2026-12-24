@@ -2,6 +2,33 @@
 
 ## [Unreleased]
 
+<!-- These changes will be available on the stable released channel alongside Rust 1.102 -->
+## [1.13.0] 2027-02-04
+
+### Added
+- Allow reading args from `@path` [#6934](https://github.com/rust-lang/rustfmt/issues/6934) [#7220](https://github.com/rust-lang/rustfmt/pull/7220)
+- `cargo-fmt`: pass file list through temporary `@path` args file when arguments list exceeds threshold [#6934](https://github.com/rust-lang/rustfmt/issues/6934) [#7249](https://github.com/rust-lang/rustfmt/pull/7249)
+
+### Fixed
+> [!IMPORTANT]
+> Intentional breaking changes:
+> - Properly gate style edition 2027 config value [#7271](https://github.com/rust-lang/rustfmt/pull/7271)
+>   - Using `--style-edition=2027` will now error on the stable channel. This was previously unintentionally ungated.
+
+- Fix idempotency issue when wrapping the last match arm in a block (interactions between stable option `match_block_trailing_comma=true` and unstable option `trailing_comma=Never`) [#5193](https://github.com/rust-lang/rustfmt/issues/5193) [#5202](https://github.com/rust-lang/rustfmt/pull/5202)
+- Fix some trailing whitespace errors for consecutive comments [#4824](https://github.com/rust-lang/rustfmt/issues/4824) [#5391](https://github.com/rust-lang/rustfmt/issues/5391) [#6612](https://github.com/rust-lang/rustfmt/issues/6612) [#6800](https://github.com/rust-lang/rustfmt/issues/6800) [#5392](https://github.com/rust-lang/rustfmt/pull/5392)
+- Don't duplicate line numbers when annotating internal errors [#5463](https://github.com/rust-lang/rustfmt/issues/5463) [#5506](https://github.com/rust-lang/rustfmt/pull/5506)
+- Remove empty `where` clauses when there are return types in Style Edition 2027 [#6167](https://github.com/rust-lang/rustfmt/pull/6167)
+- Fix incorrect whitespace modifications to non-Rust code blocks (unstable option `format_code_in_doc_comments`) [#6015](https://github.com/rust-lang/rustfmt/issues/6015) [#6609](https://github.com/rust-lang/rustfmt/issues/6609) [#6615](https://github.com/rust-lang/rustfmt/pull/6615)
+- Fix idempotency issue with raw strings [#6161](https://github.com/rust-lang/rustfmt/issues/6161) [#6696](https://github.com/rust-lang/rustfmt/pull/6696)
+- Don't leave trailing whitespace before a skipped impl item [#5521](https://github.com/rust-lang/rustfmt/issues/5521) [#6979](https://github.com/rust-lang/rustfmt/pull/6979)
+- Don't duplicate type bounds when a comment precedes the `where` clause [#6234](https://github.com/rust-lang/rustfmt/issues/6234) [#6980](https://github.com/rust-lang/rustfmt/pull/6980)
+- Don't split link destinations when `wrap_comments` is enabled [#7177](https://github.com/rust-lang/rustfmt/issues/7177) [#7197](https://github.com/rust-lang/rustfmt/pull/7197)
+- Have `cfg_select!` double-brace concise formatting respect `match_block_trailing_comma` [#7191](https://github.com/rust-lang/rustfmt/issues/7191) [#7213](https://github.com/rust-lang/rustfmt/pull/7213)
+- Fix unclosed trailing block comments with unstable options `wrap_comments=true` or `normalize_comments=true` [#6339](https://github.com/rust-lang/rustfmt/issues/6339) [#7217](https://github.com/rust-lang/rustfmt/pull/7217)
+- Don't collapse `StructRest::Base` with `ast::ExprKind::Range(None, _, _)` [#7296](https://github.com/rust-lang/rustfmt/issues/7296) [#7299](https://github.com/rust-lang/rustfmt/pull/7299)
+- Fix example code for `reorder_impl_items` [#7305](https://github.com/rust-lang/rustfmt/pull/7305)
+
 <!-- These changes will be available on the stable released channel alongside Rust 1.101 -->
 ## [1.12.0] 2026-12-24
 

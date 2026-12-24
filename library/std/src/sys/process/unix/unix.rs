@@ -59,7 +59,7 @@ impl Command {
     ) -> io::Result<(Process, StdioPipes)> {
         const CLOEXEC_MSG_FOOTER: [u8; 4] = *b"NOEX";
 
-        let envp = self.capture_env();
+        let envp = self.capture_env()?;
 
         if self.saw_nul() {
             return Err(io::const_error!(
@@ -227,7 +227,10 @@ impl Command {
     }
 
     pub fn exec(&mut self, default: Stdio) -> io::Error {
-        let envp = self.capture_env();
+        let envp = match self.capture_env() {
+            Ok(env) => env,
+            Err(err) => return err,
+        };
 
         if self.saw_nul() {
             return io::const_error!(ErrorKind::InvalidInput, "nul byte found in provided data");
@@ -442,7 +445,9 @@ impl Command {
     }
 
     // Only support platforms for which posix_spawn() can return ENOENT
-    // directly.
+    // directly. On other platforms, failures in the exec part are
+    // not always communicated back to the parent, so we cannot use
+    // their posix_spawn(). Also see <https://github.com/rust-lang/rust/issues/48681>.
     #[cfg(any(
         target_os = "freebsd",
         target_os = "illumos",
@@ -1117,6 +1122,11 @@ impl ExitStatus {
 
     pub fn code(&self) -> Option<i32> {
         self.exited().then(|| libc::WEXITSTATUS(self.0))
+    }
+
+    pub fn exit_code(self) -> Option<ExitCode> {
+        // The code is always at most 8 bits on Unix.
+        self.code().map(|c| ExitCode::from(c as u8))
     }
 
     pub fn signal(&self) -> Option<i32> {

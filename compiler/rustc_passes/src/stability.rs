@@ -137,6 +137,7 @@ const FORCE_UNSTABLE: Stability = Stability {
         issue: NonZero::new(27812),
         implied_by: None,
         old_name: None,
+        internal: false,
     },
     feature: sym::rustc_private,
 };
@@ -1242,7 +1243,7 @@ pub fn check_unused_or_stable_features(tcx: TyCtxt<'_>) {
             // implications from this crate.
             remaining_implications.remove(&feature);
 
-            if let FeatureStability::Unstable { old_name: Some(alias) } = stability
+            if let FeatureStability::Unstable { old_name: Some(alias), .. } = stability
                 && let Some(span) = remaining_lib_features.swap_remove(&alias)
             {
                 tcx.dcx().emit_err(diagnostics::RenamedFeature { span, feature, alias });

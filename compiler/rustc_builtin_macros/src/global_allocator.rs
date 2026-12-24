@@ -2,8 +2,7 @@ use rustc_ast::expand::allocator::{
     ALLOCATOR_METHODS, AllocatorMethod, AllocatorMethodInput, AllocatorTy, global_fn_name,
 };
 use rustc_ast::{
-    self as ast, Expr, FnHeader, FnSig, Generics, ItemKind, Mutability, Param, Safety, Stmt,
-    StmtKind, Ty,
+    self as ast, Expr, FnHeader, FnSig, Generics, ItemKind, Mutability, Safety, Stmt, StmtKind, Ty,
 };
 use rustc_expand::base::{Annotatable, ExtCtxt};
 use rustc_span::{Ident, Span, Symbol, sym};
@@ -72,9 +71,25 @@ fn allocator_fn(
     global: Ident,
     method: &AllocatorMethod,
 ) -> Stmt {
-    let mut abi_args = ThinVec::new();
-    let args = method.inputs.iter().map(|input| arg_ty(cx, span, input, &mut abi_args)).collect();
-    let result = call_allocator(cx, ty_span, global, method.name, args);
+    // The parameters we receive.
+    let mut params: ThinVec<(Symbol, Box<Ty>)> = ThinVec::new();
+    // The arguments we are passing to the underlying allocator method.
+    let mut args: ThinVec<Box<Expr>> =
+        method.inputs.iter().map(|input| arg_ty(cx, span, input, &mut params)).collect();
+    // If `dealloc` is being generated, we replace the `ptr` argument with the result
+    // of `core::intrinsics::abstract_allocator_child_dealloc`.
+    if method.name == sym::dealloc {
+        let intrinsic_arg =
+            call_abstract_allocator_child_dealloc(cx, span, ty_span, &params, method.name);
+        args[0] = intrinsic_arg;
+    }
+    let mut result = call_allocator(cx, ty_span, global, method.name, args);
+    // If either `alloc` or `alloc_zeroed` is generated, we need to wrap the allocator call
+    // in `core::intrinsics::abstract_allocator_child_alloc`.
+    if method.name == sym::alloc || method.name == sym::alloc_zeroed {
+        result =
+            call_abstract_allocator_child_alloc(cx, span, ty_span, &params, method.name, result);
+    }
     let output_ty = match method.output {
         AllocatorTy::ResultPtr => ptr_u8(cx, span),
         AllocatorTy::Unit => cx.ty_unit(span),
@@ -82,7 +97,8 @@ fn allocator_fn(
             panic!("can't convert `AllocatorTy` to an output")
         }
     };
-    let decl = cx.fn_decl(abi_args, ast::FnRetTy::Ty(output_ty));
+    let params = params.into_iter().map(|(name, ty)| cx.param(span, name, ty)).collect();
+    let decl = cx.fn_decl(params, ast::FnRetTy::Ty(output_ty));
     let header = FnHeader { safety: Safety::Unsafe(span), ..FnHeader::default() };
     let sig = FnSig { decl, header, span };
     let body = Some(cx.block_expr(result));
@@ -124,11 +140,90 @@ fn call_allocator(
     cx.expr_call(ty_span, method, args)
 }
 
+/// Builds the expression for the call to `core::intrinsics::abstract_allocator_child_alloc`.
+/// Arguments:
+/// - `cx` : the expansion context.
+/// - `span` : span of the whole item being generated.
+/// - `ty_span` : span pointing at the type of the const being generated.
+/// - `params` : list holding the symbols and types of the parameters to the allocation function being generated.
+/// - `method` : symbol of the allocation function being generated.
+/// - `alloc_expr` : call expression to the actual allocation method
+fn call_abstract_allocator_child_alloc(
+    cx: &ExtCtxt<'_>,
+    span: Span,
+    ty_span: Span,
+    params: &ThinVec<(Symbol, Box<Ty>)>,
+    method: Symbol,
+    alloc_expr: Box<Expr>,
+) -> Box<Expr> {
+    let (size, align) = intrinsic_size_align(cx, span, params, method);
+    let intrinsic = cx.std_path(ty_span, &[sym::intrinsics, sym::abstract_allocator_child_alloc]);
+    let intrinsic = cx.expr_path(intrinsic);
+    let zeroed = cx.expr_bool(span, method == sym::alloc_zeroed);
+
+    cx.expr_call(ty_span, intrinsic, thin_vec![alloc_expr, size, align, zeroed])
+}
+
+/// Builds the expression for the call to `core::intrinsics::abstract_allocator_child_dealloc`.
+/// Arguments:
+/// - `cx` : the expansion context.
+/// - `span` : the span of the whole item being generated.
+/// - `ty_span` : span pointing at the type of the const being generated.
+/// - `params` : list holding the symbols and types of the parameters of the allocation function being generated.
+/// - `method` : symbol of the allocation function being generated.
+fn call_abstract_allocator_child_dealloc(
+    cx: &ExtCtxt<'_>,
+    span: Span,
+    ty_span: Span,
+    params: &ThinVec<(Symbol, Box<Ty>)>,
+    method: Symbol,
+) -> Box<Expr> {
+    // For `dealloc`, the first parameter is the `ptr` argument to `core::intrinsics::abstract_allocator_child_dealloc`.
+    let (ptr, _) = params[0];
+    let ptr = cx.expr_name(span, ptr);
+    let (size, align) = intrinsic_size_align(cx, span, params, method);
+    let intrinsic = cx.std_path(ty_span, &[sym::intrinsics, sym::abstract_allocator_child_dealloc]);
+    let intrinsic = cx.expr_path(intrinsic);
+
+    cx.expr_call(ty_span, intrinsic, thin_vec![ptr, size, align])
+}
+
+/// Returns the size and align arguments for the intrinsics.
+/// Arguments:
+/// - `cx` Expansion Context
+/// - `span` span of the whole item
+/// - `params` List holding the symbol and type of each parameter to the allocation function.
+/// Returns tuple containing the size and align arguments to either intrinsic call.
+fn intrinsic_size_align(
+    cx: &ExtCtxt<'_>,
+    span: Span,
+    params: &ThinVec<(Symbol, Box<Ty>)>,
+    method: Symbol,
+) -> (Box<Expr>, Box<Expr>) {
+    // Determine start index of `size` param
+    // `dealloc`'s first parameter is `ptr` and not size
+    // `alloc` and `alloc_zeroed`'s first parameter is size
+    let (size_index, align_index) = if method == sym::dealloc { (1, 2) } else { (0, 1) };
+    // The symbol used to generate the param is the first element of the tuple.
+    let (size, _) = params[size_index];
+    let size = cx.expr_name(span, size);
+    let (align, _) = params[align_index];
+    // `align` has type `mem::Alignment`; convert that to `usize`.
+    let align = cx.expr_method_call(
+        span,
+        cx.expr_name(span, align),
+        Ident::new(sym::as_usize, span),
+        thin_vec![],
+    );
+
+    (size, align)
+}
+
 fn arg_ty(
     cx: &ExtCtxt<'_>,
     span: Span,
     input: &AllocatorMethodInput,
-    args: &mut ThinVec<Param>,
+    args: &mut ThinVec<(Symbol, Box<Ty>)>,
 ) -> Box<Expr> {
     match input.ty {
         AllocatorTy::Layout => {
@@ -139,25 +234,26 @@ fn arg_ty(
             // this parameter list".
 
             let ty_usize = cx.ty_name(span, sym::usize);
-            args.push(cx.param(span, sym::size, ty_usize));
+            args.push((sym::size, ty_usize));
             let ty_align = cx.ty_path(cx.std_path(span, &[sym::mem, sym::Alignment]));
-            args.push(cx.param(span, sym::align, ty_align));
+            args.push((sym::align, ty_align));
 
             let layout_new =
                 cx.std_path(span, &[sym::alloc, sym::Layout, sym::from_size_alignment_unchecked]);
             let layout_new = cx.expr_path(layout_new);
             let size = cx.expr_name(span, sym::size);
             let align = cx.expr_name(span, sym::align);
+
             cx.expr_call(span, layout_new, thin_vec![size, align])
         }
         AllocatorTy::Ptr => {
             let name = Symbol::intern(input.name);
-            args.push(cx.param(span, name, ptr_u8(cx, span)));
+            args.push((name, ptr_u8(cx, span)));
             cx.expr_name(span, name)
         }
         AllocatorTy::Usize => {
             let name = Symbol::intern(input.name);
-            args.push(cx.param(span, name, cx.ty_name(span, sym::usize)));
+            args.push((name, cx.ty_name(span, sym::usize)));
             cx.expr_name(span, name)
         }
         AllocatorTy::Never | AllocatorTy::ResultPtr | AllocatorTy::Unit => {

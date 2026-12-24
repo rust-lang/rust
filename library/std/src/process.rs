@@ -623,7 +623,9 @@ impl Command {
     /// Builder methods are provided to change these defaults and
     /// otherwise configure the process.
     ///
-    /// If `program` is not an absolute path, the `PATH` environment variable
+    /// If `program` contains a path separator, it is interpreted either as an absolute
+    /// path or as a relative path starting from the current working directory.
+    /// If `program` does not contain a path separator, the `PATH` environment variable
     /// will be searched in an OS-defined way.
     ///
     /// # Platform-specific behavior
@@ -646,7 +648,7 @@ impl Command {
     ///
     /// On Windows, Rust resolves the executable path before spawning, rather
     /// than passing the name to `CreateProcessW` for resolution. When
-    /// `program` is not an absolute path, the following locations are searched
+    /// `program` does not contain a path separator, the following locations are searched
     /// in order:
     ///
     /// 1. The child's `PATH`, if explicitly set via [`env`].
@@ -2031,6 +2033,31 @@ impl ExitStatus {
     #[stable(feature = "process", since = "1.0.0")]
     pub fn code(&self) -> Option<i32> {
         self.0.code()
+    }
+
+    /// Returns the exit code of the process, if any, as an [`ExitCode`].
+    ///
+    /// On Unix, this will return `None` if the process was terminated by a signal.
+    /// See [`ExitStatus::code`] for more details.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// #![feature(exitstatus_to_exitcode)]
+    /// use std::process::{Command, ExitCode};
+    ///
+    /// fn main() -> ExitCode {
+    ///     let status = Command::new("mkdir")
+    ///         .arg("projects")
+    ///         .status()
+    ///         .expect("mkdir command should execute successfully");
+    ///
+    ///     status.exit_code().unwrap_or(ExitCode::FAILURE)
+    /// }
+    /// ```
+    #[unstable(feature = "exitstatus_to_exitcode", issue = "152049")]
+    pub fn exit_code(self) -> Option<ExitCode> {
+        self.0.exit_code().map(ExitCode)
     }
 }
 

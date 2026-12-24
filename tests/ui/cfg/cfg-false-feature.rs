@@ -17,3 +17,5 @@ fn main() {
     try {} //~ WARN `try` blocks are unstable
            //~| WARN unstable syntax can change at any point in the future
 }
+
+//@ reference: cfg.attr.crate-level-attrs

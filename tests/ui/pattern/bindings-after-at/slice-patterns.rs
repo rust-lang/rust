@@ -37,3 +37,6 @@ fn main() {
     assert_eq!(test(&foo[..4]), MatchArm::Arm(1));
     assert_eq!(test(&foo[0..1]), MatchArm::Wild);
 }
+
+//@ reference: patterns.ident.scrutinized
+//@ reference: patterns.rest.allowed-patterns

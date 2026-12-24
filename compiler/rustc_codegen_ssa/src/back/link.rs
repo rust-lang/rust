@@ -18,7 +18,6 @@ use rustc_attr_parsing::eval_config_entry;
 use rustc_data_structures::fx::{FxHashSet, FxIndexSet};
 use rustc_data_structures::jobserver;
 use rustc_data_structures::memmap::Mmap;
-use rustc_data_structures::temp_dir::MaybeTempDir;
 use rustc_errors::DiagCtxtHandle;
 use rustc_fs_util::{TempDirBuilder, fix_windows_verbatim_for_gcc, try_canonicalize};
 use rustc_hir::def_id::{CrateNum, LOCAL_CRATE};
@@ -50,6 +49,7 @@ use rustc_target::spec::{
     LinkSelfContainedDefault, LinkerFeatures, LinkerFlavor, LinkerFlavorCli, Lld, Os, RelocModel,
     RelroLevel, SanitizerSet, SplitDebuginfo,
 };
+use tempfile::TempDir;
 use tracing::{debug, info, warn};
 
 use super::archive::{
@@ -344,13 +344,13 @@ pub fn link_binary(
 
         if outputs.outputs.should_link() {
             let output = out_filename(sess, crate_type, outputs, crate_info.local_crate_name);
-            let tmpdir = TempDirBuilder::new()
+            let mut tmpdir = TempDirBuilder::new()
                 .prefix("rustc")
                 .tempdir_in(output.parent().unwrap_or_else(|| Path::new(".")))
                 .unwrap_or_else(|error| {
                     sess.dcx().emit_fatal(diagnostics::CreateTempDir { error })
                 });
-            let path = MaybeTempDir::new(tmpdir, sess.opts.cg.save_temps);
+            tmpdir.disable_cleanup(sess.opts.cg.save_temps);
 
             let crate_name = format!("{}", crate_info.local_crate_name);
             let out_filename = output.file_for_writing(outputs, OutputType::Exe, &crate_name);
@@ -365,7 +365,7 @@ pub fn link_binary(
                         &crate_info,
                         &metadata,
                         RlibFlavor::Normal,
-                        &path,
+                        &tmpdir,
                     )
                     .build(&out_filename, None);
                 }
@@ -378,7 +378,7 @@ pub fn link_binary(
                         &crate_info,
                         &metadata,
                         &out_filename,
-                        &path,
+                        &tmpdir,
                     );
                 }
                 _ => {
@@ -391,7 +391,7 @@ pub fn link_binary(
                         &compiled_modules,
                         &crate_info,
                         &metadata,
-                        path.as_ref(),
+                        tmpdir.as_ref(),
                         outputs,
                         codegen_backend,
                     );
@@ -547,7 +547,7 @@ fn link_rlib<'a>(
     crate_info: &CrateInfo,
     metadata: &EncodedMetadata,
     flavor: RlibFlavor,
-    tmpdir: &MaybeTempDir,
+    tmpdir: &TempDir,
 ) -> Box<dyn ArchiveBuilder + 'a> {
     let mut ab = archive_builder_builder.new_archive_builder(sess);
 
@@ -757,7 +757,7 @@ fn link_staticlib(
     crate_info: &CrateInfo,
     metadata: &EncodedMetadata,
     out_filename: &Path,
-    tempdir: &MaybeTempDir,
+    tempdir: &TempDir,
 ) {
     info!("preparing staticlib to {:?}", out_filename);
     let mut ab = link_rlib(
@@ -1948,7 +1948,13 @@ pub fn linker_and_flavor(sess: &Session) -> (PathBuf, LinkerFlavor) {
                     }
                     LinkerFlavor::Msvc(..) => "link.exe",
                     LinkerFlavor::EmCc => {
-                        if cfg!(windows) {
+                        // Newer Emscripten releases have `emcc.exe` on Windows
+                        // rather than `emcc.bat`, which `emcc` finds.
+                        if cfg!(windows)
+                            && !env::var_os("PATH").is_some_and(|path| {
+                                env::split_paths(&path).any(|dir| dir.join("emcc.exe").is_file())
+                            })
+                        {
                             "emcc.bat"
                         } else {
                             "emcc"
@@ -3082,9 +3088,14 @@ fn linker_with_args(
         link_output_kind,
     );
 
-    if sess.opts.unstable_opts.offload.iter().any(|o| matches!(o, config::Offload::Host)) {
-        cmd.link_dylib_by_name("omptarget", false, true);
-        cmd.link_dylib_by_name("omp", false, true);
+    let offload_flags = &sess.opts.unstable_opts.offload;
+    if offload_flags.contains(&config::Offload::Host) {
+        if offload_flags.contains(&config::Offload::LibOffload) {
+            cmd.link_dylib_by_name("LLVMOffload", false, true);
+        } else {
+            cmd.link_dylib_by_name("omptarget", false, true);
+            cmd.link_dylib_by_name("omp", false, true);
+        }
         cmd.link_args(["-z", "nostart-stop-gc"]);
         cmd.link_arg("-rpath");
         cmd.link_arg(std::path::absolute(&*sess.target_tlib_path.dir).unwrap());
@@ -3788,7 +3799,10 @@ fn add_static_crate(
     bundled_lib_file_names: &FxIndexSet<Symbol>,
 ) {
     let src = &crate_info.used_crate_source[&cnum];
-    let cratepath = src.rlib.as_ref().unwrap();
+    let Some(cratepath) = src.rlib.as_ref() else {
+        let crate_name = crate_info.crate_name[&cnum];
+        sess.dcx().emit_fatal(diagnostics::LinkRlibError::NotFound { crate_name });
+    };
 
     let mut link_upstream =
         |path: &Path| cmd.link_staticlib_by_path(&rehome_lib_path(sess, path), false);

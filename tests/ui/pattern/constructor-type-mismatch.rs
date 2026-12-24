@@ -18,3 +18,6 @@ fn main() {
         //~^ ERROR expected tuple struct or tuple variant, found unit struct `S`
     }
 }
+
+//@ reference: patterns.path.intro
+//@ reference: patterns.tuple-struct.namespace

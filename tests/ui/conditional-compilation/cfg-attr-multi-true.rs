@@ -19,3 +19,6 @@ fn main() {
     MustUseDeprecated::new(); //~ warning: use of deprecated
     //~| warning: unused `MustUseDeprecated` that must be used
 }
+
+//@ reference: cfg.cfg_attr.attribute-list
+//@ reference: cfg.cfg_attr.behavior

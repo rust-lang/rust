@@ -329,7 +329,7 @@ impl<'a> DeclValidator<'a> {
             .fields()
             .iter()
             .filter_map(|(_, field)| {
-                to_lower_snake_case(&field.name.display_no_db(edition).to_smolstr()).map(
+                to_lower_snake_case(&field.name.display(self.db, edition).to_smolstr()).map(
                     |new_name| Replacement {
                         current_name: field.name.clone(),
                         suggested_text: new_name,
@@ -419,7 +419,7 @@ impl<'a> DeclValidator<'a> {
             .fields()
             .iter()
             .filter_map(|(_, field)| {
-                to_lower_snake_case(&field.name.display_no_db(edition).to_smolstr()).map(
+                to_lower_snake_case(&field.name.display(self.db, edition).to_smolstr()).map(
                     |new_name| Replacement {
                         current_name: field.name.clone(),
                         suggested_text: new_name,
@@ -580,7 +580,7 @@ impl<'a> DeclValidator<'a> {
             .fields()
             .iter()
             .filter_map(|(_, field)| {
-                to_lower_snake_case(&field.name.display_no_db(edition).to_smolstr()).map(
+                to_lower_snake_case(&field.name.display(self.db, edition).to_smolstr()).map(
                     |new_name| Replacement {
                         current_name: field.name.clone(),
                         suggested_text: new_name,

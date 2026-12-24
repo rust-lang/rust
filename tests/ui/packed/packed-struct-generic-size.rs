@@ -42,3 +42,6 @@ pub fn main() {
     check!(P4C<u8, u8>, 1, 3);
     check!(P4C<u16, u64>, 4, 12);
 }
+
+//@ reference: layout.repr.align-packed
+//@ reference: layout.repr.alignment.packed-fields

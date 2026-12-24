@@ -1,6 +1,8 @@
 error[E0308]: mismatched types
   --> $DIR/on-type-error-duplicate-attributes.rs:12:21
    |
+LL |     let k = K(42);
+LL |
 LL |     let _: S<i32> = k;
    |            ------   ^ expected `S<i32>`, found `K<{integer}>`
    |            |

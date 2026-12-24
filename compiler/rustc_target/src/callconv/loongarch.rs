@@ -1,5 +1,5 @@
 use rustc_abi::{
-    BackendRepr, CanonAbi, FieldsShape, HasDataLayout, Primitive, Reg, RegKind, Size,
+    BackendRepr, CanonAbi, FieldsShape, HasDataLayout, Primitive, Reg, RegKind, Signedness, Size,
     TyAbiInterface, TyAndLayout, Variants,
 };
 
@@ -404,7 +404,7 @@ fn extend_integer_width<Ty>(arg: &mut ArgAbi<'_, Ty>, xlen: u64) {
         && let PassMode::Direct(ref mut attrs) = arg.mode
     {
         // 32-bit integers are always sign-extended
-        attrs.ext(ArgExtension { is_signed: true, with_assumption: true });
+        attrs.ext(ArgExtension { signedness: Signedness::Signed, with_assumption: true });
         return;
     }
 

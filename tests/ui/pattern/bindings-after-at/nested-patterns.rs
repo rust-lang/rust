@@ -12,3 +12,5 @@ pub fn main() {
         A { b: ref _b, .. } => panic!(),
     }
 }
+
+//@ reference: patterns.ident.scrutinized

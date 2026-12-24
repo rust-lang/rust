@@ -60,3 +60,19 @@ int_module!(i16);
 
 //@ has show_const_contents/constant.ESCAPE.html //pre '= r#"<script>alert("ESCAPE");</script>"#;'
 pub const ESCAPE: &str = r#"<script>alert("ESCAPE");</script>"#;
+
+//@ has show_const_contents/constant.INCLUDE_STR.html \
+//     '//pre[@class="rust item-decl"]' '= "caf\u{e9}\n";'
+pub const INCLUDE_STR: &str = include_str!("auxiliary/include-const-short.txt");
+
+//@ has show_const_contents/constant.INCLUDE_BYTES_SHORT_UTF8.html \
+//     '//pre[@class="rust item-decl"]' '= b"caf\xc3\xa9\n";'
+pub const INCLUDE_BYTES_SHORT_UTF8: &[u8] = include_bytes!("auxiliary/include-const-short.txt");
+
+//@ has show_const_contents/constant.INCLUDE_BYTES_LONG_UTF8.html \
+//     '//pre[@class="rust item-decl"]' '= include_bytes!("auxiliary/include-const-long.txt");'
+pub const INCLUDE_BYTES_LONG_UTF8: &[u8] = include_bytes!("auxiliary/include-const-long.txt");
+
+//@ has show_const_contents/constant.INCLUDE_BYTES_INVALID_UTF8.html \
+//     '//pre[@class="rust item-decl"]' '= include_bytes!("auxiliary/include-const-invalid.bin");'
+pub const INCLUDE_BYTES_INVALID_UTF8: &[u8] = include_bytes!("auxiliary/include-const-invalid.bin");

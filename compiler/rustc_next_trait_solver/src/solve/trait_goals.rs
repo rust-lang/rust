@@ -4,6 +4,7 @@ use rustc_type_ir::data_structures::IndexSet;
 use rustc_type_ir::fast_reject::DeepRejectCtxt;
 use rustc_type_ir::inherent::*;
 use rustc_type_ir::lang_items::SolverTraitLangItem;
+use rustc_type_ir::predicates::Clause;
 use rustc_type_ir::solve::{
     AliasBoundKind, CandidatePreferenceMode, CanonicalResponse, ExternalConstraintsData,
     IsIdentity, MaybeInfo, NoSolutionOrRerunNonErased, OpaqueTypesJank,
@@ -21,6 +22,7 @@ use crate::solve::assembly::structural_traits::{self, AsyncCallableRelevantTypes
 use crate::solve::assembly::{
     self, AllowInferenceConstraints, AssembleCandidatesFrom, Candidate, FailedCandidateInfo,
 };
+use crate::solve::eval_ctxt::ForallBinderKind;
 use crate::solve::inspect::ProbeKind;
 use crate::solve::{
     BuiltinImplSource, CandidateSource, Certainty, EvalCtxt, Goal, GoalSource, MaybeCause,
@@ -142,7 +144,7 @@ where
     fn fast_reject_assumption(
         ecx: &mut EvalCtxt<'_, D>,
         goal: Goal<I, Self>,
-        assumption: I::Clause,
+        assumption: Clause<I>,
     ) -> Result<(), NoSolution> {
         if let Some(trait_clause) = assumption.as_trait_clause()
             && trait_clause.polarity() == goal.predicate.polarity
@@ -1123,7 +1125,11 @@ where
             )?;
 
             // The type must outlive the lifetime of the `dyn` we're unsizing into.
-            ecx.add_goal(GoalSource::Misc, goal.with(cx, ty::OutlivesClause(a_ty, b_region)))?;
+            // FIXME(#159654): Upcast the `OutlivesClause` directly once `Ty` is uplifted.
+            ecx.add_goal(
+                GoalSource::Misc,
+                goal.with(cx, ty::ClauseKind::TypeOutlives(ty::OutlivesClause(a_ty, b_region))),
+            )?;
             ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)
         })
     }
@@ -1170,6 +1176,7 @@ where
                     ecx.enter_forall_with_assumptions(
                         target_projection,
                         param_env,
+                        ForallBinderKind::Other,
                         |ecx, target_projection| {
                             let source_projection =
                                 ecx.instantiate_binder_with_infer(source_projection);
@@ -1198,6 +1205,7 @@ where
                         ecx.enter_forall_with_assumptions(
                             target_principal,
                             param_env,
+                            ForallBinderKind::Other,
                             |ecx, target_principal| {
                                 let source_principal =
                                     ecx.instantiate_binder_with_infer(source_principal);
@@ -1234,6 +1242,7 @@ where
                         ecx.enter_forall_with_assumptions(
                             target_projection,
                             param_env,
+                            ForallBinderKind::Other,
                             |ecx, target_projection| {
                                 let source_projection = ecx.instantiate_binder_with_infer(matching);
                                 ecx.eq(param_env, source_projection, target_projection)?;
@@ -1422,9 +1431,12 @@ where
         let self_ty = goal.predicate.self_ty();
         let check_impls = || {
             let mut disqualifying_impl = None;
-            self.cx().for_each_relevant_impl(goal.predicate.trait_ref, |impl_def_id| {
-                disqualifying_impl = Some(impl_def_id);
-            });
+            self.cx().for_each_impl_reject_via_simplified_self_ty(
+                goal.predicate.trait_ref,
+                |impl_def_id| {
+                    disqualifying_impl = Some(impl_def_id);
+                },
+            );
             if let Some(def_id) = disqualifying_impl {
                 trace!(?def_id, ?goal, "disqualified auto-trait implementation");
                 // No need to actually consider the candidate here,
@@ -1519,15 +1531,13 @@ where
             | ty::Never
             | ty::Tuple(_)
             | ty::Adt(_, _)
-            | ty::UnsafeBinder(_) => check_impls(),
+            | ty::UnsafeBinder(_)
+            | ty::View(_, _, _) => check_impls(),
             ty::Error(_) => None,
 
             ty::Infer(_) | ty::Alias(ty::IsRigid::No, _) | ty::Bound(_, _) => {
                 panic!("unexpected type `{self_ty:?}`")
             }
-
-            // FIXME(scrabsha)
-            ty::View(..) => unimplemented!(),
         }
     }
 
@@ -1545,9 +1555,11 @@ where
         ) -> Result<ty::Binder<I, Vec<I::Ty>>, NoSolution>,
     ) -> Result<Candidate<I>, NoSolutionOrRerunNonErased> {
         self.probe_trait_candidate(source).enter(|ecx| {
+            let self_ty = goal.predicate.self_ty();
             let goals = ecx.enter_forall_with_assumptions(
-                constituent_tys(ecx, goal.predicate.self_ty())?,
+                constituent_tys(ecx, self_ty)?,
                 goal.param_env,
+                ForallBinderKind::for_self_ty::<I>(self_ty),
                 |ecx, tys| {
                     tys.into_iter()
                         .map(|ty| {

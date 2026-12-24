@@ -187,6 +187,7 @@ LL |     let _: Hey<i32, bool> = Hey::B(false);
 error[E0308]: mismatched types
   --> $DIR/compatible-variants.rs:63:19
    |
+LL |     let bar = 1i32;
 LL |     let _ = Foo { bar };
    |                   ^^^ expected `Option<i32>`, found `i32`
    |

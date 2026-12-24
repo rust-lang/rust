@@ -7,7 +7,7 @@ pub(crate) mod autodiff;
 pub(crate) mod gpu_offload;
 
 use libc::{c_char, c_uint};
-use rustc_abi::{self as abi, Align, CanonAbi, Float, Size, WrappingRange};
+use rustc_abi::{self as abi, Align, CanonAbi, Float, Signedness, Size, WrappingRange};
 use rustc_attr_ir::UnrollAttr;
 use rustc_codegen_ssa::MemFlags;
 use rustc_codegen_ssa::common::{IntPredicate, RealPredicate, SynchronizationScope};
@@ -639,10 +639,10 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
         lhs: Self::Value,
         rhs: Self::Value,
     ) -> (Self::Value, Self::Value) {
-        let (size, signed) = ty.int_size_and_signed(self.tcx);
+        let (size, signedness) = ty.int_size_and_signedness(self.tcx);
         let width = size.bits();
 
-        if !signed {
+        if signedness.is_unsigned() {
             match oop {
                 OverflowOp::Sub => {
                     // Emit sub and icmp instead of llvm.usub.with.overflow. LLVM considers these
@@ -668,8 +668,11 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
             OverflowOp::Sub => "sub",
             OverflowOp::Mul => "mul",
         };
-
-        let name = format!("llvm.{}{oop_str}.with.overflow", if signed { 's' } else { 'u' });
+        let signedness_str = match signedness {
+            Signedness::Signed => 's',
+            Signedness::Unsigned => 'u',
+        };
+        let name = format!("llvm.{signedness_str}{oop_str}.with.overflow");
 
         let res = self.call_intrinsic(name, &[self.type_ix(width)], &[lhs, rhs]);
         (self.extract_value(res, 0), self.extract_value(res, 1))
@@ -1140,13 +1143,18 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
         unsafe { llvm::LLVMBuildBitCast(self.llbuilder(), val, dest_ty, UNNAMED) }
     }
 
-    fn intcast(&mut self, val: Value<'ll>, dest_ty: Type<'ll>, is_signed: bool) -> Value<'ll> {
+    fn intcast(
+        &mut self,
+        val: Value<'ll>,
+        dest_ty: Type<'ll>,
+        signedness: Signedness,
+    ) -> Value<'ll> {
         unsafe {
             llvm::LLVMBuildIntCast2(
                 self.llbuilder(),
                 val,
                 dest_ty,
-                is_signed.to_llvm_bool(),
+                signedness.is_signed().to_llvm_bool(),
                 UNNAMED,
             )
         }
@@ -1174,7 +1182,10 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
         rhs: Self::Value,
     ) -> Self::Value {
         let size = ty.primitive_size(self.tcx);
-        let name = if ty.is_signed() { "llvm.scmp" } else { "llvm.ucmp" };
+        let name = match ty.signedness() {
+            Signedness::Signed => "llvm.scmp",
+            Signedness::Unsigned => "llvm.ucmp",
+        };
 
         self.call_intrinsic(name, &[self.type_i8(), self.type_ix(size.bits())], &[lhs, rhs])
     }
@@ -1191,7 +1202,7 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
         tt: Option<FncTree>,
     ) {
         assert!(!flags.contains(MemFlags::NONTEMPORAL), "non-temporal memcpy not supported");
-        let size = self.intcast(size, self.type_isize(), false);
+        let size = self.intcast(size, self.type_isize(), Signedness::Unsigned);
         let is_volatile = flags.contains(MemFlags::VOLATILE);
         let memcpy = unsafe {
             llvm::LLVMRustBuildMemCpy(
@@ -1225,7 +1236,7 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
         flags: MemFlags,
     ) {
         assert!(!flags.contains(MemFlags::NONTEMPORAL), "non-temporal memmove not supported");
-        let size = self.intcast(size, self.type_isize(), false);
+        let size = self.intcast(size, self.type_isize(), Signedness::Unsigned);
         let is_volatile = flags.contains(MemFlags::VOLATILE);
         unsafe {
             llvm::LLVMRustBuildMemMove(
@@ -1826,16 +1837,30 @@ impl<'a, 'll, 'tcx> Builder<'a, 'll, 'tcx> {
     pub(crate) fn vector_reduce_xor(&mut self, src: Value<'ll>) -> Value<'ll> {
         self.call_intrinsic("llvm.vector.reduce.xor", &[self.val_ty(src)], &[src])
     }
-    pub(crate) fn vector_reduce_min(&mut self, src: Value<'ll>, is_signed: bool) -> Value<'ll> {
+    pub(crate) fn vector_reduce_min(
+        &mut self,
+        src: Value<'ll>,
+        signedness: Signedness,
+    ) -> Value<'ll> {
         self.call_intrinsic(
-            if is_signed { "llvm.vector.reduce.smin" } else { "llvm.vector.reduce.umin" },
+            match signedness {
+                Signedness::Signed => "llvm.vector.reduce.smin",
+                Signedness::Unsigned => "llvm.vector.reduce.umin",
+            },
             &[self.val_ty(src)],
             &[src],
         )
     }
-    pub(crate) fn vector_reduce_max(&mut self, src: Value<'ll>, is_signed: bool) -> Value<'ll> {
+    pub(crate) fn vector_reduce_max(
+        &mut self,
+        src: Value<'ll>,
+        signedness: Signedness,
+    ) -> Value<'ll> {
         self.call_intrinsic(
-            if is_signed { "llvm.vector.reduce.smax" } else { "llvm.vector.reduce.umax" },
+            match signedness {
+                Signedness::Signed => "llvm.vector.reduce.smax",
+                Signedness::Unsigned => "llvm.vector.reduce.umax",
+            },
             &[self.val_ty(src)],
             &[src],
         )

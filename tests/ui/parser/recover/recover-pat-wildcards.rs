@@ -59,3 +59,5 @@ fn i() {
 }
 
 fn main() {}
+
+//@ reference: patterns.wildcard.syntax

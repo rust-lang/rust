@@ -83,3 +83,6 @@ pub fn main() {
         unreachable!();
     }
 }
+
+//@ reference: patterns.ident.move
+//@ reference: patterns.ident.scrutinized

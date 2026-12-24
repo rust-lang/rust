@@ -10,19 +10,19 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use rustc_ast::attr::AttrIdGenerator;
+use rustc_ast::comments::{Comment, CommentStyle};
 use rustc_ast::tokenstream::{Spacing, TokenStream, TokenTree};
-use rustc_ast::util::classify;
-use rustc_ast::util::comments::{Comment, CommentStyle};
 use rustc_ast::{
     self as ast, AttrArgs, AttrKind, BindingMode, BlockCheckMode, ByRef, DelimArgs, GenericArg,
     GenericBound, InlineAsmOperand, InlineAsmOptions, InlineAsmRegOrRegClass,
-    InlineAsmTemplatePiece, PatKind, RangeEnd, RangeSyntax, SelfKind, Term, attr, token as tk,
+    InlineAsmTemplatePiece, PatKind, RangeEnd, RangeSyntax, SelfKind, Term, attr, classify,
+    token as tk,
 };
 use rustc_span::edition::Edition;
 use rustc_span::source_map::SourceMap;
 use rustc_span::symbol::IdentPrinter;
 use rustc_span::{
-    BytePos, CharPos, DUMMY_SP, FileName, Ident, Pos, Span, Spanned, Symbol, kw, sym,
+    BytePos, CharPos, DUMMY_SP, Ident, Pos, SourceFile, Span, Spanned, Symbol, kw, sym,
 };
 
 use crate::pp::Breaks::{Consistent, Inconsistent};
@@ -100,10 +100,8 @@ fn split_block_comment_into_lines(text: &str, col: CharPos) -> Vec<String> {
     res
 }
 
-fn gather_comments(sm: &SourceMap, path: FileName, src: String) -> Vec<Comment> {
-    let sm = SourceMap::new(sm.path_mapping().clone());
-    let source_file = sm.new_source_file(path, src);
-    let text = Arc::clone(&(*source_file.src.as_ref().unwrap()));
+fn gather_comments(source_file: &SourceFile) -> Vec<Comment> {
+    let text = Arc::clone(source_file.src.as_ref().expect("source file should have source text"));
 
     let text: &str = text.as_str();
     let start_bpos = source_file.start_pos;
@@ -190,8 +188,8 @@ fn gather_comments(sm: &SourceMap, path: FileName, src: String) -> Vec<Comment> 
 }
 
 impl<'a> Comments<'a> {
-    pub fn new(sm: &'a SourceMap, filename: FileName, input: String) -> Comments<'a> {
-        let mut comments = gather_comments(sm, filename, input);
+    pub fn new(sm: &'a SourceMap, src_file: &SourceFile) -> Comments<'a> {
+        let mut comments = gather_comments(src_file);
         comments.reverse();
         Comments { sm, reversed_comments: comments }
     }
@@ -234,13 +232,12 @@ pub struct State<'a> {
 
 const INDENT_UNIT: isize = 4;
 
-/// Requires you to pass an input filename and reader so that
+/// Requires you to pass an input [`SourceFile`] so that
 /// it can scan the input text for comments to copy forward.
 pub fn print_crate<'a>(
     sm: &'a SourceMap,
     krate: &ast::Crate,
-    filename: FileName,
-    input: String,
+    src_file: &SourceFile,
     ann: &'a dyn PpAnn,
     is_expanded: bool,
     edition: Edition,
@@ -248,7 +245,7 @@ pub fn print_crate<'a>(
 ) -> String {
     let mut s = State {
         s: pp::Printer::new(),
-        comments: Some(Comments::new(sm, filename, input)),
+        comments: Some(Comments::new(sm, src_file)),
         ann,
         is_sdylib_interface: false,
     };
@@ -405,33 +402,6 @@ pub fn doc_comment_to_string(
             )
         }
     }
-}
-
-fn literal_to_string(lit: tk::Lit) -> String {
-    let tk::Lit { kind, symbol, suffix } = lit;
-    let mut out = match kind {
-        tk::Byte => format!("b'{symbol}'"),
-        tk::Char => format!("'{symbol}'"),
-        tk::Str => format!("\"{symbol}\""),
-        tk::StrRaw(n) => {
-            format!("r{delim}\"{string}\"{delim}", delim = "#".repeat(n as usize), string = symbol)
-        }
-        tk::ByteStr => format!("b\"{symbol}\""),
-        tk::ByteStrRaw(n) => {
-            format!("br{delim}\"{string}\"{delim}", delim = "#".repeat(n as usize), string = symbol)
-        }
-        tk::CStr => format!("c\"{symbol}\""),
-        tk::CStrRaw(n) => {
-            format!("cr{delim}\"{symbol}\"{delim}", delim = "#".repeat(n as usize))
-        }
-        tk::Integer | tk::Float | tk::Bool | tk::Err(_) => symbol.to_string(),
-    };
-
-    if let Some(suffix) = suffix {
-        out.push_str(suffix.as_str())
-    }
-
-    out
 }
 
 impl std::ops::Deref for State<'_> {
@@ -1070,7 +1040,7 @@ pub trait PrintState<'a>: std::ops::Deref<Target = pp::Printer> + std::ops::Dere
             tk::SingleQuote => "'".into(),
 
             /* Literals */
-            tk::Literal(lit) => literal_to_string(lit).into(),
+            tk::Literal(lit) => lit.to_string().into(),
 
             /* Name components */
             tk::Ident(name, kind) => {

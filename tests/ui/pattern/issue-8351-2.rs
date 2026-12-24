@@ -14,3 +14,5 @@ pub fn main() {
         _ => panic!(),
     }
 }
+
+//@ reference: patterns.struct.intro

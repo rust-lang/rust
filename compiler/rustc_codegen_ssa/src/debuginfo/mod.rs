@@ -1,4 +1,4 @@
-use rustc_abi::{Integer, Primitive, Size, TagEncoding, Variants};
+use rustc_abi::{Integer, Primitive, Signedness, Size, TagEncoding, Variants};
 use rustc_middle::ty::layout::{IntegerExt, PrimitiveExt, TyAndLayout};
 use rustc_middle::ty::{self, Ty, TyCtxt};
 use rustc_span::bug;
@@ -85,7 +85,7 @@ fn tag_base_type_opt<'tcx>(
                         tcx.data_layout.ptr_sized_integer()
                     }
                 }
-                .to_ty(tcx, false),
+                .to_ty(tcx, Signedness::Unsigned),
             )
         }
 

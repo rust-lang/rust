@@ -16,7 +16,7 @@ use crate::sys::fs::File;
 use crate::sys::fs::OpenOptions;
 use crate::sys::pipe::pipe;
 use crate::sys::process::env::{CommandEnv, CommandEnvs, CommandResolvedEnvs};
-use crate::sys::{FromInner, IntoInner, cvt_r};
+use crate::sys::{FromInner, IntoInner, cvt, cvt_r};
 use crate::{fmt, io, mem};
 
 mod cstring_array;
@@ -340,9 +340,12 @@ impl Command {
         &mut self.env
     }
 
-    pub fn capture_env(&mut self) -> Option<CStringArray> {
+    pub fn capture_env(&mut self) -> io::Result<Option<CStringArray>> {
         let maybe_env = self.env.capture_if_changed();
-        maybe_env.map(|env| construct_envp(env, &mut self.saw_nul))
+        match maybe_env {
+            Some(env) => Ok(Some(construct_envp(env)?)),
+            None => Ok(None),
+        }
     }
 
     #[allow(dead_code)]
@@ -381,7 +384,7 @@ fn os2c(s: &OsStr, saw_nul: &mut bool) -> CString {
     })
 }
 
-fn construct_envp(env: BTreeMap<OsString, OsString>, saw_nul: &mut bool) -> CStringArray {
+fn construct_envp(env: BTreeMap<OsString, OsString>) -> io::Result<CStringArray> {
     let mut result = CStringArray::with_capacity(env.len());
     for (mut k, v) in env {
         // Reserve additional space for '=' and null terminator
@@ -393,11 +396,14 @@ fn construct_envp(env: BTreeMap<OsString, OsString>, saw_nul: &mut bool) -> CStr
         if let Ok(item) = CString::new(k.into_vec()) {
             result.push(item);
         } else {
-            *saw_nul = true;
+            return Err(io::const_error!(
+                core::io::ErrorKind::InvalidInput,
+                "nul byte found in a provided environment key val pair",
+            ));
         }
     }
 
-    result
+    Ok(result)
 }
 
 impl Stdio {
@@ -710,4 +716,23 @@ pub fn getgid() -> u32 {
 
 pub fn getegid() -> u32 {
     unsafe { libc::getegid() as u32 }
+}
+
+pub fn getgroups() -> io::Result<Vec<u32>> {
+    loop {
+        let size = cvt(unsafe { libc::getgroups(0, crate::ptr::null_mut()) })?;
+        if size == 0 {
+            return Ok(Vec::new());
+        }
+
+        let mut groups = vec![0; size as usize];
+        match cvt(unsafe { libc::getgroups(size, groups.as_mut_ptr()) }) {
+            Ok(count) => {
+                groups.truncate(count as usize);
+                return Ok(groups.into_iter().map(|gid| gid as u32).collect());
+            }
+            Err(e) if e.raw_os_error() == Some(libc::EINVAL) => continue,
+            Err(e) => return Err(e),
+        }
+    }
 }

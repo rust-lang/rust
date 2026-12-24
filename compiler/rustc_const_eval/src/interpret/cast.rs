@@ -13,8 +13,8 @@ use tracing::trace;
 
 use super::util::ensure_monomorphic_enough;
 use super::{
-    FnVal, ImmTy, Immediate, InterpCx, Machine, OpTy, PlaceTy, err_inval, interp_ok, throw_ub,
-    throw_ub_format,
+    FnVal, ImmTy, Immediate, InterpCx, Machine, OpTy, PlaceTy, Provenance, err_inval, interp_ok,
+    throw_ub, throw_ub_format,
 };
 use crate::enter_trace_span;
 use crate::interpret::{Projectable, Writeable};
@@ -47,12 +47,21 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                     // We only need to check anything for wide pointers.
                     if matches!(src.layout.backend_repr, rustc_abi::BackendRepr::ScalarPair { .. })
                     {
+                        // This will check metadata validity.
                         self.deref_pointer(src)?;
                     }
                 }
                 ty::FnPtr { .. } => {
-                    let ptr = self.read_pointer(src)?;
-                    self.get_ptr_fn(ptr)?;
+                    // Function pointer validity: non-null, but otherwise anything goes.
+                    let ptr = self.read_scalar(src)?;
+                    if self.scalar_may_be_null(ptr)? {
+                        let maybe =
+                            !M::Provenance::OFFSET_IS_ADDR && matches!(ptr, Scalar::Ptr(..));
+                        throw_ub_format!(
+                            "encountered a {maybe}null function pointer",
+                            maybe = if maybe { "maybe-" } else { "" }
+                        );
+                    }
                 }
                 ty::Closure(_closure, args) => {
                     // Can only happen for non-capturing closures, which have nothing to validate.
@@ -331,7 +340,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         cast_ty: Ty<'tcx>,
     ) -> InterpResult<'tcx, Scalar<M::Provenance>> {
         // Let's make sure v is sign-extended *if* it has a signed type.
-        let signed = src_layout.backend_repr.is_signed(); // Also asserts that abi is `Scalar`.
+        let signedness = src_layout.backend_repr.signedness(); // Also asserts that abi is `Scalar`.
 
         // We go through the actual type of `src` to ensure the value is valid.
         let v = match src_layout.ty.kind() {
@@ -355,7 +364,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
             }
 
             // signed int -> float
-            ty::Float(fty) if signed => {
+            ty::Float(fty) if signedness.is_signed() => {
                 let v = v as i128;
                 match fty {
                     FloatTy::F16 => Scalar::from_f16(Half::from_i128(v).value),
@@ -472,7 +481,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 // our destination trait.
                 let vptr_entry_idx =
                     self.tcx.supertrait_vtable_slot((src_pointee_ty, dest_pointee_ty));
-                let vtable_entries = self.vtable_entries(data_a.principal(), ty);
+                let vtable_entries = self.vtable_entries(data_a.principal(), ty)?;
                 if let Some(entry_idx) = vptr_entry_idx {
                     let Some(&ty::VtblEntry::TraitVPtr(upcast_trait_ref)) =
                         vtable_entries.get(entry_idx)
@@ -496,11 +505,15 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                     // In this case codegen would keep using the old vtable. We don't want to do
                     // that as it has the wrong trait. The reason codegen can do this is that
                     // one vtable is a prefix of the other, so we double-check that.
-                    let vtable_entries_b = self.vtable_entries(data_b.principal(), ty);
+                    let vtable_entries_b = self.vtable_entries(data_b.principal(), ty)?;
                     assert!(&vtable_entries[..vtable_entries_b.len()] == vtable_entries_b);
                 };
 
                 // Get the destination trait vtable and return that.
+                //
+                // NOTE: we deliberately build a new vtable from data_b, rather than loading
+                // that vtable from data_a. Const eval keeps vtables abstract, and doesn't
+                // store them as actual bytes.
                 let new_vptr = self.get_vtable_ptr(ty, data_b)?;
                 self.write_immediate(Immediate::new_dyn_trait(old_data, new_vptr, self), dest)
             }

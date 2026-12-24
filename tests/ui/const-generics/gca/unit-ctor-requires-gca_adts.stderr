@@ -1,0 +1,20 @@
+error: complex const arguments must be placed inside of a `const` block
+  --> $DIR/unit-ctor-requires-gca_adts.rs:19:26
+   |
+LL |     let _: Struct<{ gca!(Unit) }>;
+   |                          ^^^^
+
+error: complex const arguments must be placed inside of a `const` block
+  --> $DIR/unit-ctor-requires-gca_adts.rs:21:26
+   |
+LL |     let _: Struct<{ gca!(Unit {}) }>;
+   |                          ^^^^^^^
+
+error: complex const arguments must be placed inside of a `const` block
+  --> $DIR/unit-ctor-requires-gca_adts.rs:24:24
+   |
+LL |     let _: Enum<{ gca!(E::A) }>;
+   |                        ^^^^
+
+error: aborting due to 3 previous errors
+

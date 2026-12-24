@@ -5,7 +5,7 @@
 // https://github.com/llvm/llvm-project/blob/8e780252a7284be45cf1ba224cabd884847e8e92/clang/lib/CodeGen/TargetInfo.cpp#L9311-L9773
 
 use rustc_abi::{
-    BackendRepr, CanonAbi, FieldsShape, HasDataLayout, Primitive, Reg, RegKind, Size,
+    BackendRepr, CanonAbi, FieldsShape, HasDataLayout, Primitive, Reg, RegKind, Signedness, Size,
     TyAbiInterface, TyAndLayout, Variants,
 };
 
@@ -409,7 +409,7 @@ fn extend_integer_width<Ty>(arg: &mut ArgAbi<'_, Ty>, xlen: u64) {
         && xlen > 32
         && let PassMode::Direct(ref mut attrs) = arg.mode
     {
-        attrs.ext(ArgExtension { is_signed: true, with_assumption: true });
+        attrs.ext(ArgExtension { signedness: Signedness::Signed, with_assumption: true });
         return;
     }
 

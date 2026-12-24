@@ -22,7 +22,7 @@ pub fn use_trivial_constructor(
                 let path = make::path_qualified(
                     path,
                     make::path_segment(make::name_ref(
-                        &variant.name(db).display_no_db(edition).to_smolstr(),
+                        &variant.name(db).display(db, edition).to_smolstr(),
                     )),
                 );
 
@@ -53,7 +53,7 @@ pub fn use_trivial_constructor_with_factory(
                 let path = make.path_qualified(
                     path,
                     make.path_segment(
-                        make.name_ref(&variant.name(db).display_no_db(edition).to_smolstr()),
+                        make.name_ref(&variant.name(db).display(db, edition).to_smolstr()),
                     ),
                 );
 

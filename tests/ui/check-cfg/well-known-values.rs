@@ -58,7 +58,19 @@
     //~^ WARN unexpected `cfg` condition value
     target_arch = "_UNEXPECTED_VALUE",
     //~^ WARN unexpected `cfg` condition value
+    target_c_char = "_UNEXPECTED_VALUE",
+    //~^ WARN unexpected `cfg` condition value
+    target_c_double = "_UNEXPECTED_VALUE",
+    //~^ WARN unexpected `cfg` condition value
+    target_c_float = "_UNEXPECTED_VALUE",
+    //~^ WARN unexpected `cfg` condition value
     target_c_int = "_UNEXPECTED_VALUE",
+    //~^ WARN unexpected `cfg` condition value
+    target_c_long = "_UNEXPECTED_VALUE",
+    //~^ WARN unexpected `cfg` condition value
+    target_c_longlong = "_UNEXPECTED_VALUE",
+    //~^ WARN unexpected `cfg` condition value
+    target_c_short = "_UNEXPECTED_VALUE",
     //~^ WARN unexpected `cfg` condition value
     target_endian = "_UNEXPECTED_VALUE",
     //~^ WARN unexpected `cfg` condition value

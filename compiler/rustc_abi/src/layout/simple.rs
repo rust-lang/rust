@@ -4,8 +4,8 @@ use rustc_hashes::Hash64;
 use rustc_index::{Idx, IndexVec};
 
 use crate::{
-    Align, BackendRepr, FieldsShape, HasDataLayout, LayoutData, Niche, Primitive, Scalar, Size,
-    Variants,
+    Align, BackendRepr, FieldsShape, HasDataLayout, LayoutData, Niche, Primitive, Scalar,
+    Signedness, Size, Variants,
 };
 
 /// "Simple" layout constructors that cannot fail.
@@ -63,8 +63,8 @@ impl<FieldIdx: Idx, VariantIdx: Idx> LayoutData<FieldIdx, VariantIdx> {
             .bytes()
             .wrapping_add(
                 match scalar.primitive() {
-                    Primitive::Int(_, true) => 1,
-                    Primitive::Int(_, false) => 2,
+                    Primitive::Int(_, Signedness::Signed) => 1,
+                    Primitive::Int(_, Signedness::Unsigned) => 2,
                     Primitive::Float(_) => 3,
                     Primitive::Pointer(_) => 4,
                     Primitive::Bool => 5,
@@ -165,10 +165,10 @@ impl<FieldIdx: Idx, VariantIdx: Idx> LayoutData<FieldIdx, VariantIdx> {
                 in_memory_order: layout.fields_in_memory_order.clone(),
             },
             variants: Variants::Single { index },
-            backend_repr: layout.backend_repr,
+            backend_repr: parent.backend_repr,
             largest_niche: layout.largest_niche,
             uninhabited: layout.uninhabited,
-            size: layout.size,
+            size: parent.size,
             align: parent.align,
             max_repr_align: parent.max_repr_align,
             unadjusted_abi_align: parent.unadjusted_abi_align,

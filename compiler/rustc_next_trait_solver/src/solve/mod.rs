@@ -23,6 +23,7 @@ mod trait_goals;
 use derive_where::derive_where;
 use rustc_type_ir::inherent::*;
 use rustc_type_ir::lang_items::SolverTraitLangItem;
+use rustc_type_ir::predicates::Predicate;
 pub use rustc_type_ir::solve::*;
 use rustc_type_ir::transmute::Condition;
 use rustc_type_ir::{self as ty, Const, Interner, Region, TraitClause, TypeVisitableExt, Upcast};
@@ -105,14 +106,18 @@ where
             // We drop region constraints in ambiguous response so there's no need to add them in
             // the ambiguous branch. Also this guarantees we don't have ty vars when destructuring
             // type outlives.
-            if self.cx().assumptions_on_binders() {
-                use rustc_type_ir::region_constraint::RegionConstraint;
+            if self.cx().assumptions_on_binders_any() {
+                use rustc_type_ir::region_constraint::{
+                    NoSpan, RegionConstraint, destructure_type_outlives,
+                };
 
-                let constraint = self.destructure_type_outlives(ty, lt);
-                self.register_solver_region_constraint(
-                    RegionConstraint::new_from_or(constraint),
-                    VisibleForLeakCheck::No,
-                );
+                let constraint = RegionConstraint::new_from_or(destructure_type_outlives(
+                    self.cx(),
+                    ty,
+                    lt,
+                    NoSpan,
+                ));
+                self.register_solver_region_constraint(constraint, VisibleForLeakCheck::No);
             } else {
                 self.register_ty_outlives(ty, lt);
             }
@@ -128,7 +133,7 @@ where
     ) -> QueryResultOrRerunNonErased<I> {
         let ty::OutlivesClause(a, b) = goal.predicate;
 
-        if self.cx().assumptions_on_binders() {
+        if self.cx().assumptions_on_binders_any() {
             use rustc_type_ir::region_constraint::{
                 LeafRegionConstraint, NoSpan, RegionConstraint,
             };
@@ -436,7 +441,7 @@ pub struct GoalEvaluation<I: Interner> {
     /// `Vec<?y>: Trait`. If this goal is still ambiguous and we later resolve `?y` to `u32`,
     /// then reevaluating this goal now only needs to resolve `?y` while it would otherwise
     /// have to resolve both `?x` and `?y`,
-    pub goal: Goal<I, I::Predicate>,
+    pub goal: Goal<I, Predicate<I>>,
     pub certainty: Certainty,
     pub has_changed: HasChanged,
     /// If the [`Certainty`] was `Maybe`, then keep track of whether the goal has changed
@@ -450,7 +455,7 @@ pub fn flatten_answer_tree<I: Interner>(
     interner: I,
     predicate: TraitClause<I>,
     cond: Condition<Region<I>, I::Ty>,
-) -> ThinVec<I::Predicate> {
+) -> ThinVec<Predicate<I>> {
     match cond {
         // FIXME(bryangarza): Add separate `IfAny` case, instead of treating as `IfAll`
         // Not possible until the trait solver supports disjunctions of obligations

@@ -1,5 +1,5 @@
 error[E0565]: malformed `cfg` attribute input
-  --> $DIR/cfg-path-error.rs:6:3
+  --> $DIR/cfg-path-error.rs:5:3
    |
 LL | #[cfg(any(foo, foo::bar))]
    |   ^^^^^^^^^^^^^--------^^
@@ -14,7 +14,7 @@ LL + #[cfg(predicate)]
    |
 
 error[E0565]: malformed `cfg` attribute input
-  --> $DIR/cfg-path-error.rs:12:3
+  --> $DIR/cfg-path-error.rs:11:3
    |
 LL | #[cfg(any(foo::bar, foo))]
    |   ^^^^^^^^--------^^^^^^^
@@ -29,7 +29,7 @@ LL + #[cfg(predicate)]
    |
 
 error[E0565]: malformed `cfg` attribute input
-  --> $DIR/cfg-path-error.rs:18:3
+  --> $DIR/cfg-path-error.rs:17:3
    |
 LL | #[cfg(all(foo, foo::bar))]
    |   ^^^^^^^^^^^^^--------^^
@@ -44,7 +44,7 @@ LL + #[cfg(predicate)]
    |
 
 error[E0565]: malformed `cfg` attribute input
-  --> $DIR/cfg-path-error.rs:24:3
+  --> $DIR/cfg-path-error.rs:23:3
    |
 LL | #[cfg(all(foo::bar, foo))]
    |   ^^^^^^^^--------^^^^^^^

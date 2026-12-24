@@ -34,3 +34,5 @@ macro_rules! m {
 }
 
 m!((7)..(7));
+
+//@ reference: patterns.range.bound

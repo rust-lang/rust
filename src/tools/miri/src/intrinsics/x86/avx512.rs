@@ -19,13 +19,19 @@ pub(super) trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let unprefixed_name = link_name.as_str().strip_prefix("llvm.x86.avx512.").unwrap();
 
         match unprefixed_name {
-            // Used by _mm512_{sllv,srlv}_epi64.
-            "psllv.q.512" | "psrlv.q.512" => {
-                ecx.expect_target_feature_for_intrinsic(link_name, "avx512f")?;
+            // Used by _mm512_{sll,srl,sra}v_epi{16, 32, 64} and _mm{,256}_srav_epi64.
+            "psllv.w.512" | "psrlv.w.512" | "psrav.w.512" | "psllv.d.512" | "psrlv.d.512"
+            | "psrav.d.512" | "psllv.q.512" | "psrlv.q.512" | "psrav.q.512" | "psrav.q.128"
+            | "psrav.q.256" => {
+                let target =
+                    if unprefixed_name.ends_with("w.512") { "avx512bw" } else { "avx512f" };
+                ecx.expect_target_feature_for_intrinsic(link_name, target)?;
+
                 let [left, right] = ecx.check_shim_sig_llvm_intrinsic(link_name, args)?;
-                let which = match unprefixed_name {
-                    "psllv.q.512" => ShiftOp::Left,
-                    "psrlv.q.512" => ShiftOp::RightLogic,
+                let which = match unprefixed_name.split_at(4).0 {
+                    "psll" => ShiftOp::Left,
+                    "psrl" => ShiftOp::RightLogic,
+                    "psra" => ShiftOp::RightArith,
                     _ => unreachable!(),
                 };
                 shift_simd_by_simd(ecx, left, right, which, dest)?;

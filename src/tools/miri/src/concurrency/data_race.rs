@@ -857,7 +857,7 @@ pub trait EvalContextExt<'tcx>: MiriInterpCxExt<'tcx> {
                 place.ptr().addr(),
                 place.layout.size,
                 atomic_op,
-                place.layout.backend_repr.is_signed(),
+                place.layout.backend_repr.signedness(),
                 ord,
                 rhs.to_scalar(),
                 old.to_scalar(),
@@ -1446,9 +1446,8 @@ trait EvalContextPrivExt<'tcx>: MiriInterpCxExt<'tcx> {
         // <https://github.com/rust-lang/miri/pull/2464#discussion_r939636130> for details.
         // We avoid `get_ptr_alloc` since we do *not* want to run the access hooks -- the actual
         // access will happen later.
-        let (alloc_id, _offset, _prov) = ecx
-            .ptr_try_get_alloc_id(place.ptr())
-            .expect("there are no zero-sized atomic accesses");
+        let (alloc_id, _offset, _prov) =
+            ecx.ptr_try_get_alloc_id(place.ptr()).expect("there are no zero-sized atomic accesses");
         if ecx.get_alloc_mutability(alloc_id)? == Mutability::Not {
             // See if this is fine.
             match access_type {

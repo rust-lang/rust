@@ -37,7 +37,7 @@ pub use zk::*;
 
 use crate::arch::asm;
 
-/// Generates the `PAUSE` instruction
+/// Generates the `PAUSE` instruction.
 ///
 /// The PAUSE instruction is a HINT that indicates the current hart's rate of instruction retirement
 /// should be temporarily reduced or paused. The duration of its effect must be bounded and may be zero.
@@ -57,7 +57,7 @@ pub fn pause() {
     }
 }
 
-/// Generates the `NOP` instruction
+/// Generates the `NOP` instruction.
 ///
 /// The NOP instruction does not change any architecturally visible state, except for
 /// advancing the `pc` and incrementing any applicable performance counters.
@@ -69,7 +69,7 @@ pub fn nop() {
     }
 }
 
-/// Generates the `WFI` instruction
+/// Generates the `WFI` instruction.
 ///
 /// The WFI instruction provides a hint to the implementation that the current hart can be stalled
 /// until an interrupt might need servicing. This instruction is a hint,
@@ -80,7 +80,7 @@ pub unsafe fn wfi() {
     asm!("wfi", options(nomem, nostack, preserves_flags));
 }
 
-/// Generates the `FENCE.I` instruction
+/// Generates the `FENCE.I` instruction.
 ///
 /// A FENCE.I instruction ensures that a subsequent instruction fetch on a RISC-V hart will see
 /// any previous data stores already visible to the same RISC-V hart.
@@ -93,7 +93,7 @@ pub unsafe fn fence_i() {
     asm!("fence.i", options(nostack, preserves_flags));
 }
 
-/// Supervisor memory management fence for given virtual address and address space
+/// Supervisor memory management fence for given virtual address and address space.
 ///
 /// The fence orders only reads and writes made to leaf page table entries corresponding to
 /// the virtual address in parameter `vaddr`, for the address space identified by integer parameter
@@ -107,7 +107,7 @@ pub unsafe fn sfence_vma(vaddr: usize, asid: usize) {
     asm!("sfence.vma {}, {}", in(reg) vaddr, in(reg) asid, options(nostack, preserves_flags));
 }
 
-/// Supervisor memory management fence for given virtual address
+/// Supervisor memory management fence for given virtual address.
 ///
 /// The fence orders only reads and writes made to leaf page table entries corresponding to
 /// the virtual address in parameter `vaddr`, for all address spaces.
@@ -119,7 +119,7 @@ pub unsafe fn sfence_vma_vaddr(vaddr: usize) {
     asm!("sfence.vma {}, x0", in(reg) vaddr, options(nostack, preserves_flags));
 }
 
-/// Supervisor memory management fence for given address space
+/// Supervisor memory management fence for given address space.
 ///
 /// The fence orders all reads and writes made to any level of the page tables,
 /// but only for the address space identified by integer parameter `asid`.
@@ -133,7 +133,7 @@ pub unsafe fn sfence_vma_asid(asid: usize) {
     asm!("sfence.vma x0, {}", in(reg) asid, options(nostack, preserves_flags));
 }
 
-/// Supervisor memory management fence for all address spaces and virtual addresses
+/// Supervisor memory management fence for all address spaces and virtual addresses.
 ///
 /// The fence orders all reads and writes made to any level of the page
 /// tables, for all address spaces. The fence also invalidates all address-translation cache entries,
@@ -144,7 +144,7 @@ pub unsafe fn sfence_vma_all() {
     asm!("sfence.vma", options(nostack, preserves_flags));
 }
 
-/// Invalidate supervisor translation cache for given virtual address and address space
+/// Invalidates supervisor translation cache for given virtual address and address space.
 ///
 /// This instruction invalidates any address-translation cache entries that an
 /// `SFENCE.VMA` instruction with the same values of `vaddr` and `asid` would invalidate.
@@ -160,7 +160,7 @@ pub unsafe fn sinval_vma(vaddr: usize, asid: usize) {
     );
 }
 
-/// Invalidate supervisor translation cache for given virtual address
+/// Invalidates supervisor translation cache for given virtual address.
 ///
 /// This instruction invalidates any address-translation cache entries that an
 /// `SFENCE.VMA` instruction with the same values of `vaddr` and `asid` would invalidate.
@@ -174,7 +174,7 @@ pub unsafe fn sinval_vma_vaddr(vaddr: usize) {
     );
 }
 
-/// Invalidate supervisor translation cache for given address space
+/// Invalidates supervisor translation cache for given address space.
 ///
 /// This instruction invalidates any address-translation cache entries that an
 /// `SFENCE.VMA` instruction with the same values of `vaddr` and `asid` would invalidate.
@@ -188,7 +188,7 @@ pub unsafe fn sinval_vma_asid(asid: usize) {
     );
 }
 
-/// Invalidate supervisor translation cache for all address spaces and virtual addresses
+/// Invalidates supervisor translation cache for all address spaces and virtual addresses.
 ///
 /// This instruction invalidates any address-translation cache entries that an
 /// `SFENCE.VMA` instruction with the same values of `vaddr` and `asid` would invalidate.
@@ -201,7 +201,7 @@ pub unsafe fn sinval_vma_all() {
     );
 }
 
-/// Generates the `SFENCE.W.INVAL` instruction
+/// Generates the `SFENCE.W.INVAL` instruction.
 ///
 /// This instruction guarantees that any previous stores already visible to the current RISC-V hart
 /// are ordered before subsequent `SINVAL.VMA` instructions executed by the same hart.
@@ -215,7 +215,7 @@ pub unsafe fn sfence_w_inval() {
     );
 }
 
-/// Generates the `SFENCE.INVAL.IR` instruction
+/// Generates the `SFENCE.INVAL.IR` instruction.
 ///
 /// This instruction guarantees that any previous SINVAL.VMA instructions executed by the current hart
 /// are ordered before subsequent implicit references by that hart to the memory-management data structures.
@@ -229,7 +229,7 @@ pub unsafe fn sfence_inval_ir() {
     );
 }
 
-/// Loads virtual machine memory by signed byte integer
+/// Loads virtual machine memory by signed byte integer.
 ///
 /// This instruction performs an explicit memory access as though `V=1`;
 /// i.e., with the address translation and protection, and the endianness, that apply to memory
@@ -250,7 +250,7 @@ pub unsafe fn hlv_b(src: *const i8) -> i8 {
     value
 }
 
-/// Loads virtual machine memory by unsigned byte integer
+/// Loads virtual machine memory by unsigned byte integer.
 ///
 /// This instruction performs an explicit memory access as though `V=1`;
 /// i.e., with the address translation and protection, and the endianness, that apply to memory
@@ -271,7 +271,7 @@ pub unsafe fn hlv_bu(src: *const u8) -> u8 {
     value
 }
 
-/// Loads virtual machine memory by signed half integer
+/// Loads virtual machine memory by signed half integer.
 ///
 /// This instruction performs an explicit memory access as though `V=1`;
 /// i.e., with the address translation and protection, and the endianness, that apply to memory
@@ -292,7 +292,7 @@ pub unsafe fn hlv_h(src: *const i16) -> i16 {
     value
 }
 
-/// Loads virtual machine memory by unsigned half integer
+/// Loads virtual machine memory by unsigned half integer.
 ///
 /// This instruction performs an explicit memory access as though `V=1`;
 /// i.e., with the address translation and protection, and the endianness, that apply to memory
@@ -313,7 +313,7 @@ pub unsafe fn hlv_hu(src: *const u16) -> u16 {
     value
 }
 
-/// Accesses virtual machine instruction by unsigned half integer
+/// Accesses virtual machine instruction by unsigned half integer.
 ///
 /// This instruction performs an explicit memory access as though `V=1`;
 /// the memory being read must be executable in both stages of address translation,
@@ -334,7 +334,7 @@ pub unsafe fn hlvx_hu(src: *const u16) -> u16 {
     insn
 }
 
-/// Loads virtual machine memory by signed word integer
+/// Loads virtual machine memory by signed word integer.
 ///
 /// This instruction performs an explicit memory access as though `V=1`;
 /// i.e., with the address translation and protection, and the endianness, that apply to memory
@@ -355,7 +355,7 @@ pub unsafe fn hlv_w(src: *const i32) -> i32 {
     value
 }
 
-/// Accesses virtual machine instruction by unsigned word integer
+/// Accesses virtual machine instruction by unsigned word integer.
 ///
 /// This instruction performs an explicit memory access as though `V=1`;
 /// the memory being read must be executable in both stages of address translation,
@@ -376,7 +376,7 @@ pub unsafe fn hlvx_wu(src: *const u32) -> u32 {
     insn
 }
 
-/// Stores virtual machine memory by byte integer
+/// Stores virtual machine memory by byte integer.
 ///
 /// This instruction performs an explicit memory access as though `V=1`;
 /// i.e., with the address translation and protection, and the endianness, that apply to memory
@@ -395,7 +395,7 @@ pub unsafe fn hsv_b(dst: *mut i8, src: i8) {
     );
 }
 
-/// Stores virtual machine memory by half integer
+/// Stores virtual machine memory by half integer.
 ///
 /// This instruction performs an explicit memory access as though `V=1`;
 /// i.e., with the address translation and protection, and the endianness, that apply to memory
@@ -414,7 +414,7 @@ pub unsafe fn hsv_h(dst: *mut i16, src: i16) {
     );
 }
 
-/// Stores virtual machine memory by word integer
+/// Stores virtual machine memory by word integer.
 ///
 /// This instruction performs an explicit memory access as though `V=1`;
 /// i.e., with the address translation and protection, and the endianness, that apply to memory
@@ -433,7 +433,7 @@ pub unsafe fn hsv_w(dst: *mut i32, src: i32) {
     );
 }
 
-/// Hypervisor memory management fence for given guest virtual address and guest address space
+/// Hypervisor memory management fence for given guest virtual address and guest address space.
 ///
 /// Guarantees that any previous stores already visible to the current hart are ordered before all
 /// implicit reads by that hart done for VS-stage address translation for instructions that:
@@ -453,7 +453,7 @@ pub unsafe fn hfence_vvma(vaddr: usize, asid: usize) {
     );
 }
 
-/// Hypervisor memory management fence for given guest virtual address
+/// Hypervisor memory management fence for given guest virtual address.
 ///
 /// Guarantees that any previous stores already visible to the current hart are ordered before all
 /// implicit reads by that hart done for VS-stage address translation for instructions that:
@@ -471,7 +471,7 @@ pub unsafe fn hfence_vvma_vaddr(vaddr: usize) {
     );
 }
 
-/// Hypervisor memory management fence for given guest address space
+/// Hypervisor memory management fence for given guest address space.
 ///
 /// Guarantees that any previous stores already visible to the current hart are ordered before all
 /// implicit reads by that hart done for VS-stage address translation for instructions that:
@@ -489,7 +489,7 @@ pub unsafe fn hfence_vvma_asid(asid: usize) {
     );
 }
 
-/// Hypervisor memory management fence for all guest address spaces and guest virtual addresses
+/// Hypervisor memory management fence for all guest address spaces and guest virtual addresses.
 ///
 /// Guarantees that any previous stores already visible to the current hart are ordered before all
 /// implicit reads by that hart done for VS-stage address translation for instructions that:
@@ -506,7 +506,7 @@ pub unsafe fn hfence_vvma_all() {
     );
 }
 
-/// Hypervisor memory management fence for guest physical address and virtual machine
+/// Hypervisor memory management fence for guest physical address and virtual machine.
 ///
 /// Guarantees that any previous stores already visible to the current hart are ordered before all implicit reads
 /// by that hart done for G-stage address translation for instructions that follow the HFENCE.GVMA.
@@ -525,7 +525,7 @@ pub unsafe fn hfence_gvma(gaddr: usize, vmid: usize) {
     );
 }
 
-/// Hypervisor memory management fence for guest physical address
+/// Hypervisor memory management fence for guest physical address.
 ///
 /// Guarantees that any previous stores already visible to the current hart are ordered before all implicit reads
 /// by that hart done for G-stage address translation for instructions that follow the HFENCE.GVMA.
@@ -541,7 +541,7 @@ pub unsafe fn hfence_gvma_gaddr(gaddr: usize) {
     );
 }
 
-/// Hypervisor memory management fence for given virtual machine
+/// Hypervisor memory management fence for given virtual machine.
 ///
 /// Guarantees that any previous stores already visible to the current hart are ordered before all implicit reads
 /// by that hart done for G-stage address translation for instructions that follow the HFENCE.GVMA.
@@ -557,7 +557,7 @@ pub unsafe fn hfence_gvma_vmid(vmid: usize) {
     );
 }
 
-/// Hypervisor memory management fence for all virtual machines and guest physical addresses
+/// Hypervisor memory management fence for all virtual machines and guest physical addresses.
 ///
 /// Guarantees that any previous stores already visible to the current hart are ordered before all implicit reads
 /// by that hart done for G-stage address translation for instructions that follow the HFENCE.GVMA.
@@ -572,7 +572,7 @@ pub unsafe fn hfence_gvma_all() {
     );
 }
 
-/// Invalidate hypervisor translation cache for given guest virtual address and guest address space
+/// Invalidate hypervisor translation cache for given guest virtual address and guest address space.
 ///
 /// This instruction invalidates any address-translation cache entries that an
 /// `HFENCE.VVMA` instruction with the same values of `vaddr` and `asid` would invalidate.
@@ -590,7 +590,7 @@ pub unsafe fn hinval_vvma(vaddr: usize, asid: usize) {
     );
 }
 
-/// Invalidate hypervisor translation cache for given guest virtual address
+/// Invalidate hypervisor translation cache for given guest virtual address.
 ///
 /// This instruction invalidates any address-translation cache entries that an
 /// `HFENCE.VVMA` instruction with the same values of `vaddr` and `asid` would invalidate.
@@ -606,7 +606,7 @@ pub unsafe fn hinval_vvma_vaddr(vaddr: usize) {
     );
 }
 
-/// Invalidate hypervisor translation cache for given guest address space
+/// Invalidate hypervisor translation cache for given guest address space.
 ///
 /// This instruction invalidates any address-translation cache entries that an
 /// `HFENCE.VVMA` instruction with the same values of `vaddr` and `asid` would invalidate.
@@ -622,7 +622,7 @@ pub unsafe fn hinval_vvma_asid(asid: usize) {
     );
 }
 
-/// Invalidate hypervisor translation cache for all guest address spaces and guest virtual addresses
+/// Invalidate hypervisor translation cache for all guest address spaces and guest virtual addresses.
 ///
 /// This instruction invalidates any address-translation cache entries that an
 /// `HFENCE.VVMA` instruction with the same values of `vaddr` and `asid` would invalidate.
@@ -637,7 +637,7 @@ pub unsafe fn hinval_vvma_all() {
     );
 }
 
-/// Invalidate hypervisor translation cache for guest physical address and virtual machine
+/// Invalidate hypervisor translation cache for guest physical address and virtual machine.
 ///
 /// This instruction invalidates any address-translation cache entries that an
 /// `HFENCE.GVMA` instruction with the same values of `gaddr` and `vmid` would invalidate.
@@ -656,7 +656,7 @@ pub unsafe fn hinval_gvma(gaddr: usize, vmid: usize) {
     );
 }
 
-/// Invalidate hypervisor translation cache for guest physical address
+/// Invalidate hypervisor translation cache for guest physical address.
 ///
 /// This instruction invalidates any address-translation cache entries that an
 /// `HFENCE.GVMA` instruction with the same values of `gaddr` and `vmid` would invalidate.
@@ -672,7 +672,7 @@ pub unsafe fn hinval_gvma_gaddr(gaddr: usize) {
     );
 }
 
-/// Invalidate hypervisor translation cache for given virtual machine
+/// Invalidate hypervisor translation cache for given virtual machine.
 ///
 /// This instruction invalidates any address-translation cache entries that an
 /// `HFENCE.GVMA` instruction with the same values of `gaddr` and `vmid` would invalidate.
@@ -688,7 +688,7 @@ pub unsafe fn hinval_gvma_vmid(vmid: usize) {
     );
 }
 
-/// Invalidate hypervisor translation cache for all virtual machines and guest physical addresses
+/// Invalidate hypervisor translation cache for all virtual machines and guest physical addresses.
 ///
 /// This instruction invalidates any address-translation cache entries that an
 /// `HFENCE.GVMA` instruction with the same values of `gaddr` and `vmid` would invalidate.
@@ -703,7 +703,7 @@ pub unsafe fn hinval_gvma_all() {
     );
 }
 
-/// Reads the floating-point rounding mode register `frm`
+/// Reads the floating-point rounding mode register `frm`.
 ///
 /// According to "F" Standard Extension for Single-Precision Floating-Point, Version 2.2,
 /// the rounding mode field is defined as listed in the table below:

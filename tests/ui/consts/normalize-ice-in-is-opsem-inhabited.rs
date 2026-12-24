@@ -17,4 +17,21 @@ struct A2<T>(&'static S2<T>);
 
 const C2: &Result<A2<()>, ()> = &Err(());
 
+mod issue_167500 {
+    trait Tr {
+        type Out;
+    }
+
+    impl<X> Tr for fn(X) {
+        type Out = X;
+    }
+
+    struct S2<T: Tr>(&'static (), [T; panic!()]);
+    //~^ERROR: evaluation panicked
+    struct A2<T>(&'static S2<T>);
+    //~^ ERROR the trait bound `T: issue_167500::Tr` is not satisfied
+
+    const C2: &Result<A2<()>, ()> = &Err(());
+}
+
 fn main() {}

@@ -48,7 +48,7 @@ fn check_dyn_compatibility(
                 if let hir_def::ModuleDefId::TraitId(trait_id) = def {
                     let name = TraitSignature::of(&db, trait_id)
                         .name
-                        .display_no_db(file_id.edition(&db))
+                        .display(&db, file_id.edition(&db))
                         .to_smolstr();
                     Some((trait_id, name))
                 } else {

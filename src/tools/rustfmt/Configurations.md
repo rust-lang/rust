@@ -2293,20 +2293,16 @@ Reorder impl items. `type` and `const` are put first, then macros and methods.
 ```rust
 struct Dummy;
 
-impl Iterator for Dummy {
-    fn next(&mut self) -> Option<Self::Item> {
+impl Example for Dummy {
+    fn bar(&mut self) -> Option<Self::Foo> {
         None
     }
 
-    type Item = i32;
-}
+    foo!();
 
-impl Iterator for Dummy {
-    type Item = i32;
+    const BAR: u32 = 1;
 
-    fn next(&mut self) -> Option<Self::Item> {
-        None
-    }
+    type Foo = i32;
 }
 ```
 
@@ -2315,10 +2311,14 @@ impl Iterator for Dummy {
 ```rust
 struct Dummy;
 
-impl Iterator for Dummy {
-    type Item = i32;
+impl Example for Dummy {
+    type Foo = i32;
 
-    fn next(&mut self) -> Option<Self::Item> {
+    const BAR: u32 = 1;
+
+    foo!();
+
+    fn bar(&mut self) -> Option<Self::Foo> {
         None
     }
 }

@@ -14,7 +14,6 @@ use ::std::prelude::rust_2015::*;
 
 use std::autodiff::autodiff_reverse;
 
-#[rustc_autodiff]
 pub fn f1(x: &[f64], y: f64) -> f64 {
 
     // Not the most interesting derivative, but who are we to judge
@@ -31,11 +30,9 @@ pub fn df1(x: &[f64], dx_0: &mut [f64], y: f64, dret: f64) -> f64 {
     ::core::intrinsics::autodiff(f1 as fn(_: &[f64], _: f64) -> f64, df1,
         (x, dx_0, y, dret))
 }
-#[rustc_autodiff]
 pub fn f2() {}
 #[rustc_autodiff(Reverse, 1, None)]
 pub fn df2() { ::core::intrinsics::autodiff(f2 as fn(), df2, ()) }
-#[rustc_autodiff]
 pub fn f3(x: &[f64], y: f64) -> f64 {
     ::core::panicking::unimplemented_default_msg()
 }
@@ -46,13 +43,11 @@ pub fn df3(x: &[f64], dx_0: &mut [f64], y: f64, dret: f64) -> f64 {
 }
 enum Foo { Reverse, }
 use Foo::Reverse;
-#[rustc_autodiff]
 pub fn f4(x: f32) { ::core::panicking::unimplemented_default_msg() }
 #[rustc_autodiff(Reverse, 1, Const, None)]
 pub fn df4(x: f32) {
     ::core::intrinsics::autodiff(f4 as fn(_: f32), df4, (x,))
 }
-#[rustc_autodiff]
 pub fn f5(x: *const f32, y: &f32) {
     ::core::panicking::unimplemented_default_msg()
 }

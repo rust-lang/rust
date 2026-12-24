@@ -592,7 +592,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             && adt_def.non_enum_variant().ctor_kind() == Some(CtorKind::Fn)
         {
             let def_path = tcx.def_path_str(adt_def.did());
-            err.span_suggestion(
+            err.span_suggestion_verbose(
                 sugg_span,
                 format!("to construct a value of type `{}`, use the explicit path", def_path),
                 def_path,
@@ -932,7 +932,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         if item_ident.name == sym::count && self.is_slice_ty(rcvr_ty, span) {
             let msg = "consider using `len` instead";
             if let SelfSource::MethodCall(_expr) = source {
-                err.span_suggestion_short(span, msg, "len", Applicability::MachineApplicable);
+                err.span_suggestion_label(span, msg, "len", Applicability::MachineApplicable);
             } else {
                 err.span_label(span, msg);
             }
@@ -958,7 +958,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 && !span.in_external_macro(tcx.sess.source_map())
             {
                 let call_expr = self.tcx.hir_expect_expr(self.tcx.parent_hir_id(rcvr_expr.hir_id));
-                err.span_suggestion(
+                err.span_suggestion_verbose(
                     rcvr_expr.span.shrink_to_hi().to(call_expr.span.shrink_to_hi()),
                     format!("consider removing the `.{}()` call", item_ident.name),
                     "",
@@ -2503,9 +2503,27 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     };
 
                     let note_span = if item.def_id.is_local() {
-                        Some(self.tcx.def_span(item.def_id))
+                        let assoc_span = self.tcx.def_span(item.def_id);
+                        let mut span: MultiSpan = assoc_span.into();
+                        let parent_span = self.tcx.def_span(self.tcx.parent(item.def_id));
+                        let impl_span = self.tcx.def_span(impl_did);
+                        if impl_span != parent_span {
+                            span.push_span_context(parent_span);
+                            span.push_span_label(
+                                impl_span,
+                                "the trait is implemented for the type here",
+                            );
+                            span.push_span_label(
+                                assoc_span,
+                                "the associated item is provided by the trait here",
+                            );
+                        } else {
+                            span.push_span_context(parent_span);
+                            span.push_span_context(impl_span);
+                        }
+                        Some(span)
                     } else if impl_did.is_local() {
-                        Some(self.tcx.def_span(impl_did))
+                        Some(self.tcx.def_span(impl_did).into())
                     } else {
                         None
                     };
@@ -2571,7 +2589,9 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 }
                 CandidateSource::Trait(trait_did) => {
                     let Some(item) = self.associated_value(trait_did, item_name) else { continue };
-                    let item_span = self.tcx.def_span(item.def_id);
+                    let mut item_span: MultiSpan = self.tcx.def_span(item.def_id).into();
+                    item_span.push_span_context(self.tcx.def_span(trait_did));
+
                     let idx = if sources.len() > 1 {
                         let msg = format!(
                             "candidate #{} is defined in the trait `{}`",
@@ -2886,7 +2906,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     err.multipart_suggestion(
                         format!(
                             "to call the {what} stored in `{item_name}`, \
-                            surround the field access with parentheses",
+                             surround the field access with parentheses",
                         ),
                         vec![
                             (expr_span.shrink_to_lo(), '('.to_string()),
@@ -2898,7 +2918,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     let call_expr = tcx.hir_expect_expr(tcx.parent_hir_id(expr.hir_id));
 
                     if let Some(span) = call_expr.span.trim_start(item_name.span) {
-                        err.span_suggestion(
+                        err.span_suggestion_verbose(
                             span,
                             "remove the arguments",
                             "",
@@ -3071,11 +3091,11 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     // If this is a floating point literal that ends with '.',
                     // get rid of it to stop this from becoming a member access.
                     let snippet = snippet.trim_suffix('.');
-                    err.span_suggestion(
+                    err.span_suggestion_verbose(
                         lit.span,
                         format!(
-                            "you must specify a concrete type for this numeric value, \
-                                         like `{concrete_type}`"
+                            "you must specify a concrete type for this numeric value, like \
+                             `{concrete_type}`"
                         ),
                         format!("{snippet}_{concrete_type}"),
                         Applicability::MaybeIncorrect,
@@ -3106,7 +3126,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                                 let type_span = ty
                                     .map(|ty| ty.span.with_lo(span.hi()))
                                     .unwrap_or(span.shrink_to_hi());
-                                err.span_suggestion(
+                                err.span_suggestion_verbose(
                                     // account for `let x: _ = 42;`
                                     //                   ^^^
                                     type_span,
@@ -3957,7 +3977,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         if let Some(span) =
             tcx.resolutions(()).confused_type_with_std_module.get(&ParentlessSpan::new(span))
         {
-            err.span_suggestion(
+            err.span_suggestion_verbose(
                 span.shrink_to_lo(),
                 "you are looking for the module in `std`, not the primitive type",
                 "std::",

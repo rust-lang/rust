@@ -1,4 +1,4 @@
-#![feature(gca_min_const_items, gca_macroless_args, adt_const_params)]
+#![feature(gca_min_const_items, gca_macroless_args, adt_const_params, gca_adts)]
 #![expect(incomplete_features)]
 use std::marker::ConstParamTy;
 

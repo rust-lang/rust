@@ -20,6 +20,8 @@ LL |     for node in graph.iter() {
 error[E0308]: mismatched types
   --> $DIR/issue-13853.rs:37:13
    |
+LL |     let graph = Vec::new();
+...
 LL |     iterate(graph);
    |     ------- ^^^^^ expected `&_`, found `Vec<Stuff>`
    |     |

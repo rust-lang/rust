@@ -3,6 +3,7 @@
 // have attributes).
 // Regression test for <https://github.com/rust-lang/rust/issues/158686>.
 
+//@ aux-build: all-item-types.rs
 //@ aux-build: glob-import.rs
 
 #![crate_name = "foo"]

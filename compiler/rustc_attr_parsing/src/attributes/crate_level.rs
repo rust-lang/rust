@@ -723,7 +723,7 @@ impl CombineAttributeParser for FeatureParser {
 
         if list.is_empty() {
             let attr_span = cx.attr_span;
-            cx.adcx().warn_empty_attribute(attr_span);
+            cx.adcx().warn_empty_attribute(attr_span, None);
         }
 
         let mut res = Vec::new();
@@ -768,7 +768,7 @@ fn parse_register_tool(
 
     if list.is_empty() {
         let attr_span = cx.attr_span;
-        cx.adcx().warn_empty_attribute(attr_span);
+        cx.adcx().warn_empty_attribute(attr_span, None);
     }
 
     for elem in list.mixed() {
@@ -892,7 +892,7 @@ impl AttributeParser for RegisterToolParser {
 
     const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[Allow(Target::Crate)]);
 
-    fn finalize(self, _cx: &FinalizeContext<'_, '_>) -> Option<AttributeKind> {
+    fn finalize(self, _cx: &mut FinalizeContext<'_, '_>) -> Option<AttributeKind> {
         if self.attr_tools.is_empty() && self.lint_tools.is_empty() {
             None
         } else {

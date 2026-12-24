@@ -123,6 +123,9 @@ impl<'cx, 'tcx> WritebackCx<'cx, 'tcx> {
             rustc_dump_user_args,
         };
 
+        // Pre-size the map from inference results to avoid reallocations during writeback.
+        wbcx.typeck_results.reserve_node_types_like(&fcx.typeck_results.borrow());
+
         // HACK: We specifically don't want the (opaque) error from tainting our
         // inference context. That'll prevent us from doing opaque type inference
         // later on in borrowck, which affects diagnostic spans pretty negatively.
@@ -1004,6 +1007,7 @@ impl<'cx, 'tcx> Resolver<'cx, 'tcx> {
                 universes,
             ) {
                 Ok((value, goals)) => {
+                    assert!(!value.has_non_rigid_aliases(), "unnormalized alias in writeback");
                     self.nested_goals.extend(goals);
                     value
                 }

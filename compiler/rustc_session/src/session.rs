@@ -85,7 +85,10 @@ pub trait DynLintStore: Any + DynSync + DynSend {
     /// Provides a way to access lint groups without depending on `rustc_lint`
     fn lint_groups_iter(&self) -> Box<dyn Iterator<Item = LintGroup> + '_>;
 
-    fn check_attribute_lint_name(
+    /// Checks the name of a lint for its existence, and whether it was
+    /// renamed or removed. This is used for both lint
+    /// names from attributes and those passed on the command line.
+    fn check_lint_name(
         &self,
         lint_name: LintName,
         lint_tools: &RegisteredTools,
@@ -1882,6 +1885,13 @@ fn validate_commandline_args_with_session_available(sess: &Session) {
                 need_explicit_cpu: sess.target.need_explicit_cpu,
             });
         }
+    }
+
+    let offload_flags = &sess.opts.unstable_opts.offload;
+    if offload_flags.contains(&config::Offload::LibOffload)
+        && !offload_flags.contains(&config::Offload::Host)
+    {
+        sess.dcx().emit_err(diagnostics::CannotUseLibOffloadWithoutHost);
     }
 }
 

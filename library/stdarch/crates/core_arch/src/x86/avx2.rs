@@ -735,7 +735,7 @@ pub const fn _mm256_cmpgt_epi8(a: __m256i, b: __m256i) -> __m256i {
     unsafe { transmute::<i8x32, _>(simd_gt(a.as_i8x32(), b.as_i8x32())) }
 }
 
-/// Sign-extend 16-bit integers to 32-bit integers.
+/// Sign-extends 16-bit integers to 32-bit integers.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_cvtepi16_epi32)
 #[inline]
@@ -747,7 +747,7 @@ pub const fn _mm256_cvtepi16_epi32(a: __m128i) -> __m256i {
     unsafe { transmute::<i32x8, _>(simd_cast(a.as_i16x8())) }
 }
 
-/// Sign-extend 16-bit integers to 64-bit integers.
+/// Sign-extends 16-bit integers to 64-bit integers.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_cvtepi16_epi64)
 #[inline]
@@ -763,7 +763,7 @@ pub const fn _mm256_cvtepi16_epi64(a: __m128i) -> __m256i {
     }
 }
 
-/// Sign-extend 32-bit integers to 64-bit integers.
+/// Sign-extends 32-bit integers to 64-bit integers.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_cvtepi32_epi64)
 #[inline]
@@ -775,7 +775,7 @@ pub const fn _mm256_cvtepi32_epi64(a: __m128i) -> __m256i {
     unsafe { transmute::<i64x4, _>(simd_cast(a.as_i32x4())) }
 }
 
-/// Sign-extend 8-bit integers to 16-bit integers.
+/// Sign-extends 8-bit integers to 16-bit integers.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_cvtepi8_epi16)
 #[inline]
@@ -787,7 +787,7 @@ pub const fn _mm256_cvtepi8_epi16(a: __m128i) -> __m256i {
     unsafe { transmute::<i16x16, _>(simd_cast(a.as_i8x16())) }
 }
 
-/// Sign-extend 8-bit integers to 32-bit integers.
+/// Sign-extends 8-bit integers to 32-bit integers.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_cvtepi8_epi32)
 #[inline]
@@ -803,7 +803,7 @@ pub const fn _mm256_cvtepi8_epi32(a: __m128i) -> __m256i {
     }
 }
 
-/// Sign-extend 8-bit integers to 64-bit integers.
+/// Sign-extends 8-bit integers to 64-bit integers.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_cvtepi8_epi64)
 #[inline]
@@ -819,7 +819,7 @@ pub const fn _mm256_cvtepi8_epi64(a: __m128i) -> __m256i {
     }
 }
 
-/// Zeroes extend packed unsigned 16-bit integers in `a` to packed 32-bit
+/// Zero-extends packed unsigned 16-bit integers in `a` to packed 32-bit
 /// integers, and stores the results in `dst`.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_cvtepu16_epi32)
@@ -832,7 +832,7 @@ pub const fn _mm256_cvtepu16_epi32(a: __m128i) -> __m256i {
     unsafe { transmute::<i32x8, _>(simd_cast(a.as_u16x8())) }
 }
 
-/// Zero-extend the lower four unsigned 16-bit integers in `a` to 64-bit
+/// Zero-extends the lower four unsigned 16-bit integers in `a` to 64-bit
 /// integers. The upper four elements of `a` are unused.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_cvtepu16_epi64)
@@ -849,7 +849,7 @@ pub const fn _mm256_cvtepu16_epi64(a: __m128i) -> __m256i {
     }
 }
 
-/// Zero-extend unsigned 32-bit integers in `a` to 64-bit integers.
+/// Zero-extends unsigned 32-bit integers in `a` to 64-bit integers.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_cvtepu32_epi64)
 #[inline]
@@ -861,7 +861,7 @@ pub const fn _mm256_cvtepu32_epi64(a: __m128i) -> __m256i {
     unsafe { transmute::<i64x4, _>(simd_cast(a.as_u32x4())) }
 }
 
-/// Zero-extend unsigned 8-bit integers in `a` to 16-bit integers.
+/// Zero-extends unsigned 8-bit integers in `a` to 16-bit integers.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_cvtepu8_epi16)
 #[inline]
@@ -873,7 +873,7 @@ pub const fn _mm256_cvtepu8_epi16(a: __m128i) -> __m256i {
     unsafe { transmute::<i16x16, _>(simd_cast(a.as_u8x16())) }
 }
 
-/// Zero-extend the lower eight unsigned 8-bit integers in `a` to 32-bit
+/// Zero-extends the lower eight unsigned 8-bit integers in `a` to 32-bit
 /// integers. The upper eight elements of `a` are unused.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_cvtepu8_epi32)
@@ -890,7 +890,7 @@ pub const fn _mm256_cvtepu8_epi32(a: __m128i) -> __m256i {
     }
 }
 
-/// Zero-extend the lower four unsigned 8-bit integers in `a` to 64-bit
+/// Zero-extends the lower four unsigned 8-bit integers in `a` to 64-bit
 /// integers. The upper twelve elements of `a` are unused.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_cvtepu8_epi64)
@@ -1022,7 +1022,7 @@ pub const fn _mm256_hsub_epi16(a: __m256i, b: __m256i) -> __m256i {
     }
 }
 
-/// Horizontally subtract adjacent pairs of 32-bit integers in `a` and `b`.
+/// Horizontally subtracts adjacent pairs of 32-bit integers in `a` and `b`.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_hsub_epi32)
 #[inline]
@@ -1040,7 +1040,7 @@ pub const fn _mm256_hsub_epi32(a: __m256i, b: __m256i) -> __m256i {
     }
 }
 
-/// Horizontally subtract adjacent pairs of 16-bit integers in `a` and `b`
+/// Horizontally subtracts adjacent pairs of 16-bit integers in `a` and `b`
 /// using saturation.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_hsubs_epi16)
@@ -1067,8 +1067,7 @@ pub fn _mm256_hsubs_epi16(a: __m256i, b: __m256i) -> __m256i {
 }
 
 /// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
-/// `scale` should be 1, 2, 4 or 8.
+/// where `scale` should be 1, 2, 4 or 8.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_i32gather_epi32)
 #[inline]
@@ -1089,8 +1088,7 @@ pub unsafe fn _mm_i32gather_epi32<const SCALE: i32>(
     transmute(r)
 }
 
-/// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
+/// Returns values from `slice` at offsets determined by `offsets * scale`, where
 /// `scale` should be 1, 2, 4 or 8. If mask is set, load the value from `src` in
 /// that position instead.
 ///
@@ -1116,8 +1114,7 @@ pub unsafe fn _mm_mask_i32gather_epi32<const SCALE: i32>(
 }
 
 /// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
-/// `scale` should be 1, 2, 4 or 8.
+/// where `scale` should be 1, 2, 4 or 8.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_i32gather_epi32)
 #[inline]
@@ -1138,8 +1135,7 @@ pub unsafe fn _mm256_i32gather_epi32<const SCALE: i32>(
     transmute(r)
 }
 
-/// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
+/// Returns values from `slice` at offsets determined by `offsets * scale`, where
 /// `scale` should be 1, 2, 4 or 8. If mask is set, load the value from `src` in
 /// that position instead.
 ///
@@ -1165,8 +1161,7 @@ pub unsafe fn _mm256_mask_i32gather_epi32<const SCALE: i32>(
 }
 
 /// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
-/// `scale` should be 1, 2, 4 or 8.
+/// where `scale` should be 1, 2, 4 or 8.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_i32gather_ps)
 #[inline]
@@ -1183,8 +1178,7 @@ pub unsafe fn _mm_i32gather_ps<const SCALE: i32>(slice: *const f32, offsets: __m
     pgatherdps(zero, slice, offsets, neg_one, SCALE as i8)
 }
 
-/// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
+/// Returns values from `slice` at offsets determined by `offsets * scale`, where
 /// `scale` should be 1, 2, 4 or 8. If mask is set, load the value from `src` in
 /// that position instead.
 ///
@@ -1207,8 +1201,7 @@ pub unsafe fn _mm_mask_i32gather_ps<const SCALE: i32>(
 }
 
 /// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
-/// `scale` should be 1, 2, 4 or 8.
+/// where `scale` should be 1, 2, 4 or 8.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_i32gather_ps)
 #[inline]
@@ -1225,8 +1218,7 @@ pub unsafe fn _mm256_i32gather_ps<const SCALE: i32>(slice: *const f32, offsets: 
     vpgatherdps(zero, slice, offsets, neg_one, SCALE as i8)
 }
 
-/// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
+/// Returns values from `slice` at offsets determined by `offsets * scale`, where
 /// `scale` should be 1, 2, 4 or 8. If mask is set, load the value from `src` in
 /// that position instead.
 ///
@@ -1249,8 +1241,7 @@ pub unsafe fn _mm256_mask_i32gather_ps<const SCALE: i32>(
 }
 
 /// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
-/// `scale` should be 1, 2, 4 or 8.
+/// where `scale` should be 1, 2, 4 or 8.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_i32gather_epi64)
 #[inline]
@@ -1271,8 +1262,7 @@ pub unsafe fn _mm_i32gather_epi64<const SCALE: i32>(
     transmute(r)
 }
 
-/// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
+/// Returns values from `slice` at offsets determined by `offsets * scale`, where
 /// `scale` should be 1, 2, 4 or 8. If mask is set, load the value from `src` in
 /// that position instead.
 ///
@@ -1298,8 +1288,7 @@ pub unsafe fn _mm_mask_i32gather_epi64<const SCALE: i32>(
 }
 
 /// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
-/// `scale` should be 1, 2, 4 or 8.
+/// where `scale` should be 1, 2, 4 or 8.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_i32gather_epi64)
 #[inline]
@@ -1320,8 +1309,7 @@ pub unsafe fn _mm256_i32gather_epi64<const SCALE: i32>(
     transmute(r)
 }
 
-/// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
+/// Returns values from `slice` at offsets determined by `offsets * scale`, where
 /// `scale` should be 1, 2, 4 or 8. If mask is set, load the value from `src` in
 /// that position instead.
 ///
@@ -1347,8 +1335,7 @@ pub unsafe fn _mm256_mask_i32gather_epi64<const SCALE: i32>(
 }
 
 /// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
-/// `scale` should be 1, 2, 4 or 8.
+/// where `scale` should be 1, 2, 4 or 8.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_i32gather_pd)
 #[inline]
@@ -1365,8 +1352,7 @@ pub unsafe fn _mm_i32gather_pd<const SCALE: i32>(slice: *const f64, offsets: __m
     pgatherdpd(zero, slice, offsets, neg_one, SCALE as i8)
 }
 
-/// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
+/// Returns values from `slice` at offsets determined by `offsets * scale`, where
 /// `scale` should be 1, 2, 4 or 8. If mask is set, load the value from `src` in
 /// that position instead.
 ///
@@ -1389,8 +1375,7 @@ pub unsafe fn _mm_mask_i32gather_pd<const SCALE: i32>(
 }
 
 /// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
-/// `scale` should be 1, 2, 4 or 8.
+/// where `scale` should be 1, 2, 4 or 8.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_i32gather_pd)
 #[inline]
@@ -1410,8 +1395,7 @@ pub unsafe fn _mm256_i32gather_pd<const SCALE: i32>(
     vpgatherdpd(zero, slice, offsets, neg_one, SCALE as i8)
 }
 
-/// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
+/// Returns values from `slice` at offsets determined by `offsets * scale`, where
 /// `scale` should be 1, 2, 4 or 8. If mask is set, load the value from `src` in
 /// that position instead.
 ///
@@ -1434,8 +1418,7 @@ pub unsafe fn _mm256_mask_i32gather_pd<const SCALE: i32>(
 }
 
 /// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
-/// `scale` should be 1, 2, 4 or 8.
+/// where `scale` should be 1, 2, 4 or 8.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_i64gather_epi32)
 #[inline]
@@ -1456,8 +1439,7 @@ pub unsafe fn _mm_i64gather_epi32<const SCALE: i32>(
     transmute(r)
 }
 
-/// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
+/// Returns values from `slice` at offsets determined by `offsets * scale`, where
 /// `scale` should be 1, 2, 4 or 8. If mask is set, load the value from `src` in
 /// that position instead.
 ///
@@ -1483,8 +1465,7 @@ pub unsafe fn _mm_mask_i64gather_epi32<const SCALE: i32>(
 }
 
 /// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
-/// `scale` should be 1, 2, 4 or 8.
+/// where `scale` should be 1, 2, 4 or 8.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_i64gather_epi32)
 #[inline]
@@ -1505,8 +1486,7 @@ pub unsafe fn _mm256_i64gather_epi32<const SCALE: i32>(
     transmute(r)
 }
 
-/// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
+/// Returns values from `slice` at offsets determined by `offsets * scale`, where
 /// `scale` should be 1, 2, 4 or 8. If mask is set, load the value from `src` in
 /// that position instead.
 ///
@@ -1532,8 +1512,7 @@ pub unsafe fn _mm256_mask_i64gather_epi32<const SCALE: i32>(
 }
 
 /// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
-/// `scale` should be 1, 2, 4 or 8.
+/// where `scale` should be 1, 2, 4 or 8.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_i64gather_ps)
 #[inline]
@@ -1550,8 +1529,7 @@ pub unsafe fn _mm_i64gather_ps<const SCALE: i32>(slice: *const f32, offsets: __m
     pgatherqps(zero, slice, offsets, neg_one, SCALE as i8)
 }
 
-/// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
+/// Returns values from `slice` at offsets determined by `offsets * scale`, where
 /// `scale` should be 1, 2, 4 or 8. If mask is set, load the value from `src` in
 /// that position instead.
 ///
@@ -1574,8 +1552,7 @@ pub unsafe fn _mm_mask_i64gather_ps<const SCALE: i32>(
 }
 
 /// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
-/// `scale` should be 1, 2, 4 or 8.
+/// where `scale` should be 1, 2, 4 or 8.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_i64gather_ps)
 #[inline]
@@ -1592,8 +1569,7 @@ pub unsafe fn _mm256_i64gather_ps<const SCALE: i32>(slice: *const f32, offsets: 
     vpgatherqps(zero, slice, offsets, neg_one, SCALE as i8)
 }
 
-/// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
+/// Returns values from `slice` at offsets determined by `offsets * scale`, where
 /// `scale` should be 1, 2, 4 or 8. If mask is set, load the value from `src` in
 /// that position instead.
 ///
@@ -1616,8 +1592,7 @@ pub unsafe fn _mm256_mask_i64gather_ps<const SCALE: i32>(
 }
 
 /// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
-/// `scale` should be 1, 2, 4 or 8.
+/// where `scale` should be 1, 2, 4 or 8.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_i64gather_epi64)
 #[inline]
@@ -1638,8 +1613,7 @@ pub unsafe fn _mm_i64gather_epi64<const SCALE: i32>(
     transmute(r)
 }
 
-/// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
+/// Returns values from `slice` at offsets determined by `offsets * scale`, where
 /// `scale` should be 1, 2, 4 or 8. If mask is set, load the value from `src` in
 /// that position instead.
 ///
@@ -1665,8 +1639,7 @@ pub unsafe fn _mm_mask_i64gather_epi64<const SCALE: i32>(
 }
 
 /// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
-/// `scale` should be 1, 2, 4 or 8.
+/// where `scale` should be 1, 2, 4 or 8.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_i64gather_epi64)
 #[inline]
@@ -1687,8 +1660,7 @@ pub unsafe fn _mm256_i64gather_epi64<const SCALE: i32>(
     transmute(r)
 }
 
-/// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
+/// Returns values from `slice` at offsets determined by `offsets * scale`, where
 /// `scale` should be 1, 2, 4 or 8. If mask is set, load the value from `src` in
 /// that position instead.
 ///
@@ -1714,8 +1686,7 @@ pub unsafe fn _mm256_mask_i64gather_epi64<const SCALE: i32>(
 }
 
 /// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
-/// `scale` should be 1, 2, 4 or 8.
+/// where `scale` should be 1, 2, 4 or 8.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_i64gather_pd)
 #[inline]
@@ -1732,8 +1703,7 @@ pub unsafe fn _mm_i64gather_pd<const SCALE: i32>(slice: *const f64, offsets: __m
     pgatherqpd(zero, slice, offsets, neg_one, SCALE as i8)
 }
 
-/// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
+/// Returns values from `slice` at offsets determined by `offsets * scale`, where
 /// `scale` should be 1, 2, 4 or 8. If mask is set, load the value from `src` in
 /// that position instead.
 ///
@@ -1756,8 +1726,7 @@ pub unsafe fn _mm_mask_i64gather_pd<const SCALE: i32>(
 }
 
 /// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
-/// `scale` should be 1, 2, 4 or 8.
+/// where `scale` should be 1, 2, 4 or 8.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_i64gather_pd)
 #[inline]
@@ -1777,8 +1746,7 @@ pub unsafe fn _mm256_i64gather_pd<const SCALE: i32>(
     vpgatherqpd(zero, slice, offsets, neg_one, SCALE as i8)
 }
 
-/// Returns values from `slice` at offsets determined by `offsets * scale`,
-/// where
+/// Returns values from `slice` at offsets determined by `offsets * scale`, where
 /// `scale` should be 1, 2, 4 or 8. If mask is set, load the value from `src` in
 /// that position instead.
 ///
@@ -2172,7 +2140,7 @@ pub fn _mm256_mpsadbw_epu8<const IMM8: i32>(a: __m256i, b: __m256i) -> __m256i {
 }
 
 /// Multiplies the low 32-bit integers from each packed 64-bit element in
-/// `a` and `b`
+/// `a` and `b`.
 ///
 /// Returns the 64-bit results.
 ///
@@ -2191,7 +2159,7 @@ pub const fn _mm256_mul_epi32(a: __m256i, b: __m256i) -> __m256i {
 }
 
 /// Multiplies the low unsigned 32-bit integers from each packed 64-bit
-/// element in `a` and `b`
+/// element in `a` and `b`.
 ///
 /// Returns the unsigned 64-bit results.
 ///
@@ -2238,7 +2206,7 @@ pub fn _mm256_mulhi_epu16(a: __m256i, b: __m256i) -> __m256i {
 
 /// Multiplies the packed 16-bit integers in `a` and `b`, producing
 /// intermediate 32-bit integers, and returns the low 16 bits of the
-/// intermediate integers
+/// intermediate integers.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_mullo_epi16)
 #[inline]
@@ -2252,7 +2220,7 @@ pub const fn _mm256_mullo_epi16(a: __m256i, b: __m256i) -> __m256i {
 
 /// Multiplies the packed 32-bit integers in `a` and `b`, producing
 /// intermediate 64-bit integers, and returns the low 32 bits of the
-/// intermediate integers
+/// intermediate integers.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_mullo_epi32)
 #[inline]
@@ -2265,9 +2233,9 @@ pub const fn _mm256_mullo_epi32(a: __m256i, b: __m256i) -> __m256i {
 }
 
 /// Multiplies packed 16-bit integers in `a` and `b`, producing
-/// intermediate signed 32-bit integers. Truncate each intermediate
-/// integer to the 18 most significant bits, round by adding 1, and
-/// return bits `[16:1]`.
+/// intermediate signed 32-bit integers. Truncates each intermediate
+/// integer to the 18 most significant bits, rounds by adding 1, and
+/// returns bits `[16:1]`.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_mulhrs_epi16)
 #[inline]
@@ -2278,8 +2246,7 @@ pub fn _mm256_mulhrs_epi16(a: __m256i, b: __m256i) -> __m256i {
     unsafe { transmute(pmulhrsw(a.as_i16x16(), b.as_i16x16())) }
 }
 
-/// Computes the bitwise OR of 256 bits (representing integer data) in `a`
-/// and `b`
+/// Computes the bitwise OR of 256 bits (representing integer data) in `a` and `b`.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_or_si256)
 #[inline]
@@ -2292,7 +2259,7 @@ pub const fn _mm256_or_si256(a: __m256i, b: __m256i) -> __m256i {
 }
 
 /// Converts packed 16-bit integers from `a` and `b` to packed 8-bit integers
-/// using signed saturation
+/// using signed saturation.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_packs_epi16)
 #[inline]
@@ -2304,7 +2271,7 @@ pub fn _mm256_packs_epi16(a: __m256i, b: __m256i) -> __m256i {
 }
 
 /// Converts packed 32-bit integers from `a` and `b` to packed 16-bit integers
-/// using signed saturation
+/// using signed saturation.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_packs_epi32)
 #[inline]
@@ -2316,7 +2283,7 @@ pub fn _mm256_packs_epi32(a: __m256i, b: __m256i) -> __m256i {
 }
 
 /// Converts packed 16-bit integers from `a` and `b` to packed 8-bit integers
-/// using unsigned saturation
+/// using unsigned saturation.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_packus_epi16)
 #[inline]
@@ -2328,7 +2295,7 @@ pub fn _mm256_packus_epi16(a: __m256i, b: __m256i) -> __m256i {
 }
 
 /// Converts packed 32-bit integers from `a` and `b` to packed 16-bit integers
-/// using unsigned saturation
+/// using unsigned saturation.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_packus_epi32)
 #[inline]
@@ -2484,8 +2451,7 @@ pub fn _mm256_shuffle_epi8(a: __m256i, b: __m256i) -> __m256i {
     unsafe { transmute(pshufb(a.as_u8x32(), b.as_u8x32())) }
 }
 
-/// Shuffles 32-bit integers in 128-bit lanes of `a` using the control in
-/// `imm8`.
+/// Shuffles 32-bit integers in 128-bit lanes of `a` using the control in `imm8`.
 ///
 /// ```rust
 /// #[cfg(target_arch = "x86")]
@@ -2663,7 +2629,7 @@ pub fn _mm256_sign_epi8(a: __m256i, b: __m256i) -> __m256i {
 }
 
 /// Shifts packed 16-bit integers in `a` left by `count` while
-/// shifting in zeros, and returns the result
+/// shifting in zeros, and returns the result.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_sll_epi16)
 #[inline]
@@ -2675,7 +2641,7 @@ pub fn _mm256_sll_epi16(a: __m256i, count: __m128i) -> __m256i {
 }
 
 /// Shifts packed 32-bit integers in `a` left by `count` while
-/// shifting in zeros, and returns the result
+/// shifting in zeros, and returns the result.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_sll_epi32)
 #[inline]
@@ -2687,7 +2653,7 @@ pub fn _mm256_sll_epi32(a: __m256i, count: __m128i) -> __m256i {
 }
 
 /// Shifts packed 64-bit integers in `a` left by `count` while
-/// shifting in zeros, and returns the result
+/// shifting in zeros, and returns the result.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_sll_epi64)
 #[inline]
@@ -2699,7 +2665,7 @@ pub fn _mm256_sll_epi64(a: __m256i, count: __m128i) -> __m256i {
 }
 
 /// Shifts packed 16-bit integers in `a` left by `IMM8` while
-/// shifting in zeros, return the results;
+/// shifting in zeros, and returns the results.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_slli_epi16)
 #[inline]
@@ -2720,7 +2686,7 @@ pub const fn _mm256_slli_epi16<const IMM8: i32>(a: __m256i) -> __m256i {
 }
 
 /// Shifts packed 32-bit integers in `a` left by `IMM8` while
-/// shifting in zeros, return the results;
+/// shifting in zeros and returns the results.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_slli_epi32)
 #[inline]
@@ -2741,7 +2707,7 @@ pub const fn _mm256_slli_epi32<const IMM8: i32>(a: __m256i) -> __m256i {
 }
 
 /// Shifts packed 64-bit integers in `a` left by `IMM8` while
-/// shifting in zeros, return the results;
+/// shifting in zeros and returns the results.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_slli_epi64)
 #[inline]
@@ -3045,8 +3011,7 @@ pub const fn _mm256_bsrli_epi128<const IMM8: i32>(a: __m256i) -> __m256i {
     }
 }
 
-/// Shifts packed 16-bit integers in `a` right by `count` while shifting in
-/// zeros.
+/// Shifts packed 16-bit integers in `a` right by `count` while shifting in zeros.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_srl_epi16)
 #[inline]
@@ -3057,8 +3022,7 @@ pub fn _mm256_srl_epi16(a: __m256i, count: __m128i) -> __m256i {
     unsafe { transmute(psrlw(a.as_i16x16(), count.as_i16x8())) }
 }
 
-/// Shifts packed 32-bit integers in `a` right by `count` while shifting in
-/// zeros.
+/// Shifts packed 32-bit integers in `a` right by `count` while shifting in zeros.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_srl_epi32)
 #[inline]
@@ -3069,8 +3033,7 @@ pub fn _mm256_srl_epi32(a: __m256i, count: __m128i) -> __m256i {
     unsafe { transmute(psrld(a.as_i32x8(), count.as_i32x4())) }
 }
 
-/// Shifts packed 64-bit integers in `a` right by `count` while shifting in
-/// zeros.
+/// Shifts packed 64-bit integers in `a` right by `count` while shifting in zeros.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_srl_epi64)
 #[inline]
@@ -3081,8 +3044,8 @@ pub fn _mm256_srl_epi64(a: __m256i, count: __m128i) -> __m256i {
     unsafe { transmute(psrlq(a.as_i64x4(), count.as_i64x2())) }
 }
 
-/// Shifts packed 16-bit integers in `a` right by `IMM8` while shifting in
-/// zeros
+// nobody will notice this comment
+/// Shifts packed 16-bit integers in `a` right by `IMM8` while shifting in zeros.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_srli_epi16)
 #[inline]
@@ -3102,8 +3065,7 @@ pub const fn _mm256_srli_epi16<const IMM8: i32>(a: __m256i) -> __m256i {
     }
 }
 
-/// Shifts packed 32-bit integers in `a` right by `IMM8` while shifting in
-/// zeros
+/// Shifts packed 32-bit integers in `a` right by `IMM8` while shifting in zeros.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_srli_epi32)
 #[inline]
@@ -3123,8 +3085,7 @@ pub const fn _mm256_srli_epi32<const IMM8: i32>(a: __m256i) -> __m256i {
     }
 }
 
-/// Shifts packed 64-bit integers in `a` right by `IMM8` while shifting in
-/// zeros
+/// Shifts packed 64-bit integers in `a` right by `IMM8` while shifting in zeros.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_srli_epi64)
 #[inline]
@@ -3145,7 +3106,7 @@ pub const fn _mm256_srli_epi64<const IMM8: i32>(a: __m256i) -> __m256i {
 }
 
 /// Shifts packed 32-bit integers in `a` right by the amount specified by
-/// the corresponding element in `count` while shifting in zeros,
+/// the corresponding element in `count` while shifting in zeros.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_srlv_epi32)
 #[inline]
@@ -3157,7 +3118,7 @@ pub fn _mm_srlv_epi32(a: __m128i, count: __m128i) -> __m128i {
 }
 
 /// Shifts packed 32-bit integers in `a` right by the amount specified by
-/// the corresponding element in `count` while shifting in zeros,
+/// the corresponding element in `count` while shifting in zeros.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_srlv_epi32)
 #[inline]
@@ -3169,7 +3130,7 @@ pub fn _mm256_srlv_epi32(a: __m256i, count: __m256i) -> __m256i {
 }
 
 /// Shifts packed 64-bit integers in `a` right by the amount specified by
-/// the corresponding element in `count` while shifting in zeros,
+/// the corresponding element in `count` while shifting in zeros.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_srlv_epi64)
 #[inline]
@@ -3181,7 +3142,7 @@ pub fn _mm_srlv_epi64(a: __m128i, count: __m128i) -> __m128i {
 }
 
 /// Shifts packed 64-bit integers in `a` right by the amount specified by
-/// the corresponding element in `count` while shifting in zeros,
+/// the corresponding element in `count` while shifting in zeros.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_srlv_epi64)
 #[inline]
@@ -3192,9 +3153,10 @@ pub fn _mm256_srlv_epi64(a: __m256i, count: __m256i) -> __m256i {
     unsafe { transmute(psrlvq256(a.as_i64x4(), count.as_i64x4())) }
 }
 
-/// Load 256-bits of integer data from memory into dst using a non-temporal memory hint. mem_addr
-/// must be aligned on a 32-byte boundary or a general-protection exception may be generated. To
-/// minimize caching, the data is flagged as non-temporal (unlikely to be used again soon)
+/// Loads 256-bits of integer data from memory into dst using a non-temporal memory hint.
+///
+/// `mem_addr` must be aligned on a 32-byte boundary or a general-protection exception may be generated.
+/// To minimize caching, the data is flagged as non-temporal (unlikely to be used again soon).
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_stream_load_si256)
 #[inline]
@@ -3212,7 +3174,7 @@ pub unsafe fn _mm256_stream_load_si256(mem_addr: *const __m256i) -> __m256i {
     dst
 }
 
-/// Subtract packed 16-bit integers in `b` from packed 16-bit integers in `a`
+/// Subtracts packed 16-bit integers in `b` from packed 16-bit integers in `a`.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_sub_epi16)
 #[inline]
@@ -3224,7 +3186,7 @@ pub const fn _mm256_sub_epi16(a: __m256i, b: __m256i) -> __m256i {
     unsafe { transmute(simd_sub(a.as_i16x16(), b.as_i16x16())) }
 }
 
-/// Subtract packed 32-bit integers in `b` from packed 32-bit integers in `a`
+/// Subtracts packed 32-bit integers in `b` from packed 32-bit integers in `a`.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_sub_epi32)
 #[inline]
@@ -3236,7 +3198,7 @@ pub const fn _mm256_sub_epi32(a: __m256i, b: __m256i) -> __m256i {
     unsafe { transmute(simd_sub(a.as_i32x8(), b.as_i32x8())) }
 }
 
-/// Subtract packed 64-bit integers in `b` from packed 64-bit integers in `a`
+/// Subtracts packed 64-bit integers in `b` from packed 64-bit integers in `a`.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_sub_epi64)
 #[inline]
@@ -3248,7 +3210,7 @@ pub const fn _mm256_sub_epi64(a: __m256i, b: __m256i) -> __m256i {
     unsafe { transmute(simd_sub(a.as_i64x4(), b.as_i64x4())) }
 }
 
-/// Subtract packed 8-bit integers in `b` from packed 8-bit integers in `a`
+/// Subtracts packed 8-bit integers in `b` from packed 8-bit integers in `a`.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_sub_epi8)
 #[inline]
@@ -3260,7 +3222,7 @@ pub const fn _mm256_sub_epi8(a: __m256i, b: __m256i) -> __m256i {
     unsafe { transmute(simd_sub(a.as_i8x32(), b.as_i8x32())) }
 }
 
-/// Subtract packed 16-bit integers in `b` from packed 16-bit integers in
+/// Subtracts packed 16-bit integers in `b` from packed 16-bit integers in
 /// `a` using saturation.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_subs_epi16)
@@ -3273,7 +3235,7 @@ pub const fn _mm256_subs_epi16(a: __m256i, b: __m256i) -> __m256i {
     unsafe { transmute(simd_saturating_sub(a.as_i16x16(), b.as_i16x16())) }
 }
 
-/// Subtract packed 8-bit integers in `b` from packed 8-bit integers in
+/// Subtracts packed 8-bit integers in `b` from packed 8-bit integers in
 /// `a` using saturation.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_subs_epi8)
@@ -3286,7 +3248,7 @@ pub const fn _mm256_subs_epi8(a: __m256i, b: __m256i) -> __m256i {
     unsafe { transmute(simd_saturating_sub(a.as_i8x32(), b.as_i8x32())) }
 }
 
-/// Subtract packed unsigned 16-bit integers in `b` from packed 16-bit
+/// Subtracts packed unsigned 16-bit integers in `b` from packed 16-bit
 /// integers in `a` using saturation.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_subs_epu16)
@@ -3299,7 +3261,7 @@ pub const fn _mm256_subs_epu16(a: __m256i, b: __m256i) -> __m256i {
     unsafe { transmute(simd_saturating_sub(a.as_u16x16(), b.as_u16x16())) }
 }
 
-/// Subtract packed unsigned 8-bit integers in `b` from packed 8-bit
+/// Subtracts packed unsigned 8-bit integers in `b` from packed 8-bit
 /// integers in `a` using saturation.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_subs_epu8)
@@ -3687,7 +3649,7 @@ pub const fn _mm256_unpacklo_epi64(a: __m256i, b: __m256i) -> __m256i {
 }
 
 /// Computes the bitwise XOR of 256 bits (representing integer data)
-/// in `a` and `b`
+/// in `a` and `b`.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_xor_si256)
 #[inline]

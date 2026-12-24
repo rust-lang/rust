@@ -52,6 +52,8 @@ LL |     let _ = ref_bar * ref_mut_bar;
 error[E0308]: mismatched types
   --> $DIR/borrow-suggestion-109352-2.rs:22:27
    |
+LL |     let ref_bar: &Bar = &Bar;
+...
 LL |     let _ = ref_mut_bar * ref_bar;
    |                           ^^^^^^^ types differ in mutability
    |

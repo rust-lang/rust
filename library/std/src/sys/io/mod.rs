@@ -4,7 +4,7 @@ mod error;
 
 mod is_terminal {
     cfg_select! {
-        any(target_family = "unix", target_os = "wasi") => {
+        any(target_family = "unix", target_os = "wasi", target_os = "web") => {
             mod isatty;
             pub use isatty::*;
         }
@@ -32,10 +32,7 @@ mod kernel_copy;
 #[allow(unused_imports, reason = "only used by certain target configurations")]
 pub use alloc_crate::io::DEFAULT_BUF_SIZE;
 #[cfg_attr(not(target_os = "linux"), allow(unused_imports))]
-#[cfg(all(
-    target_family = "unix",
-    not(any(target_os = "dragonfly", target_os = "vxworks", target_os = "rtems"))
-))]
+#[cfg(all(target_family = "unix", not(any(target_os = "vxworks", target_os = "rtems"))))]
 pub use error::errno_location;
 #[cfg(any(
     all(
@@ -49,6 +46,7 @@ pub use error::errno_location;
         ))
     ),
     target_os = "wasi",
+    target_os = "web",
 ))]
 pub use error::set_errno;
 pub use error::{decode_error_kind, errno, format_error, is_interrupted};

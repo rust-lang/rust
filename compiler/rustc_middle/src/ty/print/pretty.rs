@@ -3,7 +3,7 @@ use std::fmt::{self, Write as _};
 use std::iter;
 use std::ops::{Deref, DerefMut};
 
-use rustc_abi::{ExternAbi, Size};
+use rustc_abi::{ExternAbi, FIRST_VARIANT, Size};
 use rustc_apfloat::Float;
 use rustc_apfloat::ieee::{Double, Half, Quad, Single};
 use rustc_attr_ir::lang_items::LangItem;
@@ -593,7 +593,7 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
             cur_def_key = self.tcx().def_key(parent);
         }
 
-        let Some(visible_parent) = visible_parent_map.get(&def_id).cloned() else {
+        let Some(visible_parent) = visible_parent_map.get(&def_id).copied() else {
             return Ok(false);
         };
 
@@ -1056,38 +1056,34 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
                 write!(self, "view_type!(")?;
                 self.print_def_path(def.did(), args)?;
                 write!(self, ".{{")?;
-                match fields.kind() {
-                    ty::Tuple(fields) => {
-                        let mut first = true;
-                        if !fields.is_empty() {
-                            write!(self, " ")?;
-                        }
-                        for field in fields.iter() {
-                            if first {
-                                first = false;
-                            } else {
-                                write!(self, ", ")?;
-                            }
 
-                            match field.kind() {
-                                ty::Adt(def_, args_)
-                                    if let Some(FieldInfo { variant, name, .. }) =
-                                        def_.field_representing_type_info(self.tcx(), args_) =>
-                                {
-                                    // sanity check: view types on enums are not a thing.
-                                    debug_assert!(variant.is_none());
-                                    write!(self, "{name}")?;
-                                }
-                                _ => self.print_type(field)?,
-                            }
-                        }
-                        if !fields.is_empty() {
-                            write!(self, " ")?;
-                        }
+                if fields.is_ty_or_numeric_infer() {
+                    // we haven't resolved the field set yet.
+                    write!(self, " ")?;
+                    fields.print(self)?;
+                    write!(self, " ")?;
+                } else {
+                    let mut fields = fields.encoded_field_set(self.tcx()).peekable();
+
+                    if fields.peek().is_some() {
+                        write!(self, " ")?;
                     }
-
-                    _ => self.print_type(fields)?,
+                    let mut first = true;
+                    for field in fields {
+                        if first {
+                            first = false;
+                        } else {
+                            write!(self, ", ")?;
+                        }
+                        // sanity check: view types on enums are not a thing.
+                        debug_assert!(field.variant_idx == FIRST_VARIANT);
+                        write!(self, "{}", field.name)?;
+                    }
+                    if !first {
+                        write!(self, " ")?;
+                    }
                 }
+
                 write!(self, "}})")?;
             }
         }
@@ -1881,8 +1877,7 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
             },
             // Int
             ty::Uint(_) | ty::Int(_) => {
-                let int =
-                    ConstInt::new(int, matches!(ty.kind(), ty::Int(_)), ty.is_ptr_sized_integral());
+                let int = ConstInt::new(int, ty.signedness(), ty.is_ptr_sized_integral());
                 if print_ty { write!(self, "{int:#?}")? } else { write!(self, "{int:?}")? }
             }
             // Char
@@ -3071,6 +3066,11 @@ impl<'tcx> rustc_errors::IntoDiagArg for TraitRefPrintOnlyTraitPath<'tcx> {
             rustc_errors::DiagArgValue::Str(std::borrow::Cow::Owned(trait_ref))
         })
     }
+
+    fn full_string(self) -> rustc_errors::DiagArgValue {
+        let trait_ref = self.to_string();
+        rustc_errors::DiagArgValue::Str(std::borrow::Cow::Owned(trait_ref))
+    }
 }
 
 impl<'tcx> fmt::Debug for TraitRefPrintOnlyTraitPath<'tcx> {
@@ -3090,6 +3090,10 @@ impl<'tcx> rustc_errors::IntoDiagArg for TraitRefPrintSugared<'tcx> {
             let trait_ref = tcx.short_string(tcx.lift(self), path);
             rustc_errors::DiagArgValue::Str(std::borrow::Cow::Owned(trait_ref))
         })
+    }
+    fn full_string(self) -> rustc_errors::DiagArgValue {
+        let trait_ref = self.to_string();
+        rustc_errors::DiagArgValue::Str(std::borrow::Cow::Owned(trait_ref))
     }
 }
 
@@ -3481,14 +3485,6 @@ define_print_and_forward_display! {
       }
     }
 
-    ty::Predicate<'tcx> {
-        self.kind().print(p)?;
-    }
-
-    ty::Clause<'tcx> {
-        self.kind().print(p)?;
-    }
-
     ty::UserTypeKind<'tcx> {
         match *self {
             Self::Ty(ty) => {
@@ -3518,6 +3514,18 @@ define_print_and_forward_display! {
             GenericArgKind::Type(ty) => ty.print(p)?,
             GenericArgKind::Const(ct) => ct.print(p)?,
         }
+    }
+}
+
+define_print! {
+    (self, p):
+
+    ty::Predicate<'tcx> {
+        self.kind().print(p)?;
+    }
+
+    ty::Clause<'tcx> {
+        self.kind().print(p)?;
     }
 }
 

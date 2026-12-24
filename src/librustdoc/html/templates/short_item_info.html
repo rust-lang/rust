@@ -18,6 +18,20 @@
                 ) {# #}
             </span> {# #}
         </div>
+    {% when Self::Internal with { feature, tracking } %}
+        <div class="stab internal"> {# #}
+            <span class="emoji">⚠️</span> {# #}
+            <span> {# #}
+                This is an internal API and should not be used. ({# #}
+                <code>{{feature}}</code>
+                {% match tracking %}
+                    {% when Some with ((url, num)) %}
+                        &nbsp;<a href="{{url}}{{num}}">#{{num}}</a>
+                    {% when None %}
+                {% endmatch %}
+                ) {# #}
+            </span> {# #}
+        </div>
     {% when Self::Portability with { message } %}
         <div class="stab portability">{{message|safe}}</div>
 {% endmatch %}

@@ -2,7 +2,7 @@ use std::assert_matches;
 use std::cmp::Ordering;
 
 use itertools::Itertools as _;
-use rustc_abi::{self as abi, BackendRepr, FIRST_VARIANT};
+use rustc_abi::{self as abi, BackendRepr, FIRST_VARIANT, Signedness};
 use rustc_index::IndexVec;
 use rustc_middle::mir;
 use rustc_middle::ty::adjustment::PointerCoercion;
@@ -464,28 +464,23 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
         assume_scalar_range(bx, imm, from_scalar, from_backend_ty, None);
 
         imm = match (from_scalar.primitive(), to_scalar.primitive()) {
-            (Int(_, is_signed), Int(..)) => bx.intcast(imm, to_backend_ty, is_signed),
+            (Int(_, signedness), Int(..)) => bx.intcast(imm, to_backend_ty, signedness),
             (Bool, Int(..)) | (Int(..), Bool) | (Bool, Bool) => {
-                bx.intcast(imm, to_backend_ty, false)
+                bx.intcast(imm, to_backend_ty, Signedness::Unsigned)
             }
             (Float(src), Float(dst)) => match dst.size().cmp(&src.size()) {
                 Ordering::Greater => bx.fpext(imm, to_backend_ty),
                 Ordering::Less => bx.fptrunc(imm, to_backend_ty),
                 Ordering::Equal => imm,
             },
-            (Int(_, is_signed), Float(_)) => {
-                if is_signed {
-                    bx.sitofp(imm, to_backend_ty)
-                } else {
-                    bx.uitofp(imm, to_backend_ty)
-                }
-            }
+            (Int(_, Signedness::Signed), Float(_)) => bx.sitofp(imm, to_backend_ty),
+            (Int(_, Signedness::Unsigned), Float(_)) => bx.uitofp(imm, to_backend_ty),
             (Pointer(..), Pointer(..)) => bx.pointercast(imm, to_backend_ty),
-            (Int(_, is_signed), Pointer(..)) => {
-                let usize_imm = bx.intcast(imm, bx.cx().type_isize(), is_signed);
+            (Int(_, signedness), Pointer(..)) => {
+                let usize_imm = bx.intcast(imm, bx.cx().type_isize(), signedness);
                 bx.inttoptr(usize_imm, to_backend_ty)
             }
-            (Float(_), Int(_, is_signed)) => bx.cast_float_to_int(is_signed, imm, to_backend_ty),
+            (Float(_), Int(_, signedness)) => bx.cast_float_to_int(signedness, imm, to_backend_ty),
             (Bool, Float(..))
             | (Float(..), Bool)
             | (Bool, Pointer(..))
@@ -901,7 +896,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
         rhs_ty: Ty<'tcx>,
     ) -> Bx::Value {
         let is_float = lhs_ty.is_floating_point();
-        let is_signed = lhs_ty.is_signed();
+        let signedness = lhs_ty.signedness();
         match op {
             mir::BinOp::Add => {
                 if is_float {
@@ -910,13 +905,10 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                     bx.add(lhs, rhs)
                 }
             }
-            mir::BinOp::AddUnchecked => {
-                if is_signed {
-                    bx.unchecked_sadd(lhs, rhs)
-                } else {
-                    bx.unchecked_uadd(lhs, rhs)
-                }
-            }
+            mir::BinOp::AddUnchecked => match signedness {
+                Signedness::Signed => bx.unchecked_sadd(lhs, rhs),
+                Signedness::Unsigned => bx.unchecked_uadd(lhs, rhs),
+            },
             mir::BinOp::Sub => {
                 if is_float {
                     bx.fsub(lhs, rhs)
@@ -924,13 +916,10 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                     bx.sub(lhs, rhs)
                 }
             }
-            mir::BinOp::SubUnchecked => {
-                if is_signed {
-                    bx.unchecked_ssub(lhs, rhs)
-                } else {
-                    bx.unchecked_usub(lhs, rhs)
-                }
-            }
+            mir::BinOp::SubUnchecked => match signedness {
+                Signedness::Signed => bx.unchecked_ssub(lhs, rhs),
+                Signedness::Unsigned => bx.unchecked_usub(lhs, rhs),
+            },
             mir::BinOp::Mul => {
                 if is_float {
                     bx.fmul(lhs, rhs)
@@ -938,29 +927,28 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                     bx.mul(lhs, rhs)
                 }
             }
-            mir::BinOp::MulUnchecked => {
-                if is_signed {
-                    bx.unchecked_smul(lhs, rhs)
-                } else {
-                    bx.unchecked_umul(lhs, rhs)
-                }
-            }
+            mir::BinOp::MulUnchecked => match signedness {
+                Signedness::Signed => bx.unchecked_smul(lhs, rhs),
+                Signedness::Unsigned => bx.unchecked_umul(lhs, rhs),
+            },
             mir::BinOp::Div => {
                 if is_float {
                     bx.fdiv(lhs, rhs)
-                } else if is_signed {
-                    bx.sdiv(lhs, rhs)
                 } else {
-                    bx.udiv(lhs, rhs)
+                    match signedness {
+                        Signedness::Signed => bx.sdiv(lhs, rhs),
+                        Signedness::Unsigned => bx.udiv(lhs, rhs),
+                    }
                 }
             }
             mir::BinOp::Rem => {
                 if is_float {
                     bx.frem(lhs, rhs)
-                } else if is_signed {
-                    bx.srem(lhs, rhs)
                 } else {
-                    bx.urem(lhs, rhs)
+                    match signedness {
+                        Signedness::Signed => bx.srem(lhs, rhs),
+                        Signedness::Unsigned => bx.urem(lhs, rhs),
+                    }
                 }
             }
             mir::BinOp::BitOr => bx.or(lhs, rhs),
@@ -976,10 +964,9 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                     // so offsetting a pointer to ZST is a noop.
                     lhs
                 } else {
-                    if !rhs_ty.is_signed() {
-                        bx.inbounds_nuw_gep(pointee_layout.size, lhs, rhs)
-                    } else {
-                        bx.inbounds_gep(pointee_layout.size, lhs, rhs)
+                    match rhs_ty.signedness() {
+                        Signedness::Unsigned => bx.inbounds_nuw_gep(pointee_layout.size, lhs, rhs),
+                        Signedness::Signed => bx.inbounds_gep(pointee_layout.size, lhs, rhs),
                     }
                 }
             }
@@ -989,7 +976,10 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
             }
             mir::BinOp::Shr | mir::BinOp::ShrUnchecked => {
                 let rhs = base::build_shift_expr_rhs(bx, lhs, rhs, op == mir::BinOp::ShrUnchecked);
-                if is_signed { bx.ashr(lhs, rhs) } else { bx.lshr(lhs, rhs) }
+                match signedness {
+                    Signedness::Signed => bx.ashr(lhs, rhs),
+                    Signedness::Unsigned => bx.lshr(lhs, rhs),
+                }
             }
             mir::BinOp::Ne
             | mir::BinOp::Lt
@@ -1000,7 +990,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                 if is_float {
                     bx.fcmp(base::bin_op_to_fcmp_predicate(op), lhs, rhs)
                 } else {
-                    bx.icmp(base::bin_op_to_icmp_predicate(op, is_signed), lhs, rhs)
+                    bx.icmp(base::bin_op_to_icmp_predicate(op, signedness), lhs, rhs)
                 }
             }
             mir::BinOp::Cmp => {

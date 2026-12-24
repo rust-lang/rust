@@ -10,3 +10,5 @@ fn foo((x, _): (isize, isize)) -> isize {
 pub fn main() {
     assert_eq!(foo((22, 23)), 22);
 }
+
+//@ reference: patterns.wildcard.struct-matcher

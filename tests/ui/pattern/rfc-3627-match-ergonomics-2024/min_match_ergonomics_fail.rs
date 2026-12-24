@@ -43,3 +43,6 @@ fn infer<X: Copy>() -> X {
         (&x,) => x, //~ ERROR cannot explicitly dereference within an implicitly-borrowing pattern
     }
 }
+
+//@ reference: patterns.ident.binding.mode-limitations-binding
+//@ reference: patterns.ident.binding.mode-limitations-reference

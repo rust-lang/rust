@@ -7,7 +7,7 @@ mod simd;
 
 use std::assert_matches;
 
-use rustc_abi::{FieldIdx, HasDataLayout, Size, VariantIdx};
+use rustc_abi::{FieldIdx, HasDataLayout, Signedness, Size, VariantIdx};
 use rustc_apfloat::ieee::{Double, Half, Quad, Single};
 use rustc_ast::{IntTy, UintTy};
 use rustc_middle::mir::interpret::{CTFE_ALLOC_SALT, read_target_uint, write_target_uint};
@@ -71,7 +71,7 @@ pub enum VarArgCompatible {
     Incompatible,
     /// `T` and `U` are corresponding signed and unsigned integer types.
     /// This is compatible only if the value can be represented in both types.
-    CastIntTo { source_is_signed: bool },
+    CastIntTo { source_signedness: Signedness },
 }
 
 /// Directly returns an `Allocation` containing an absolute path representation of the given type.
@@ -797,17 +797,16 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 callee_ty,
                 caller_ty,
             ),
-            VarArgCompatible::CastIntTo { source_is_signed } => {
+            VarArgCompatible::CastIntTo { source_signedness } => {
                 // Check that the value can be represented in the target type.
                 let size = arg_mplace.layout.size;
                 let scalar = self.read_scalar(arg_mplace)?;
                 if scalar.to_int(size)? < 0 {
                     throw_ub_format!(
                         "va_arg value mismatch: value `{value}_{caller_ty}` cannot be represented by type `{callee_ty}`",
-                        value = if source_is_signed {
-                            scalar.to_int(size)?.to_string()
-                        } else {
-                            scalar.to_uint(size)?.to_string()
+                        value = match source_signedness {
+                            Signedness::Signed => scalar.to_int(size)?.to_string(),
+                            Signedness::Unsigned => scalar.to_uint(size)?.to_string(),
                         }
                     )
                 }
@@ -884,7 +883,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 match self.validate_c_variadic_compatible_ty(caller_target_ty, callee_target_ty)? {
                     VarArgCompatible::Incompatible => interp_ok(VarArgCompatible::Incompatible),
                     VarArgCompatible::Compatible => interp_ok(VarArgCompatible::Compatible),
-                    VarArgCompatible::CastIntTo { source_is_signed: _ } => {
+                    VarArgCompatible::CastIntTo { source_signedness: _ } => {
                         // The integer cast check is not needed when the value is behind a pointer.
                         interp_ok(VarArgCompatible::Compatible)
                     }
@@ -893,10 +892,10 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
             // - "one type is a signed integer type, the other type is the corresponding unsigned integer type,
             //   and the value is representable in both types"
             (ty::Int(_), ty::Uint(_)) => {
-                interp_ok(VarArgCompatible::CastIntTo { source_is_signed: true })
+                interp_ok(VarArgCompatible::CastIntTo { source_signedness: Signedness::Signed })
             }
             (ty::Uint(_), ty::Int(_)) => {
-                interp_ok(VarArgCompatible::CastIntTo { source_is_signed: false })
+                interp_ok(VarArgCompatible::CastIntTo { source_signedness: Signedness::Unsigned })
             }
             // - "or, the type of the next argument is nullptr_t and type is a pointer type that has the same
             //   representation and alignment requirements as a pointer to a character type"
@@ -997,7 +996,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
             self.binary_op(mir_op.wrapping_to_overflowing().unwrap(), l, r)?.to_scalar_pair();
         interp_ok(if overflowed.to_bool()? {
             let size = l.layout.size;
-            if l.layout.backend_repr.is_signed() {
+            if l.layout.backend_repr.signedness().is_signed() {
                 // For signed ints the saturated value depends on the sign of the first
                 // term since the sign of the second term can be inferred from this and
                 // the fact that the operation has overflowed (if either is 0 no

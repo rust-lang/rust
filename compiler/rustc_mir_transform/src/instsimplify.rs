@@ -1,6 +1,6 @@
 //! Performs various peephole optimizations.
 
-use rustc_abi::{ExternAbi, Integer};
+use rustc_abi::{ExternAbi, Integer, Signedness};
 use rustc_attr_ir::find_attr;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_data_structures::thin_vec::ThinVec;
@@ -340,7 +340,7 @@ impl<'tcx> InstSimplifyContext<'_, 'tcx> {
             && let Ok(integer) = Integer::from_size(layout.size)
         {
             let ref_ty = Ty::new_imm_ref(tcx, tcx.lifetimes.re_erased, generic_ty);
-            let uint_ty = integer.to_ty(tcx, false);
+            let uint_ty = integer.to_ty(tcx, Signedness::Unsigned);
 
             let mut transmute_operand = |op: &Operand<'tcx>| -> Operand<'tcx> {
                 let ref_local = self.local_decls.push(LocalDecl::new(ref_ty, span));

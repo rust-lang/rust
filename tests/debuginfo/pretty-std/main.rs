@@ -11,7 +11,6 @@
 // * VecDeque<i32>
 
 // ignore-tidy-linelength
-//@ ignore-android: FIXME(#10381)
 //@ compile-flags:-g
 //@ min-llvm-lldb-version: 21.1.0
 //@ min-apple-lldb-version: 1703.0.236.21

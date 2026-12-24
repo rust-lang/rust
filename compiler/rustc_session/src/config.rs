@@ -260,6 +260,10 @@ pub enum Offload {
     /// calls that need to pass the `DeviceImage` since the offload manifest is a prerequisite of
     /// the device image. The offload manifest is written at the named path instead of `--out-dir`.
     HostMetadata(String),
+    /// Links against `LLVMOffload` (liboffload) instead of `omptarget` and `omp`.
+    /// Only applies to `Host` during linking.
+    /// Defaults to `omptarget` when disabled.
+    LibOffload,
 }
 
 /// The different settings that the `-Z codegen-emit-retag` flag can have.
@@ -784,6 +788,37 @@ impl ExternEntry {
             ExternLocation::ExactPaths(set) => Some(set.iter()),
             _ => None,
         }
+    }
+}
+
+/// The behavior selected by `-Zassumptions-on-binders`.
+#[derive(Debug, Copy, Clone, Default, Hash, PartialEq, Eq)]
+pub enum AssumptionsOnBinders {
+    /// Do not deduce outlives assumptions when entering binders.
+    #[default]
+    Disabled,
+    /// Use the solver region constraints but do not deduce any assumptions.
+    Constraints,
+    /// Deduce outlives assumptions only from coroutine-witness binders.
+    MinCoroutines,
+    /// Deduce outlives assumptions from every binder.
+    All,
+}
+
+impl AssumptionsOnBinders {
+    /// Whether any kind of assumptions-on-binders handling is enabled. This is
+    /// `true` for both the full mode and the minimal coroutine mode.
+    pub fn any_is_enabled(self) -> bool {
+        self != AssumptionsOnBinders::Disabled
+    }
+
+    /// Whether the full mode is enabled, deducing assumptions from every binder.
+    pub fn is_full(self) -> bool {
+        self == AssumptionsOnBinders::All
+    }
+
+    pub fn is_min_coroutines(self) -> bool {
+        self == AssumptionsOnBinders::MinCoroutines
     }
 }
 
@@ -2552,7 +2587,7 @@ pub fn build_session_options(
     // `-Zassumptions-on-binders` requires the next trait solver globally. Normalize after
     // parsing so the effective config is independent of flag order and so consumers that
     // read `next_solver` directly (e.g. feature-gate checks) see the right value.
-    if unstable_opts.assumptions_on_binders {
+    if unstable_opts.assumptions_on_binders.any_is_enabled() {
         // Only warn when the last `-Znext-solver` given has a value that doesn't enable
         // the solver globally, so a later `-Znext-solver=globally` overrides an earlier one.
         let no_next_solver = matches
@@ -3229,14 +3264,14 @@ pub(crate) mod dep_tracking {
     };
 
     use super::{
-        AnnotateMoves, AutoDiff, BranchProtection, CFGuard, CFProtection, CodegenRetagOptions,
-        CoverageOptions, CrateType, DebugInfo, DebugInfoCompression, ErrorOutputType, FmtDebug,
-        FunctionReturn, InliningThreshold, InstrumentCoverage, InstrumentMcount,
-        InstrumentMcountOpts, InstrumentXRay, LinkerPluginLto, LlvmTpde, LocationDetail, LtoCli,
-        MirStripDebugInfo, NextSolverConfig, Offload, OptLevel, OutFileName, OutputType,
-        OutputTypes, PatchableFunctionEntry, PointerAuthOption, Polonius, ResolveDocLinks,
-        SourceFileHashAlgorithm, SplitDwarfKind, SwitchWithOptPath, SymbolManglingVersion,
-        WasiExecModel,
+        AnnotateMoves, AssumptionsOnBinders, AutoDiff, BranchProtection, CFGuard, CFProtection,
+        CodegenRetagOptions, CoverageOptions, CrateType, DebugInfo, DebugInfoCompression,
+        ErrorOutputType, FmtDebug, FunctionReturn, InliningThreshold, InstrumentCoverage,
+        InstrumentMcount, InstrumentMcountOpts, InstrumentXRay, LinkerPluginLto, LlvmTpde,
+        LocationDetail, LtoCli, MirStripDebugInfo, NextSolverConfig, Offload, OptLevel,
+        OutFileName, OutputType, OutputTypes, PatchableFunctionEntry, PointerAuthOption, Polonius,
+        ResolveDocLinks, SourceFileHashAlgorithm, SplitDwarfKind, SwitchWithOptPath,
+        SymbolManglingVersion, WasiExecModel,
     };
     use crate::lint;
     use crate::utils::NativeLib;
@@ -3282,6 +3317,7 @@ pub(crate) mod dep_tracking {
         (),
         Align,
         AnnotateMoves,
+        AssumptionsOnBinders,
         AutoDiff,
         BranchProtection,
         CFGuard,

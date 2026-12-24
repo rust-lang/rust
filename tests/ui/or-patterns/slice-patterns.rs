@@ -49,3 +49,5 @@ fn main() {
     // path 4
     assert_eq!(test(&foo[4..]), MatchArm::Wild);
 }
+
+//@ reference: patterns.behavior.nested-or-patterns

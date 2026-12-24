@@ -23,6 +23,7 @@ use super::backtrace::EvalContextExt as _;
 use crate::concurrency::GenmcEvalContextExt as _;
 use crate::eval::{ExitType, ProgramExitHandler};
 use crate::helpers::EvalContextExt as _;
+use crate::shims::{ShimCall, ShimmedSymbol};
 use crate::*;
 
 /// Type of dynamic symbols (for `dlsym` et al)
@@ -72,12 +73,22 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             }
         }
 
-        // FIXME: avoid allocating memory
+        // To avoid bugs due to keeping PlaceTy around too long, we always
+        // force the destination into memory.
         let dest = ecx.force_allocation(dest)?;
 
-        // The rest either implements the logic, or falls back to `lookup_exported_symbol`.
-        let res = ecx.emulate_foreign_item_inner(link_name, abi, args, &dest)?;
-        res.jump_to_next_block(ecx, &dest.clone().into(), ret, Some(unwind), |ecx| {
+        let res = match ecx.machine.shims.get(link_name) {
+            Some(ShimmedSymbol::Function(shim)) =>
+                shim(ecx, ShimCall { link_name, abi, args, dest: &dest })?,
+            Some(ShimmedSymbol::StaticData(_)) =>
+                throw_ub_format!(
+                    "attempting to invoke the shimmed global variable `{link_name}` as a function"
+                ),
+            // The rest either implements the logic, or falls back to `lookup_exported_symbol`.
+            None => ecx.emulate_foreign_item_inner(link_name, abi, args, &dest)?,
+        };
+
+        res.jump_to_next_block(ecx, &dest.into(), ret, Some(unwind), |ecx| {
             if let Some(body) = ecx.lookup_exported_fn(link_name)? {
                 return interp_ok(Some(body));
             }
@@ -92,8 +103,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     fn is_dyn_sym(&self, name: &str) -> bool {
         let ecx = self.eval_context_ref();
         match &ecx.tcx.sess.target.os {
-            _ if ecx.target_os_is_unix() =>
-                shims::unix::foreign_items::is_dyn_sym(name, &ecx.tcx.sess.target),
             Os::Windows => shims::windows::foreign_items::is_dyn_sym(name),
             _ => false,
         }
@@ -252,6 +261,19 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         }
         interp_ok(instance)
     }
+
+    declare_shim! {
+        name: strlen,
+        sig: extern "C" fn(*_) -> usize
+    }
+    fn strlen(&mut self, [ptr]: [&OpTy<'tcx>; 1], dest: &MPlaceTy<'tcx>) -> InterpResult<'tcx> {
+        let ecx = self.eval_context_mut();
+
+        let ptr = ecx.read_pointer(ptr)?;
+        // This reads at least 1 byte, so we are already enforcing that this is a valid pointer.
+        let n = ecx.read_c_str(ptr)?.len();
+        ecx.write_scalar(Scalar::from_target_usize(u64::try_from(n).unwrap(), ecx), dest)
+    }
 }
 
 impl<'tcx> EvalContextExtPriv<'tcx> for crate::MiriInterpCx<'tcx> {}
@@ -377,14 +399,6 @@ trait EvalContextExtPriv<'tcx>: crate::MiriInterpCxExt<'tcx> {
                         alloc_id, info.size, info.align,
                     ));
                 }
-            }
-            "miri_start_unwind" => {
-                let [payload] = &ecx.check_shim_sig(
-                    shim_sig!(extern "Rust" fn(*()) -> !),
-                    (link_name, abi, args),
-                )?;
-                ecx.handle_miri_start_unwind(payload)?;
-                return interp_ok(EmulateItemResult::NeedsUnwind);
             }
             "miri_run_provenance_gc" => {
                 let [] = &ecx
@@ -813,16 +827,6 @@ trait EvalContextExtPriv<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 } else {
                     ecx.write_int(0, dest)?;
                 }
-            }
-            "strlen" => {
-                let [ptr] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(*_) -> usize),
-                    (link_name, abi, args),
-                )?;
-                let ptr = ecx.read_pointer(ptr)?;
-                // This reads at least 1 byte, so we are already enforcing that this is a valid pointer.
-                let n = ecx.read_c_str(ptr)?.len();
-                ecx.write_scalar(Scalar::from_target_usize(u64::try_from(n).unwrap(), ecx), dest)?;
             }
             "strnlen" => {
                 let [ptr, num] = &ecx.check_shim_sig(

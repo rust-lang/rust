@@ -42,3 +42,6 @@ fn bar() {
 }
 
 fn main() {}
+
+//@ reference: patterns.or
+//@ reference: patterns.precedence

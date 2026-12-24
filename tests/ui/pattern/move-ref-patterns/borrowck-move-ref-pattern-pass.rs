@@ -29,3 +29,5 @@ fn tuple() {
     drop(tup.2);
     let (_x0, _, _, ..) = tup;
 }
+
+//@ reference: patterns.ident.binding.mixed

@@ -1330,7 +1330,9 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
         let ObligationCauseCode::QuestionMark = obligation.cause.code().peel_derives() else {
             return (false, false);
         };
-        let self_ty = trait_pred.skip_binder().self_ty();
+        let Some(self_ty) = trait_pred.self_ty().no_bound_vars() else {
+            return (false, false);
+        };
         let found_ty = trait_pred.skip_binder().trait_ref.args.get(1).and_then(|a| a.as_type());
         let noted_missing_impl =
             self.note_missing_impl_for_question_mark(err, self_ty, found_ty, trait_pred);
@@ -1424,7 +1426,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                     .must_apply_modulo_regions()
             {
                 suggested = true;
-                err.span_suggestion_short(
+                err.span_suggestion_label(
                     stmt.span.with_lo(expr.span.hi()),
                     "remove this semicolon",
                     String::new(),
@@ -3071,7 +3073,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
     ) -> bool {
         let get_trait_impls = |trait_def_id| {
             let mut trait_impls = vec![];
-            self.tcx.for_each_relevant_impl(
+            self.tcx.for_each_impl_reject_via_simplified_self_ty(
                 trait_def_id,
                 trait_pred.skip_binder().self_ty(),
                 |impl_def_id| {
@@ -3302,10 +3304,11 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
             let cleaned_pred =
                 pred.fold_with(&mut ParamToVarFolder { infcx: self, var_map: Default::default() });
 
-            let InferOk { value: cleaned_pred, .. } = self
-                .infcx
-                .at(&ObligationCause::dummy(), param_env)
-                .normalize(Unnormalized::new_wip(cleaned_pred));
+            let InferOk { value: cleaned_pred, .. } = self.normalize(
+                &ObligationCause::dummy(),
+                param_env,
+                Unnormalized::new_wip(cleaned_pred),
+            );
 
             let obligation =
                 Obligation::new(self.tcx, ObligationCause::dummy(), param_env, cleaned_pred);
@@ -4122,7 +4125,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
             return Ok(self.report_and_explain_type_error(
                 TypeTrace::trait_refs(&obligation.cause, expected_trait_ref, found_trait_ref),
                 obligation.param_env,
-                ty::error::TypeError::Mismatch,
+                ty::error::TypeError::Misc,
             ));
         }
         if found.len() != expected.len() {

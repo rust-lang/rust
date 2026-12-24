@@ -1,7 +1,7 @@
 //! Renderer for type aliases.
 
 use hir::{AsAssocItem, HirDisplay};
-use ide_db::SymbolKind;
+use ide_db::{SymbolKind, documentation::HasDocs};
 use syntax::{SmolStr, ToSmolStr};
 
 use crate::{item::CompletionItem, render::RenderContext};
@@ -33,10 +33,10 @@ fn render(
     let (name, escaped_name) = if with_eq {
         (
             SmolStr::from_iter([&name.as_str().to_smolstr(), " = "]),
-            SmolStr::from_iter([&name.display_no_db(ctx.completion.edition).to_smolstr(), " = "]),
+            SmolStr::from_iter([&name.display(db, ctx.completion.edition).to_smolstr(), " = "]),
         )
     } else {
-        (name.as_str().to_smolstr(), name.display_no_db(ctx.completion.edition).to_smolstr())
+        (name.as_str().to_smolstr(), name.display(db, ctx.completion.edition).to_smolstr())
     };
     let detail = type_alias.display(db, ctx.completion.display_target).to_string();
 
@@ -46,7 +46,7 @@ fn render(
         name,
         ctx.completion.edition,
     );
-    item.set_documentation(ctx.docs(type_alias))
+    item.set_documentation(type_alias.docs(db))
         .set_deprecated(ctx.is_deprecated(type_alias, type_alias.as_assoc_item(db)))
         .detail(detail)
         .set_relevance(crate::CompletionRelevance {
@@ -60,7 +60,7 @@ fn render(
     if let Some(actm) = type_alias.as_assoc_item(db)
         && let Some(trt) = actm.container_or_implemented_trait(db)
     {
-        item.trait_name(trt.name(db).display_no_db(ctx.completion.edition).to_smolstr());
+        item.trait_name(trt.name(db).display(db, ctx.completion.edition).to_smolstr());
     }
     item.insert_text(escaped_name);
 

@@ -142,7 +142,7 @@ fn assoc_func_fix(
         });
 
         let mut receiver_type_adt_name =
-            receiver_type.as_adt()?.name(db).display_no_db(ctx.edition).to_smolstr();
+            receiver_type.as_adt()?.name(db).display(db, ctx.edition).to_smolstr();
 
         let generic_parameters: Vec<SmolStr> =
             receiver_type.generic_parameters(db, ctx.display_target).collect();

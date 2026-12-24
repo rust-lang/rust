@@ -6,3 +6,5 @@ fn main() {
     let S { #[cfg(false)] .. } = S {};
     //~^ ERROR expected identifier, found `..`
 }
+
+//@ reference: patterns.struct.syntax

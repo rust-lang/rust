@@ -317,6 +317,18 @@ impl<'a, 'tcx, V: CodegenObject> PlaceRef<'tcx, V> {
         downcast
     }
 
+    pub fn project_view<Bx: BuilderMethods<'a, 'tcx, Value = V>>(
+        &self,
+        bx: &mut Bx,
+        fields: &[FieldIdx],
+    ) -> Self {
+        let ty::Adt(def, args) = self.layout.ty.kind() else {
+            bug!("project_view on non-adt");
+        };
+        let ty = Ty::new_view(bx.tcx(), def, args, fields);
+        self.project_type(bx, ty)
+    }
+
     pub fn storage_live<Bx: BuilderMethods<'a, 'tcx, Value = V>>(&self, bx: &mut Bx) {
         bx.lifetime_start(self.val.llval, self.layout.size);
     }
@@ -418,6 +430,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                 mir::ProjectionElem::Wrap(kind) => {
                     cg_base.project_type(bx, kind.wrap_type(bx.tcx(), cg_base.layout.ty))
                 }
+                mir::ProjectionElem::View(fields) => cg_base.project_view(bx, fields),
             };
         }
         debug!("codegen_place(place={:?}) => {:?}", place_ref, cg_base);

@@ -29,3 +29,6 @@ fn main() {
     assert_eq!(or_at(Err(34)), 134);
     assert_eq!(or_at(Err(50)), 500);
 }
+
+//@ reference: patterns.behavior.nested-or-patterns
+//@ reference: patterns.ident.scrutinized

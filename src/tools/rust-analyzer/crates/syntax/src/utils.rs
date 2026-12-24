@@ -24,5 +24,11 @@ pub fn is_identifier(name: &str, edition: parser::Edition) -> bool {
 #[inline]
 pub fn is_raw_identifier(name: &str, edition: parser::Edition) -> bool {
     let is_keyword = SyntaxKind::from_keyword(name, edition).is_some();
-    is_keyword && !matches!(name, "self" | "crate" | "super" | "Self")
+    is_keyword && !is_reserved_raw_identifier(name)
+}
+
+#[inline]
+pub fn is_reserved_raw_identifier(name: &str) -> bool {
+    // https://doc.rust-lang.org/reference/identifiers.html
+    matches!(name, "_" | "crate" | "self" | "Self" | "super")
 }

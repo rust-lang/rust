@@ -557,6 +557,12 @@ impl<'hir> LoweringContext<'_, 'hir> {
                 let e = self.emit_bad_gca_macro(e.span, expr, "expression");
                 hir::ExprKind::Err(e)
             }
+
+            ExprKind::ViewProjection(base, fields) => {
+                let expr = self.lower_expr(&base);
+                let fields = self.arena.alloc_slice(fields);
+                hir::ExprKind::ViewProjection(expr, fields)
+            }
         };
 
         hir::Expr { hir_id: expr_hir_id, kind, span }
@@ -640,7 +646,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
         let lit_kind = match LitKind::from_token_lit(*token_lit) {
             Ok(lit_kind) => lit_kind,
             Err(err) => {
-                let guar = report_lit_error(&self.tcx.sess.psess, err, *token_lit, span);
+                let guar = report_lit_error(&self.tcx.sess.psess, err, span);
                 LitKind::Err(guar)
             }
         };
