@@ -2036,6 +2036,8 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
                 unreachable!()
             }
         };
+
+        self.detect_nested_lifetime_in_fn_definition(&mut err, issued_borrow);
         self.note_due_to_edition_2024_opaque_capture_rules(issued_borrow, &mut err);
 
         if issued_spans == borrow_spans {
@@ -4666,6 +4668,37 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
                 // This is case 3 from above, return type is not a reference so don't highlight
                 // anything.
                 None
+            }
+        }
+    }
+    fn detect_nested_lifetime_in_fn_definition(
+        &self,
+        err: &mut Diag<'_>,
+        issued_borrow: &BorrowData<'tcx>,
+    ) {
+        let terminator = &self.body.basic_blocks[issued_borrow.reserve_location.block].terminator;
+        if let Terminator { kind: TerminatorKind::Call { func, .. }, .. } = terminator
+            && let Operand::Constant(c) = func
+            && let ty::FnDef(def, _) = c.const_.ty().kind()
+        {
+            let sig = self.infcx.tcx.fn_sig(def);
+            for (i, ty) in sig.skip_binder().inputs().skip_binder().iter().enumerate() {
+                if let ty::Ref(lt_outer, t, _mutbl) = ty.kind()
+                    && let ty::Ref(lt_inner, _, _mutbl) = t.kind()
+                    && lt_outer == lt_inner
+                {
+                    let args = self.infcx.tcx.fn_arg_idents(def);
+                    let def_span = self.infcx.tcx.def_span(def);
+                    let mut span: MultiSpan = args[i].map(|a| a.span).unwrap_or(def_span).into();
+                    span.push_span_context(def_span);
+                    err.span_help(
+                        span,
+                        format!(
+                            "`{ty}` shares a lifetime between an inner and an outer reference, \
+                             which is rarely desired unless you're building an Arena",
+                        ),
+                    );
+                }
             }
         }
     }
