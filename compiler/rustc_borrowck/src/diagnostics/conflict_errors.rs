@@ -4683,21 +4683,36 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
         {
             let sig = self.infcx.tcx.fn_sig(def);
             for (i, ty) in sig.skip_binder().inputs().skip_binder().iter().enumerate() {
-                if let ty::Ref(lt_outer, t, _mutbl) = ty.kind()
-                    && let ty::Ref(lt_inner, _, _mutbl) = t.kind()
-                    && lt_outer == lt_inner
-                {
-                    let args = self.infcx.tcx.fn_arg_idents(def);
-                    let def_span = self.infcx.tcx.def_span(def);
-                    let mut span: MultiSpan = args[i].map(|a| a.span).unwrap_or(def_span).into();
-                    span.push_span_context(def_span);
-                    err.span_help(
-                        span,
-                        format!(
-                            "`{ty}` shares a lifetime between an inner and an outer reference, \
-                             which is rarely desired unless you're building an Arena",
-                        ),
-                    );
+                if let ty::Ref(lt_outer, t, _mutbl) = ty.kind() {
+                    let mut same_lt = || {
+                        let args = self.infcx.tcx.fn_arg_idents(def);
+                        let def_span = self.infcx.tcx.def_span(def);
+                        let mut span: MultiSpan =
+                            args[i].map(|a| a.span).unwrap_or(def_span).into();
+                        span.push_span_context(def_span);
+                        err.span_help(
+                            span,
+                            format!(
+                                "`{ty}` shares a lifetime between an inner and an outer reference, \
+                                which is rarely desired unless you're building an Arena",
+                            ),
+                        );
+                    };
+                    if let ty::Adt(_, args) = t.kind() {
+                        for arg in args {
+                            if let Some(ty) = arg.as_type()
+                                && let ty::Ref(lt_inner, _, _mutbl) = ty.kind()
+                                && lt_outer == lt_inner
+                            {
+                                same_lt();
+                            }
+                        }
+                    }
+                    if let ty::Ref(lt_inner, _, _mutbl) = t.kind()
+                        && lt_outer == lt_inner
+                    {
+                        same_lt();
+                    }
                 }
             }
         }
