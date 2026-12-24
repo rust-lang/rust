@@ -342,3 +342,14 @@ retain_layout_benches! {
     10000 => "010000";
     100000 => "100000";
 }
+
+#[bench]
+fn bench_clone_from(b: &mut Bencher) {
+    let src: VecDeque<u32> = (0..10_000).collect();
+    let mut dst: VecDeque<u32> = (0..10_000).collect();
+
+    b.iter(|| {
+        dst.clone_from(black_box(&src));
+        black_box(&mut dst);
+    })
+}

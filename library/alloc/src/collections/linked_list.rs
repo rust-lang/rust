@@ -2319,23 +2319,29 @@ impl<T: Clone, A: Allocator + Clone> Clone for LinkedList<T, A> {
 
     /// Overwrites the contents of `self` with a clone of the contents of `source`.
     ///
-    /// This method is preferred over simply assigning `source.clone()` to `self`,
-    /// as it avoids reallocation of the nodes of the linked list. Additionally,
-    /// if the element type `T` overrides `clone_from()`, this will reuse the
-    /// resources of `self`'s elements as well.
+    /// This is equivalent to `*self = source.clone()`: `self` uses a clone of
+    /// `source`'s allocator. For zero-sized allocators such as [`Global`],
+    /// `self`'s existing nodes are reused, and if the element type `T`
+    /// overrides `clone_from()`, the resources of `self`'s elements are reused as well.
     fn clone_from(&mut self, source: &Self) {
-        let mut source_iter = source.iter();
-        for elem in self.iter_mut() {
-            let Some(source_elem) = source_iter.next() else {
-                break;
-            };
-            elem.clone_from(source_elem);
-        }
-        while self.len() > source.len() {
-            self.pop_back();
-        }
-        if !source_iter.is_empty() {
-            self.extend(source_iter.cloned());
+        if size_of::<A>() == 0 {
+            // All instances of a ZST allocator are equivalent, so reusing
+            // `self`'s nodes gives the same result as assigning a clone.
+            let mut source_iter = source.iter();
+            for elem in self.iter_mut() {
+                let Some(source_elem) = source_iter.next() else {
+                    break;
+                };
+                elem.clone_from(source_elem);
+            }
+            while self.len() > source.len() {
+                self.pop_back();
+            }
+            if !source_iter.is_empty() {
+                self.extend(source_iter.cloned());
+            }
+        } else {
+            *self = source.clone();
         }
     }
 }
