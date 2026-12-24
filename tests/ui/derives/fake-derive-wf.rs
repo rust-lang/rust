@@ -12,6 +12,17 @@ pub struct BadClone(pub Missing); //~ ERROR E0277
 #[derive(Default)]
 pub struct BadDefault(pub Missing); //~ ERROR E0277
 
+pub struct Invariant<'a>(pub core::cell::Cell<&'a str>);
+
+impl Default for Invariant<'static> {
+    fn default() -> Self {
+        Self(core::cell::Cell::new(""))
+    }
+}
+
+#[derive(Default)]
+pub struct BadLifetime<'a>(pub Invariant<'a>); //~ ERROR E0478
+
 #[derive(Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub enum BadVariant {
     Bad(Missing), //~ ERROR E0277

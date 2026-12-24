@@ -288,6 +288,21 @@ fn check_fake_derive<'tcx>(
                         tcx.require_lang_item(LangItem::Copy, span),
                     );
                 }
+                // The expansion assigns `Default::default()` to the field, so the
+                // result may have longer lifetimes than the field requires.
+                let ty = if data.trait_kind == Default && ty.has_free_regions() {
+                    let result = infcx.next_ty_var(cause.span);
+                    ocx.sup(&cause, param_env, ty, result).expect("fresh result type");
+                    ocx.register_obligation(Obligation::new(
+                        tcx,
+                        cause.clone(),
+                        param_env,
+                        ty::ClauseKind::WellFormed(result.into()),
+                    ));
+                    result
+                } else {
+                    ty
+                };
                 let bound = crate::collect::fake_derives::trait_ref(
                     tcx,
                     data.trait_kind,
