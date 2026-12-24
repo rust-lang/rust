@@ -348,8 +348,11 @@ impl<'a, 'tcx> LinkCollector<'a, 'tcx> {
                     return Ok(candidates.into_iter().map(|(res, did)| (res, Some(did))).collect());
                 }
             }
-            Err(()) => {
-                tcx.dcx().span_err(tcx.def_span(item_id), format!("failed to parse `{path_str}`"));
+            Err(msgs) => {
+                tcx.dcx().span_err(
+                    tcx.def_span(item_id),
+                    format!("failed to parse `{path_str}`: {}", msgs.join(", ")),
+                );
             }
         }
 
@@ -485,7 +488,7 @@ fn full_res(tcx: TyCtxt<'_>, (base, assoc_item): (Res, Option<DefId>)) -> Res {
     assoc_item.map_or(base, |def_id| Res::from_def_id(tcx, def_id))
 }
 
-fn parse_path(psess: &ParseSess, path_str: &str) -> Result<Path, ()> {
+fn parse_path(psess: &ParseSess, path_str: &str) -> Result<Path, Vec<String>> {
     psess.dcx().make_silent();
     let file_name = FileName::intra_doc_link_source_code(path_str);
     let mut parser = match rustc_parse::new_parser_from_source_str(
@@ -496,12 +499,16 @@ fn parse_path(psess: &ParseSess, path_str: &str) -> Result<Path, ()> {
     ) {
         Ok(parser) => parser.recovery(rustc_attr_parsing::Recovery::Forbidden),
         Err(errs) => {
-            errs.into_iter().for_each(|err| err.cancel());
-            return Err(());
+            let msgs = errs.into_iter().filter_map(|err| err.cancel_into_message()).collect();
+            return Err(msgs);
         }
     };
-    let path = parser.parse_path(PathStyle::Type).map_err(|e| e.cancel())?;
-    parser.expect(exp!(Eof)).map_err(|e| e.cancel())?;
+    let path = parser
+        .parse_path(PathStyle::Type)
+        .map_err(|e| e.cancel_into_message().into_iter().collect::<Vec<_>>())?;
+    parser
+        .expect(exp!(Eof))
+        .map_err(|e| e.cancel_into_message().into_iter().collect::<Vec<_>>())?;
     for s in &path.segments {
         if let Some(args) = &s.args {
             // FIXME: angle-bracketed args are stripped earlier, but we don't handle parenthesized
@@ -510,7 +517,7 @@ fn parse_path(psess: &ParseSess, path_str: &str) -> Result<Path, ()> {
                 !args.is_angle_bracketed(),
                 "path must have no angle-bracketed generics, but has {args:?}"
             );
-            return Err(());
+            return Err(vec![format!("segment `{}` has generic args", s.ident)]);
         }
     }
     Ok(path)
