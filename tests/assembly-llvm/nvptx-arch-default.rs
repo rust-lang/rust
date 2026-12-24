@@ -1,6 +1,7 @@
 //@ assembly-output: emit-asm
 //@ compile-flags: --crate-type cdylib
 //@ only-nvptx64
+//@ no-prefer-dynamic
 
 #![no_std]
 

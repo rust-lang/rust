@@ -1,6 +1,7 @@
 //@ assembly-output: emit-asm
 //@ compile-flags: --crate-type cdylib -C target-cpu=sm_86
 //@ only-nvptx64
+//@ no-prefer-dynamic
 
 // The following ABI tests are made with nvcc 11.6 does.
 //

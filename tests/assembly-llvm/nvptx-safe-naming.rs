@@ -1,6 +1,7 @@
 //@ assembly-output: emit-asm
 //@ compile-flags: --crate-type cdylib
 //@ only-nvptx64
+//@ no-prefer-dynamic
 
 #![feature(abi_ptx)]
 #![no_std]
@@ -14,8 +15,7 @@ extern crate breakpoint_panic_handler;
 // CHECK-LABEL: .visible .entry top_kernel(
 #[no_mangle]
 pub unsafe extern "ptx-kernel" fn top_kernel(a: *const u32, b: *mut u32) {
-    // CHECK:      call.uni (retval0),
-    // CHECK-SAME: [[IMPL_FN]]
+    // CHECK:      call.uni (retval0), [[IMPL_FN]]
     *b = deep::private::MyStruct::new(*a).square();
 }
 
