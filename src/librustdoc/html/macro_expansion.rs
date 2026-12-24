@@ -116,7 +116,7 @@ impl<'ast> ExpandedCodeVisitor<'ast> {
                     None,
                     None,
                     // NOTE: This is only "an approximation" or "best effort" since the edition of
-                    // individual tokens contained in the expansion can differ from the the edition
+                    // individual tokens contained in the expansion can differ from the edition
                     // of the entire expansion. And we can't fix that since code is just a `String`
                     // that was produced by `rustc_ast_pretty` meaning more precise edition
                     // information has been lost.
