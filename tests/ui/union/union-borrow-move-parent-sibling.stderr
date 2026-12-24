@@ -4,7 +4,7 @@ error[E0502]: cannot borrow `u` (via `u.y`) as immutable because it is also borr
 LL |     let a = &mut (*u.x).0;
    |                    --- mutable borrow occurs here (via `u.x`)
 LL |     let b = &u.y;
-   |             ^^^^ immutable borrow of `u.y` -- which overlaps with `u.x` -- occurs here
+   |             ^^^^ immutable borrow of `u.y`, which overlaps with `u.x`, occurs here
 LL |     use_borrow(a);
    |                - mutable borrow later used here
    |
@@ -47,7 +47,7 @@ error[E0502]: cannot borrow `u` (via `u.y`) as immutable because it is also borr
 LL |     let a = &mut ((*u.x).0).0;
    |                     --- mutable borrow occurs here (via `u.x`)
 LL |     let b = &u.y;
-   |             ^^^^ immutable borrow of `u.y` -- which overlaps with `u.x` -- occurs here
+   |             ^^^^ immutable borrow of `u.y`, which overlaps with `u.x`, occurs here
 LL |     use_borrow(a);
    |                - mutable borrow later used here
    |
@@ -98,7 +98,7 @@ error[E0502]: cannot borrow `u` (via `u.x`) as immutable because it is also borr
 LL |     let a = &mut *u.y;
    |                   --- mutable borrow occurs here (via `u.y`)
 LL |     let b = &u.x;
-   |             ^^^^ immutable borrow of `u.x` -- which overlaps with `u.y` -- occurs here
+   |             ^^^^ immutable borrow of `u.x`, which overlaps with `u.y`, occurs here
 LL |     use_borrow(a);
    |                - mutable borrow later used here
    |
