@@ -63,10 +63,10 @@ LL |         (&mut self).bar();
    |         ^^^^^^^^^^^ cannot borrow as mutable
    |
 help: try removing `&mut` here
-  --> $DIR/issue-51191.rs:29:9
    |
-LL |         (&mut self).bar();
-   |         ^^^^^^^^^^^
+LL -         (&mut self).bar();
+LL +         self.bar();
+   |
 
 error: aborting due to 5 previous errors; 1 warning emitted
 
