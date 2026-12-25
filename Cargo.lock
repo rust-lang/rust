@@ -4168,6 +4168,7 @@ dependencies = [
 name = "rustc_hir_id"
 version = "0.0.0"
 dependencies = [
+ "boxcar",
  "odht",
  "rustc_data_structures",
  "rustc_hashes",

@@ -9,8 +9,8 @@ use std::hash::Hash;
 
 use rustc_data_structures::fx::FxHashMap;
 use rustc_data_structures::stable_hash::StableHasher;
+use rustc_data_structures::sync::FreezeLock;
 use rustc_hashes::Hash64;
-use rustc_index::IndexVec;
 use rustc_macros::{BlobDecodable, Decodable, Encodable, extension};
 use rustc_serialize::Encodable;
 pub use rustc_span::def_id::DefPathHash;
@@ -92,12 +92,14 @@ impl DefPathToIndexMap {
     }
 }
 
+pub struct DefinitionsHolder {
+    stable_crate_id: StableCrateId,
+    data: boxcar::Vec<(Hash64, DefKey)>,
+    inner: FreezeLock<Definitions>,
+}
+
 #[derive(Debug)]
 pub struct Definitions {
-    stable_crate_id: StableCrateId,
-    def_id_to_key: IndexVec<LocalDefId, DefKey>,
-    // We do only store the local hash, as all the definitions are from the current crate.
-    def_path_hashes: IndexVec<LocalDefId, Hash64>,
     // The first non deterministic def index, may correspond to non-allocated
     // def id, in this case `first_non_det_index.as_usize() == num_definitions`.
     first_non_det_index: Option<DefIndex>,
@@ -304,27 +306,38 @@ pub enum DefPathData {
     NestedStatic,
 }
 
-impl Definitions {
+impl DefinitionsHolder {
     /// This function indicates that the def id allocations
     /// may be non-deterministic after it was called.
-    pub fn commit_end_of_determinism(&mut self) {
-        let prev = self.def_path_hash_to_index.after_parallel_alloc.replace(Default::default());
+    pub fn commit_end_of_determinism(&self) {
+        let mut inner = self.inner.write();
+        let prev = inner.def_path_hash_to_index.after_parallel_alloc.replace(Default::default());
         assert!(prev.is_none(), "this function should be called only once");
 
-        let def_index = DefIndex::from_usize(self.def_id_to_key.len());
-        self.first_non_det_index.replace(def_index);
+        let def_index = DefIndex::from_usize(self.data.count());
+        inner.first_non_det_index.replace(def_index);
 
         SyntaxContextRemapper::with(|mut r| r.commit_end_of_determinism());
         LocalExpnIdRemapper::with(|mut r| r.commit_end_of_determinism());
     }
 
+    pub fn num_definitions(&self) -> usize {
+        self.data.count()
+    }
+
+    #[inline]
+    pub fn freeze(&self) {
+        self.inner.freeze();
+    }
+
+    #[inline]
     pub fn first_non_det_index(&self) -> DefIndex {
-        self.first_non_det_index.expect("must contain index")
+        self.inner.freeze().first_non_det_index.expect("must contain index")
     }
 
     #[inline(always)]
     pub fn def_key(&self, id: LocalDefId) -> DefKey {
-        self.def_id_to_key[id]
+        self.data[id.local_def_index.as_usize()].1
     }
 
     // Log debug version of `local_def_index` (just a number), as tracing of this function
@@ -332,7 +345,10 @@ impl Definitions {
     #[instrument(level = "trace", skip(self, id), fields(def_index=?id.local_def_index), ret)]
     #[inline(always)]
     pub fn def_path_hash(&self, id: LocalDefId) -> DefPathHash {
-        DefPathHash::new(self.stable_crate_id, self.def_path_hashes[id])
+        DefPathHash::new(
+            self.stable_crate_id,
+            self.data.get(id.local_def_index.as_usize()).expect("must be allocated").0,
+        )
     }
 
     /// Returns the path from the crate root to `index`. The root
@@ -348,7 +364,7 @@ impl Definitions {
     }
 
     /// Adds a root definition (no parent) and a few other reserved definitions.
-    pub fn new(stable_crate_id: StableCrateId) -> Definitions {
+    pub fn new(stable_crate_id: StableCrateId) -> DefinitionsHolder {
         let key = DefKey {
             parent: None,
             disambiguated_data: DisambiguatedDefPathData {
@@ -368,12 +384,13 @@ impl Definitions {
         let def_path_hash =
             DefPathHash::new(stable_crate_id, Hash64::new(stable_crate_id.as_u64()));
 
-        let mut defs = Definitions {
+        let defs = DefinitionsHolder {
             stable_crate_id,
-            def_path_hashes: Default::default(),
-            def_id_to_key: Default::default(),
-            def_path_hash_to_index: Default::default(),
-            first_non_det_index: Default::default(),
+            data: Default::default(),
+            inner: FreezeLock::new(Definitions {
+                def_path_hash_to_index: Default::default(),
+                first_non_det_index: Default::default(),
+            }),
         };
 
         // Create the root definition.
@@ -383,21 +400,21 @@ impl Definitions {
         defs
     }
 
-    fn allocate(&mut self, key: DefKey, def_path_hash: DefPathHash) -> LocalDefId {
+    fn allocate(&self, key: DefKey, def_path_hash: DefPathHash) -> LocalDefId {
         // Assert that all DefPathHashes correctly contain the local crate's StableCrateId.
         debug_assert_eq!(self.stable_crate_id, def_path_hash.stable_crate_id());
         let local_hash = def_path_hash.local_hash();
 
-        let def_id = self.def_id_to_key.push(key);
+        let def_id =
+            LocalDefId { local_def_index: DefIndex::from_usize(self.data.push((local_hash, key))) };
+
         debug!("def_id_to_key.push() - {key:?} <-> {:?}", def_id.local_def_index);
 
-        self.def_path_hashes.push(local_hash);
-        debug_assert!(self.def_path_hashes.len() == self.def_id_to_key.len());
-
+        let mut inner = self.inner.write();
         // Check for hash collisions of DefPathHashes. These should be
         // exceedingly rare.
         if let Some(existing) =
-            self.def_path_hash_to_index.insert(local_hash, def_id.local_def_index)
+            inner.def_path_hash_to_index.insert(local_hash, def_id.local_def_index)
         {
             let def_path1 = self.def_path(LocalDefId { local_def_index: existing });
             let def_path2 = self.def_path(def_id);
@@ -421,10 +438,15 @@ impl Definitions {
 
     pub fn enumerated_keys_and_path_hashes(
         &self,
-    ) -> impl Iterator<Item = (DefIndex, &DefKey, DefPathHash)> + ExactSizeIterator {
-        self.def_id_to_key
-            .iter_enumerated()
-            .map(move |(def_id, key)| (def_id.local_def_index, key, self.def_path_hash(def_id)))
+    ) -> impl Iterator<Item = (DefIndex, &DefKey, DefPathHash)> {
+        assert!(self.inner.is_frozen());
+        self.data.iter().map(move |(index, (_, key))| {
+            (
+                DefIndex::from_usize(index),
+                key,
+                self.def_path_hash(LocalDefId { local_def_index: DefIndex::from_usize(index) }),
+            )
+        })
     }
 
     /// Creates a definition with a parent definition.
@@ -433,7 +455,7 @@ impl Definitions {
     /// guaranteed to generate unique disambiguators and should instead ensure that the `parent`
     /// and `data` pair is distinct from other instances.
     pub fn create_def(
-        &mut self,
+        &self,
         parent: LocalDefId,
         data: DefPathData,
         disambiguator: &mut PerParentDisambiguatorState,
@@ -484,17 +506,16 @@ impl Definitions {
     /// the def-path does not exist anymore.
     pub fn local_def_path_hash_to_def_id(&self, hash: DefPathHash) -> Option<LocalDefId> {
         debug_assert!(hash.stable_crate_id() == self.stable_crate_id);
-        self.def_path_hash_to_index
+        let inner = self.inner.read();
+        inner
+            .def_path_hash_to_index
             .get(hash.local_hash())
             .map(|local_def_index| LocalDefId { local_def_index })
     }
 
     pub fn def_path_hash_to_def_index_map(&self) -> &DefPathToIndexMap {
-        &self.def_path_hash_to_index
-    }
-
-    pub fn num_definitions(&self) -> usize {
-        self.def_path_hashes.len()
+        let inner = self.inner.freeze();
+        &inner.def_path_hash_to_index
     }
 }
 

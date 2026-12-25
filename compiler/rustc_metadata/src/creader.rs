@@ -15,7 +15,7 @@ use rustc_data_structures::sync::{self, FreezeReadGuard, FreezeWriteGuard};
 use rustc_data_structures::unord::{UnordMap, UnordSet};
 use rustc_expand::base::SyntaxExtension;
 use rustc_hir::def_id::{CrateNum, LOCAL_CRATE, LocalDefId, StableCrateId};
-use rustc_hir::definitions::{DefPathData, Definitions};
+use rustc_hir::definitions::{DefPathData, DefinitionsHolder};
 use rustc_index::IndexVec;
 use rustc_lint_defs as lint;
 use rustc_lint_defs::builtin::{PARTIAL_STACK_PROTECTOR, UNUSED_CRATE_DEPENDENCIES};
@@ -1462,7 +1462,7 @@ impl CStore {
         tcx: TyCtxt<'_>,
         item: &ast::Item,
         def_id: LocalDefId,
-        definitions: &Definitions,
+        definitions: &DefinitionsHolder,
     ) -> Option<CrateNum> {
         match item.kind {
             ast::ItemKind::ExternCrate(orig_name, ident) => {

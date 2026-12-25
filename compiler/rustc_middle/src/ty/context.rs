@@ -33,7 +33,7 @@ use rustc_data_structures::sync::{
 use rustc_errors::{Applicability, Diag, DiagCtxtHandle, Diagnostic, MultiSpan};
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{CrateNum, DefId, LOCAL_CRATE, LocalDefId};
-use rustc_hir::definitions::{DefPathData, Definitions, PerParentDisambiguatorState};
+use rustc_hir::definitions::{DefPathData, DefinitionsHolder, PerParentDisambiguatorState};
 use rustc_hir::intravisit::Visitor;
 use rustc_hir::{self as hir, CRATE_HIR_ID, HirId, Node, TraitCandidate};
 use rustc_index::IndexVec;
@@ -1465,7 +1465,7 @@ impl<'tcx> TyCtxt<'tcx> {
         // If this is a DefPathHash from the local crate, we can look up the
         // DefId in the tcx's `Definitions`.
         if stable_crate_id == self.stable_crate_id(LOCAL_CRATE) {
-            Some(self.untracked.definitions.read().local_def_path_hash_to_def_id(hash)?.to_def_id())
+            Some(self.untracked.definitions.local_def_path_hash_to_def_id(hash)?.to_def_id())
         } else {
             self.def_path_hash_to_def_id_extern(hash, stable_crate_id)
         }
@@ -1585,7 +1585,7 @@ impl<'tcx> TyCtxt<'tcx> {
         // - has been created by this call to `create_def`.
         // As a consequence, this LocalDefId is always re-created before it is needed by the incr.
         // comp. engine itself.
-        let def_id = self.untracked.definitions.write().create_def(parent, data, disambiguator);
+        let def_id = self.untracked.definitions.create_def(parent, data, disambiguator);
 
         // This function modifies `self.definitions` using a side-effect.
         // We need to ensure that these side effects are re-run by the incr. comp. engine.
@@ -1623,31 +1623,30 @@ impl<'tcx> TyCtxt<'tcx> {
     pub fn iter_local_def_id(self) -> impl Iterator<Item = LocalDefId> {
         // Depend on the `analysis` query to ensure compilation if finished.
         self.ensure_ok().required_analysis(());
+        self.definitions().freeze();
 
         let definitions = &self.untracked.definitions;
         gen {
             let mut i = 0;
 
-            // Recompute the number of definitions each time, because our caller may be creating
-            // new ones.
-            while i < { definitions.read().num_definitions() } {
+            while i < definitions.num_definitions() {
                 let local_def_index = rustc_span::def_id::DefIndex::from_usize(i);
                 yield LocalDefId { local_def_index };
                 i += 1;
             }
-
-            // Freeze definitions once we finish iterating on them, to prevent adding new ones.
-            definitions.freeze();
         }
     }
 
-    pub fn definitions(self) -> &'tcx rustc_hir::definitions::Definitions {
+    pub fn definitions(self) -> &'tcx rustc_hir::definitions::DefinitionsHolder {
         // Depend on the `analysis` query to ensure compilation if finished.
         self.ensure_ok().required_analysis(());
 
         // Freeze definitions once we start iterating on them, to prevent adding new ones
         // while iterating. If some query needs to add definitions, it should be `ensure`d above.
-        self.untracked.definitions.freeze()
+        let defs = &self.untracked.definitions;
+        defs.freeze();
+
+        &self.untracked.definitions
     }
 
     pub fn def_path_hash_to_def_index_map(self) -> &'tcx rustc_hir::definitions::DefPathToIndexMap {
@@ -1656,7 +1655,7 @@ impl<'tcx> TyCtxt<'tcx> {
         self.ensure_ok().hir_crate_items(());
         // Freeze definitions once we start iterating on them, to prevent adding new ones
         // while iterating. If some query needs to add definitions, it should be `ensure`d above.
-        self.untracked.definitions.freeze().def_path_hash_to_def_index_map()
+        self.untracked.definitions.def_path_hash_to_def_index_map()
     }
 
     /// Note that this is *untracked* and should only be used within the query
@@ -1673,8 +1672,8 @@ impl<'tcx> TyCtxt<'tcx> {
     /// Note that this is *untracked* and should only be used within the query
     /// system if the result is otherwise tracked through queries
     #[inline]
-    pub fn definitions_untracked(self) -> FreezeReadGuard<'tcx, Definitions> {
-        self.untracked.definitions.read()
+    pub fn definitions_untracked(self) -> &'tcx DefinitionsHolder {
+        &self.untracked.definitions
     }
 
     #[inline(always)]
