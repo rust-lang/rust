@@ -3,12 +3,11 @@
 //! type, and vice versa.
 
 use std::hash::{Hash, Hasher};
-use std::sync::nonpoison::RwLock;
 use std::{fmt, str};
 
 use rustc_arena::DroplessArena;
-use rustc_data_structures::hash_table::Entry;
-use rustc_data_structures::sharded::{ShardedHashMap, make_hash};
+use rustc_data_structures::hash_table::{Entry, HashTable};
+use rustc_data_structures::sharded::{Sharded, make_hash, shards_no_throw};
 use rustc_data_structures::stable_hash::{StableCompare, StableHash, StableHashCtxt, StableHasher};
 use rustc_macros::{Decodable, Encodable, StableHash, symbols};
 use rustc_serialize::ContextOrd;
@@ -2927,8 +2926,8 @@ impl StableHash for ByteSymbol {
 // only one copy will be stored and the resulting `Symbol` and `ByteSymbol`
 // will have the same index.
 pub(crate) struct Interner(
-    ShardedHashMap<&'static [u8], u32>,
-    RwLock<(Vec<&'static [u8]>, DroplessArena)>,
+    Sharded<(HashTable<(&'static [u8], u32)>, DroplessArena)>,
+    boxcar::Vec<&'static [u8]>,
 );
 
 impl Interner {
@@ -2947,15 +2946,23 @@ impl Interner {
         let additional_capacity = 2400;
         let size_hint = values.size_hint().0 + additional_capacity;
 
-        let mut indices = ShardedHashMap::with_capacity(size_hint);
+        let mut indices = Sharded::new_no_throw(|| {
+            (HashTable::with_capacity(size_hint / shards_no_throw()), Default::default())
+        });
         let mut byte_strs: Vec<&'static [u8]> = Vec::with_capacity(size_hint);
 
         for v in values {
-            indices.insert_unique_non_lock(v, byte_strs.len() as u32);
+            let hash = make_hash(v);
+            indices.get_shard_mut(hash).0.insert_unique(
+                hash,
+                (v, byte_strs.len() as u32),
+                |(s, _)| make_hash(s),
+            );
+
             byte_strs.push(v);
         }
 
-        Interner(indices, RwLock::new((byte_strs, Default::default())))
+        Interner(indices, boxcar::Vec::from_iter(byte_strs))
     }
 
     fn intern_str(&self, str: &str) -> Symbol {
@@ -2969,24 +2976,19 @@ impl Interner {
     #[inline]
     fn intern_inner(&self, byte_str: &[u8]) -> u32 {
         let hash_of_byte_str = make_hash(byte_str);
-        let mut shard = self.0.lock_shard_by_hash(hash_of_byte_str);
-        match shard.entry(hash_of_byte_str, |&(s, _)| s == byte_str, |&(s, _)| make_hash(&s)) {
-            Entry::Occupied(v) => v.get().1,
-            Entry::Vacant(view) => {
-                let (byte_str, idx) = self.1.with_mut(|(byte_strs, arena)| {
-                    let byte_str: &[u8] = arena.alloc_slice(byte_str);
+        let (table, arena) = &mut *self.0.lock_shard_by_hash(hash_of_byte_str);
+        match table.entry(hash_of_byte_str, |&(s, _)| s == byte_str, |&(s, _)| make_hash(&s)) {
+            Entry::Occupied(view) => view.get().1,
+            Entry::Vacant(vacant_entry) => {
+                let byte_str: &[u8] = arena.alloc_slice(byte_str);
 
-                    // SAFETY: we can extend the arena allocation to `'static` because we
-                    // only access these while the arena is still alive.
-                    let byte_str: &'static [u8] = unsafe { &*(byte_str as *const [u8]) };
+                // SAFETY: we can extend the arena allocation to `'static` because we
+                // only access these while the arena is still alive.
+                let byte_str: &'static [u8] = unsafe { &*(byte_str as *const [u8]) };
 
-                    let idx = byte_strs.len() as u32;
-                    byte_strs.push(byte_str);
+                let idx = self.1.push_with(|_| byte_str) as u32;
 
-                    (byte_str, idx)
-                });
-
-                view.insert((byte_str, idx));
+                vacant_entry.insert((byte_str, idx));
 
                 idx
             }
@@ -3013,7 +3015,7 @@ impl Interner {
 
     #[inline]
     fn get_inner(&self, index: usize) -> &'static [u8] {
-        self.1.with(|(bytes_strs, _)| bytes_strs[index])
+        self.1.get(index).expect("must be inserted")
     }
 }
 

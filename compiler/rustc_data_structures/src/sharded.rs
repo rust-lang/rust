@@ -6,7 +6,9 @@ use either::Either;
 use hashbrown::hash_table::{self, Entry, HashTable};
 
 use crate::fx::FxHasher;
-use crate::sync::{CacheAligned, Lock, LockGuard, Mode, is_dyn_thread_safe};
+use crate::sync::{
+    CacheAligned, Lock, LockGuard, Mode, is_dyn_thread_safe, is_dyn_thread_safe_no_throw,
+};
 
 // 32 shards is sufficient to reduce contention on an 8-core Ryzen 7 1700,
 // but this should be tested on higher core count CPUs. How the `Sharded` type gets used
@@ -33,6 +35,17 @@ impl<T> Sharded<T> {
     #[inline]
     pub fn new(mut value: impl FnMut() -> T) -> Self {
         if is_dyn_thread_safe() {
+            return Sharded::Shards(Box::new(
+                [(); SHARDS].map(|()| CacheAligned(Lock::new(value()))),
+            ));
+        }
+
+        Sharded::Single(Lock::new(value()))
+    }
+
+    #[inline]
+    pub fn new_no_throw(mut value: impl FnMut() -> T) -> Self {
+        if is_dyn_thread_safe_no_throw() {
             return Sharded::Shards(Box::new(
                 [(); SHARDS].map(|()| CacheAligned(Lock::new(value()))),
             ));
@@ -129,11 +142,31 @@ impl<T> Sharded<T> {
             Self::Shards(shards) => Either::Right(shards.iter().map(|shard| shard.0.try_lock())),
         }
     }
+
+    pub fn get_shard_mut(&mut self, hash: u64) -> &mut T {
+        let shard_hash = get_shard_hash(hash);
+
+        match self {
+            Self::Single(single) => single.get_mut(),
+            Self::Shards(shards) => unsafe {
+                shards.get_unchecked_mut(shard_hash & (SHARDS - 1)).0.get_mut()
+            },
+        }
+    }
 }
 
 #[inline]
 pub fn shards() -> usize {
     if is_dyn_thread_safe() {
+        return SHARDS;
+    }
+
+    1
+}
+
+#[inline]
+pub fn shards_no_throw() -> usize {
+    if is_dyn_thread_safe_no_throw() {
         return SHARDS;
     }
 
@@ -207,20 +240,6 @@ impl<K: Eq + Hash, V> ShardedHashMap<K, V> {
                 shard.insert_unique(hash, (key, value), |(k, _)| make_hash(k));
             }
         }
-    }
-
-    pub fn insert_unique_non_lock(&mut self, key: K, value: V) {
-        let hash = make_hash(&key);
-        let shard_hash = get_shard_hash(hash);
-
-        let shard = match self {
-            Self::Single(single) => single.get_mut(),
-            Self::Shards(shards) => unsafe {
-                shards.get_unchecked_mut(shard_hash & (SHARDS - 1)).0.get_mut()
-            },
-        };
-
-        shard.insert_unique(hash, (key, value), |(k, _)| make_hash(k));
     }
 }
 

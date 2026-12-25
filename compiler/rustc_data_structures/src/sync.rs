@@ -36,7 +36,8 @@ pub use self::freeze::{FreezeLock, FreezeReadGuard, FreezeWriteGuard};
 #[doc(no_inline)]
 pub use self::lock::{Lock, LockGuard, Mode};
 pub use self::mode::{
-    FromDyn, check_dyn_thread_safe, is_dyn_thread_safe, set_dyn_thread_safe_mode,
+    FromDyn, check_dyn_thread_safe, is_dyn_thread_safe, is_dyn_thread_safe_no_throw,
+    set_dyn_thread_safe_mode,
 };
 pub use self::parallel::{
     broadcast, par_fns, par_for_each_in, par_for_each_slice, par_join, par_map, par_range,
@@ -79,6 +80,11 @@ mod mode {
     #[inline]
     pub fn check_dyn_thread_safe() -> Option<FromDyn<()>> {
         is_dyn_thread_safe().then_some(FromDyn(()))
+    }
+
+    #[inline]
+    pub fn is_dyn_thread_safe_no_throw() -> bool {
+        DYN_THREAD_SAFE_MODE.load(Ordering::Relaxed) == DYN_THREAD_SAFE
     }
 
     // Whether thread safety is enabled (due to running under multiple threads).

@@ -298,6 +298,7 @@ const PERMITTED_RUSTC_DEPENDENCIES: &[&str] = &[
     "blake3",
     "block-buffer",
     "block2",
+    "boxcar",
     "bstr",
     "cc",
     "cfg-if",
