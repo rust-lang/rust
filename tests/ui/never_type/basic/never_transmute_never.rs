@@ -1,6 +1,7 @@
 //@ check-pass
 
 #![allow(dead_code)]
+#![expect(invalid_value)]
 #![expect(unreachable_code)]
 #![expect(unused_variables)]
 

@@ -624,5 +624,75 @@ LL |         let _val: bool = MaybeUninit::uninit().assume_init();
    |
    = note: booleans must be either `true` or `false`
 
-error: aborting due to 51 previous errors
+error: transmuting to uninhabited type `Void`
+  --> $DIR/invalid_value.rs:170:26
+   |
+LL |         let _val: Void = mem::transmute(());
+   |                          ^^^^^^^^^^^^^^^^^^ this code causes undefined behavior when executed
+   |
+note: enums with no inhabited variants have no valid value
+  --> $DIR/invalid_value.rs:12:1
+   |
+LL | enum Void {}
+   | ^^^^^^^^^
+
+error: transmuting to uninhabited type `Void`
+  --> $DIR/invalid_value.rs:171:26
+   |
+LL |         let _val: Void = mem::transmute(None::<Void>);
+   |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this code causes undefined behavior when executed
+   |
+note: enums with no inhabited variants have no valid value
+  --> $DIR/invalid_value.rs:12:1
+   |
+LL | enum Void {}
+   | ^^^^^^^^^
+
+error: transmuting to uninhabited type `(i32, !)`
+  --> $DIR/invalid_value.rs:172:30
+   |
+LL |         let _val: (i32, !) = mem::transmute(0i32);
+   |                              ^^^^^^^^^^^^^^^^^^^^ this code causes undefined behavior when executed
+   |
+   = note: the `!` type has no valid value
+
+error: transmuting to uninhabited type `(i32, !)`
+  --> $DIR/invalid_value.rs:173:30
+   |
+LL |         let _val: (i32, !) = mem::transmute(1i32);
+   |                              ^^^^^^^^^^^^^^^^^^^^ this code causes undefined behavior when executed
+   |
+   = note: the `!` type has no valid value
+
+error: transmuting to uninhabited type `Result<Wrap<Void>, Wrap<Void>>`
+  --> $DIR/invalid_value.rs:176:52
+   |
+LL |         let _val: Result<Wrap<Void>, Wrap<Void>> = mem::transmute(());
+   |                                                    ^^^^^^^^^^^^^^^^^^ this code causes undefined behavior when executed
+   |
+note: enums with no inhabited variants have no valid value
+  --> $SRC_DIR/core/src/result.rs:LL:COL
+
+error: transmuting to uninhabited type `Wrap<(NonZero<u32>, !)>`
+  --> $DIR/invalid_value.rs:179:45
+   |
+LL |         let _val: Wrap<(NonZero<u32>, !)> = mem::transmute(1u32);
+   |                                             ^^^^^^^^^^^^^^^^^^^^ this code causes undefined behavior when executed
+   |
+note: the `!` type has no valid value (in this struct field)
+  --> $DIR/invalid_value.rs:18:5
+   |
+LL |     wrapped: T,
+   |     ^^^^^^^^^^
+
+error: the type `NonZero<u32>` does not permit zero-initialization
+  --> $DIR/invalid_value.rs:182:34
+   |
+LL |         let _val: NonZero<u32> = mem::transmute((0u32, ()));
+   |                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^ this code causes undefined behavior when executed
+   |
+   = note: `std::num::NonZero<u32>` must be non-null
+   = note: because `core::num::niche_types::NonZeroU32Inner` must be non-null
+
+error: aborting due to 58 previous errors
 
