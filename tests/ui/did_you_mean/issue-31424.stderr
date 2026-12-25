@@ -7,10 +7,10 @@ LL |         (&mut self).bar();
    |         ^^^^^^^^^^^ cannot borrow as mutable
    |
 help: try removing `&mut` here
-  --> $DIR/issue-31424.rs:7:9
    |
-LL |         (&mut self).bar();
-   |         ^^^^^^^^^^^
+LL -         (&mut self).bar();
+LL +         self.bar();
+   |
 
 warning: function cannot return without recursing
   --> $DIR/issue-31424.rs:13:5

@@ -434,8 +434,20 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                                 );
                             }
                         } else {
-                            // This can occur with things like `(&mut self).foo()`.
-                            err.span_help(source_info.span, "try removing `&mut` here");
+                            if let LocalInfo::User(BindingForm::ImplicitSelf(
+                                hir::ImplicitSelfKind::RefMut,
+                            )) = *decl.local_info()
+                            {
+                                // This can occur with things like `(&mut self).foo()`.
+                                err.span_suggestion_verbose(
+                                    source_info.span,
+                                    "try removing `&mut` here",
+                                    "self",
+                                    Applicability::MaybeIncorrect,
+                                );
+                            } else {
+                                err.span_help(source_info.span, "try removing `&mut` here");
+                            }
                         }
                     } else {
                         err.span_help(source_info.span, "try removing `&mut` here");
