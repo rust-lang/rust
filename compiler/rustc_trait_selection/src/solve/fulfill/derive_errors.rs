@@ -1,11 +1,11 @@
 use std::ops::ControlFlow;
 
 use rustc_attr_ir::lang_items::LangItem;
-use rustc_infer::infer::InferCtxt;
+use rustc_infer::infer::{BoundRegionConversionTime, DefineOpaqueTypes, InferCtxt};
 use rustc_infer::traits::solve::{CandidateSource, GoalSource, MaybeCause};
 use rustc_infer::traits::{
     self, MismatchedProjectionTypes, Obligation, ObligationCause, ObligationCauseCode,
-    PredicateObligation, SelectionError,
+    PredicateObligation, SelectionError, SignatureMismatchData,
 };
 use rustc_middle::traits::query::NoSolution;
 use rustc_middle::ty::error::{ExpectedFound, TypeError};
@@ -26,7 +26,24 @@ pub(super) fn fulfillment_error_for_no_solution<'tcx>(
     let obligation = find_best_leaf_obligation(infcx, &root_obligation, false);
 
     let code = match obligation.predicate.kind().skip_binder() {
-        ty::PredicateKind::Clause(ty::ClauseKind::Projection(_)) => {
+        ty::PredicateKind::Clause(ty::ClauseKind::Projection(pred)) => {
+            // If the kind of the closure `C` is not yet known, `&C: Fn(i32)` is ambiguous, but
+            // its output is the output of `C: FnOnce(i32)`, which fails if the arguments differ.
+            if pred.projection_term.kind.is_trait_projection() {
+                let trait_ref =
+                    obligation.predicate.kind().rebind(pred.projection_term.trait_ref(infcx.tcx));
+                let trait_obligation =
+                    find_best_leaf_obligation(infcx, &obligation.with(infcx.tcx, trait_ref), true);
+                if let Some(trait_pred) = trait_obligation.predicate.as_trait_clause()
+                    && let Some(error) = signature_mismatch(infcx, &trait_obligation, trait_pred)
+                {
+                    return FulfillmentError {
+                        obligation: trait_obligation,
+                        code: FulfillmentErrorCode::Select(error),
+                        root_obligation,
+                    };
+                }
+            }
             FulfillmentErrorCode::Project(
                 // FIXME: This could be a `Sorts` if the term is a type
                 MismatchedProjectionTypes { err: TypeError::Misc },
@@ -69,6 +86,13 @@ pub(super) fn fulfillment_error_for_no_solution<'tcx>(
         ty::PredicateKind::Clause(
             ty::ClauseKind::RegionOutlives(_) | ty::ClauseKind::TypeOutlives(_),
         ) if infcx.tcx.assumptions_on_binders_any() => FulfillmentErrorCode::Outlives,
+        ty::PredicateKind::Clause(ty::ClauseKind::Trait(trait_pred)) => {
+            let trait_pred = obligation.predicate.kind().rebind(trait_pred);
+            FulfillmentErrorCode::Select(
+                signature_mismatch(infcx, &obligation, trait_pred)
+                    .unwrap_or(SelectionError::Unimplemented),
+            )
+        }
         ty::PredicateKind::Clause(_)
         | ty::PredicateKind::DynCompatible(_)
         | ty::PredicateKind::Ambiguous => {
@@ -80,6 +104,74 @@ pub(super) fn fulfillment_error_for_no_solution<'tcx>(
     };
 
     FulfillmentError { obligation, code, root_obligation }
+}
+
+/// If the arguments don't match the expected ones, return a signature mismatch.
+///
+/// This returns `None` if the arguments do match, e.g. if a closure only implements
+/// `FnMut` but has to implement `Fn`.
+fn signature_mismatch<'tcx>(
+    infcx: &InferCtxt<'tcx>,
+    obligation: &PredicateObligation<'tcx>,
+    trait_pred: ty::PolyTraitClause<'tcx>,
+) -> Option<SelectionError<'tcx>> {
+    let tcx = infcx.tcx;
+    let is_coroutine_goal = tcx.is_lang_item(trait_pred.def_id(), LangItem::Coroutine);
+    if !is_coroutine_goal {
+        tcx.maybe_async_fn_trait_kind_from_def_id(trait_pred.def_id())?;
+    }
+    if trait_pred.polarity() != ty::ClausePolarity::Positive {
+        return None;
+    }
+
+    let expected_trait_ref = infcx.enter_forall_and_leak_universe(trait_pred).trait_ref;
+    let self_ty = infcx.shallow_resolve(expected_trait_ref.self_ty());
+    let found_inputs = match self_ty.kind() {
+        ty::Coroutine(def_id, args) if is_coroutine_goal && tcx.is_general_coroutine(def_id) => {
+            ty::Binder::dummy(args.as_coroutine().resume_ty())
+        }
+        _ if is_coroutine_goal => return None,
+        ty::Closure(_, args) => args.as_closure().sig().map_bound(|sig| sig.inputs()[0]),
+        ty::CoroutineClosure(_, args) => args
+            .as_coroutine_closure()
+            .coroutine_closure_sig()
+            .map_bound(|sig| sig.tupled_inputs_ty),
+        // Unsafe functions and the like never implement `Fn`.
+        ty::FnDef(..) | ty::FnPtr(..) if self_ty.fn_sig(tcx).is_fn_trait_compatible() => {
+            self_ty.fn_sig(tcx).map_bound(|sig| Ty::new_tup(tcx, sig.inputs()))
+        }
+        _ => return None,
+    };
+
+    let found_inputs = infcx.instantiate_binder_with_fresh_vars(
+        obligation.cause.span,
+        BoundRegionConversionTime::HigherRankedType,
+        found_inputs,
+    );
+    let found_trait_ref =
+        ty::TraitRef::new(tcx, expected_trait_ref.def_id, [self_ty, found_inputs]);
+    let (expected_trait_ref, found_trait_ref) = deeply_normalize_for_diagnostics(
+        infcx,
+        obligation.param_env,
+        (expected_trait_ref, found_trait_ref),
+    );
+
+    let terr = infcx.probe(|_| {
+        infcx
+            .eq_raw(
+                &obligation.cause,
+                obligation.param_env,
+                DefineOpaqueTypes::Yes,
+                expected_trait_ref,
+                found_trait_ref,
+            )
+            .err()
+    })?;
+    Some(SelectionError::SignatureMismatch(Box::new(SignatureMismatchData {
+        expected_trait_ref,
+        found_trait_ref,
+        terr,
+    })))
 }
 
 pub(super) fn fulfillment_error_for_stalled<'tcx>(

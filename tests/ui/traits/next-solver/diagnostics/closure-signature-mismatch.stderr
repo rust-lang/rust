@@ -1,0 +1,213 @@
+error[E0631]: type mismatch in coroutine arguments
+  --> $DIR/closure-signature-mismatch.rs:47:19
+   |
+LL | fn coroutine() -> impl Coroutine<u8> {
+   |                   ^^^^^^^^^^^^^^^^^^ expected due to this
+...
+LL |     |_: ()| {}
+   |     ------- found signature defined here
+   |
+   = note: expected coroutine signature `fn(u8) -> _`
+              found coroutine signature `fn(()) -> _`
+
+error[E0631]: type mismatch in closure arguments
+  --> $DIR/closure-signature-mismatch.rs:19:5
+   |
+LL |     takes_i32(|_: &str| {});
+   |     ^^^^^^^^^^---------^^^^
+   |     |         |
+   |     |         found signature defined here
+   |     expected due to this
+   |
+   = note: expected closure signature `fn(i32) -> _`
+              found closure signature `fn(&str) -> _`
+note: required by a bound in `takes_i32`
+  --> $DIR/closure-signature-mismatch.rs:10:17
+   |
+LL | fn takes_i32<F: Fn(i32)>(_: F) {}
+   |                 ^^^^^^^ required by this bound in `takes_i32`
+
+error[E0631]: type mismatch in function arguments
+  --> $DIR/closure-signature-mismatch.rs:21:15
+   |
+LL | fn takes_str(_: &str) {}
+   | --------------------- found signature defined here
+...
+LL |     takes_i32(takes_str);
+   |     --------- ^^^^^^^^^ expected due to this
+   |     |
+   |     required by a bound introduced by this call
+   |
+   = note: expected function signature `fn(i32) -> _`
+              found function signature `fn(&str) -> _`
+note: required by a bound in `takes_i32`
+  --> $DIR/closure-signature-mismatch.rs:10:17
+   |
+LL | fn takes_i32<F: Fn(i32)>(_: F) {}
+   |                 ^^^^^^^ required by this bound in `takes_i32`
+help: consider wrapping the function in a closure
+   |
+LL |     takes_i32(|arg0: i32| takes_str(/* &str */));
+   |               +++++++++++          ++++++++++++
+
+error[E0593]: closure is expected to take 1 argument, but it takes 0 arguments
+  --> $DIR/closure-signature-mismatch.rs:23:5
+   |
+LL |     takes_i32(|| {});
+   |     ^^^^^^^^^^--^^^^
+   |     |         |
+   |     |         takes 0 arguments
+   |     expected closure that takes 1 argument
+   |
+help: consider changing the closure to take and ignore the expected argument
+   |
+LL |     takes_i32(|_| {});
+   |                +
+
+error[E0631]: type mismatch in function arguments
+  --> $DIR/closure-signature-mismatch.rs:25:15
+   |
+LL |     takes_i32(takes_str as fn(&str));
+   |     --------- ^^^^^^^^^^^^^^^^^^^^^
+   |     |         |
+   |     |         expected due to this
+   |     |         found signature defined here
+   |     required by a bound introduced by this call
+   |
+   = note: expected function signature `fn(i32) -> _`
+              found function signature `fn(&str) -> _`
+note: required by a bound in `takes_i32`
+  --> $DIR/closure-signature-mismatch.rs:10:17
+   |
+LL | fn takes_i32<F: Fn(i32)>(_: F) {}
+   |                 ^^^^^^^ required by this bound in `takes_i32`
+
+error[E0631]: type mismatch in function arguments
+  --> $DIR/closure-signature-mismatch.rs:27:21
+   |
+LL |     takes_async_i32(async |_: &str| {});
+   |     --------------- ^^^^^^^^^^^^^^^^^^
+   |     |               |
+   |     |               expected due to this
+   |     |               found signature defined here
+   |     required by a bound introduced by this call
+   |
+   = note: expected function signature `fn(i32) -> _`
+              found function signature `fn(&str) -> _`
+note: required by a bound in `takes_async_i32`
+  --> $DIR/closure-signature-mismatch.rs:14:23
+   |
+LL | fn takes_async_i32<F: AsyncFn(i32)>(_: F) {}
+   |                       ^^^^^^^^^^^^ required by this bound in `takes_async_i32`
+
+error[E0631]: type mismatch in closure arguments
+  --> $DIR/closure-signature-mismatch.rs:33:5
+   |
+LL |     takes_ref(|_: i32| {});
+   |     ^^^^^^^^^^--------^^^^
+   |     |         |
+   |     |         found signature defined here
+   |     expected due to this
+   |
+   = note: expected closure signature `for<'a> fn(&'a _) -> _`
+              found closure signature `fn(_) -> _`
+note: required by a bound in `takes_ref`
+  --> $DIR/closure-signature-mismatch.rs:12:17
+   |
+LL | fn takes_ref<F: Fn(&i32)>(_: F) {}
+   |                 ^^^^^^^^ required by this bound in `takes_ref`
+help: consider adjusting the signature so it borrows its argument
+   |
+LL |     takes_ref(|_: &i32| {});
+   |                   +
+
+error[E0631]: type mismatch in closure arguments
+  --> $DIR/closure-signature-mismatch.rs:36:15
+   |
+LL |     let closure = |_: i32| {};
+   |                   -------- found signature defined here
+LL |     takes_ref(closure);
+   |     --------- ^^^^^^^ expected due to this
+   |     |
+   |     required by a bound introduced by this call
+   |
+   = note: expected closure signature `for<'a> fn(&'a _) -> _`
+              found closure signature `fn(_) -> _`
+note: required by a bound in `takes_ref`
+  --> $DIR/closure-signature-mismatch.rs:12:17
+   |
+LL | fn takes_ref<F: Fn(&i32)>(_: F) {}
+   |                 ^^^^^^^^ required by this bound in `takes_ref`
+help: consider wrapping the function in a closure
+   |
+LL |     takes_ref(|arg0: &i32| closure(*arg0));
+   |               ++++++++++++        +++++++
+help: consider adjusting the signature so it borrows its argument
+   |
+LL |     let closure = |_: &i32| {};
+   |                       +
+
+error[E0631]: type mismatch in closure arguments
+  --> $DIR/closure-signature-mismatch.rs:43:16
+   |
+LL |     let closure = |_: &str| {};
+   |                   --------- found signature defined here
+LL |     takes_i32(&closure);
+   |     ---------  ^^^^^^^ expected due to this
+   |     |
+   |     required by a bound introduced by this call
+   |
+   = note: expected closure signature `fn(i32) -> _`
+              found closure signature `fn(&str) -> _`
+   = note: required for `&{closure@$DIR/closure-signature-mismatch.rs:42:19: 42:28}` to implement `FnOnce(i32)`
+note: required by a bound in `takes_i32`
+  --> $DIR/closure-signature-mismatch.rs:10:17
+   |
+LL | fn takes_i32<F: Fn(i32)>(_: F) {}
+   |                 ^^^^^^^ required by this bound in `takes_i32`
+
+error[E0525]: expected a closure that implements the `Fn` trait, but this closure only implements `FnMut`
+  --> $DIR/closure-signature-mismatch.rs:56:23
+   |
+LL |     let only_fn_mut = move |y: i32| x += y;
+   |                       ^^^^^^^^^^^^^ - closure is `FnMut` because it mutates the variable `x` here
+   |                       |
+   |                       this closure implements `FnMut`, not `Fn`
+LL |
+LL |     takes_i32(only_fn_mut);
+   |     --------- ----------- the requirement to implement `Fn` derives from here
+   |     |
+   |     required by a bound introduced by this call
+   |
+note: required by a bound in `takes_i32`
+  --> $DIR/closure-signature-mismatch.rs:10:17
+   |
+LL | fn takes_i32<F: Fn(i32)>(_: F) {}
+   |                 ^^^^^^^ required by this bound in `takes_i32`
+
+error[E0631]: type mismatch in closure arguments
+  --> $DIR/closure-signature-mismatch.rs:65:15
+   |
+LL |     let only_fn_mut = move |y: &str| x += y.len();
+   |                       -------------- found signature defined here
+LL |     takes_i32(only_fn_mut);
+   |     --------- ^^^^^^^^^^^ expected due to this
+   |     |
+   |     required by a bound introduced by this call
+   |
+   = note: expected closure signature `fn(i32) -> _`
+              found closure signature `fn(&str) -> _`
+note: required by a bound in `takes_i32`
+  --> $DIR/closure-signature-mismatch.rs:10:17
+   |
+LL | fn takes_i32<F: Fn(i32)>(_: F) {}
+   |                 ^^^^^^^ required by this bound in `takes_i32`
+help: consider wrapping the function in a closure
+   |
+LL |     takes_i32(|arg0: i32| only_fn_mut(/* &str */));
+   |               +++++++++++            ++++++++++++
+
+error: aborting due to 11 previous errors
+
+Some errors have detailed explanations: E0525, E0593, E0631.
+For more information about an error, try `rustc --explain E0525`.
