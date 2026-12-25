@@ -56,7 +56,7 @@ pub(super) struct StackEntry<X: Cx> {
     pub candidate_usages: Option<CandidateHeadUsages>,
 
     /// The nested goals of this goal, see the doc comment of the type.
-    pub nested_goals: NestedGoals<X>,
+    pub nested_goals: NestedGoals,
 }
 
 impl<X: Cx> StackEntry<X> {
