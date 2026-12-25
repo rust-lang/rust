@@ -778,7 +778,7 @@ pub struct SyntaxExtension {
     /// List of unstable features that are treated as stable inside this macro.
     pub allow_internal_unstable: Option<Arc<[Symbol]>>,
     /// The macro's stability info.
-    pub stability: Option<Stability>,
+    pub stability: Option<(Stability, Span)>,
     /// The macro's deprecation info.
     pub deprecation: Option<Deprecation>,
     /// Names of helper attributes registered by this macro.
@@ -898,7 +898,7 @@ impl SyntaxExtension {
         let diagnostic_opaque = builtin_name.is_some()
             || (!sess.opts.unstable_opts.macro_backtrace && find_attr!(attrs, Opaque));
 
-        let stability = find_attr!(attrs, Stability { stability, .. } => *stability);
+        let stability = find_attr!(attrs, Stability { stability, span } => (*stability, *span));
 
         if let Some(sp) = find_attr!(attrs, RustcBodyStability{ span, .. } => *span) {
             sess.dcx().emit_err(diagnostics::MacroBodyStability {

@@ -6,6 +6,14 @@ LL | type Data = aux::Owner::Data;
    |
    = help: add `#![feature(data)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/assoc-inherent-unstable.rs:9:5
+   |
+LL | impl Owner {
+LL |     #[unstable(feature = "data", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     pub type Data = ();
+   |
 
 error: aborting due to 1 previous error
 
