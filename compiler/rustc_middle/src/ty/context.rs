@@ -24,7 +24,7 @@ use rustc_data_structures::defer;
 use rustc_data_structures::fx::FxHashMap;
 use rustc_data_structures::intern::Interned;
 use rustc_data_structures::profiling::SelfProfilerRef;
-use rustc_data_structures::sharded::{IntoPointer, ShardedHashMap};
+use rustc_data_structures::sharded::{IntoPointer, ShardedInterner};
 use rustc_data_structures::stable_hash::StableHash;
 use rustc_data_structures::steal::Steal;
 use rustc_data_structures::sync::{
@@ -140,7 +140,7 @@ impl<'tcx> rustc_type_ir::inherent::Span<TyCtxt<'tcx>> for Span {
     }
 }
 
-type InternedSet<'tcx, T> = ShardedHashMap<InternedInSet<'tcx, T>, ()>;
+type InternedSet<'tcx, T> = ShardedInterner<InternedInSet<'tcx, T>>;
 
 pub struct CtxtInterners<'tcx> {
     /// The arena that types, regions, etc. are allocated from.
@@ -178,9 +178,9 @@ pub struct CtxtInterners<'tcx> {
 
 impl<'tcx> CtxtInterners<'tcx> {
     fn new(arena: &'tcx WorkerLocal<Arena<'tcx>>) -> CtxtInterners<'tcx> {
-        // Default interner size - this value has been chosen empirically, and may need to be
-        // adjusted as the compiler evolves.
-        const N: usize = 2048;
+        // Default interner size - chosen empirically and may need adjustment as the compiler
+        // evolves (`2048 * 7 / 8` targets 2048 base buckets at `HashTable`'s 7/8 max load).
+        const N: usize = 2048 * 7 / 8;
         CtxtInterners {
             arena,
             // The factors have been chosen by @FractalFir based on observed interner sizes, and
@@ -256,7 +256,7 @@ impl<'tcx> CtxtInterners<'tcx> {
             ListWithCachedTypeInfo::empty()
         } else {
             self.clauses
-                .intern_ref(clauses, || {
+                .intern_ref(clauses, |clauses| {
                     let flags = ty::FlagComputation::<TyCtxt<'tcx>>::for_clauses(clauses);
 
                     InternedInSet(ListWithCachedTypeInfo::from_arena(
@@ -278,7 +278,7 @@ impl<'tcx> CtxtInterners<'tcx> {
     ) -> Ty<'tcx> {
         Ty(Interned::new_unchecked(
             self.type_
-                .intern(kind, |_| {
+                .intern(kind, |kind| {
                     let flags = create_flags();
                     InternedInSet(self.arena.alloc(WithCachedTypeInfo {
                         internee: kind,
@@ -2057,29 +2057,26 @@ macro_rules! sty_debug_print {
                 };
                 $(let mut $variant = total;)*
 
-                for shard in tcx.interners.type_.lock_shards() {
-                    // It seems that ordering doesn't affect anything here.
-                    #[allow(rustc::potential_query_instability)]
-                    let types = shard.iter();
-                    for &(InternedInSet(t), ()) in types {
-                        let variant = match t.internee {
-                            ty::Bool | ty::Char | ty::Int(..) | ty::Uint(..) |
-                                ty::Float(..) | ty::Str | ty::Never => continue,
-                            ty::Error(_) => /* unimportant */ continue,
-                            $(ty::$variant(..) => &mut $variant,)*
-                        };
-                        let lt = t.flags.intersects(ty::TypeFlags::HAS_RE_INFER);
-                        let ty = t.flags.intersects(ty::TypeFlags::HAS_TY_INFER);
-                        let ct = t.flags.intersects(ty::TypeFlags::HAS_CT_INFER);
+                // It seems that ordering doesn't affect anything here.
+                #[expect(rustc::potential_query_instability)]
+                tcx.interners.type_.for_each(|InternedInSet(t)| {
+                    let variant = match t.internee {
+                        ty::Bool | ty::Char | ty::Int(..) | ty::Uint(..) |
+                            ty::Float(..) | ty::Str | ty::Never => return,
+                        ty::Error(_) => /* unimportant */ return,
+                        $(ty::$variant(..) => &mut $variant,)*
+                    };
+                    let lt = t.flags.intersects(ty::TypeFlags::HAS_RE_INFER);
+                    let ty = t.flags.intersects(ty::TypeFlags::HAS_TY_INFER);
+                    let ct = t.flags.intersects(ty::TypeFlags::HAS_CT_INFER);
 
-                        variant.total += 1;
-                        total.total += 1;
-                        if lt { total.lt_infer += 1; variant.lt_infer += 1 }
-                        if ty { total.ty_infer += 1; variant.ty_infer += 1 }
-                        if ct { total.ct_infer += 1; variant.ct_infer += 1 }
-                        if lt && ty && ct { total.all_infer += 1; variant.all_infer += 1 }
-                    }
-                }
+                    variant.total += 1;
+                    total.total += 1;
+                    if lt { total.lt_infer += 1; variant.lt_infer += 1 }
+                    if ty { total.ty_infer += 1; variant.ty_infer += 1 }
+                    if ct { total.ct_infer += 1; variant.ct_infer += 1 }
+                    if lt && ty && ct { total.all_infer += 1; variant.all_infer += 1 }
+                });
                 writeln!(fmt, "Ty interner             total           ty lt ct all")?;
                 $(writeln!(fmt, "    {:18}: {uses:6} {usespc:4.1}%, \
                             {ty:4.1}% {lt:5.1}% {ct:4.1}% {all:4.1}%",
@@ -2293,7 +2290,7 @@ macro_rules! slice_interners {
                 if v.is_empty() {
                     List::empty()
                 } else {
-                    self.interners.$field.intern_ref(v, || {
+                    self.interners.$field.intern_ref(v, |v| {
                         InternedInSet(List::from_arena(&*self.arena, (), v))
                     }).0
                 }
