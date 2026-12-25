@@ -594,11 +594,6 @@ pub struct MiriMachine<'tcx> {
 
     /// The table of all available shimmed symbols (functions and statics).
     pub(crate) shims: ShimTable<'tcx>,
-    /// Statics with `import_linkage` have an extra indirection
-    /// (<https://github.com/rust-lang/rust/issues/156468>) so we keep them in a separate table.
-    pub(crate) extern_statics_imports: FxHashMap<Symbol, StrictPointer>,
-    /// A pointer to the allocation we provide for non-existent weak symbols.
-    pub(crate) extern_static_weak_import_default: Option<StrictPointer>,
 
     /// The random number generator used for resolving non-determinism.
     /// Needs to be queried by ptr_to_int, hence needs interior mutability.
@@ -799,8 +794,6 @@ impl<'tcx> MiriMachine<'tcx> {
             exported_symbols_cache: RefCell::new(FxHashMap::default()),
             backtrace_style: config.backtrace_style,
             user_relevant_crates,
-            extern_statics_imports: FxHashMap::default(),
-            extern_static_weak_import_default: None,
             rng: RefCell::new(rng),
             allocator: (!config.native_lib.is_empty())
                 .then(|| Rc::new(RefCell::new(crate::alloc::isolated_alloc::IsolatedAlloc::new()))),
@@ -1033,8 +1026,6 @@ impl VisitProvenance for MiriMachine<'_> {
             cmd_line,
             current_exe: _,
             shims,
-            extern_statics_imports,
-            extern_static_weak_import_default,
             dirs,
             borrow_tracker,
             data_race,
@@ -1096,8 +1087,6 @@ impl VisitProvenance for MiriMachine<'_> {
         argv.visit_provenance(visit);
         cmd_line.visit_provenance(visit);
         shims.visit_provenance(visit);
-        extern_static_weak_import_default.visit_provenance(visit);
-        extern_statics_imports.visit_provenance(visit);
     }
 }
 
@@ -1461,7 +1450,7 @@ impl<'tcx> Machine<'tcx> for MiriMachine<'tcx> {
     fn extern_static_pointer(
         ecx: &MiriInterpCx<'tcx>,
         def_id: DefId,
-    ) -> InterpResult<'tcx, StrictPointer> {
+    ) -> InterpResult<'tcx, Pointer> {
         ecx.extern_static_pointer(def_id)
     }
 

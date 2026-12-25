@@ -396,11 +396,11 @@ pub trait Machine<'tcx>: Sized {
         throw_unsup!(ThreadLocalStatic(def_id))
     }
 
-    /// Return the `AllocId` for the given `extern static`.
+    /// Return a pointer to the given `extern static`.
     fn extern_static_pointer(
         ecx: &InterpCx<'tcx, Self>,
         def_id: DefId,
-    ) -> InterpResult<'tcx, Pointer<Self::Provenance>>;
+    ) -> InterpResult<'tcx, Pointer<Option<Self::Provenance>>>;
 
     /// "Int-to-pointer cast"
     fn ptr_from_addr_cast(
@@ -829,9 +829,12 @@ pub macro compile_time_machine(<$tcx: lifetime>) {
     fn extern_static_pointer(
         ecx: &InterpCx<$tcx, Self>,
         def_id: DefId,
-    ) -> InterpResult<$tcx, Pointer> {
+    ) -> InterpResult<$tcx, Pointer<Option<CtfeProvenance>>> {
         // Use the `AllocId` associated with the `DefId`. Any actual *access* will fail.
-        interp_ok(Pointer::new(ecx.tcx.reserve_and_set_static_alloc(def_id).into(), Size::ZERO))
+        interp_ok(Pointer::new(
+            Some(ecx.tcx.reserve_and_set_static_alloc(def_id).into()),
+            Size::ZERO,
+        ))
     }
 
     #[inline(always)]

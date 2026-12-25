@@ -14,15 +14,15 @@
 unsafe extern "C" {
     #[linkage = "extern_weak"]
     #[link_name = "missing_symbol"]
-    static FIRST: *const i32;
+    static FIRST: ();
 }
 
 unsafe extern "C" {
     #[linkage = "extern_weak"]
     #[link_name = "missing_symbol"]
-    static SECOND: *const i32;
+    static SECOND: ();
 }
 
 pub fn read_both() -> (*const i32, *const i32) {
-    unsafe { (FIRST, SECOND) }
+    unsafe { (&raw const FIRST as _, &raw const SECOND as _) }
 }

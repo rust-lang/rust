@@ -283,68 +283,17 @@ fn data_id_for_static(
     let symbol_name = tcx.symbol_name(instance).name;
 
     let is_thread_local = attrs.flags.contains(CodegenFnAttrFlags::THREAD_LOCAL);
-    if let Some(import_linkage) = attrs.import_linkage {
+    let linkage = if let Some(import_linkage) = attrs.import_linkage {
         assert!(!definition);
-        assert!(!tcx.is_mutable_static(def_id));
 
-        let typing_env = ty::TypingEnv::fully_monomorphized_no_rigid_aliases();
-        let ty = instance.ty(tcx, typing_env);
-        let align = tcx.layout_of(typing_env.as_query_input(ty)).unwrap().align.bytes();
-
-        let linkage = if import_linkage == rustc_attr_ir::Linkage::ExternalWeak
+        if import_linkage == rustc_attr_ir::Linkage::ExternalWeak
             || import_linkage == rustc_attr_ir::Linkage::WeakAny
         {
             Linkage::Preemptible
         } else {
             Linkage::Import
-        };
-
-        let data_id = match module.declare_data(
-            symbol_name,
-            linkage,
-            false,
-            is_thread_local,
-        ) {
-            Ok(data_id) => data_id,
-            Err(ModuleError::IncompatibleDataTls(..)) => tcx.dcx().span_fatal(
-                tcx.def_span(def_id),
-                format!("conflicting thread-local and non-thread-local declarations for `{symbol_name}`"),
-            ),
-            Err(ModuleError::IncompatibleDeclaration(_)) => tcx.dcx().fatal(format!(
-                "attempt to declare `{symbol_name}` as static, but it was already declared as function"
-            )),
-            Err(err) => Err::<_, _>(err).unwrap(),
-        };
-
-        // Comment copied from https://github.com/rust-lang/rust/blob/45060c2a66dfd667f88bd8b94261b28a58d85bd5/src/librustc_codegen_llvm/consts.rs#L141
-        // Declare an internal global `extern_with_linkage_foo` which
-        // is initialized with the address of `foo`. If `foo` is
-        // discarded during linking (for example, if `foo` has weak
-        // linkage and there are no definitions), then
-        // `extern_with_linkage_foo` will instead be initialized to
-        // zero.
-
-        let ref_name = format!(
-            "_rust_extern_with_linkage_{:016x}_{symbol_name}",
-            tcx.stable_crate_id(LOCAL_CRATE)
-        );
-        let ref_data_id = module.declare_data(&ref_name, Linkage::Local, false, false).unwrap();
-        let mut data = DataDescription::new();
-        data.set_align(align);
-        let data_gv = module.declare_data_in_data(data_id, &mut data);
-        data.define(std::iter::repeat_n(0, pointer_ty(tcx).bytes() as usize).collect());
-        data.write_data_addr(0, data_gv, 0);
-        match module.define_data(ref_data_id, &data) {
-            // Every time the static is referenced there will be another definition of this global,
-            // so duplicate definitions are expected and allowed.
-            Err(ModuleError::DuplicateDefinition(_)) => {}
-            res => res.unwrap(),
         }
-
-        return ref_data_id;
-    }
-
-    let linkage = if definition {
+    } else if definition {
         crate::linkage::get_static_linkage(tcx, def_id)
     } else if attrs.linkage == Some(rustc_attr_ir::Linkage::ExternalWeak)
         || attrs.linkage == Some(rustc_attr_ir::Linkage::WeakAny)

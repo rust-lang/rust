@@ -12,7 +12,8 @@
     auto_traits,
     freeze_impls,
     thread_local,
-    rustc_private
+    rustc_private,
+    arbitrary_self_types_pointers,
 )]
 #![no_core]
 #![allow(dead_code, internal_features, ambiguous_wide_pointer_comparisons)]
@@ -828,4 +829,13 @@ pub fn get_tls() -> u8 {
     static A: u8 = 42;
 
     A
+}
+
+#[lang = "weak"]
+pub struct Weak<T>(PhantomData<T>);
+
+impl<T> Weak<T> {
+    pub fn as_ptr(self: *mut Self) -> *mut T {
+        self as *mut T
+    }
 }

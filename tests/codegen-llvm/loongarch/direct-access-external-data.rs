@@ -18,20 +18,19 @@ unsafe extern "C" {
     // CHECK-SAME: global [4 x i8]
     safe static VAR: i32;
 
-    // When "linkage" is used, we generate an indirection global.
-    // Check dso_local is still applied to the actual global.
+    // When "linkage" is used, check dso_local is still applied.
     // CHECK: @WEAK = extern_weak
     // DEFAULT-NOT: dso_local
     // PIE-NOT: dso_local
     // DIRECT-SAME: dso_local
     // INDIRECT-NOT: dso_local
-    // CHECK-SAME: global i8
+    // CHECK-SAME: global [0 x i8]
     #[linkage = "extern_weak"]
-    safe static WEAK: *const u32;
+    safe static WEAK: ();
 }
 
 #[no_mangle]
 pub fn refer() {
     core::hint::black_box(VAR);
-    core::hint::black_box(WEAK);
+    core::hint::black_box(&raw const WEAK);
 }

@@ -38,12 +38,12 @@ fn gettid() -> u64 {
 fn gettid_linux_like() -> u64 {
     unsafe extern "C" {
         #[linkage = "extern_weak"]
-        static gettid: Option<unsafe extern "C" fn() -> libc::pid_t>;
+        static gettid: std::marker::Weak<unsafe extern "C" fn() -> libc::pid_t>;
     }
 
     let from_libc = unsafe { libc::gettid() as u64 };
     let from_sys = unsafe { libc::syscall(libc::SYS_gettid) as u64 };
-    let from_static = unsafe { gettid.unwrap()() as u64 };
+    let from_static = unsafe { (&raw const gettid).as_fn_ptr().unwrap()() as u64 };
 
     assert_eq!(from_libc, from_sys);
     assert_eq!(from_libc, from_static);

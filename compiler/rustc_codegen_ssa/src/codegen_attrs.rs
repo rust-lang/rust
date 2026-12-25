@@ -193,18 +193,11 @@ fn process_builtin_attrs(
             AttributeKind::RustcStdInternalSymbol => {
                 codegen_fn_attrs.flags |= CodegenFnAttrFlags::RUSTC_STD_INTERNAL_SYMBOL
             }
-            AttributeKind::Linkage(linkage, span) => {
+            AttributeKind::Linkage(linkage, ..) => {
                 let linkage = Some(*linkage);
 
                 if tcx.is_foreign_item(did) {
                     codegen_fn_attrs.import_linkage = linkage;
-
-                    if tcx.is_mutable_static(did.into()) {
-                        tcx.dcx().span_delayed_bug(
-                            *span,
-                            "`extern { #[linkage] static mut ...` is checked during attribute parsing",
-                        );
-                    }
                 } else {
                     codegen_fn_attrs.linkage = linkage;
                 }

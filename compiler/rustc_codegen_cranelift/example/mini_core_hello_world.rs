@@ -281,18 +281,18 @@ fn main() {
     {
         unsafe extern "C" {
             #[linkage = "extern_weak"]
-            static ABC: *const u8;
+            static mut ABC: Weak<u8>;
         }
 
         {
             unsafe extern "C" {
                 #[linkage = "extern_weak"]
-                static ABC: *const u8;
+                static mut ABC: Weak<u8>;
             }
         }
 
         unsafe {
-            assert_eq!(ABC as usize, 0);
+            assert_eq!((&raw mut ABC).as_ptr() as usize, 0);
         }
     }
 

@@ -8,10 +8,10 @@
     rustc_attrs,
     allow_internal_unstable,
     forced_keywords,
-    rustc_private,
     transparent_unions,
     auto_traits,
-    freeze_impls
+    freeze_impls,
+    arbitrary_self_types_pointers
 )]
 #![cfg_attr(not(all(windows, target_env = "gnu")), feature(thread_local))]
 #![no_core]
@@ -840,4 +840,13 @@ pub fn get_tls() -> u8 {
     static A: u8 = 42;
 
     A
+}
+
+#[lang = "weak"]
+pub struct Weak<T>(PhantomData<T>);
+
+impl<T> Weak<T> {
+    pub fn as_ptr(self: *mut Self) -> *mut T {
+        self as *mut T
+    }
 }

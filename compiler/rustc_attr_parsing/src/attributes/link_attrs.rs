@@ -1,5 +1,5 @@
 use rustc_abi::ExternAbi;
-use rustc_ast::{Const, Mutability};
+use rustc_ast::Const;
 use rustc_attr_ir::AttributeKind::{LinkName, LinkOrdinal, LinkSection};
 use rustc_attr_ir::target::AstTarget;
 use rustc_attr_ir::*;
@@ -22,7 +22,7 @@ use crate::diagnostics::{
     ExportSymbolsNeedsStatic, ImportNameTypeRaw, ImportNameTypeX86, IncompatibleWasmLink,
     InvalidLinkModifier, InvalidMachoSection, InvalidMachoSectionReason, Link, LinkFrameworkApple,
     LinkOrdinalOutOfRange, LinkRequiresName, MultipleModifiers, NullOnLinkName, NullOnLinkSection,
-    RawDylibOnlyWindows, StaticMutLinkage, WholeArchiveNeedsStatic,
+    RawDylibOnlyWindows, WholeArchiveNeedsStatic,
 };
 
 pub(crate) struct LinkNameParser;
@@ -814,7 +814,7 @@ impl SingleAttributeParser for LinkageParser {
         Allow(Target::Method(MethodKind::Trait { body: true })),
         Allow(Target::Method(MethodKind::TraitImpl)),
         Allow(Target::Static),
-        Allow(Target::ForeignStatic), // extern static mut denied in finalize_check
+        Allow(Target::ForeignStatic),
         Allow(Target::ForeignFn),
     ]);
     const TEMPLATE: AttributeTemplate = template!(NameValueStr: [
@@ -871,11 +871,6 @@ impl SingleAttributeParser for LinkageParser {
         // FIXME(eii) Once eii is no longer so experimental, suggest doing
         // linkage stuff with externally implementable items instead
         match cx.ast_target {
-            AstTarget::ForeignStatic(static_item)
-                if matches!(static_item.mutability, Mutability::Mut) =>
-            {
-                cx.emit_err(StaticMutLinkage { span: attr_span });
-            }
             AstTarget::Fn(fn_item) if matches!(fn_item.sig.header.constness, Const::Yes(_)) => {
                 cx.emit_err(ConstFnLinkage { span: attr_span });
             }

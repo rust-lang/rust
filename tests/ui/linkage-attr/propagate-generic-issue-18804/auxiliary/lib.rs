@@ -4,7 +4,7 @@
 pub fn foo<T>() -> *const () {
     extern "C" {
         #[linkage = "extern_weak"]
-        static FOO: *const ();
+        static mut FOO: std::marker::Weak<()>;
     }
-    unsafe { FOO }
+    unsafe { (&raw mut FOO).as_ptr() }
 }

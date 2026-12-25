@@ -7,10 +7,10 @@ pub(crate) macro weak {
         let ref $name: ExternWeak<unsafe extern "C" fn($($t),*) -> $ret> = {
             unsafe extern "C" {
                 #[linkage = "extern_weak"]
-                static $name: Option<unsafe extern "C" fn($($t),*) -> $ret>;
+                static $name: core::marker::Weak<unsafe extern "C" fn($($t),*) -> $ret>;
             }
             #[allow(unused_unsafe)]
-            ExternWeak::new(unsafe { $name })
+            ExternWeak::new((&raw const $name).as_fn_ptr())
         };
     )
 }

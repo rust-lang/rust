@@ -9,7 +9,6 @@ use rustc_codegen_ssa::traits::{
     BaseTypeCodegenMethods, ConstCodegenMethods, StaticCodegenMethods,
 };
 use rustc_hir::def::DefKind;
-use rustc_hir::def_id::LOCAL_CRATE;
 use rustc_log::tracing::trace;
 use rustc_middle::middle::codegen_fn_attrs::{CodegenFnAttrFlags, CodegenFnAttrs};
 use rustc_middle::mir::interpret::{
@@ -23,7 +22,6 @@ use rustc_span::{bug, span_bug};
 
 use crate::common::bytes_type_in_context;
 use crate::context::CodegenCx;
-use crate::diagnostics::SymbolAlreadyDefined;
 use crate::type_::struct_attributes;
 use crate::type_of::LayoutGccExt;
 
@@ -497,7 +495,7 @@ fn codegen_static_initializer<'gcc, 'tcx>(
 
 fn check_and_apply_linkage<'gcc, 'tcx>(
     cx: &CodegenCx<'gcc, 'tcx>,
-    def_id: DefId,
+    _def_id: DefId,
     attrs: &CodegenFnAttrs,
     gcc_type: Type<'gcc>,
     sym: &str,
@@ -506,34 +504,16 @@ fn check_and_apply_linkage<'gcc, 'tcx>(
     if let Some(linkage) = attrs.import_linkage {
         // Whatever the flavour, an import is an undefined reference to a symbol defined elsewhere.
         let already_declared = cx.get_declared_value(sym).is_some();
-        let global1 = cx.declare_global_with_linkage(sym, cx.type_i8(), GlobalKind::Imported);
+        let global = cx.declare_global_with_linkage(sym, cx.type_i8(), GlobalKind::Imported);
 
         // Only `extern_weak` lets the symbol stay unresolved, in which case it reads as null.
         // Making an existing declaration weak would also weaken its other uses, or its definition.
         if linkage == Linkage::ExternalWeak && !already_declared {
             #[cfg(feature = "master")]
-            global1.add_attribute(VarAttribute::Weak);
+            global.add_attribute(VarAttribute::Weak);
         }
 
-        // Declare an internal global `extern_with_linkage_foo` which
-        // is initialized with the address of `foo`.  If `foo` is
-        // discarded during linking (for example, if `foo` has weak
-        // linkage and there are no definitions), then
-        // `extern_with_linkage_foo` will instead be initialized to
-        // zero.
-        let real_name =
-            format!("_rust_extern_with_linkage_{:016x}_{sym}", cx.tcx.stable_crate_id(LOCAL_CRATE));
-        let global2 = cx
-            .define_global(&real_name, gcc_type, GlobalKind::Internal, is_tls, attrs.link_section)
-            .unwrap_or_else(|| {
-                cx.tcx.dcx().emit_fatal(SymbolAlreadyDefined {
-                    span: cx.tcx.def_span(def_id),
-                    symbol_name: sym,
-                })
-            });
-        let value = cx.const_ptrcast(global1.get_address(None), gcc_type);
-        global2.global_set_initializer_rvalue(value);
-        global2
+        global
     } else {
         // Generate an external declaration.
         // FIXME(nagisa): investigate whether it can be changed into define_global

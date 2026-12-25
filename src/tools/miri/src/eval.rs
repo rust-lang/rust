@@ -540,7 +540,7 @@ fn call_main<'tcx>(
                 ExternAbi::Rust,
                 &[
                     ImmTy::from_scalar(
-                        Scalar::from_pointer(main_ptr, ecx),
+                        Scalar::from_maybe_pointer(main_ptr, ecx),
                         ecx.layout_of(Ty::new_fn_ptr(tcx, entry_sig)).unwrap(),
                     ),
                     argc,
