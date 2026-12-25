@@ -644,6 +644,11 @@ impl MaybeDef for Ty<'_> {
     fn opt_def<'tcx>(self, tcx: &impl HasTyCtxt<'tcx>) -> Option<(DefKind, DefId)> {
         self.ty_adt_def().opt_def(tcx)
     }
+
+    #[inline]
+    fn is_lang_item<'tcx>(self, tcx: &impl HasTyCtxt<'tcx>, item: LangItem) -> bool {
+        self.is_lang_item(tcx.tcx(), item)
+    }
 }
 impl MaybeDef for Res {
     #[inline]

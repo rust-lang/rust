@@ -1109,7 +1109,7 @@ mod test {
     use super::Sugg;
 
     use rustc_ast as ast;
-    use rustc_ast::util::parser::AssocOp;
+    use rustc_ast::parser::AssocOp;
     use std::borrow::Cow;
 
     const SUGGESTION: Sugg<'static> = Sugg::NonParen(Cow::Borrowed("function_call()"));

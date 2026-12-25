@@ -60,5 +60,17 @@ help: this expression can be optimized out by applying boolean operations to the
 LL |     let _ = a > b && a <= b;
    |             ^^^^^
 
-error: aborting due to 5 previous errors
+error: this boolean expression contains a logic bug
+  --> tests/ui/overly_complex_bool_expr.rs:61:12
+   |
+LL |         && (a || b || c && (a || b))
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^ help: it would look like the following: `(a || b)`
+   |
+help: this expression can be optimized out by applying boolean operations to the outer expression
+  --> tests/ui/overly_complex_bool_expr.rs:61:23
+   |
+LL |         && (a || b || c && (a || b))
+   |                       ^
+
+error: aborting due to 6 previous errors
 

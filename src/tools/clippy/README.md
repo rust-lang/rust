@@ -174,7 +174,7 @@ You can add options to your code to `allow`/`warn`/`deny` Clippy lints:
   `#![deny(clippy::pedantic)]`). Note that `clippy::pedantic` contains some very aggressive
   lints prone to false positives.
 
-* only some lints (`#![deny(clippy::single_match, clippy::box_vec)]`, etc.)
+* only some lints (`#![deny(clippy::single_match, clippy::box_collection)]`, etc.)
 
 * `allow`/`warn`/`deny` can be limited to a single function or module using `#[allow(...)]`, etc.
 

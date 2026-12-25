@@ -129,3 +129,36 @@ fn issue15785() {
     let replaced = std::mem::replace(dbg!(&mut text), String::default());
     //~^ mem_replace_with_default
 }
+
+// The lint must not fire in const contexts.
+// `mem::take` is not const-stable because of Default::default not being const-stable.
+const fn const_context_fn() {
+    let mut win: &mut [u8] = &mut [];
+    let _ = std::mem::replace(&mut win, &mut []);
+}
+
+fn const_context_inline() {
+    const {
+        let mut rem: &mut [u8] = &mut [];
+        let _ = std::mem::replace(&mut rem, &mut []);
+    }
+}
+
+static CONST_CONTEXT_STATIC: usize = {
+    let mut stale: &mut [u8] = &mut [];
+    let _ = std::mem::replace(&mut stale, &mut []);
+    0
+};
+
+const CONST_CONTEXT_CONST_ITEM: usize = {
+    let mut hold: &mut [u8] = &mut [];
+    let _ = std::mem::replace(&mut hold, &mut []);
+    0
+};
+
+// the lint must fire on similar shape outside of const contexts.
+fn non_const_context() {
+    let mut watch: &mut [u8] = &mut [];
+    let _ = std::mem::replace(&mut watch, &mut []);
+    //~^ mem_replace_with_default
+}

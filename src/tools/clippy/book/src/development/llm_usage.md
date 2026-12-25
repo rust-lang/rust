@@ -21,6 +21,11 @@ When reading the policy in the context of Clippy:
   the Clippy team will provide any and all Clippy-specific interpretations of the policy, until
   the policy itself is updated to include Clippy.
 
+As additional clauses:
+* Issues marked as `good first issue` are **not** to be fixed with LLM assistance, these are issues
+  reserved for human learners. They are usually trivial issues without much impact, so resolving
+  them is not a priority as much as they are a learning tool.
+
 For suggestions about how to use LLMs *well*,
 and how to review LLM-created PRs,
 see [the rustc-dev-guide][llm-guidance].

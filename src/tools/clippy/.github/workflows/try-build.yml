@@ -1,0 +1,75 @@
+# Build a distribution of Clippy and publish it to S3.
+# It can be used for running rustc-perf benchmarks.
+name: Try build
+
+on:
+  push:
+    branches:
+      - automation/bors/try
+
+permissions: { }
+
+jobs:
+  dist:
+    name: Build and publish Clippy
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # to assume aws role for S3 writes
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build Clippy
+        run: |
+          # Explicitly tell rustup to install the rustc from rust-toolchain.toml
+          # Just in case rustup changes that default in the future
+          rustup toolchain install
+
+          # Optimize Clippy with LTO, to match the upstream distribution
+          export CARGO_PROFILE_RELEASE_LTO="thin"
+
+          # Set relative rpath to librustc_driver.so
+          export RUSTFLAGS='-C link-args=-Wl,-rpath,$ORIGIN/../lib'
+
+          cargo build --release
+
+          ls -lha target/release
+      - name: Figure out rustc commit
+        id: rustc_commit
+        run: |
+          # Figure out the commit SHA of the nightly rustc that Clippy links against
+          # rustc will be taken from rust-toolchain.toml, which is what we want here
+          nightly_sha=$(rustc -Vv | grep -m 1 ^commit-hash: | cut -d ' ' -f 2)
+          echo "sha=${nightly_sha}" >> "$GITHUB_OUTPUT"
+          echo "Found rustc commit ${nightly_sha}"
+      - name: Assume AWS role
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        if: github.repository == 'rust-lang/rust-clippy'
+        with:
+          role-to-assume: arn:aws:iam::890664054962:role/clippy-ci--rust-lang--clippy-prod
+          aws-region: us-west-1
+      - name: Publish archive to S3
+        run: |
+          DIR=clippy-x86_64-unknown-linux-gnu
+          mkdir "${DIR}"
+
+          # Store the rustc SHA that this Clippy is based upon, to allow rustc-perf to download the correct
+          # rustc toolchain.
+          echo "${RUSTC_COMMIT}" > "${DIR}"/rustc-commit.txt
+
+          # Store the built Clippy binaries
+          mv target/release/cargo-clippy "${DIR}"/cargo-clippy
+          mv target/release/clippy-driver "${DIR}"/clippy-driver
+
+          # Create a tar.xz archive
+          ARCHIVE=clippy-x86_64-unknown-linux-gnu.tar.xz
+          tar cvJf "${ARCHIVE}" "${DIR}"
+
+          aws s3 cp "${ARCHIVE}" s3://rust-lang-ci2/clippy-builds/"${GITHUB_SHA}"/
+
+          URL=https://ci-artifacts.rust-lang.org/clippy-builds/"${GITHUB_SHA}"/"${ARCHIVE}"
+          echo "You can download the archive from ${URL}"
+        env:
+          RUSTC_COMMIT: ${{ steps.rustc_commit.outputs.sha }}

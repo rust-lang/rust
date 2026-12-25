@@ -910,7 +910,7 @@ declare_clippy_lint! {
     /// ```
     #[clippy::version = "1.101.0"]
     pub NEW_INSTEAD_OF_CLEAR,
-    perf,
+    nursery,
     "creating a new collection instead of calling `.clear()`"
 }
 

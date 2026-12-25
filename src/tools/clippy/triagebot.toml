@@ -70,6 +70,15 @@ threshold = 20
 [merge]
 type = "merge-queue"
 
+[autocomment.llm-good-first-issue]
+comment = """
+This issue is marked as 'good first issue', so no AI assistance will be permitted when resolving it. This is to allow human contributors to learn without competing with machines.
+If you'd like further assistance, you are welcome to join [our Zulip](https://rust-lang.zulipchat.com/#narrow/channel/257328-t-clippy) or to [stop by our office hours](https://rust-lang.zulipchat.com/#narrow/channel/257328-t-clippy/topic/Office.20Hours.3F/with/621742403)!
+
+[Consult the LLM usage policy for more information](https://doc.rust-lang.org/stable/clippy/development/llm_usage.html).
+"""
+trigger_labels = ["good first issue"]
+
 [notify-zulip."lint-nominated"]
 zulip_stream = 577190 # #t-clippy/fcp
 topic = "FCP rust-clippy#{number}: {title}"

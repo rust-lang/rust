@@ -969,6 +969,7 @@ The minimum rust version that the project supports. Defaults to the `rust-versio
 * [`collapsible_str_replace`](https://clippy.rust-lang.org/main/index.html#collapsible_str_replace)
 * [`deprecated_cfg_attr`](https://clippy.rust-lang.org/main/index.html#deprecated_cfg_attr)
 * [`derivable_impls`](https://clippy.rust-lang.org/main/index.html#derivable_impls)
+* [`empty_enums`](https://clippy.rust-lang.org/main/index.html#empty_enums)
 * [`err_expect`](https://clippy.rust-lang.org/main/index.html#err_expect)
 * [`filter_map_next`](https://clippy.rust-lang.org/main/index.html#filter_map_next)
 * [`from_over_into`](https://clippy.rust-lang.org/main/index.html#from_over_into)

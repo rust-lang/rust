@@ -306,5 +306,29 @@ error: inequality checks against true can be replaced by a negation
 LL |     if !S != true {}
    |        ^^^^^^^^^^ help: try: `!!S`
 
-error: aborting due to 32 previous errors
+error: this boolean expression can be simplified
+  --> tests/ui/nonminimal_bool.rs:259:13
+   |
+LL |     let _ = a && !(b && !c);
+   |             ^^^^^^^^^^^^^^^
+   |
+help: try
+   |
+LL -     let _ = a && !(b && !c);
+LL +     let _ = (c || !b) && a;
+   |
+
+error: this boolean expression can be simplified
+  --> tests/ui/nonminimal_bool.rs:259:18
+   |
+LL |     let _ = a && !(b && !c);
+   |                  ^^^^^^^^^^
+   |
+help: try
+   |
+LL -     let _ = a && !(b && !c);
+LL +     let _ = a && (!b || c);
+   |
+
+error: aborting due to 34 previous errors
 

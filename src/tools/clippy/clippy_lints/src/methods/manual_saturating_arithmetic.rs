@@ -48,7 +48,7 @@ pub(super) fn check_sub_unwrap_or_default(
     }
 
     let mm = match ty.signedness() {
-        Signedness::Signed => return, // iN::default() is 0, which is neither MIN nor MAX
+        Signedness::Signed => return,        // iN::default() is 0, which is neither MIN nor MAX
         Signedness::Unsigned => MinMax::Min, // uN::default() is 0, which is also the MIN
     };
 

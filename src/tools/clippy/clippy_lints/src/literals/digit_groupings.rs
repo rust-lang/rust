@@ -69,7 +69,7 @@ impl WarningType {
         let (lint, message, try_msg) = self.lint_and_text();
         #[expect(clippy::collapsible_span_lint_calls, reason = "rust-clippy#7797")]
         span_lint_and_then(cx, lint, span, message, |diag| {
-            diag.span_suggestion(span, try_msg, num_lit.format(), Applicability::MaybeIncorrect);
+            diag.span_suggestion(span, try_msg, num_lit.format(), Applicability::MachineApplicable);
         });
     }
 }
