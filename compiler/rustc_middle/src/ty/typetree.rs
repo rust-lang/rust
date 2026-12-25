@@ -188,14 +188,9 @@ fn typetree_from_ty_impl_inner<'tcx>(
 
                     let field_offset = layout.fields.offset(field_idx).bytes_usize();
 
-                    for elem_type in &field_tree.0 {
-                        let offset = if elem_type.offset == -1 {
-                            field_offset as isize
-                        } else {
-                            field_offset as isize + elem_type.offset
-                        };
-                        types.push(Type::from_ty(offset, elem_type));
-                    }
+                    types.extend(
+                        field_tree.0.into_iter().map(|t| t.add_offset(field_offset as isize)),
+                    );
                 }
 
                 TypeTree(types)
