@@ -1,0 +1,22 @@
+error[E0382]: use of moved value: `self`
+  --> $DIR/mut-reborrowing-mut-self.rs:10:9
+   |
+LL |     fn call_it(&mut self) {
+   |                --------- move occurs because `self` has type `&mut Foo`, which does not implement the `Copy` trait
+LL |         use_val(&mut Wrapper(self));
+   |                              ---- value moved here
+LL |         self;
+   |         ^^^^ value used here after move
+
+error[E0596]: cannot borrow `self` as mutable, as it is not declared as mutable
+  --> $DIR/mut-reborrowing-mut-self.rs:13:30
+   |
+LL |     fn call_fr(&mut self) {
+   |                --------- the binding is already a mutable borrow
+LL |         use_val(&mut Wrapper(&mut self));
+   |                              ^^^^^^^^^ cannot borrow as mutable
+
+error: aborting due to 2 previous errors
+
+Some errors have detailed explanations: E0382, E0596.
+For more information about an error, try `rustc --explain E0382`.
