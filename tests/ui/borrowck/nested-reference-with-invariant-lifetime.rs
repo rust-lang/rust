@@ -2,6 +2,7 @@
 fn foo<'a>(
     _: &'a mut &'a str,
     //~^ HELP: `&'a mut &'a str` shares a lifetime between an inner and an outer reference
+    //~| NOTE: consider changing the lifetimes of this type
 ) {
 }
 

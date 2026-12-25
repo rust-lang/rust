@@ -9,11 +9,11 @@ LL |         *y.pointer += 1;
 LL |         *z.pointer += 1;
    |         --------------- borrow later used here
    |
-help: `&'a mut S<'a>` shares a lifetime between an inner and an outer reference, which is rarely desired unless you're building an Arena
-  --> $DIR/borrowed-mut-pointer-assign-overflow-on.rs:11:26
+help: `&'a mut S<'a>` shares a lifetime between an inner and an outer reference, which is rarely desired
+  --> $DIR/borrowed-mut-pointer-assign-overflow-on.rs:11:29
    |
 LL | fn copy_borrowed_ptr<'a>(p: &'a mut S<'a>) -> S<'a> {
-   |                          ^
+   |                          -  ^^^^^^^^^^^^^ consider changing the lifetimes of this type
 
 error[E0506]: cannot assign to `*y.pointer` because it is borrowed
   --> $DIR/borrowed-mut-pointer-assign-overflow-on.rs:21:9
@@ -26,11 +26,11 @@ LL |         *y.pointer += 1;
 LL |         *z.pointer += 1;
    |         --------------- borrow later used here
    |
-help: `&'a mut S<'a>` shares a lifetime between an inner and an outer reference, which is rarely desired unless you're building an Arena
-  --> $DIR/borrowed-mut-pointer-assign-overflow-on.rs:11:26
+help: `&'a mut S<'a>` shares a lifetime between an inner and an outer reference, which is rarely desired
+  --> $DIR/borrowed-mut-pointer-assign-overflow-on.rs:11:29
    |
 LL | fn copy_borrowed_ptr<'a>(p: &'a mut S<'a>) -> S<'a> {
-   |                          ^
+   |                          -  ^^^^^^^^^^^^^ consider changing the lifetimes of this type
 
 error: aborting due to 2 previous errors
 

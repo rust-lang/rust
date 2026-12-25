@@ -11,11 +11,11 @@ LL |     drop(b);
    |          move out of `b` occurs here
    |          borrow later used here
    |
-help: `&'f mut B<'f>` shares a lifetime between an inner and an outer reference, which is rarely desired unless you're building an Arena
-  --> $DIR/nested-reference-with-invariant-lifetime-lifetime-param.rs:6:12
+help: `&'f mut B<'f>` shares a lifetime between an inner and an outer reference, which is rarely desired
+  --> $DIR/nested-reference-with-invariant-lifetime-lifetime-param.rs:6:17
    |
 LL | fn foo<'f>(msg: &'f mut B<'f>) -> String {
-   |            ^^^
+   |            ---  ^^^^^^^^^^^^^ consider changing the lifetimes of this type
 note: if `B<'_>` implemented `Clone`, you could clone the value
   --> $DIR/nested-reference-with-invariant-lifetime-lifetime-param.rs:2:1
    |

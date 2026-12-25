@@ -9,11 +9,11 @@ LL |     println!("{:?}", v);
    |                      immutable borrow occurs here
    |                      mutable borrow later used here
    |
-help: `&'a mut Vec<&'a str>` shares a lifetime between an inner and an outer reference, which is rarely desired unless you're building an Arena
-  --> $DIR/nested-reference-with-invariant-lifetime-indirect.rs:1:12
+help: `&'a mut Vec<&'a str>` shares a lifetime between an inner and an outer reference, which is rarely desired
+  --> $DIR/nested-reference-with-invariant-lifetime-indirect.rs:1:15
    |
 LL | fn foo<'a>(v: &'a mut Vec<&'a str>, s: &'a str) {
-   |            ^
+   |            -  ^^^^^^^^^^^^^^^^^^^^ consider changing the lifetimes of this type
 
 error: aborting due to 1 previous error
 

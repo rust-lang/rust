@@ -4689,18 +4689,41 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
             for (i, ty) in sig.skip_binder().inputs().skip_binder().iter().enumerate() {
                 if let ty::Ref(lt_outer, t, _mutbl) = ty.kind() {
                     let mut same_lt = || {
-                        let args = self.infcx.tcx.fn_arg_idents(def);
                         let def_span = self.infcx.tcx.def_span(def);
-                        let mut span: MultiSpan =
-                            args[i].map(|a| a.span).unwrap_or(def_span).into();
-                        span.push_span_context(def_span);
-                        err.span_help(
-                            span,
-                            format!(
-                                "`{ty}` shares a lifetime between an inner and an outer reference, \
-                                 which is rarely desired unless you're building an Arena",
-                            ),
-                        );
+                        let args = self.infcx.tcx.fn_arg_idents(def);
+                        if let Some(id) = def.as_local()
+                            && let Some(fn_decl) = self.infcx.tcx.hir_node_by_def_id(id).fn_decl()
+                        {
+                            let ty_span = fn_decl.inputs[i].span;
+                            let mut span: MultiSpan = ty_span.into();
+                            span.push_span_context(def_span);
+                            span.push_span_label(
+                                ty_span,
+                                "consider changing the lifetimes of this type",
+                            );
+                            if let Some(sp) = args[i].map(|a| a.span) {
+                                span.push_span_label(sp, "");
+                            }
+                            err.span_help(
+                                span,
+                                format!(
+                                    "`{ty}` shares a lifetime between an inner and an outer \
+                                     reference, which is rarely desired",
+                                ),
+                            );
+                        } else {
+                            // Non-local, only point it out.
+                            let mut span: MultiSpan =
+                                args[i].map(|a| a.span).unwrap_or(def_span).into();
+                            span.push_span_context(def_span);
+                            err.span_help(
+                                span,
+                                format!(
+                                    "`{ty}` shares a lifetime between an inner and an outer \
+                                     reference, which is rarely desired",
+                                ),
+                            );
+                        }
                     };
                     if let ty::Adt(_, args) = t.kind() {
                         for arg in args {
