@@ -1255,7 +1255,12 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
 
         // Check if one of single imports can still define the name,
         // if it can then our result is not determined and can be invalidated.
-        if let Some(resolution) = resolution {
+        // If there is neither a glob nor a non-glob declaration, the non-glob scope has
+        // already done this exact check, so skip it. Each check recurses into the imported
+        // module, so repeating it takes exponential time on chains of single imports.
+        if let Some(resolution) = resolution
+            && (binding.is_some() || resolution.non_glob_decl.is_some())
+        {
             if self.reborrow().single_import_can_define_name(
                 &resolution,
                 binding,
