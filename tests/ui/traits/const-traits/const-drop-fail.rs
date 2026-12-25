@@ -1,3 +1,5 @@
+//@[old_stock] compile-flags: -Znext-solver=coherence
+//@[old_precise] compile-flags: -Znext-solver=coherence
 //@[new_precise] compile-flags: -Znext-solver
 //@[new_stock] compile-flags: -Znext-solver
 //@ revisions: new_stock old_stock new_precise old_precise

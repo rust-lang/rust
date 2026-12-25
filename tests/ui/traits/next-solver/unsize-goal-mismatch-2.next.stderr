@@ -1,5 +1,5 @@
 error[E0283]: type annotations needed: cannot satisfy `dyn Trait<&()>: Unsize<dyn Super<&()>>`
-  --> $DIR/unsize-goal-mismatch-2.rs:15:5
+  --> $DIR/unsize-goal-mismatch-2.rs:16:5
    |
 LL |     x
    |     ^

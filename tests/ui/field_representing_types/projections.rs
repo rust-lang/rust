@@ -1,5 +1,6 @@
 //@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@ [old] compile-flags: -Znext-solver=coherence
 //@ [next] compile-flags: -Znext-solver
 #![feature(field_projections, freeze)]
 #![expect(incomplete_features, dead_code)]

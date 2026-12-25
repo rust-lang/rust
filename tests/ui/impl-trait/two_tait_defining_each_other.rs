@@ -1,5 +1,6 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[next] check-pass
 
@@ -16,7 +17,7 @@ fn muh(x: A) -> B {
         return Bar; // B's hidden type is Bar
     }
     x // A's hidden type is `Bar`, because all the hidden types of `B` are compared with each other
-    //[current]~^ ERROR opaque type's hidden type cannot be another opaque type
+    //[old]~^ ERROR opaque type's hidden type cannot be another opaque type
 }
 
 struct Bar;

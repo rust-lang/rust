@@ -1,6 +1,7 @@
 //@ check-pass
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 // Make sure that we can normalize `<T as Ref<'a>>::Assoc` to `&'a T` and get

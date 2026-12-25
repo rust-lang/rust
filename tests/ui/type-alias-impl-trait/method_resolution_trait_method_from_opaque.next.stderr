@@ -1,11 +1,11 @@
 error[E0282]: type annotations needed
-  --> $DIR/method_resolution_trait_method_from_opaque.rs:29:18
+  --> $DIR/method_resolution_trait_method_from_opaque.rs:30:18
    |
 LL |         self.bar.next().unwrap();
    |                  ^^^^
    |
 note: cannot infer type of hidden type of opaque
-  --> $DIR/method_resolution_trait_method_from_opaque.rs:18:13
+  --> $DIR/method_resolution_trait_method_from_opaque.rs:19:13
    |
 LL | type Tait = impl Iterator<Item = ()>;
    |             ^^^^^^^^^^^^^^^^^^^^^^^^

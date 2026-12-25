@@ -1,5 +1,6 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@ compile-flags: -Zinternal-testing-features
 #![feature(negative_bounds)]

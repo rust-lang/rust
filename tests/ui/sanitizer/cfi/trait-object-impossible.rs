@@ -3,9 +3,9 @@
 //@ no-prefer-dynamic
 //@ revisions: old-cfi next-cfi old-kcfi next-kcfi
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[old-cfi] compile-flags: -Zsanitizer=cfi -Clto -Ccodegen-units=1
+//@[old-cfi] compile-flags: -Znext-solver=coherence -Zsanitizer=cfi -Clto -Ccodegen-units=1
 //@[next-cfi] compile-flags: -Znext-solver -Zsanitizer=cfi -Clto -Ccodegen-units=1
-//@[old-kcfi] compile-flags: -Zsanitizer=kcfi -Cpanic=abort
+//@[old-kcfi] compile-flags: -Znext-solver=coherence -Zsanitizer=kcfi -Cpanic=abort
 //@[next-kcfi] compile-flags: -Znext-solver -Zsanitizer=kcfi -Cpanic=abort
 //@[old-cfi] needs-sanitizer-cfi
 //@[next-cfi] needs-sanitizer-cfi

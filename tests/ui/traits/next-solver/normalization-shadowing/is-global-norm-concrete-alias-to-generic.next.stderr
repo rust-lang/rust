@@ -1,5 +1,5 @@
 error[E0308]: mismatched types
-  --> $DIR/is-global-norm-concrete-alias-to-generic.rs:26:5
+  --> $DIR/is-global-norm-concrete-alias-to-generic.rs:27:5
    |
 LL | fn foo<T>(x: <(*const T,) as Id>::This) -> (*const T,)
    |                                            ----------- expected `(*const T,)` because of return type

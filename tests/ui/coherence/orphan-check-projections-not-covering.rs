@@ -1,8 +1,9 @@
 // Regression test for issue #99554.
 // Projections might not cover type parameters.
 
-//@ revisions: classic next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 //@ check-pass

@@ -5,8 +5,9 @@
 //! query, we attempt to actually check the defining anchor, but now we
 //! have a situation where the RPIT gets constrained outside its anchor.
 
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@ check-pass
 

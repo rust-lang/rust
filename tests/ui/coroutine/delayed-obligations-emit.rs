@@ -1,8 +1,9 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@ edition: 2024
-//@[current] check-pass
+//@[old] check-pass
 
 // This previously caused an ICE with the new solver.
 // The delayed coroutine obligations were checked with the

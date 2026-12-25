@@ -1,7 +1,8 @@
-//@ revisions: current next
-//[current]~^ ERROR overflow evaluating the requirement
+//@ revisions: old next
+//[old]~^ ERROR overflow evaluating the requirement
 //[next]~^^ ERROR overflow evaluating the requirement `<str as Noop>::Assoc == _`
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 // Regression test for <https://github.com/rust-lang/rust/issues/151723>.
@@ -26,10 +27,10 @@ impl<T> Noop for NoopNewtype<T> {}
 //~^ ERROR conflicting implementations of trait `Noop` for type `NoopNewtype<_>`
 
 struct NoopNewtype<T: ?Sized + Noop>(T::Assoc);
-//[current]~^ ERROR overflow evaluating the requirement
+//[old]~^ ERROR overflow evaluating the requirement
 
 fn coerce_newtype() -> NoopNewtype<str> {
-    //[current]~^ ERROR overflow evaluating the requirement
+    //[old]~^ ERROR overflow evaluating the requirement
     //[next]~^^ ERROR overflow evaluating the requirement `NoopNewtype<str>: Sized`
     //[next]~^^^ ERROR overflow evaluating whether `NoopNewtype<str>` is well-formed
     todo!()

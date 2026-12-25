@@ -1,11 +1,11 @@
 error[E0282]: type annotations needed
-  --> $DIR/nested-tait-inference2.rs:18:13
+  --> $DIR/nested-tait-inference2.rs:19:13
    |
 LL | fn foo() -> impl Foo<FooX> {
    |             ^^^^^^^^^^^^^^ cannot infer type
    |
 note: cannot infer type of hidden type of opaque
-  --> $DIR/nested-tait-inference2.rs:10:13
+  --> $DIR/nested-tait-inference2.rs:11:13
    |
 LL | type FooX = impl Debug;
    |             ^^^^^^^^^^

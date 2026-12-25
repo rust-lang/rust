@@ -1,5 +1,5 @@
 error[E0425]: cannot find type `T` in this scope
-  --> $DIR/prepare-vtable-segments-none.rs:7:16
+  --> $DIR/prepare-vtable-segments-none.rs:8:16
    |
 LL | trait Foo: Bar<T> + Bar<u32> {}
    |                ^ not found in this scope

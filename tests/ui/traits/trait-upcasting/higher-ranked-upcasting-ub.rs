@@ -1,5 +1,6 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 // We previously wrongly instantiated binders during trait upcasting,
@@ -20,8 +21,8 @@ impl<'a> Supertrait<'a, 'a> for () {
 impl<'a> Subtrait<'a, 'a> for () {}
 fn unsound(x: &dyn for<'a> Subtrait<'a, 'a>) -> &dyn for<'a, 'b> Supertrait<'a, 'b> {
     x
-    //[current]~^ ERROR mismatched types
-    //[current]~| ERROR mismatched types
+    //[old]~^ ERROR mismatched types
+    //[old]~| ERROR mismatched types
     //[next]~^^^ ERROR the trait bound `dyn for<'a> Subtrait<'a, 'a>: Unsize<dyn for<'a, 'b> Supertrait<'a, 'b>>` is not satisfied
 }
 

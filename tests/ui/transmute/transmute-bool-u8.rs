@@ -1,6 +1,7 @@
 //! regression test for <https://github.com/rust-lang/rust/issues/25746>
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@ [old] compile-flags: -Znext-solver=coherence
 //@ [next] compile-flags: -Znext-solver
 //@ build-pass
 #![allow(unnecessary_transmutes)]

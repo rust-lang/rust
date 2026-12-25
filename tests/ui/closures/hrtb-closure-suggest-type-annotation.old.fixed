@@ -1,5 +1,6 @@
 //@ run-rustfix
 //@ revisions: next old
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 // When a closure is passed where a higher-ranked `FnOnce` is expected, but the closure
 // parameter has no explicit type annotation, the compiler should suggest adding one.

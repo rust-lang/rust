@@ -3,10 +3,11 @@
 // https://github.com/rust-lang/rust/issues/156271.
 // MCVE from https://github.com/rust-lang/trait-system-refactor-initiative/issues/139#issuecomment-2704576249.
 
-//@ revisions: current next
+//@ revisions: old next
 //@ check-pass
 //@ known-bug: #156271
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@ [old] compile-flags: -Znext-solver=coherence
 //@ [next] compile-flags: -Znext-solver
 
 #![feature(rustc_attrs)]

@@ -11,6 +11,8 @@
 
 //@ revisions: basic member_constraints next_basic next_member_constraints
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[basic] compile-flags: -Znext-solver=coherence
+//@[member_constraints] compile-flags: -Znext-solver=coherence
 //@[next_basic] compile-flags: -Znext-solver
 //@[next_member_constraints] compile-flags: -Znext-solver
 #![feature(type_alias_impl_trait)]

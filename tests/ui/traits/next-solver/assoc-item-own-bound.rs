@@ -1,5 +1,6 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 // Regression test for rust-lang/rust#162368: an impl associated type that does
@@ -16,7 +17,7 @@ trait Trait {
 //[next]~v ERROR the size for values of type `T` cannot be known at compilation time
 impl<T: ?Sized> Trait for T {
     type Assoc = i32;
-    //[current]~^ ERROR the size for values of type `T` cannot be known at compilation time
+    //[old]~^ ERROR the size for values of type `T` cannot be known at compilation time
 }
 
 fn main() {}

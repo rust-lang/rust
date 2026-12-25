@@ -1,7 +1,8 @@
 //@ check-pass
 //@ compile-flags: --crate-type=lib
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 // Test that we avoid incomplete inference when normalizing. Without this,

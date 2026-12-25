@@ -2,8 +2,9 @@
 //! to use the impl candidate for `Foo` here without constraining
 //! the opaque to `&Foo`.
 
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[next] check-pass
 
@@ -19,6 +20,6 @@ fn via_deref() -> impl Deref<Target = Foo> {
     }
 
     Box::new(Foo)
-    //[current]~^ ERROR mismatched types
+    //[old]~^ ERROR mismatched types
 }
 fn main() {}

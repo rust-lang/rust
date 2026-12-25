@@ -1,11 +1,11 @@
 error[E0282]: type annotations needed for `(_,)`
-  --> $DIR/recursive-in-exhaustiveness.rs:19:9
+  --> $DIR/recursive-in-exhaustiveness.rs:20:9
    |
 LL |     let (x,) = (build(x),);
    |         ^^^^
    |
 note: cannot infer type of hidden type of opaque
-  --> $DIR/recursive-in-exhaustiveness.rs:17:22
+  --> $DIR/recursive-in-exhaustiveness.rs:18:22
    |
 LL | fn build<T>(x: T) -> impl Sized {
    |                      ^^^^^^^^^^
@@ -15,13 +15,13 @@ LL |     let (x,): (_,) = (build(x),);
    |             ++++++
 
 error[E0282]: type annotations needed for `((_,),)`
-  --> $DIR/recursive-in-exhaustiveness.rs:29:9
+  --> $DIR/recursive-in-exhaustiveness.rs:30:9
    |
 LL |     let (x,) = (build2(x),);
    |         ^^^^
    |
 note: cannot infer type of hidden type of opaque
-  --> $DIR/recursive-in-exhaustiveness.rs:27:23
+  --> $DIR/recursive-in-exhaustiveness.rs:28:23
    |
 LL | fn build2<T>(x: T) -> impl Sized {
    |                       ^^^^^^^^^^
@@ -31,7 +31,7 @@ LL |     let (x,): ((_,),) = (build2(x),);
    |             +++++++++
 
 error[E0282]: type annotations needed
-  --> $DIR/recursive-in-exhaustiveness.rs:37:23
+  --> $DIR/recursive-in-exhaustiveness.rs:38:23
    |
 LL | fn build3<T>(x: T) -> impl Sized {
    |                       ^^^^^^^^^^ cannot infer type

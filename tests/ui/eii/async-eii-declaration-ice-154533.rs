@@ -4,8 +4,9 @@
 //! "trait bounds on EII not yet supported" under the new solver.
 
 //@ edition: 2021
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 #![feature(extern_item_impls)]

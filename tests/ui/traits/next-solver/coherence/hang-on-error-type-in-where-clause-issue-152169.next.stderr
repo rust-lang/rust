@@ -1,11 +1,11 @@
 error[E0425]: cannot find type `Undefined` in this scope
-  --> $DIR/hang-on-error-type-in-where-clause-issue-152169.rs:12:28
+  --> $DIR/hang-on-error-type-in-where-clause-issue-152169.rs:13:28
    |
 LL | impl<T> Trait for T where (Undefined, T): Trait {}
    |                            ^^^^^^^^^ not found in this scope
 
 error[E0119]: conflicting implementations of trait `Trait` for type `(_, _)`
-  --> $DIR/hang-on-error-type-in-where-clause-issue-152169.rs:15:1
+  --> $DIR/hang-on-error-type-in-where-clause-issue-152169.rs:16:1
    |
 LL | impl<T> Trait for T where (Undefined, T): Trait {}
    | ----------------------------------------------- first implementation here

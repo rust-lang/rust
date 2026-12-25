@@ -1,5 +1,6 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[next] check-pass
 // issue: #111935
@@ -15,7 +16,7 @@ mod statik {
     // invalid defining use: Opaque<'static> := ()
     fn foo<'a>(_: Lt<'a>) -> impl Sized + 'a {
         let _: () = foo(Lt::<'static>::None);
-        //[current]~^ ERROR expected generic lifetime parameter, found `'static`
+        //[old]~^ ERROR expected generic lifetime parameter, found `'static`
     }
 }
 
@@ -24,7 +25,7 @@ mod infer {
     // invalid defining use: Opaque<'_> := ()
     fn foo<'a>(_: Lt<'a>) -> impl Sized + 'a {
         let _: () = foo(Lt::<'_>::None);
-        //[current]~^ ERROR expected generic lifetime parameter, found `'_`
+        //[old]~^ ERROR expected generic lifetime parameter, found `'_`
     }
 }
 
@@ -34,7 +35,7 @@ mod equal {
     // because of the use of equal lifetimes in args
     fn foo<'a, 'b>(_: Lt<'a>, _: Lt<'b>) -> impl Sized + 'a + 'b {
         let _: () = foo(Lt::<'a>::None, Lt::<'a>::None);
-        //[current]~^ ERROR non-defining opaque type use in defining scope
+        //[old]~^ ERROR non-defining opaque type use in defining scope
     }
 }
 

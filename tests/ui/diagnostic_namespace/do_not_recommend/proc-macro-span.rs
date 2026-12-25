@@ -1,6 +1,7 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
 //@ compile-flags: --crate-type=lib
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@ edition: 2024
 //@ proc-macro: proc_macro_repro.rs

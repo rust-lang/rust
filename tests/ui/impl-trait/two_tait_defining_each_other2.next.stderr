@@ -1,11 +1,11 @@
 error[E0282]: type annotations needed
-  --> $DIR/two_tait_defining_each_other2.rs:12:11
+  --> $DIR/two_tait_defining_each_other2.rs:13:11
    |
 LL | fn muh(x: A) -> B {
    |           ^ cannot infer type
    |
 note: cannot infer type of hidden type of opaque
-  --> $DIR/two_tait_defining_each_other2.rs:6:10
+  --> $DIR/two_tait_defining_each_other2.rs:7:10
    |
 LL | type A = impl Foo;
    |          ^^^^^^^^

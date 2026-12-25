@@ -1,5 +1,6 @@
-//@ revisions: next current
+//@ revisions: next old
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 // cc #119820 the behavior is inconsistent as we discard the where-bound
@@ -37,7 +38,7 @@ fn function2<T: Trait<'static, Assoc = usize>>() {
     // to prefer it over the impl, resulting in a placeholder error.
     projection_bound::<T>();
     //[next]~^ ERROR higher-ranked lifetime error
-    //[current]~^^ ERROR mismatched types
+    //[old]~^^ ERROR mismatched types
 }
 
 fn function3<T: Trait<'static, Assoc = usize>>() {
@@ -52,8 +53,8 @@ fn function3<T: Trait<'static, Assoc = usize>>() {
     let _higher_ranked_norm: for<'a> fn(<T as Trait<'a>>::Assoc) = |_| ();
     //[next]~^ ERROR higher-ranked lifetime error
     //[next]~| ERROR higher-ranked lifetime error
-    //[current]~^^^ ERROR mismatched types
-    //[current]~| ERROR mismatched types
+    //[old]~^^^ ERROR mismatched types
+    //[old]~| ERROR mismatched types
 }
 
 fn main() {}

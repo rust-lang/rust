@@ -5,8 +5,9 @@
 //! type, this won't be as much of a problem, as most functions that do method calls on opaque types
 //! won't also be the ones defining the hidden type.
 
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 #![feature(type_alias_impl_trait)]
@@ -25,7 +26,7 @@ impl Foo {
 
     #[define_opaque(Tait)]
     fn foo(&mut self) {
-        //[current]~^ ERROR: item does not constrain
+        //[old]~^ ERROR: item does not constrain
         self.bar.next().unwrap();
         //[next]~^ ERROR: type annotations needed
     }

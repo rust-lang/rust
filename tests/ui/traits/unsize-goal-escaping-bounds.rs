@@ -1,4 +1,5 @@
-//@ revisions: current next
+//@ revisions: old next
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[next] check-pass
 //@ ignore-compare-mode-next-solver (explicit revisions)
@@ -18,5 +19,5 @@ where
 
 fn main() {
     foo();
-    //[current]~^ ERROR the trait bound `for<'a> (): Unsize<(dyn Trait + 'a)>` is not satisfied
+    //[old]~^ ERROR the trait bound `for<'a> (): Unsize<(dyn Trait + 'a)>` is not satisfied
 }

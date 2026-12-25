@@ -5,8 +5,9 @@
 // Regression for #93775, needs build-pass to test it.
 
 //@ build-pass
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 #![recursion_limit = "1001"]

@@ -1,11 +1,11 @@
 error[E0282]: type annotations needed
-  --> $DIR/constrain_in_projection2.rs:28:27
+  --> $DIR/constrain_in_projection2.rs:29:27
    |
 LL |     let x = <Foo as Trait<Bar>>::Assoc::default();
    |                           ^^^ cannot infer type
    |
 note: cannot infer type of hidden type of opaque
-  --> $DIR/constrain_in_projection2.rs:12:12
+  --> $DIR/constrain_in_projection2.rs:13:12
    |
 LL | type Bar = impl Sized;
    |            ^^^^^^^^^^

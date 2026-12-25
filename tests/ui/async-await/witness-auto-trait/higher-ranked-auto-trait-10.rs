@@ -1,7 +1,7 @@
 // Repro for <https://github.com/rust-lang/rust/issues/92415#issue-1090723521>.
 //@ edition: 2021
 //@ revisions: assumptions min_coroutines no_assumptions
-//@[assumptions] compile-flags: -Zhigher-ranked-assumptions
+//@[assumptions] compile-flags: -Znext-solver=coherence -Zhigher-ranked-assumptions
 //@[assumptions] known-bug: unknown
 //@[min_coroutines] compile-flags: -Zassumptions-on-binders=min_coroutines -Znext-solver=globally
 // FIXME(-Zassumptions-on-binders): make this not broken

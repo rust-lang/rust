@@ -6,6 +6,7 @@
 //@[next] dont-check-compiler-stderr
 //@[next] known-bug: #57893
 //@[next] known-bug: #166055
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@ compile-flags: -Clto -Zsanitizer=cfi -Cunsafe-allow-abi-mismatch=sanitizer -Ccodegen-units=1 -Ctarget-feature=-crt-static
 //@ no-prefer-dynamic

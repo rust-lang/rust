@@ -6,8 +6,9 @@
 // projection whose self type is an infer var which unconditionally fails due to
 // ambiguity.
 
-//@ revisions: classic next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 //@ check-pass

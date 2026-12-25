@@ -5,6 +5,7 @@
 
 //@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[old] known-bug: #57893
 //@[old] run-pass

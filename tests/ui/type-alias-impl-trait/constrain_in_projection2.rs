@@ -1,8 +1,9 @@
 //! Check that projections will constrain opaque types while looking for
 //! matching impls and error if ambiguous.
 
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 #![feature(type_alias_impl_trait)]
@@ -27,8 +28,8 @@ impl Trait<u32> for Foo {
 fn bop() {
     let x = <Foo as Trait<Bar>>::Assoc::default();
     //[next]~^ ERROR: type annotations needed
-    //[current]~^^ ERROR: `Foo: Trait<Bar>` is not satisfied
-    //[current]~| ERROR: `Foo: Trait<Bar>` is not satisfied
+    //[old]~^^ ERROR: `Foo: Trait<Bar>` is not satisfied
+    //[old]~| ERROR: `Foo: Trait<Bar>` is not satisfied
 }
 
 fn main() {}

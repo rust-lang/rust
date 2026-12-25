@@ -1,5 +1,5 @@
 error[E0277]: `dyn Iterator<Item = &'a mut u8>` is not an iterator
-  --> $DIR/dyn-iterator-deref-in-for-loop.rs:9:17
+  --> $DIR/dyn-iterator-deref-in-for-loop.rs:10:17
    |
 LL |     for item in *things {
    |                 ^^^^^^^ the trait `Sized` is not implemented for `dyn Iterator<Item = &'a mut u8>`

@@ -1,8 +1,9 @@
 // This used to ICE in an earlier iteration of #117164. Minimized from crate `proqnt`.
 
 //@ check-pass
-//@ revisions: classic next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@ aux-crate:dep=trait-with-assoc-ty.rs
 //@ edition: 2021

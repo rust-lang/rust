@@ -1,12 +1,13 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 // This was fixed by lazy norm of param env with the next solver.
 // But it regressed again as we switched back to be consistent with
 // the old solver. See #158643.
 
-//~^^^^^^^^ ERROR: the trait bound `F: MyFn<i32>` is not satisfied
+//~^^^^^^^^^ ERROR: the trait bound `F: MyFn<i32>` is not satisfied
 
 trait MyFn<T> {
     type Output;

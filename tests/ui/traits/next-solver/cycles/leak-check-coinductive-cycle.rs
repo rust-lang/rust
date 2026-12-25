@@ -1,5 +1,6 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 // This test is no longer testing what it was originally intended to do as we've changed the
@@ -8,7 +9,7 @@
 // Long-term we do want to consider constraints from nested goals, at which point
 // this test becomes useful again.
 
-//[current]~^^^^^^^^^^ ERROR overflow evaluating the requirement `&(): Trait<u32>`
+//[old]~^^^^^^^^^^^ ERROR overflow evaluating the requirement `&(): Trait<u32>`
 
 #![feature(rustc_attrs)]
 

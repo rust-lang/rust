@@ -1,6 +1,7 @@
 //@ revisions: old next
 //[old]~^ ERROR: reached the recursion limit while instantiating
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[old] build-fail
 //@[next] check-fail

@@ -1,5 +1,5 @@
 error[E0277]: mutable reference to C++ type requires a pin -- use Pin<&mut Arg>
-  --> $DIR/proc-macro-span.rs:15:11
+  --> $DIR/proc-macro-span.rs:16:11
    |
 LL | fn f(arg: &mut Arg);
    |           ^^^^^^^^ use `Pin<&mut Arg>`

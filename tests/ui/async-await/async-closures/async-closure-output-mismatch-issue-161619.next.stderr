@@ -1,5 +1,5 @@
 error[E0308]: mismatched types
-  --> $DIR/async-closure-output-mismatch-issue-161619.rs:16:27
+  --> $DIR/async-closure-output-mismatch-issue-161619.rs:17:27
    |
 LL |     for_each(async |_| Ok(String::new()));
    |                        -- ^^^^^^^^^^^^^ expected `()`, found `String`
@@ -7,7 +7,7 @@ LL |     for_each(async |_| Ok(String::new()));
    |                        arguments to this enum variant are incorrect
    |
 help: the type constructed contains `String` due to the type of the argument passed
-  --> $DIR/async-closure-output-mismatch-issue-161619.rs:16:24
+  --> $DIR/async-closure-output-mismatch-issue-161619.rs:17:24
    |
 LL |     for_each(async |_| Ok(String::new()));
    |                        ^^^-------------^

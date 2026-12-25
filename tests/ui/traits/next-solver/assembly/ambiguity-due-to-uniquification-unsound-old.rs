@@ -3,11 +3,12 @@
 // inside of `project` when merging candidates. This means this unsoundness
 // also affects the old solver.
 
-//@ revisions: current next
+//@ revisions: old next
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[current] build-pass
-//@[current] known-bug: unknown
+//@[old] build-pass
+//@[old] known-bug: unknown
 trait Sup<'a, T> {
     type Assoc;
     fn to_assoc(&self) -> Self::Assoc;

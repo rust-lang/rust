@@ -1,4 +1,6 @@
 //@ revisions: good bad good_new bad_new
+//@[good] compile-flags: -Znext-solver=coherence
+//@[bad] compile-flags: -Znext-solver=coherence
 //@[good_new] compile-flags: -Znext-solver
 //@[bad_new] compile-flags: -Znext-solver
 //@ ignore-compare-mode-next-solver (explicit revisions)

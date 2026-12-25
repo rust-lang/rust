@@ -5,8 +5,9 @@
 //! so returning `&'a Foo` from the closure was rejected even though
 //! `<FooRef as WithLifetime<'a>>::Type` *is* `&'a Foo`.
 
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@ check-pass
 
