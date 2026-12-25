@@ -8,7 +8,7 @@
 //@[mips32r6] needs-llvm-components: mips
 //@[mips64r6] compile-flags: --target mipsisa64r6-unknown-linux-gnuabi64
 //@[mips64r6] needs-llvm-components: mips
-//@ compile-flags: -Ctarget-feature=+fp64,+msa
+//@ compile-flags: -Ctarget-feature=+fp64,+msa -Zunstable-target-features
 //@ ignore-backends: gcc
 
 #![crate_type = "rlib"]
