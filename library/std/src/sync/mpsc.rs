@@ -856,7 +856,7 @@ impl<T> SyncSender<T> {
     // corresponding channel has hung up, or if it waits more than `timeout`.
     //
     // This method is currently only used for tests.
-    #[unstable(issue = "none", feature = "std_internals")]
+    #[unstable(feature = "std_internals", internal)]
     #[doc(hidden)]
     pub fn send_timeout(&self, t: T, timeout: Duration) -> Result<(), mpmc::SendTimeoutError<T>> {
         self.inner.send_timeout(t, timeout)

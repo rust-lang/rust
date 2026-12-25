@@ -1,9 +1,5 @@
 //! Heap-allocated counterpart to core `wtf8` module.
-#![unstable(
-    feature = "wtf8_internals",
-    issue = "none",
-    reason = "this is internal code for representing OsStr on some platforms and not a public API"
-)]
+#![unstable(feature = "wtf8_internals", internal)]
 // rustdoc bug: doc(hidden) on the module won't stop types in the module from showing up in trait
 // implementations, so, we'll have to add more doc(hidden)s anyway
 #![doc(hidden)]

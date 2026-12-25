@@ -355,7 +355,7 @@ impl<R: Read> Iterator for Bytes<R> {
 
 /// For the specialization of `Bytes::next`.
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(feature = "core_io_internals", internal)]
 pub trait SpecReadByte {
     fn spec_read_byte(&mut self) -> Option<Result<u8>>;
 }

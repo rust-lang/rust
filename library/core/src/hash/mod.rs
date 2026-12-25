@@ -86,7 +86,7 @@
 #[stable(feature = "rust1", since = "1.0.0")]
 #[allow(deprecated)]
 pub use self::sip::SipHasher;
-#[unstable(feature = "hashmap_internals", issue = "none")]
+#[unstable(feature = "hashmap_internals", internal)]
 #[doc(hidden)]
 pub use self::sip::SipHasher13;
 use crate::{fmt, marker};

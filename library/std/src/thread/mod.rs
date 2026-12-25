@@ -210,7 +210,7 @@ pub use thread::Thread;
 
 // Implementation details used by the thread_local!{} macro.
 #[doc(hidden)]
-#[unstable(feature = "thread_local_internals", issue = "none")]
+#[unstable(feature = "thread_local_internals", internal)]
 pub mod local_impl {
     pub use super::local::thread_local_process_attrs;
     pub use crate::sys::thread_local::*;

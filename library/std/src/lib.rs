@@ -346,7 +346,6 @@
 #![feature(fn_static)]
 #![feature(formatting_options)]
 #![feature(generic_atomic)]
-#![feature(hash_map_internals)]
 #![feature(hash_map_macro)]
 #![feature(hasher_prefixfree_extras)]
 #![feature(hashmap_internals)]

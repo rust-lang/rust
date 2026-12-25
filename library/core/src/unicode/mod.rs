@@ -1,5 +1,5 @@
 //! Unicode internals used in liballoc and libstd. Not public API.
-#![unstable(feature = "unicode_internals", issue = "none")]
+#![unstable(feature = "unicode_internals", internal)]
 #![doc(hidden)]
 
 // for use in alloc, not re-exported in std.

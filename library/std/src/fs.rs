@@ -1552,7 +1552,7 @@ impl Seek for File {
     }
 }
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(feature = "core_io_internals", internal)]
 impl crate::io::IoHandle for File {}
 
 impl Dir {

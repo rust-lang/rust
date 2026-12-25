@@ -46,7 +46,7 @@ pub use lazy::Storage as LazyStorage;
     never_type
 )]
 #[allow_internal_unsafe]
-#[unstable(feature = "thread_local_internals", issue = "none")]
+#[unstable(feature = "thread_local_internals", internal)]
 #[rustc_macro_transparency = "semiopaque"]
 pub macro thread_local_inner {
     // NOTE: we cannot import `LocalKey`, `LazyStorage` or `EagerStorage` with a `use` because that

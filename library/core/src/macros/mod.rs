@@ -1962,7 +1962,7 @@ pub(crate) mod builtin {
     }
 
     /// Impl detail of EII
-    #[unstable(feature = "eii_internals", issue = "none")]
+    #[unstable(feature = "eii_internals", internal)]
     #[rustc_builtin_macro]
     pub macro eii_declaration($item:item) {
         /* compiler built-in */

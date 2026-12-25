@@ -16,7 +16,7 @@ mod write;
 pub use self::borrowed_buf::{BorrowedBuf, BorrowedCursor};
 #[unstable(feature = "raw_os_error_ty", issue = "107792")]
 pub use self::error::RawOsError;
-#[unstable(feature = "io_const_error_internals", issue = "none")]
+#[unstable(feature = "io_const_error_internals", internal)]
 pub use self::error::SimpleMessage;
 #[unstable(feature = "io_const_error", issue = "133448")]
 pub use self::error::const_error;
@@ -30,7 +30,7 @@ pub use self::{
     write::Write,
 };
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(feature = "core_io_internals", internal)]
 pub use self::{
     cursor::{
         WriteThroughCursor, slice_write, slice_write_all, slice_write_all_vectored,
@@ -60,5 +60,5 @@ pub use self::{
 /// [`Write`]: crate::io::Write
 /// [`Seek`]: crate::io::Seek
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(feature = "core_io_internals", internal)]
 pub trait IoHandle {}
