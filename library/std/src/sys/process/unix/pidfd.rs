@@ -56,6 +56,9 @@ impl PidFd {
         let mut pidfd_info: libc::pidfd_info = unsafe { crate::mem::zeroed() };
         pidfd_info.mask = libc::PIDFD_INFO_EXIT as u64;
         cvt(unsafe { libc::ioctl(self.0.as_raw_fd(), libc::PIDFD_GET_INFO, &mut pidfd_info) })?;
+        if pidfd_info.mask & libc::PIDFD_INFO_EXIT as u64 == 0 {
+            return Err(io::Error::from_raw_os_error(libc::ECHILD));
+        }
         Ok(ExitStatus::new(pidfd_info.exit_code))
     }
 
