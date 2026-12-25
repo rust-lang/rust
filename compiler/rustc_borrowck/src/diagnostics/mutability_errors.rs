@@ -347,7 +347,7 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                             ..
                         })) => {
                             if suggest {
-                                err.span_note(sp, "the binding is already a mutable borrow");
+                                err.span_label(sp, "the binding is already a mutable borrow");
                                 err.span_suggestion_verbose(
                                     pat_span.shrink_to_lo(),
                                     "consider making the binding mutable if you need to reborrow \
@@ -358,7 +358,7 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                             }
                         }
                         _ => {
-                            err.span_note(
+                            err.span_label(
                                 decl.source_info.span,
                                 "the binding is already a mutable borrow",
                             );
