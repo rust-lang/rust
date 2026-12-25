@@ -1,5 +1,5 @@
 //@ add-minicore
-//@ compile-flags: --target hexagon-unknown-linux-musl -C target-feature=+hvx-length128b
+//@ compile-flags: --target hexagon-unknown-linux-musl -C target-feature=+hvx-length128b -Zunstable-target-features
 //@ needs-llvm-components: hexagon
 //@ ignore-backends: gcc
 

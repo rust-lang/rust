@@ -2,6 +2,7 @@
 //! Also covers the case of a feature indirectly disabling another via feature implications.
 //@ compile-flags: --crate-type=lib
 //@ revisions: x86 x86-implied aarch64 aarch64-llvm powerpc64 powerpc64le riscv riscv-llvm loongarch
+//@ compile-flags: -Zunstable-target-features
 //@[x86] compile-flags: --target=x86_64-unknown-linux-gnu -Ctarget-feature=-x87
 //@[x86] needs-llvm-components: x86
 //@[x86] build-pass

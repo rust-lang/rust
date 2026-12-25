@@ -3,7 +3,7 @@
 //! not trigger a warning.
 //@ compile-flags: --target=x86_64-unknown-none --crate-type=lib
 //@ needs-llvm-components: x86
-//@ compile-flags: -Ctarget-feature=-x87
+//@ compile-flags: -Zunstable-target-features -Ctarget-feature=-x87
 //@ build-pass
 //@ add-minicore
 #![feature(no_core)]

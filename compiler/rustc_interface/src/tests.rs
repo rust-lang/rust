@@ -925,6 +925,7 @@ fn test_unstable_options_tracking_hash() {
     tracked!(ub_checks, Some(false));
     tracked!(uninit_const_chunk_threshold, 123);
     tracked!(unleash_the_miri_inside_of_you, true);
+    tracked!(unstable_target_features, true);
     tracked!(use_ctors_section, Some(true));
     tracked!(verbose_asm, true);
     tracked!(verify_llvm_ir, true);
