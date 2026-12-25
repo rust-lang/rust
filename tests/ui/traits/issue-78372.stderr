@@ -49,6 +49,8 @@ LL | use std::ops::DispatchFromDyn;
    |
    = help: add `#![feature(dispatch_from_dyn)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/ops/unsize.rs:LL:COL
 
 error[E0658]: use of unstable library feature `dispatch_from_dyn`
   --> $DIR/issue-78372.rs:3:9
@@ -58,6 +60,8 @@ LL | impl<T> DispatchFromDyn<Smaht<U, MISC>> for T {}
    |
    = help: add `#![feature(dispatch_from_dyn)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/ops/unsize.rs:LL:COL
 
 error[E0377]: the trait `DispatchFromDyn` may only be implemented for a coercion between structures
   --> $DIR/issue-78372.rs:3:1

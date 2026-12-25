@@ -8,6 +8,13 @@ LL | const trait Foo: [const] MyTrait {
    |
    = help: add `#![feature(unstable)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/staged-api.rs:6:3
+   |
+LL | #[rustc_const_unstable(feature = "unstable", issue = "none")]
+   |   ^^^^^^^^^^^^^^^^^^^^
+LL | pub const trait MyTrait {
+   |
 
 error[E0658]: use of unstable const library feature `unstable`
   --> $DIR/syntactical-unstable.rs:18:45
@@ -19,6 +26,13 @@ LL | const fn where_clause<T>() where T: [const] MyTrait {}
    |
    = help: add `#![feature(unstable)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/staged-api.rs:6:3
+   |
+LL | #[rustc_const_unstable(feature = "unstable", issue = "none")]
+   |   ^^^^^^^^^^^^^^^^^^^^
+LL | pub const trait MyTrait {
+   |
 
 error[E0658]: use of unstable const library feature `unstable`
   --> $DIR/syntactical-unstable.rs:21:53
@@ -30,6 +44,13 @@ LL | const fn nested<T>() where T: Deref<Target: [const] MyTrait> {}
    |
    = help: add `#![feature(unstable)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/staged-api.rs:6:3
+   |
+LL | #[rustc_const_unstable(feature = "unstable", issue = "none")]
+   |   ^^^^^^^^^^^^^^^^^^^^
+LL | pub const trait MyTrait {
+   |
 
 error[E0658]: use of unstable const library feature `unstable`
   --> $DIR/syntactical-unstable.rs:24:33
@@ -41,6 +62,13 @@ LL | const fn rpit() -> impl [const] MyTrait { Local }
    |
    = help: add `#![feature(unstable)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/staged-api.rs:6:3
+   |
+LL | #[rustc_const_unstable(feature = "unstable", issue = "none")]
+   |   ^^^^^^^^^^^^^^^^^^^^
+LL | pub const trait MyTrait {
+   |
 
 error[E0658]: use of unstable const library feature `unstable`
   --> $DIR/syntactical-unstable.rs:28:12
@@ -50,6 +78,13 @@ LL | const impl MyTrait for Local {
    |
    = help: add `#![feature(unstable)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/staged-api.rs:6:3
+   |
+LL | #[rustc_const_unstable(feature = "unstable", issue = "none")]
+   |   ^^^^^^^^^^^^^^^^^^^^
+LL | pub const trait MyTrait {
+   |
 
 error[E0658]: use of unstable const library feature `unstable`
   --> $DIR/syntactical-unstable.rs:14:24
@@ -61,6 +96,13 @@ LL |     type Item: [const] MyTrait;
    |
    = help: add `#![feature(unstable)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/staged-api.rs:6:3
+   |
+LL | #[rustc_const_unstable(feature = "unstable", issue = "none")]
+   |   ^^^^^^^^^^^^^^^^^^^^
+LL | pub const trait MyTrait {
+   |
 
 error: aborting due to 6 previous errors
 

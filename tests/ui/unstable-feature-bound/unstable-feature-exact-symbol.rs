@@ -35,7 +35,7 @@ impl Moo for Bar {
 fn bar() {
     Bar::foo();
     Bar::moo();
-    //[fail]~^ ERROR  unstable feature `feat_moo` is used without being enabled.
+    //[fail]~^ ERROR  unstable feature `feat_moo` is used without being enabled
 
 }
 
