@@ -179,11 +179,10 @@ fn check_static<'tcx>(cx: &LateContext<'tcx>, symbol_name: &str, did: LocalDefId
     // Get the static type
     let outer_user_sig = cx.tcx.type_of(did).instantiate_identity().skip_norm_wip();
 
-    // Peel Option<...> and get the inner type (see std weak! macro with #[linkage = "extern_weak"])
+    // Peel Weak<...> and get the inner type (see std weak! macro with #[linkage = "extern_weak"])
+    // FIXME: only do that for weak statics.
     let user_sig: Ty<'_> = match outer_user_sig.kind() {
-        ty::Adt(def, args) if Some(def.did()) == cx.tcx.lang_items().option_type() => {
-            args.type_at(0)
-        }
+        ty::Adt(def, args) if Some(def.did()) == cx.tcx.lang_items().weak_type() => args.type_at(0),
         _ => outer_user_sig,
     };
 

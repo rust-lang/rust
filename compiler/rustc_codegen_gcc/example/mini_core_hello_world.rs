@@ -265,18 +265,18 @@ fn main() {
 
     extern "C" {
         #[linkage = "weak"]
-        static ABC: *const u8;
+        static ABC: ();
     }
 
     {
         extern "C" {
             #[linkage = "weak"]
-            static ABC: *const u8;
+            static ABC: ();
         }
     }
 
     // FIXME(antoyo): to make this work, support weak linkage.
-    //unsafe { assert_eq!(ABC as usize, 0); }
+    //unsafe { assert_eq!((&raw const ABC) as usize, 0); }
 
     &mut (|| Some(0 as *const ())) as &mut dyn FnMut() -> Option<*const ()>;
 

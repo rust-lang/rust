@@ -113,8 +113,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
             let hash_fragment = self.read_scalar(&elem)?.to_target_usize(&tcx)?;
             let ptr = Pointer::new(alloc_id.into(), Size::from_bytes(hash_fragment));
             let ptr = self.global_root_pointer(ptr)?;
-            let val = Scalar::from_pointer(ptr, &tcx);
-            self.write_scalar(val, &elem)?;
+            self.write_pointer(ptr, &elem)?;
         }
         interp_ok(())
     }

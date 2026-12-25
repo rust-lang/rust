@@ -4,6 +4,8 @@
 #![deny(unused_attributes)]
 #![allow(dead_code)]
 
+use std::ops::Weak;
+
 #[linkage = "weak"] //~ ERROR attribute cannot be used on
 type InvalidTy = ();
 
@@ -30,7 +32,7 @@ fn f() {
 
 extern "C" {
     #[linkage = "weak"]
-    static A: *const ();
+    static A: Weak<()>;
 
     #[linkage = "weak"]
     fn bar();

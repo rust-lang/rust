@@ -829,3 +829,12 @@ pub fn get_tls() -> u8 {
 
     A
 }
+
+#[lang = "weak"]
+pub struct Weak<T>(PhantomData<T>);
+
+impl<T> Weak<T> {
+    pub fn as_ptr(self: *mut Self) -> *mut T {
+        self as *mut T
+    }
+}

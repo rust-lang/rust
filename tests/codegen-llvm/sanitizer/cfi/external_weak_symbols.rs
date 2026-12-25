@@ -6,15 +6,16 @@
 #![crate_type = "bin"]
 #![feature(linkage)]
 
+use std::ops::Weak;
+
 unsafe extern "C" {
     #[linkage = "extern_weak"]
-    static FOO: Option<unsafe extern "C" fn(f64) -> ()>;
+    static FOO: Weak<unsafe extern "C" fn(f64) -> ()>;
 }
-// CHECK: @_rust_extern_with_linkage_{{.*}}_FOO = internal unnamed_addr global ptr @FOO
 
 fn main() {
     unsafe {
-        if let Some(method) = FOO {
+        if let Some(method) = (&raw const FOO).as_fn_ptr() {
             method(4.2);
             // CHECK: call i1 @llvm.type.test(ptr {{%method|%0}}, metadata !"_ZTSFvdE")
         }

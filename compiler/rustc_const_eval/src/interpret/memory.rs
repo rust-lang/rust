@@ -7,7 +7,7 @@
 //! short-circuiting the empty case!
 
 use std::borrow::{Borrow, Cow};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::{assert_matches, fmt, ptr};
 
@@ -124,7 +124,7 @@ pub struct Memory<'tcx, M: Machine<'tcx>> {
     pub(super) alloc_map: M::MemoryMap,
 
     /// Map for "extra" function pointers.
-    extra_fn_ptr_map: FxIndexMap<AllocId, M::ExtraFnVal>,
+    extra_fn_ptr_map: RefCell<FxIndexMap<AllocId, M::ExtraFnVal>>,
 
     /// Map storing variable argument lists.
     va_list_map: FxIndexMap<AllocId, VecDeque<MPlaceTy<'tcx, M::Provenance>>>,
@@ -163,7 +163,7 @@ impl<'tcx, M: Machine<'tcx>> Memory<'tcx, M> {
     pub fn new() -> Self {
         Memory {
             alloc_map: M::MemoryMap::default(),
-            extra_fn_ptr_map: FxIndexMap::default(),
+            extra_fn_ptr_map: RefCell::new(FxIndexMap::default()),
             va_list_map: FxIndexMap::default(),
             dead_alloc_map: FxIndexMap::default(),
             ghost_mode: Cell::new(false),
@@ -190,7 +190,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
     pub fn global_root_pointer(
         &self,
         ptr: Pointer<CtfeProvenance>,
-    ) -> InterpResult<'tcx, Pointer<M::Provenance>> {
+    ) -> InterpResult<'tcx, Pointer<Option<M::Provenance>>> {
         let alloc_id = ptr.provenance.alloc_id();
         // We need to handle `extern static`.
         match self.tcx.try_get_global_alloc(alloc_id) {
@@ -203,20 +203,23 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 return M::extern_static_pointer(self, def_id);
             }
             None => {
-                let is_fn_ptr = self.memory.extra_fn_ptr_map.contains_key(&alloc_id);
-                let is_va_list = self.memory.va_list_map.contains_key(&alloc_id);
-                assert!(
-                    is_fn_ptr || is_va_list,
-                    "{alloc_id:?} is neither global, va_list nor a function pointer"
-                );
+                if cfg!(debug_assertions) {
+                    let is_fn_ptr = self.memory.extra_fn_ptr_map.borrow().contains_key(&alloc_id);
+                    let is_va_list = self.memory.va_list_map.contains_key(&alloc_id);
+                    assert!(
+                        is_fn_ptr || is_va_list,
+                        "{alloc_id:?} is neither global, va_list nor a function pointer"
+                    );
+                }
             }
             _ => {}
         }
         // And we need to get the provenance.
         M::adjust_alloc_root_pointer(self, ptr, M::GLOBAL_KIND.map(MemoryKind::Machine))
+            .map(Into::into)
     }
 
-    pub fn fn_ptr(&mut self, fn_val: FnVal<'tcx, M::ExtraFnVal>) -> Pointer<M::Provenance> {
+    pub fn fn_ptr(&self, fn_val: FnVal<'tcx, M::ExtraFnVal>) -> Pointer<Option<M::Provenance>> {
         let id = match fn_val {
             FnVal::Instance(instance) => {
                 let salt = M::get_global_alloc_salt(self, Some(instance));
@@ -225,7 +228,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
             FnVal::Other(extra) => {
                 // FIXME(RalfJung): Should we have a cache here?
                 let id = self.tcx.reserve_alloc_id();
-                let old = self.memory.extra_fn_ptr_map.insert(id, extra);
+                let old = self.memory.extra_fn_ptr_map.borrow_mut().insert(id, extra);
                 assert!(old.is_none());
                 id
             }
@@ -239,7 +242,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
     pub fn va_list_ptr(
         &mut self,
         varargs: VecDeque<MPlaceTy<'tcx, M::Provenance>>,
-    ) -> Pointer<M::Provenance> {
+    ) -> Pointer<Option<M::Provenance>> {
         let id = self.tcx.reserve_alloc_id();
         let old = self.memory.va_list_map.insert(id, varargs);
         assert!(old.is_none());
@@ -890,7 +893,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
     /// [`AllocKind::Dead`] because it doesn't have to look up the type and layout of statics.
     pub fn is_alloc_live(&self, id: AllocId) -> bool {
         self.memory.alloc_map.contains_key_ref(&id)
-            || self.memory.extra_fn_ptr_map.contains_key(&id)
+            || self.memory.extra_fn_ptr_map.borrow().contains_key(&id)
             || self.memory.va_list_map.contains_key(&id)
             // We check `tcx` last as that has to acquire a lock in `many-seeds` mode.
             // This also matches the order in `get_alloc_info`.
@@ -979,7 +982,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
     }
 
     fn get_fn_alloc(&self, id: AllocId) -> Option<FnVal<'tcx, M::ExtraFnVal>> {
-        if let Some(extra) = self.memory.extra_fn_ptr_map.get(&id) {
+        if let Some(extra) = self.memory.extra_fn_ptr_map.borrow().get(&id) {
             Some(FnVal::Other(*extra))
         } else {
             match self.tcx.try_get_global_alloc(id) {

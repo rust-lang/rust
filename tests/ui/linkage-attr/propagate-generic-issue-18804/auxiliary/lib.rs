@@ -4,7 +4,7 @@
 pub fn foo<T>() -> *const () {
     extern "C" {
         #[linkage = "extern_weak"]
-        static FOO: *const ();
+        static mut FOO: std::ops::Weak<()>;
     }
-    unsafe { FOO }
+    unsafe { std::mem::transmute((&raw mut FOO).as_non_null()) }
 }

@@ -1,4 +1,4 @@
-error: Undefined Behavior: attempting to use shimmed function `accept` as data via `extern static`
+error: Undefined Behavior: extern static `accept` has been declared as `shim_as_static_data::accept` with a size of 4 bytes and alignment of 4 bytes, but Miri emulates it via an function shim with has no data and is not aligned
   --> tests/fail/extern_static/shim_as_static_data.rs:LL:CC
    |
 LL |         accept + 5

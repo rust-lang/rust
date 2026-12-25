@@ -57,7 +57,7 @@ unsafe extern "C" {
     static VERBATIM_STATIC: i32;
     #[linkage = "extern_weak"]
     #[link_name = "\u{1}plain_static"]
-    static WEAK_PLAIN_STATIC_THROUGH_MARKER: *const i32;
+    static WEAK_PLAIN_STATIC_THROUGH_MARKER: ();
     #[link_name = "verbatim_naked_function"]
     fn verbatim_naked_function();
     fn verbatim_asm_alias() -> i32;
@@ -72,7 +72,7 @@ fn main() {
         assert_eq!(black_box(verbatim_asm_alias)(), 2);
         assert_eq!(black_box(&raw const PLAIN_STATIC_THROUGH_MARKER).read(), 3);
         assert_eq!(black_box(&raw const VERBATIM_STATIC).read(), 4);
-        assert_eq!(black_box(WEAK_PLAIN_STATIC_THROUGH_MARKER).read(), 3);
+        assert_eq!(black_box(&raw const WEAK_PLAIN_STATIC_THROUGH_MARKER as *const i32).read(), 3);
         assert_eq!(black_box(&raw const verbatim_asm_static_alias).read(), 4);
         black_box(verbatim_naked_function)();
         black_box(verbatim_naked_function_definition)();

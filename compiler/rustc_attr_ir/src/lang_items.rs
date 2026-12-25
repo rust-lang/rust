@@ -193,6 +193,7 @@ language_item_table! {
     FnStaticInstance,        sym::fn_static_instance,  fn_static_instance,         Target::AssocConst(AssocCtxt::Trait), GenericRequirement::None;
     FnStaticFnPtr,           sym::fn_static_fn_ptr,    fn_static_fn_ptr,           Target::AssocTy(AssocCtxt::Trait), GenericRequirement::None;
     FnStaticAsPtr,           sym::fn_static_as_fn,     fn_static_as_fn,            Target::Method(MethodKind::Trait { body: false }), GenericRequirement::None;
+    Weak,                    sym::weak,                weak_type,                  Target::Struct,         GenericRequirement::Exact(1);
 
     Drop,                    sym::drop,                drop_trait,                 Target::Trait,          GenericRequirement::None;
     Forget,                  sym::forget,              forget_trait,               Target::Trait,          GenericRequirement::None;

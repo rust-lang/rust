@@ -7,6 +7,7 @@
 #![allow(clashing_extern_declarations)] // we are voluntarily testing different definitions
 
 use core::ffi::{c_char, c_int, c_void};
+use core::ops::Weak;
 
 fn invalid() {
     #[no_mangle]
@@ -28,7 +29,7 @@ fn invalid() {
     extern "C" {
         #[link_name = "strlen"]
         #[linkage = "weak"]
-        static strlen2: Option<unsafe extern "C" fn(s: *const c_char)>;
+        static strlen2: Weak<unsafe extern "C" fn(s: *const c_char)>;
         //~^ ERROR invalid definition of the runtime `strlen` symbol
     }
 
@@ -96,7 +97,7 @@ fn valid() {
         fn bcmp(s1: *const c_void, s2: *const c_void, n: usize) -> c_int;
 
         #[linkage = "linkonce"]
-        static strlen: Option<unsafe extern "C" fn(s: *const c_char) -> usize>;
+        static strlen: Weak<unsafe extern "C" fn(s: *const c_char) -> usize>;
     }
 }
 
