@@ -1,0 +1,54 @@
+error: lifetime may not live long enough
+  --> $DIR/decomposed-components.rs:13:5
+   |
+LL | fn direct_region<'a, 'b, T: 'a>() {
+   |                  --  -- lifetime `'b` defined here
+   |                  |
+   |                  lifetime `'a` defined here
+LL |     outlives::<'a, Mixed<'b, T>>();
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ requires that `'b` must outlive `'a`
+   |
+   = help: consider adding the following bound: `'b: 'a`
+
+error[E0309]: the parameter type `T` may not live long enough
+  --> $DIR/decomposed-components.rs:18:5
+   |
+LL | fn direct_param<'a, 'b: 'a, T>() {
+   |                 -- the parameter type `T` must be valid for the lifetime `'a` as defined here...
+LL |     outlives::<'a, Mixed<'b, T>>();
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ ...so that the type `T` will meet its required lifetime bounds
+   |
+help: consider adding an explicit lifetime bound
+   |
+LL | fn direct_param<'a, 'b: 'a, T: 'a>() {
+   |                              ++++
+
+error: lifetime may not live long enough
+  --> $DIR/decomposed-components.rs:31:5
+   |
+LL | fn nested_region<'b, T: 'static>() {
+   |                  -- lifetime `'b` defined here
+LL |     nested::<Mixed<'b, T>>();
+   |     ^^^^^^^^^^^^^^^^^^^^^^ requires that `'b` must outlive `'static`
+   |
+note: due to a current limitation of the type system, this implies a `'static` lifetime
+  --> $DIR/decomposed-components.rs:28:14
+   |
+LL | fn nested<T: for<'a> Check<'a>>() {}
+   |              ^^^^^^^^^^^^^^^^^
+
+error: `T` does not live long enough
+  --> $DIR/decomposed-components.rs:36:5
+   |
+LL |     nested::<Mixed<'static, T>>();
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+note: due to a current limitation of the type system, this implies a `'static` lifetime
+  --> $DIR/decomposed-components.rs:28:14
+   |
+LL | fn nested<T: for<'a> Check<'a>>() {}
+   |              ^^^^^^^^^^^^^^^^^
+
+error: aborting due to 4 previous errors
+
+For more information about this error, try `rustc --explain E0309`.

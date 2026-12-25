@@ -6,6 +6,7 @@ use rustc_infer::infer::{
 };
 use rustc_macros::extension;
 use rustc_middle::traits::ObligationCause;
+use rustc_middle::ty::outlives::decompose_type_outlives;
 use rustc_middle::ty::{
     self, CallerBoundsIterator, Ty, TyCtxt, TypeVisitableExt, TypingMode, Unnormalized, elaborate,
 };
@@ -111,11 +112,22 @@ pub fn ty_known_to_outlive<'tcx>(
             ty.skip_norm_wip()
         };
 
-        infcx.register_type_outlives_constraint_inner(TypeOutlivesConstraint {
-            sub_region: region,
-            sup_type: ty,
-            origin: SubregionOrigin::RelateParamBound(DUMMY_SP, ty, None),
-        });
+        let origin = SubregionOrigin::RelateParamBound(DUMMY_SP, ty, None);
+        for component in decompose_type_outlives(tcx, ty) {
+            let origin = origin.clone();
+            match component.kind() {
+                ty::GenericArgKind::Lifetime(r) => {
+                    infcx.sub_regions(origin, region, r, ty::VisibleForLeakCheck::Unreachable)
+                }
+                ty::GenericArgKind::Type(sup_type) => infcx
+                    .register_type_outlives_constraint_inner(TypeOutlivesConstraint {
+                        sub_region: region,
+                        sup_type,
+                        origin,
+                    }),
+                ty::GenericArgKind::Const(_) => unreachable!(),
+            }
+        }
 
         Ok(())
     })

@@ -11,6 +11,7 @@ use rustc_span::{DUMMY_SP, ErrorGuaranteed, Span};
 use rustc_type_ir::solve::TyOrConstInferVar;
 use rustc_type_ir::{TypeSuperFoldable, TypeVisitableExt};
 
+use super::outlives::obligations::is_decomposed_type_outlives;
 use super::type_variable::TypeVariableValue;
 use super::{
     BoundRegionConversionTime, ConstVariableValue, InferCtxt, OpaqueTypeStorageEntries,
@@ -339,6 +340,7 @@ impl<'tcx> rustc_type_ir::InferCtxtLike for InferCtxt<'tcx> {
     }
 
     fn register_ty_outlives(&self, ty: Ty<'tcx>, r: ty::Region<'tcx>, span: Span) {
+        assert!(is_decomposed_type_outlives(ty), "solver should have decomposed `{ty:?}: {r:?}`");
         self.register_type_outlives_constraint(ty, r, &ObligationCause::dummy_with_span(span));
     }
 

@@ -2,6 +2,7 @@ use std::ops::ControlFlow;
 
 use rustc_infer::infer::TypeOutlivesConstraint;
 use rustc_infer::infer::canonical::{CanonicalQueryInput, CanonicalQueryResponse};
+use rustc_infer::infer::region_constraints::ConstraintKind;
 use rustc_infer::traits::query::OutlivesBound;
 use rustc_infer::traits::query::type_op::ImpliedOutlivesBounds;
 use rustc_middle::traits::ObligationCause;
@@ -124,25 +125,66 @@ pub fn compute_implied_outlives_bounds_inner<'tcx>(
     Ok(outlives_bounds)
 }
 
+/// The number of outlives constraints registered in an `InferCtxt` at some point. This allows
+/// [`consider_implied_bounds_hack_for_ty`] to only look at the constraints added since then.
+#[derive(Clone, Copy, Default)]
+pub struct NumRegisteredOutlives {
+    type_outlives: usize,
+    region_constraints: usize,
+}
+
+impl NumRegisteredOutlives {
+    pub fn new(infcx: &InferCtxt<'_>) -> Self {
+        NumRegisteredOutlives {
+            type_outlives: infcx.num_registered_type_outlives_constraints(),
+            region_constraints: infcx.with_region_constraints(|data| data.constraints.len()),
+        }
+    }
+}
+
 /// If we're at a callsite which should apply the bevy implied bounds hack and
 /// `-Zno-implied-bounds-compat` has not been set, then use the registered outlives
 /// obligations as implied bounds if we detect `bevy_ecs::*::ParamSet` in the arg.
+/// We only consider the obligations registered after computing `since`.
 ///
 /// cc #119956
 pub fn consider_implied_bounds_hack_for_ty<'tcx>(
     ocx: &ObligationCtxt<'_, 'tcx>,
     ty: Ty<'tcx>,
-    type_outlives_constraints: impl FnOnce() -> Vec<TypeOutlivesConstraint<'tcx>>,
+    since: NumRegisteredOutlives,
 ) -> Vec<OutlivesBound<'tcx>> {
     let tcx = ocx.infcx.tcx;
     if !ocx.infcx.tcx.sess.opts.unstable_opts.no_implied_bounds_compat
         && ty.visit_with(&mut ContainsBevyParamSet { tcx }).is_break()
     {
         let mut outlives_bounds = vec![];
-        for TypeOutlivesConstraint { sup_type, sub_region, .. } in type_outlives_constraints() {
+        for TypeOutlivesConstraint { sup_type, sub_region, .. } in
+            ocx.infcx.registered_type_outlives_constraints_since(since.type_outlives)
+        {
             let mut components = smallvec![];
             push_outlives_components(tcx, sup_type, &mut components);
             outlives_bounds.extend(implied_bounds_from_components(tcx, sub_region, components));
+        }
+
+        // The new solver already decomposes type outlives goals while evaluating them. This means
+        // `&'a u8: 'static` is registered as the region constraint `'a: 'static`, so we have to
+        // look at these as well. The old solver never relied on them here.
+        if ocx.infcx.next_trait_solver() {
+            ocx.infcx.with_region_constraints(|data| {
+                for (constraint, _) in data.constraints.iter().skip(since.region_constraints) {
+                    match constraint.kind {
+                        ConstraintKind::VarSubVar
+                        | ConstraintKind::RegSubVar
+                        | ConstraintKind::VarSubReg
+                        | ConstraintKind::RegSubReg => outlives_bounds
+                            .push(OutlivesBound::RegionSubRegion(constraint.sub, constraint.sup)),
+                        // Decomposing type outlives never results in region equalities.
+                        ConstraintKind::VarEqVar
+                        | ConstraintKind::VarEqReg
+                        | ConstraintKind::RegEqReg => {}
+                    }
+                }
+            });
         }
         outlives_bounds
     } else {
@@ -194,9 +236,11 @@ pub fn query_compute_implied_outlives_bounds<'tcx>(
         compute_implied_outlives_bounds_inner(ocx, param_env, ty, normalized_ty, DUMMY_SP)?;
 
     if !disable_implied_bounds_hack {
-        outlives_bounds.extend(consider_implied_bounds_hack_for_ty(ocx, ty, || {
-            ocx.infcx.clone_registered_type_outlives_constraints()
-        }));
+        outlives_bounds.extend(consider_implied_bounds_hack_for_ty(
+            ocx,
+            ty,
+            NumRegisteredOutlives::default(),
+        ));
     }
 
     Ok(outlives_bounds)
