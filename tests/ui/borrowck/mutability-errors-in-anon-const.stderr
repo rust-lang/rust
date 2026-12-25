@@ -28,6 +28,11 @@ LL |     let y = &mut x;
    |         - the binding is already a mutable borrow
 LL |     let w = &mut **&mut y;
    |                    ^^^^^^ cannot borrow as mutable
+   |
+help: reborrow the mutable reference
+   |
+LL |     let w = &mut **&mut *y;
+   |                         +
 
 error[E0594]: cannot assign to data in an index of `HashMap<i32, i32>`
   --> $DIR/mutability-errors-in-anon-const.rs:13:9

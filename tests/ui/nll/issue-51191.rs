@@ -7,7 +7,7 @@ impl Struct {
         //~| HELP: consider making the binding mutable if you need to reborrow multiple times
         (&mut self).bar();
         //~^ ERROR: cannot borrow `self` as mutable, as it is not declared as mutable [E0596]
-        //~| HELP: try removing `&mut` here
+        //~| HELP: if there is only one mutable reborrow, remove the `&mut`
     }
 
     fn imm(self) { //~ HELP consider changing this to be mutable
@@ -28,7 +28,7 @@ impl Struct {
     fn mtblref(&mut self) {
         (&mut self).bar();
         //~^ ERROR: cannot borrow `self` as mutable, as it is not declared as mutable [E0596]
-        //~| HELP: try removing `&mut` here
+        //~| HELP: if there is only one mutable reborrow, remove the `&mut`
     }
 }
 

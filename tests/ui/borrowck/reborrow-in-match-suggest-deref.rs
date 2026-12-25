@@ -10,7 +10,7 @@ fn test(outer: &mut Option<i32>) {
     match (&mut outer, 23) {
         //~^ ERROR: cannot borrow `outer` as mutable, as it is not declared as mutable
         //~| NOTE: cannot borrow as mutable
-        //~| HELP: to reborrow the mutable reference, add `*`
+        //~| HELP: reborrow the mutable reference
         (Some(inner), _) => {
             *inner = 17;
         }

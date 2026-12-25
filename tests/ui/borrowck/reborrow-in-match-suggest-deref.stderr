@@ -11,7 +11,7 @@ help: consider making the binding mutable if you need to reborrow multiple times
    |
 LL | fn test(mut outer: &mut Option<i32>) {
    |         +++
-help: to reborrow the mutable reference, add `*`
+help: reborrow the mutable reference
    |
 LL |     match (&mut *outer, 23) {
    |                 +

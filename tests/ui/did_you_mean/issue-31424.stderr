@@ -6,7 +6,7 @@ LL |     fn foo(&mut self) {
 LL |         (&mut self).bar();
    |         ^^^^^^^^^^^ cannot borrow as mutable
    |
-help: try removing `&mut` here
+help: if there is only one mutable reborrow, remove the `&mut`
    |
 LL -         (&mut self).bar();
 LL +         self.bar();
@@ -33,15 +33,15 @@ LL |     fn bar(self: &mut Self) {
 LL |         (&mut self).bar();
    |         ^^^^^^^^^^^ cannot borrow as mutable
    |
-help: try removing `&mut` here
-  --> $DIR/issue-31424.rs:17:9
-   |
-LL |         (&mut self).bar();
-   |         ^^^^^^^^^^^
 help: consider making the binding mutable if you need to reborrow multiple times
    |
 LL |     fn bar(mut self: &mut Self) {
    |            +++
+help: if there is only one mutable reborrow, remove the `&mut`
+   |
+LL -         (&mut self).bar();
+LL +         self.bar();
+   |
 
 error: aborting due to 2 previous errors; 1 warning emitted
 
