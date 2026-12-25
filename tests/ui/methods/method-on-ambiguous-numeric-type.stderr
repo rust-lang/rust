@@ -8,6 +8,10 @@ help: you must specify a concrete type for this numeric value, like `f32`
    |
 LL |     let x = 2.0_f32.neg();
    |                ++++
+help: trait `Neg` which provides `neg` is implemented but not in scope
+   |
+LL + use std::ops::Neg;
+   |
 
 error[E0689]: can't call method `neg` on ambiguous numeric type `{float}`
   --> $DIR/method-on-ambiguous-numeric-type.rs:17:15
@@ -19,6 +23,10 @@ help: you must specify a type for this binding, like `f32`
    |
 LL |     let y: f32 = 2.0;
    |          +++++
+help: trait `Neg` which provides `neg` is implemented but not in scope
+   |
+LL + use std::ops::Neg;
+   |
 
 error[E0689]: can't call method `pow` on ambiguous numeric type `{integer}`
   --> $DIR/method-on-ambiguous-numeric-type.rs:22:26
