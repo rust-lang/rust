@@ -1,5 +1,5 @@
 error[E0596]: cannot borrow `b` as mutable, as it is not declared as mutable
-  --> $DIR/mut-borrow-of-mut-ref.rs:5:10
+  --> $DIR/mut-borrow-of-mut-ref.rs:6:10
    |
 LL | pub fn f(b: &mut i32) {
    |          ^  -------- the binding is already a mutable borrow
@@ -21,9 +21,13 @@ help: if there is only one mutable reborrow, remove the `&mut`
 LL -     h(&mut b);
 LL +     h(b);
    |
+help: reborrow the mutable reference
+   |
+LL |     g(&mut &mut *b);
+   |                 +
 
 error[E0596]: cannot borrow `b` as mutable, as it is not declared as mutable
-  --> $DIR/mut-borrow-of-mut-ref.rs:19:12
+  --> $DIR/mut-borrow-of-mut-ref.rs:21:12
    |
 LL | pub fn g(b: &mut i32) {
    |             -------- the binding is already a mutable borrow
@@ -35,9 +39,13 @@ help: consider making the binding mutable if you need to reborrow multiple times
    |
 LL | pub fn g(mut b: &mut i32) {
    |          +++
+help: reborrow the mutable reference
+   |
+LL |     h(&mut &mut *b);
+   |                 +
 
 error[E0596]: cannot borrow `f` as mutable, as it is not declared as mutable
-  --> $DIR/mut-borrow-of-mut-ref.rs:35:5
+  --> $DIR/mut-borrow-of-mut-ref.rs:38:5
    |
 LL |     f.bar();
    |     ^ cannot borrow as mutable

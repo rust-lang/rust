@@ -15,6 +15,11 @@ LL |     fn call_fr(&mut self) {
    |                --------- the binding is already a mutable borrow
 LL |         use_val(&mut Wrapper(&mut self));
    |                              ^^^^^^^^^ cannot borrow as mutable
+   |
+help: reborrow the mutable reference
+   |
+LL |         use_val(&mut Wrapper(&mut *self));
+   |                                   +
 
 error: aborting due to 2 previous errors
 
