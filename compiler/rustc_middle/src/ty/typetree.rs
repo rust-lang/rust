@@ -96,6 +96,32 @@ fn handle_indirection<'a>(
     }]);
 }
 
+fn helper<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    ty: Ty<'tcx>,
+    field_tys: impl Iterator<Item = Ty<'tcx>>,
+    depth: usize,
+    visited: &mut Vec<Ty<'tcx>>,
+) -> TypeTree {
+    let typing_env = ty::TypingEnv::fully_monomorphized();
+    let struct_layout = tcx.layout_of(typing_env.as_query_input(ty));
+    if let Ok(layout) = struct_layout {
+        let mut types = Vec::new();
+
+        for (field_idx, field_ty) in field_tys.enumerate() {
+            let field_tree = typetree_from_ty_impl_inner(tcx, field_ty, depth + 1, visited, false);
+
+            let field_offset = layout.fields.offset(field_idx).bytes_usize();
+
+            types.extend(field_tree.0.into_iter().map(|t| t.add_offset(field_offset as isize)));
+        }
+
+        TypeTree(types)
+    } else {
+        TypeTree::new()
+    }
+}
+
 /// Internal implementation with context about whether this is for a reference target.
 fn typetree_from_ty_impl_inner<'tcx>(
     tcx: TyCtxt<'tcx>,
@@ -172,31 +198,8 @@ fn typetree_from_ty_impl_inner<'tcx>(
             }
         }
         ty::Adt(adt_def, args) if adt_def.is_struct() => {
-            let struct_layout = tcx.layout_of(typing_env.as_query_input(ty));
-            if let Ok(layout) = struct_layout {
-                let mut types = Vec::new();
-
-                for (field_idx, field_def) in adt_def.all_fields().enumerate() {
-                    let field_ty = field_def.ty(tcx, args);
-                    let field_tree = typetree_from_ty_impl_inner(
-                        tcx,
-                        field_ty.skip_norm_wip(),
-                        depth + 1,
-                        visited,
-                        false,
-                    );
-
-                    let field_offset = layout.fields.offset(field_idx).bytes_usize();
-
-                    types.extend(
-                        field_tree.0.into_iter().map(|t| t.add_offset(field_offset as isize)),
-                    );
-                }
-
-                TypeTree(types)
-            } else {
-                TypeTree::new()
-            }
+            let tys = adt_def.all_fields().map(|f| f.ty(tcx, args).skip_norm_wip());
+            helper(tcx, ty, tys, depth, visited)
         }
         ty::Char | ty::Bool | ty::Infer(ty::IntVar(_)) | ty::Int(_) | ty::Uint(_) => {
             let kind = Kind::Integer;
