@@ -3,7 +3,7 @@
 //@ only-nvptx64
 //@ ignore-nvptx64
 
-#![feature(abi_ptx, core_intrinsics)]
+#![feature(abi_gpu_kernel, core_intrinsics)]
 #![no_std]
 
 use core::intrinsics::*;
@@ -23,7 +23,7 @@ extern crate breakpoint_panic_handler;
 // FIXME(denzp): add tests for `core::sync::atomic::*`.
 
 #[no_mangle]
-pub unsafe extern "ptx-kernel" fn atomics_kernel(a: *mut u32) {
+pub unsafe extern "gpu-kernel" fn atomics_kernel(a: *mut u32) {
     // CHECK: atom.global.and.b32 %{{r[0-9]+}}, [%{{rd[0-9]+}}], 1;
     // CHECK: atom.global.and.b32 %{{r[0-9]+}}, [%{{rd[0-9]+}}], 1;
     atomic_and(a, 1);

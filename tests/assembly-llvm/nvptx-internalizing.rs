@@ -2,7 +2,7 @@
 //@ compile-flags: --crate-type cdylib
 //@ only-nvptx64
 
-#![feature(abi_ptx)]
+#![feature(abi_gpu_kernel)]
 #![no_std]
 
 //@ aux-build: breakpoint-panic-handler.rs
@@ -16,7 +16,7 @@ extern crate non_inline_dependency as dep;
 
 // CHECK: .visible .entry top_kernel(
 #[no_mangle]
-pub unsafe extern "ptx-kernel" fn top_kernel(a: *const u32, b: *mut u32) {
+pub unsafe extern "gpu-kernel" fn top_kernel(a: *const u32, b: *mut u32) {
     // CHECK: add.s32 %{{r[0-9]+}}, %{{r[0-9]+}}, 5;
     *b = *a + 5;
 }

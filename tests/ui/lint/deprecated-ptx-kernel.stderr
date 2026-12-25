@@ -1,0 +1,14 @@
+warning: the ptx-kernel ABI is deprecated and will be removed in the future
+  --> $DIR/deprecated-ptx-kernel.rs:16:12
+   |
+LL | pub extern "ptx-kernel" fn mangled_kernel() {}
+   |            ^^^^^^^^^^^^
+   |
+help: use the `gpu-kernel` ABI instead
+   |
+LL - pub extern "ptx-kernel" fn mangled_kernel() {}
+LL + pub extern "gpu-kernel" fn mangled_kernel() {}
+   |
+
+warning: 1 warning emitted
+
