@@ -32,7 +32,7 @@ use rustc_middle::ty::{
 use rustc_mir_dataflow::move_paths::{Init, InitLocation, MoveOutIndex, MovePathIndex};
 use rustc_span::def_id::{DefId, LocalDefId};
 use rustc_span::hygiene::DesugaringKind;
-use rustc_span::{BytePos, ExpnKind, Ident, MacroKind, Span, Symbol, bug, kw, sym};
+use rustc_span::{ExpnKind, Ident, MacroKind, Span, Symbol, bug, kw, sym};
 use rustc_trait_selection::error_reporting::InferCtxtErrorExt;
 use rustc_trait_selection::error_reporting::traits::FindExprBySpan;
 use rustc_trait_selection::error_reporting::traits::call_kind::CallKind;
@@ -3669,37 +3669,30 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
         scope: &str,
     ) -> Diag<'diag> {
         let tcx = self.infcx.tcx;
-        let args_span = use_span.args_or_use();
-
-        let (sugg_span, suggestion) = match tcx.sess.source_map().span_to_snippet(args_span) {
-            Ok(string) => {
-                let coro_prefix = if let Some(sub) = string.strip_prefix("async") {
-                    let trimmed_sub = sub.trim_end();
-                    if trimmed_sub.ends_with("gen") {
-                        // `async` is 5 chars long.
-                        Some((trimmed_sub.len() + 5) as _)
-                    } else {
-                        // `async` is 5 chars long.
-                        Some(5)
-                    }
-                } else if string.starts_with("gen") {
-                    // `gen` is 3 chars long
-                    Some(3)
-                } else if string.starts_with("static") {
-                    // `static` is 6 chars long
-                    // This is used for `!Unpin` coroutines
-                    Some(6)
-                } else {
-                    None
-                };
-                if let Some(n) = coro_prefix {
-                    let pos = args_span.lo() + BytePos(n);
-                    (args_span.with_lo(pos).with_hi(pos), " move")
-                } else {
-                    (args_span.shrink_to_lo(), "move ")
-                }
+        let UseSpans::ClosureUse { def_id, args_span, .. } = use_span else {
+            bug!("report_escaping_closure_capture called without a closure")
+        };
+        let closure = tcx.hir_node_by_def_id(def_id).expect_closure();
+        // A proc macro can give its tokens the span of any other token, so check what is there.
+        let sm = tcx.sess.source_map();
+        let text = |span| sm.span_to_snippet(span).unwrap_or_default();
+        let suggestion = match closure.fn_arg_span {
+            // Right before the `|` of a closure.
+            Some(args) => {
+                let args_text = text(args);
+                (args_text.len() > 1 && args_text.starts_with('|') && args_text.ends_with('|'))
+                    .then(|| (args.shrink_to_lo(), "move "))
             }
-            Err(_) => (args_span, "move |<args>| <body>"),
+            // Right after the `async` or `gen` of a block. Then comes `{`, `$body`, or a comment.
+            None => {
+                let keywords = closure.fn_decl_span;
+                let body = tcx.hir_body(closure.body).value.span;
+                let next = sm.span_to_next_source(keywords).unwrap_or_default();
+                (matches!(text(keywords).split_whitespace().last(), Some("async" | "gen"))
+                    && next.trim_start().starts_with(['{', '$', '/'])
+                    && text(body).starts_with('{'))
+                .then(|| (keywords.shrink_to_hi(), " move"))
+            }
         };
         let kind = match use_span.coroutine_kind() {
             Some(coroutine_kind) => match coroutine_kind {
@@ -3738,15 +3731,15 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
             var_span,
             scope,
         );
-        err.span_suggestion_verbose(
-            sugg_span,
-            format!(
-                "to force the {kind} to take ownership of {captured_var} (and any \
-                 other referenced variables), use the `move` keyword"
-            ),
-            suggestion,
-            Applicability::MachineApplicable,
+        let msg = format!(
+            "to force the {kind} to take ownership of {captured_var} (and any \
+             other referenced variables), use the `move` keyword"
         );
+        if let Some((span, sugg)) = suggestion {
+            err.span_suggestion_verbose(span, msg, sugg, Applicability::MachineApplicable);
+        } else {
+            err.help(msg);
+        }
 
         match category {
             ConstraintCategory::Return(_) | ConstraintCategory::OpaqueType => {
