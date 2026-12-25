@@ -1,5 +1,6 @@
 //@ add-minicore
 //@ revisions: sparc sparcv8plus sparc_cpu_v9 sparc_feature_v8plus sparc_cpu_v9_feature_v8plus
+//@ compile-flags: -Zunstable-target-features
 //@[sparc] compile-flags: --target sparc-unknown-none-elf
 //@[sparc] needs-llvm-components: sparc
 //@[sparcv8plus] compile-flags: --target sparc-unknown-linux-gnu
