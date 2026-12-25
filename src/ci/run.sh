@@ -255,9 +255,12 @@ SCCACHE_IDLE_TIMEOUT=10800 sccache --start-server || true
 # Our build may overwrite bootstrap.toml, so we remove it here
 rm -f bootstrap.toml
 
-$SRC/configure $RUST_CONFIGURE_ARGS
+function configure_and_prepare() {
+    $SRC/configure $RUST_CONFIGURE_ARGS
+    make prepare
+}
 
-retry make prepare
+retry configure_and_prepare
 
 # Display the CPU and memory information. This helps us know why the CI timing
 # is fluctuating.
