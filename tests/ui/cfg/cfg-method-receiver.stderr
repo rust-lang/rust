@@ -19,6 +19,18 @@ help: you must specify a concrete type for this numeric value, like `i32`
    |
 LL |     cbor_map! { #[cfg(test)] 4_i32};
    |                               ++++
+help: trait `SimdFloat` which provides `signum` is implemented but not in scope
+   |
+LL + use std::simd::prelude::SimdFloat;
+   |
+help: trait `SimdInt` which provides `signum` is implemented but not in scope
+   |
+LL + use std::simd::prelude::SimdInt;
+   |
+help: trait `Float` which provides `signum` is implemented but not in scope
+   |
+LL + use compiler_builtins::math::libm_math::support::float_traits::Float;
+   |
 
 error: aborting due to 2 previous errors
 

@@ -46,6 +46,10 @@ help: you must specify a concrete type for this numeric value, like `f32`
    |
 LL |           2.0_f32.neg()
    |              ++++
+help: trait `Neg` which provides `neg` is implemented but not in scope
+   |
+LL + use std::ops::Neg;
+   |
 
 error[E0599]: no method named `fake` found for type `{integer}` in the current scope
   --> $DIR/macro-backtrace-invalid-internals.rs:23:13
@@ -95,6 +99,10 @@ help: you must specify a concrete type for this numeric value, like `f32`
    |
 LL |           2.0_f32.neg()
    |              ++++
+help: trait `Neg` which provides `neg` is implemented but not in scope
+   |
+LL + use std::ops::Neg;
+   |
 
 error: aborting due to 8 previous errors
 
