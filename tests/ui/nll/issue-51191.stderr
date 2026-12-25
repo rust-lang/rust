@@ -13,14 +13,12 @@ LL |         (&mut self).bar();
 error[E0596]: cannot borrow `self` as mutable, as it is not declared as mutable
   --> $DIR/issue-51191.rs:8:9
    |
+LL |     fn bar(self: &mut Self) {
+   |                  --------- the binding is already a mutable borrow
+...
 LL |         (&mut self).bar();
    |         ^^^^^^^^^^^ cannot borrow as mutable
    |
-note: the binding is already a mutable borrow
-  --> $DIR/issue-51191.rs:4:18
-   |
-LL |     fn bar(self: &mut Self) {
-   |                  ^^^^^^^^^
 help: try removing `&mut` here
   --> $DIR/issue-51191.rs:8:9
    |
@@ -59,14 +57,11 @@ LL |         (&mut self).bar();
 error[E0596]: cannot borrow `self` as mutable, as it is not declared as mutable
   --> $DIR/issue-51191.rs:29:9
    |
+LL |     fn mtblref(&mut self) {
+   |                --------- the binding is already a mutable borrow
 LL |         (&mut self).bar();
    |         ^^^^^^^^^^^ cannot borrow as mutable
    |
-note: the binding is already a mutable borrow
-  --> $DIR/issue-51191.rs:28:16
-   |
-LL |     fn mtblref(&mut self) {
-   |                ^^^^^^^^^
 help: try removing `&mut` here
   --> $DIR/issue-51191.rs:29:9
    |
