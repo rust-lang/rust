@@ -1032,6 +1032,10 @@ fn main_args(early_dcx: &mut EarlyDiagCtxt, at_args: &[String]) -> ExitCode {
                 return ExitCode::SUCCESS;
             }
 
+            if render_opts.dep_info().is_some() {
+                rustc_interface::passes::write_dep_info(tcx);
+            }
+
             if show_coverage {
                 // if we ran coverage, bail early, we don't need to also generate docs at this point
                 // (also we didn't load in any of the useful passes)
@@ -1039,10 +1043,6 @@ fn main_args(early_dcx: &mut EarlyDiagCtxt, at_args: &[String]) -> ExitCode {
             }
 
             cache.crate_version = crate_version;
-
-            if render_opts.dep_info().is_some() {
-                rustc_interface::passes::write_dep_info(tcx);
-            }
 
             if let Some(metrics_dir) = &sess.opts.unstable_opts.metrics_dir {
                 dump_feature_usage_metrics(tcx, metrics_dir);
