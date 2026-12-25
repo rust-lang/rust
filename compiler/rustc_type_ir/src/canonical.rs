@@ -3,6 +3,7 @@ use std::ops::Index;
 
 use arrayvec::ArrayVec;
 use derive_where::derive_where;
+use rustc_data_structures::sharded::ShardedHashMap;
 #[cfg(feature = "nightly")]
 use rustc_macros::{Decodable_NoContext, Encodable_NoContext, StableHash_NoContext};
 use rustc_type_ir_macros::{
@@ -281,7 +282,7 @@ impl<I: Interner> Index<ty::BoundVar> for CanonicalVarValues<I> {
 
 #[derive_where(Default; I: Interner)]
 pub struct CanonicalParamEnvCache<I: Interner>(
-    pub HashMap<I::ParamEnv, CanonicalParamEnvCacheEntry<I>>,
+    pub ShardedHashMap<I::ParamEnv, CanonicalParamEnvCacheEntry<I>>,
 );
 
 #[derive_where(Clone, Debug; I: Interner)]

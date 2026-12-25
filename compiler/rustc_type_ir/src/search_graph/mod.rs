@@ -53,7 +53,7 @@ pub trait Cx: Copy {
     fn get_tracked<T: Debug + Clone>(self, tracked: &Self::Tracked<T>) -> T;
     fn with_cached_task<T>(self, task: impl FnOnce() -> T) -> (T, Self::DepNodeIndex);
 
-    fn with_global_cache<R>(self, f: impl FnOnce(&mut GlobalCache<Self>) -> R) -> R;
+    fn with_global_cache<R>(self, f: impl FnOnce(&GlobalCache<Self>) -> R) -> R;
 
     fn assert_evaluation_is_concurrent(&self);
 }
@@ -1274,11 +1274,14 @@ impl<D: Delegate<Cx = X>, X: Cx> SearchGraph<D, X> {
         available_depth: AvailableDepth,
     ) -> Option<X::Result> {
         cx.with_global_cache(|cache| {
-            cache
-                .get(cx, input, available_depth, |nested_goals| {
-                    self.candidate_is_applicable(step_kind_from_parent, nested_goals)
-                })
-                .map(|c| c.result)
+            cache.map_cached(
+                cx,
+                input,
+                available_depth,
+                self,
+                |sg, nested_goals| sg.candidate_is_applicable(step_kind_from_parent, nested_goals),
+                |_sg, c| c.result,
+            )
         })
     }
 
@@ -1293,25 +1296,29 @@ impl<D: Delegate<Cx = X>, X: Cx> SearchGraph<D, X> {
         available_depth: AvailableDepth,
     ) -> Option<X::Result> {
         cx.with_global_cache(|cache| {
-            let CacheData { result, required_depth, encountered_overflow, nested_goals } = cache
-                .get(cx, input, available_depth, |nested_goals| {
-                    self.candidate_is_applicable(step_kind_from_parent, nested_goals)
-                })?;
+            cache.map_cached(
+                cx,
+                input,
+                available_depth,
+                self,
+                |sg, nested_goals| sg.candidate_is_applicable(step_kind_from_parent, nested_goals),
+                |sg, CacheData { result, required_depth, encountered_overflow, nested_goals }| {
+                    // We don't move cycle participants to the global cache, so the
+                    // cycle heads are always empty.
+                    let heads = iter::empty();
+                    Self::update_parent_goal(
+                        &mut sg.stack,
+                        step_kind_from_parent,
+                        heads,
+                        encountered_overflow,
+                        UpdateParentGoalCtxt::Ordinary { nested_goals },
+                        available_depth - required_depth,
+                    );
 
-            // We don't move cycle participants to the global cache, so the
-            // cycle heads are always empty.
-            let heads = iter::empty();
-            Self::update_parent_goal(
-                &mut self.stack,
-                step_kind_from_parent,
-                heads,
-                encountered_overflow,
-                UpdateParentGoalCtxt::Ordinary { nested_goals },
-                available_depth - required_depth,
-            );
-
-            debug!(?required_depth, "global cache hit");
-            Some(result)
+                    debug!(?required_depth, "global cache hit");
+                    result
+                },
+            )
         })
     }
 

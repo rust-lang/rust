@@ -25,7 +25,7 @@ use rustc_data_structures::defer;
 use rustc_data_structures::fx::FxHashMap;
 use rustc_data_structures::intern::Interned;
 use rustc_data_structures::profiling::SelfProfilerRef;
-use rustc_data_structures::sharded::{IntoPointer, ShardedHashMap};
+use rustc_data_structures::sharded::{IntoPointer, WorkerCachedInterner};
 use rustc_data_structures::stable_hash::StableHash;
 use rustc_data_structures::steal::Steal;
 use rustc_data_structures::sync::{
@@ -141,7 +141,7 @@ impl<'tcx> rustc_type_ir::inherent::Span<TyCtxt<'tcx>> for Span {
     }
 }
 
-type InternedSet<'tcx, T> = ShardedHashMap<InternedInSet<'tcx, T>, ()>;
+type InternedSet<'tcx, T> = WorkerCachedInterner<InternedInSet<'tcx, T>>;
 
 pub struct CtxtInterners<'tcx> {
     /// The arena that types, regions, etc. are allocated from.
@@ -881,8 +881,8 @@ pub struct GlobalCaches<'tcx> {
     pub evaluation_cache: traits::EvaluationCache<'tcx, ty::TypingEnv<'tcx>>,
 
     /// Caches the results of goal evaluation in the new solver.
-    new_solver_evaluation_cache: Lock<search_graph::GlobalCache<TyCtxt<'tcx>>>,
-    new_solver_canonical_param_env_cache: Lock<ty::CanonicalParamEnvCache<TyCtxt<'tcx>>>,
+    new_solver_evaluation_cache: search_graph::GlobalCache<TyCtxt<'tcx>>,
+    new_solver_canonical_param_env_cache: ty::CanonicalParamEnvCache<TyCtxt<'tcx>>,
 
     /// State reused by each new canonicalizer, and then cleared (but not deallocated) once the
     /// canonicalizer is finished. A performance win, because it avoids reallocating new

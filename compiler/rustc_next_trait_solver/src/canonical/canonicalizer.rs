@@ -1,5 +1,4 @@
-use std::collections::hash_map::Entry;
-
+use rustc_data_structures::hash_table::Entry;
 use rustc_type_ir::inherent::*;
 use rustc_type_ir::predicates::Predicate;
 use rustc_type_ir::solve::{Goal, QueryInput};
@@ -160,30 +159,44 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
         let (param_env, param_env_var_kinds) = if !param_env.has_type_flags(NEEDS_CANONICAL) {
             (param_env, None)
         } else if !param_env.has_non_region_infer() {
-            delegate.cx().with_canonical_param_env_cache(|cache| match cache.0.entry(param_env) {
-                Entry::Vacant(e) => {
-                    // Cache miss. Do `env` canonicalization, make the interned (i.e., uniquely
-                    // identified) canonicalized variable kind list so it can also be cached, and
-                    // fill in the cache entry.
-                    let param_env = param_env.fold_with(&mut canonicalizer);
-                    let var_kinds =
-                        delegate.cx().mk_canonical_var_kinds(&canonicalizer.state.var_kinds);
-                    e.insert(CanonicalParamEnvCacheEntry {
-                        param_env,
-                        variables: canonicalizer.state.variables.clone(),
-                        var_kinds,
-                        variable_lookup_table: canonicalizer.state.variable_lookup_table.clone(),
-                    });
-                    (param_env, Some(var_kinds))
-                }
-                Entry::Occupied(e) => {
-                    // Cache hit; no canonicalization required. Just set up `canonicalizer`.
-                    let e = e.get();
-                    canonicalizer.state.variables.clone_from(&e.variables);
-                    e.var_kinds.as_slice().clone_into(&mut canonicalizer.state.var_kinds);
-                    canonicalizer.state.variable_lookup_table.clone_from(&e.variable_lookup_table);
-                    (e.param_env, Some(e.var_kinds))
-                }
+            delegate.cx().with_canonical_param_env_cache(|cache| {
+                cache.0.with_entry(param_env, |param_env, entry| {
+                    match entry {
+                        Entry::Vacant(e) => {
+                            // Cache miss. Do `env` canonicalization, make the interned (i.e., uniquely
+                            // identified) canonicalized variable kind list so it can also be cached, and
+                            // fill in the cache entry.
+                            let param_env_canonical = param_env.fold_with(&mut canonicalizer);
+                            let var_kinds = delegate
+                                .cx()
+                                .mk_canonical_var_kinds(&canonicalizer.state.var_kinds);
+                            e.insert((
+                                param_env,
+                                CanonicalParamEnvCacheEntry {
+                                    param_env: param_env_canonical,
+                                    variables: canonicalizer.state.variables.clone(),
+                                    var_kinds,
+                                    variable_lookup_table: canonicalizer
+                                        .state
+                                        .variable_lookup_table
+                                        .clone(),
+                                },
+                            ));
+                            (param_env_canonical, Some(var_kinds))
+                        }
+                        Entry::Occupied(e) => {
+                            // Cache hit; no canonicalization required. Just set up `canonicalizer`.
+                            let (_, e) = e.get();
+                            canonicalizer.state.variables.clone_from(&e.variables);
+                            e.var_kinds.as_slice().clone_into(&mut canonicalizer.state.var_kinds);
+                            canonicalizer
+                                .state
+                                .variable_lookup_table
+                                .clone_from(&e.variable_lookup_table);
+                            (e.param_env, Some(e.var_kinds))
+                        }
+                    }
+                })
             })
         } else {
             // Do `env` canonicalization.
