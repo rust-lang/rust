@@ -127,7 +127,7 @@ warning: transmuting to uninhabited type `!`
 LL |             core::mem::transmute(Zst)
    |             ^^^^^^^^^^^^^^^^^^^^^^^^^ this code causes undefined behavior when executed
    |
-   = note: no bit pattern is valid for this type
+   = note: the `!` type has no valid value
 
 error: aborting due to 10 previous errors; 2 warnings emitted
 

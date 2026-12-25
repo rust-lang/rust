@@ -2341,8 +2341,7 @@ impl<'tcx> LateLintPass<'tcx> for InvalidValue {
         enum InitKind {
             Zeroed,
             Uninit,
-            /// A transmute whose input is not known to be zero.
-            Transmute,
+            Transmute { from_zero: bool },
         }
 
         /// Test if this constant is all-0.
@@ -2373,9 +2372,7 @@ impl<'tcx> LateLintPass<'tcx> for InvalidValue {
                     Some(sym::mem_zeroed) => return Some(InitKind::Zeroed),
                     Some(sym::mem_uninitialized) => return Some(InitKind::Uninit),
                     Some(sym::transmute) if let [arg] = args => {
-                        let kind =
-                            if is_zero(arg) { InitKind::Zeroed } else { InitKind::Transmute };
-                        return Some(kind);
+                        return Some(InitKind::Transmute { from_zero: is_zero(arg) });
                     }
                     _ => {}
                 }
@@ -2427,6 +2424,10 @@ impl<'tcx> LateLintPass<'tcx> for InvalidValue {
                 )
             });
 
+            if matches!(init, InitKind::Transmute { .. }) {
+                return field_err;
+            }
+
             // Check if this ADT has a constrained layout (like `NonNull` and friends).
             if let Ok(layout) = cx.tcx.layout_of(cx.typing_env().as_query_input(ty)) {
                 if let BackendRepr::Scalar(scalar) | BackendRepr::ScalarPair { a: scalar, .. } =
@@ -2463,10 +2464,9 @@ impl<'tcx> LateLintPass<'tcx> for InvalidValue {
             ty: Ty<'tcx>,
             init: InitKind,
         ) -> Option<InitError> {
-            if init == InitKind::Transmute {
-                return ty
-                    .is_privately_uninhabited(cx.tcx, cx.typing_env())
-                    .then(|| "no bit pattern is valid for this type".into());
+            let transmute = matches!(init, InitKind::Transmute { .. });
+            if transmute && !ty.is_privately_uninhabited(cx.tcx, cx.typing_env()) {
+                return None;
             }
 
             let ty = cx
@@ -2477,7 +2477,7 @@ impl<'tcx> LateLintPass<'tcx> for InvalidValue {
             match ty.kind() {
                 // Primitive types that don't like 0 as a value.
                 ty::Ref(..) => Some("references must be non-null".into()),
-                ty::Adt(..) if ty.is_box() => Some("`Box` must be non-null".into()),
+                ty::Adt(..) if !transmute && ty.is_box() => Some("`Box` must be non-null".into()),
                 ty::FnPtr(..) => Some("function pointers must be non-null".into()),
                 ty::Never => Some("the `!` type has no valid value".into()),
                 ty::RawPtr(ty, _) if matches!(ty.kind(), ty::Dynamic(..)) =>
@@ -2516,6 +2516,13 @@ impl<'tcx> LateLintPass<'tcx> for InvalidValue {
                     }
                     // And now, enums.
                     let span = cx.tcx.def_span(adt_def.did());
+                    let no_inhabited_variants = || {
+                        InitError::from("enums with no inhabited variants have no valid value")
+                            .spanned(span)
+                    };
+                    if transmute {
+                        return Some(no_inhabited_variants());
+                    }
                     let mut potential_variants = adt_def.variants().iter().filter_map(|variant| {
                         let definitely_inhabited = match variant
                             .inhabited_predicate(cx.tcx)
@@ -2531,10 +2538,7 @@ impl<'tcx> LateLintPass<'tcx> for InvalidValue {
                         Some((variant, definitely_inhabited))
                     });
                     let Some(first_variant) = potential_variants.next() else {
-                        return Some(
-                            InitError::from("enums with no inhabited variants have no valid value")
-                                .spanned(span),
-                        );
+                        return Some(no_inhabited_variants());
                     };
                     // So we have at least one potentially inhabited variant. Might we have two?
                     let Some(second_variant) = potential_variants.next() else {
@@ -2587,8 +2591,19 @@ impl<'tcx> LateLintPass<'tcx> for InvalidValue {
         }
 
         if let Some(init) = is_dangerous_init(cx, expr) {
+            // Only warn when we can be sure that the initialization produces an invalid value.
             let conjured_ty = cx.typeck_results().expr_ty(expr);
-            if let Some(err) = with_no_trimmed_paths!(ty_find_init_error(cx, conjured_ty, init)) {
+            let check = |kind| {
+                with_no_trimmed_paths!(ty_find_init_error(cx, conjured_ty, kind))
+                    .map(|err| (kind, err))
+            };
+            let error = match init {
+                InitKind::Transmute { from_zero: true } => {
+                    check(init).or_else(|| check(InitKind::Zeroed))
+                }
+                _ => check(init),
+            };
+            if let Some((init, err)) = error {
                 let msg = match init {
                     InitKind::Zeroed => {
                         msg!("the type `{$ty}` does not permit zero-initialization")
@@ -2596,7 +2611,7 @@ impl<'tcx> LateLintPass<'tcx> for InvalidValue {
                     InitKind::Uninit => {
                         msg!("the type `{$ty}` does not permit being left uninitialized")
                     }
-                    InitKind::Transmute => msg!("transmuting to uninhabited type `{$ty}`"),
+                    InitKind::Transmute { .. } => msg!("transmuting to uninhabited type `{$ty}`"),
                 };
                 let sub = diagnostics::BuiltinUnpermittedTypeInitSub { err };
                 cx.emit_span_lint(
