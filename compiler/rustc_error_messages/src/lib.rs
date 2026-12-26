@@ -36,15 +36,6 @@ pub enum DiagMessage {
     Inline(Cow<'static, str>),
 }
 
-impl DiagMessage {
-    pub fn as_str(&self) -> Option<&str> {
-        match self {
-            DiagMessage::Str(s) => Some(s),
-            DiagMessage::Inline(_) => None,
-        }
-    }
-}
-
 impl From<String> for DiagMessage {
     fn from(s: String) -> Self {
         DiagMessage::Str(Cow::Owned(s))

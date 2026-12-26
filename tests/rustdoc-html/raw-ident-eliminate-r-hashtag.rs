@@ -1,15 +1,16 @@
-#![crate_type="lib"]
+#![crate_type = "lib"]
+#![allow(rustdoc::broken_intra_doc_links)]
 
 pub mod internal {
     //@ has 'raw_ident_eliminate_r_hashtag/internal/struct.mod.html'
     #[allow(non_camel_case_types)]
     pub struct r#mod;
 
-    /// See [name], [other name]
+    /// See [one name], [other name]
     ///
-    /// [name]: mod
+    /// [one name]: mod
     /// [other name]: crate::internal::mod
-    //@ has 'raw_ident_eliminate_r_hashtag/internal/struct.B.html' '//*a[@href="struct.mod.html"]' 'name'
+    //@ has 'raw_ident_eliminate_r_hashtag/internal/struct.B.html' '//*a[@href="struct.mod.html"]' 'one name'
     //@ has 'raw_ident_eliminate_r_hashtag/internal/struct.B.html' '//*a[@href="struct.mod.html"]' 'other name'
     pub struct B;
 }

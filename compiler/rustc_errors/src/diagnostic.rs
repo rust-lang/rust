@@ -20,7 +20,7 @@ use crate::dedup_hash::DedupHashEncoder;
 use crate::{
     CodeSuggestion, DiagCtxtHandle, DiagMessage, ErrCode, ErrorGuaranteed, ExplicitBug, Level,
     MultiSpan, StashKey, Style, Sublevel, Substitution, SubstitutionPart, SuggestionStyle,
-    Suggestions,
+    Suggestions, format_diag_message,
 };
 
 /// Trait implemented by error types. This is rarely implemented manually. Instead, use
@@ -1297,9 +1297,11 @@ impl<'a> Diag<'a> {
 
     /// Cancels this diagnostic and returns its first message, if it exists.
     pub fn cancel_into_message(self) -> Option<String> {
-        let s = self.diag.as_ref()?.messages.get(0)?.0.as_str().map(ToString::to_string);
+        let diag = self.diag.as_ref()?;
+        let (msg, _) = diag.messages.get(0)?;
+        let s = format_diag_message(msg, &diag.args).into_owned();
         self.cancel();
-        s
+        Some(s)
     }
 
     /// See `DiagCtxtHandle::stash_diagnostic` for details.

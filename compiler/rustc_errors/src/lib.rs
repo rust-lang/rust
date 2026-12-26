@@ -1413,7 +1413,7 @@ impl DiagCtxtInner {
                     bug.inner
                         .messages
                         .iter()
-                        .filter_map(|(msg, _)| msg.as_str())
+                        .map(|(msg, _)| format_diag_message(msg, &bug.inner.args))
                         .collect::<String>(),
                     &bug.note
                 );

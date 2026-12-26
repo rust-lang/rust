@@ -8,26 +8,28 @@ use std::mem;
 use std::ops::Range;
 
 use rustc_ast::comments::may_have_doc_links;
+use rustc_ast::{PathSegment, join_path_syms};
 use rustc_attr_ir::{Attribute, AttributeKind, find_attr};
 use rustc_data_structures::fx::{FxHashMap, FxHashSet, FxIndexMap, FxIndexSet};
 use rustc_data_structures::intern::Interned;
+use rustc_data_structures::thin_vec::ThinVec;
 use rustc_errors::{Applicability, Diag, DiagMessage};
 use rustc_hir::def::Namespace::*;
 use rustc_hir::def::{DefKind, MacroKinds, Namespace, PerNS};
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId, LOCAL_CRATE};
 use rustc_hir::{Mutability, Safety};
 use rustc_lint::Lint;
-use rustc_middle::ty;
-use rustc_middle::ty::{Ty, TyCtxt};
+use rustc_middle::ty::{self, Ty, TyCtxt};
 use rustc_resolve::rustdoc::pulldown_cmark::LinkType;
 use rustc_resolve::rustdoc::{
-    DocStrings, MalformedGenerics, has_primitive_or_keyword_or_attribute_docs_hir,
-    prepare_to_doc_link_resolution, source_span_for_markdown_range, strip_generics_from_path,
+    DocStrings, IntraDocLinkParser, has_primitive_or_keyword_or_attribute_docs_hir,
+    parse_old_intra_doc_as_fake_path, prepare_to_doc_link_resolution,
+    source_span_for_markdown_range,
 };
 use rustc_span::def_id::ModId;
 use rustc_span::edit_distance::find_best_match_for_name;
 use rustc_span::symbol::{Ident, Symbol, sym};
-use rustc_span::{BytePos, bug, span_bug};
+use rustc_span::{BytePos, bug, kw, span_bug};
 use rustc_structures::CrateType;
 use smallvec::{SmallVec, smallvec};
 use tracing::{debug, info, instrument, trace};
@@ -43,13 +45,18 @@ pub(super) fn collect_intra_doc_links(
     krate: Crate,
     cx: &mut DocContext<'_>,
 ) -> (Crate, LinkCollection) {
-    let mut collector = LinkCollector { cx, links: LinkCollection::default() };
+    let mut collector = LinkCollector {
+        cx,
+        link_parser: IntraDocLinkParser::new(),
+        links: LinkCollection::default(),
+    };
     collector.visit_crate(&krate);
     (krate, collector.links)
 }
 
 pub(super) fn resolve_ambiguous_links(links: LinkCollection, cx: &mut DocContext<'_>) {
-    LinkCollector { cx, links }.resolve_ambiguities();
+    // FIXME: should we somehow share psess with above?
+    LinkCollector { cx, link_parser: IntraDocLinkParser::new(), links }.resolve_ambiguities();
 }
 
 fn filter_assoc_items_by_name_and_namespace(
@@ -202,16 +209,41 @@ pub(crate) enum UrlFragment {
     UserWritten(String),
 }
 
-#[derive(Clone, Debug, Hash, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub(crate) struct ResolutionInfo {
     item_id: DefId,
     module_id: ModId,
+    dis: Option<Disambiguator>,
+    path: IntraDocPath,
+    extra_fragment: Option<String>,
+}
+
+impl ResolutionInfo {
+    fn to_key(&self) -> ResolutionKey {
+        ResolutionKey {
+            item_id: self.item_id,
+            dis: self.dis,
+            path_str: self.path.raw.clone(),
+            extra_fragment: self.extra_fragment.clone(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct ResolutionKey {
+    item_id: DefId,
     dis: Option<Disambiguator>,
     path_str: Box<str>,
     extra_fragment: Option<String>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
+struct IntraDocPath {
+    raw: Box<str>,
+    parsed: ThinVec<PathSegment>,
+}
+
+#[derive(Debug, Clone)]
 pub(crate) struct DiagnosticInfo<'a> {
     item: &'a Item,
     dox: &'a str,
@@ -254,6 +286,7 @@ impl OwnedDiagnosticInfo {
 
 struct LinkCollector<'a, 'tcx> {
     cx: &'a mut DocContext<'tcx>,
+    link_parser: IntraDocLinkParser,
     links: LinkCollection,
 }
 
@@ -261,7 +294,7 @@ struct LinkCollector<'a, 'tcx> {
 pub(super) struct LinkCollection {
     /// Cache the resolved links so we can avoid resolving (and emitting errors for) the same link.
     /// The link will be `None` if it could not be resolved (i.e. the error was cached).
-    visited: FxHashMap<ResolutionInfo, Option<(Res, Option<UrlFragment>)>>,
+    visited: FxHashMap<ResolutionKey, Option<(Res, Option<UrlFragment>)>>,
     /// According to `rustc_resolve`, these links are ambiguous.
     ///
     /// However, we cannot link to an item that has been stripped from the documentation. If all
@@ -281,76 +314,7 @@ pub(crate) struct AmbiguousLinks {
     resolved: Vec<(Res, Option<UrlFragment>)>,
 }
 
-impl<'tcx> LinkCollector<'_, 'tcx> {
-    /// Given a full link, parse it as an [enum struct variant].
-    ///
-    /// In particular, this will return an error whenever there aren't three
-    /// full path segments left in the link.
-    ///
-    /// [enum struct variant]: rustc_hir::VariantData::Struct
-    fn variant_field<'path>(
-        &self,
-        path_str: &'path str,
-        item_id: DefId,
-        module_id: ModId,
-    ) -> Result<(Res, DefId), UnresolvedPath<'path>> {
-        let tcx = self.cx.tcx;
-        let no_res = || UnresolvedPath {
-            item_id,
-            module_id,
-            partial_res: None,
-            unresolved: path_str.into(),
-        };
-
-        debug!("looking for enum variant {path_str}");
-        let mut split = path_str.rsplitn(3, "::");
-        let variant_field_name = Symbol::intern(split.next().unwrap());
-        // We're not sure this is a variant at all, so use the full string.
-        // If there's no second component, the link looks like `[path]`.
-        // So there's no partial res and we should say the whole link failed to resolve.
-        let variant_name = Symbol::intern(split.next().ok_or_else(no_res)?);
-
-        // If there's no third component, we saw `[a::b]` before and it failed to resolve.
-        // So there's no partial res.
-        let path = split.next().ok_or_else(no_res)?;
-        let ty_res = self.resolve_path(path, TypeNS, item_id, module_id).ok_or_else(no_res)?;
-
-        match ty_res {
-            Res::Def(DefKind::Enum | DefKind::TyAlias, did) => {
-                match tcx.type_of(did).instantiate_identity().skip_norm_wip().kind() {
-                    ty::Adt(def, _) if def.is_enum() => {
-                        if let Some(variant) =
-                            def.variants().iter().find(|v| v.name == variant_name)
-                            && let Some(field) =
-                                variant.fields.iter().find(|f| f.name == variant_field_name)
-                        {
-                            Ok((ty_res, field.did))
-                        } else {
-                            Err(UnresolvedPath {
-                                item_id,
-                                module_id,
-                                partial_res: Some(Res::Def(DefKind::Enum, def.did())),
-                                unresolved: variant_field_name.to_string().into(),
-                            })
-                        }
-                    }
-                    _ => Err(UnresolvedPath {
-                        item_id,
-                        module_id,
-                        partial_res: Some(Res::Def(DefKind::TyAlias, did)),
-                        unresolved: variant_name.to_string().into(),
-                    }),
-                }
-            }
-            _ => Err(UnresolvedPath {
-                item_id,
-                module_id,
-                partial_res: Some(ty_res),
-                unresolved: variant_name.to_string().into(),
-            }),
-        }
-    }
-
+impl<'a, 'tcx> LinkCollector<'a, 'tcx> {
     /// Convenience wrapper around `doc_link_resolutions`.
     ///
     /// This also handles resolving `true` and `false` as booleans.
@@ -358,21 +322,23 @@ impl<'tcx> LinkCollector<'_, 'tcx> {
     /// Associated items will never be resolved by this function.
     fn resolve_path(
         &self,
-        path_str: &str,
+        segments: &[PathSegment],
         ns: Namespace,
         item_id: DefId,
         module_id: ModId,
     ) -> Option<Res> {
-        if let res @ Some(..) = resolve_self_ty(self.cx.tcx, path_str, ns, item_id) {
+        if let res @ Some(..) = resolve_self_ty(self.cx.tcx, segments, ns, item_id) {
             return res;
         }
 
+        let path_str = join_path_syms(segments.iter().map(|s| s.ident.name));
         // Resolver doesn't know about true, false, and types that aren't paths (e.g. `()`).
         let result = self
             .cx
             .tcx
             .doc_link_resolutions(module_id)
-            .get(&(Symbol::intern(path_str), ns))
+            // FIXME: key by the parsed paths instead somehow?
+            .get(&(Symbol::intern(&path_str), ns))
             .copied()
             // NOTE: do not remove this panic! Missing links should be recorded as `Res::Err`; if
             // `doc_link_resolutions` is missing a `path_str`, that means that there are valid links
@@ -385,16 +351,17 @@ impl<'tcx> LinkCollector<'_, 'tcx> {
                 )
             })
             .and_then(|res| res.try_into().ok())
-            .or_else(|| resolve_primitive(path_str, ns));
+            .or_else(|| resolve_primitive(&path_str, ns));
         debug!("{path_str} resolved to {result:?} in namespace {ns:?}");
         result
     }
 
     /// Resolves a string as a path within a particular namespace. Returns an
     /// optional URL fragment in the case of variants and methods.
+    #[instrument(level = "debug", skip(self), ret)]
     fn resolve<'path>(
         &self,
-        path_str: &'path str,
+        path: &'path IntraDocPath,
         ns: Namespace,
         disambiguator: Option<Disambiguator>,
         item_id: DefId,
@@ -402,7 +369,7 @@ impl<'tcx> LinkCollector<'_, 'tcx> {
     ) -> Result<Vec<(Res, Option<DefId>)>, UnresolvedPath<'path>> {
         let tcx = self.cx.tcx;
 
-        if let Some(res) = self.resolve_path(path_str, ns, item_id, module_id) {
+        if let Some(res) = self.resolve_path(&path.parsed, ns, item_id, module_id) {
             return Ok(match res {
                 Res::Def(
                     DefKind::AssocFn | DefKind::AssocConst | DefKind::AssocTy | DefKind::Variant,
@@ -417,56 +384,123 @@ impl<'tcx> LinkCollector<'_, 'tcx> {
                 item_id,
                 module_id,
                 partial_res: None,
-                unresolved: path_str.into(),
+                unresolved: path.raw.as_ref().into(),
             });
         }
 
-        // Try looking for methods and associated items.
+        let type_rel_candidates =
+            self.resolve_type_relative_path(&path.parsed, ns, disambiguator, item_id, module_id);
+        if !type_rel_candidates.is_empty() {
+            return Ok(type_rel_candidates
+                .into_iter()
+                .map(|(res, did)| (res, Some(did)))
+                .collect());
+        }
+
+        // Try to resolve a primitive's associated item.
         // NB: `path_root` could be empty when resolving in the root namespace (e.g. `::std`).
-        let (path_root, item_str) = match path_str.rsplit_once("::") {
+        let (path_root, item_str) = match path.raw.rsplit_once("::") {
             Some(res @ (_path_root, item_str)) if !item_str.is_empty() => res,
             _ => {
                 // If there's no `::`, or the `::` is at the end (e.g. `String::`) it's not an
                 // associated item. So we can be sure that `rustc_resolve` was accurate when it
                 // said it wasn't resolved.
-                debug!("`::` missing or at end, assuming {path_str} was not in scope");
+                debug!("`::` missing or at end, assuming {} was not in scope", path.raw);
                 return Err(UnresolvedPath {
                     item_id,
                     module_id,
                     partial_res: None,
-                    unresolved: path_str.into(),
+                    unresolved: path.raw.as_ref().into(),
                 });
             }
         };
         let item_name = Symbol::intern(item_str);
+        let item_ident = Ident::with_dummy_span(item_name);
 
         // FIXME(#83862): this arbitrarily gives precedence to primitives over modules to support
         // links to primitives when `#[rustc_doc_primitive]` is present. It should give an ambiguity
         // error instead and special case *only* modules with `#[rustc_doc_primitive]`, not all
         // primitives.
-        match resolve_primitive(path_root, TypeNS)
-            .or_else(|| self.resolve_path(path_root, TypeNS, item_id, module_id))
-            .map(|ty_res| {
-                resolve_associated_item(tcx, ty_res, item_name, ns, disambiguator, module_id)
-                    .into_iter()
-                    .map(|(res, def_id)| (res, Some(def_id)))
-                    .collect::<Vec<_>>()
-            }) {
+        let res = resolve_primitive(path_root, TypeNS).map(|ty_res| {
+            let Res::Primitive(prim) = ty_res else { unreachable!() };
+            resolve_assoc_on_primitive(tcx, prim, ns, item_ident, module_id)
+                .into_iter()
+                .map(|(res, did)| (res, Some(did)))
+                .collect::<Vec<_>>()
+        });
+        match res {
             Some(r) if !r.is_empty() => Ok(r),
-            _ => {
-                if ns == Namespace::ValueNS {
-                    self.variant_field(path_str, item_id, module_id)
-                        .map(|(res, def_id)| vec![(res, Some(def_id))])
-                } else {
-                    Err(UnresolvedPath {
-                        item_id,
-                        module_id,
-                        partial_res: None,
-                        unresolved: path_root.into(),
-                    })
+            _ => Err(UnresolvedPath {
+                item_id,
+                module_id,
+                partial_res: None,
+                unresolved: path_root.to_owned().into(),
+            }),
+        }
+    }
+
+    fn resolve_type_relative_path(
+        &self,
+        path: &[PathSegment],
+        ns: Namespace,
+        disambiguator: Option<Disambiguator>,
+        item_id: DefId,
+        module_id: ModId,
+    ) -> Vec<(Res, DefId)> {
+        let tcx = self.cx.tcx;
+        let Some((root_res, assoc_segments)) =
+            self.split_type_relative_path(path, item_id, module_id)
+        else {
+            return vec![];
+        };
+        match assoc_segments {
+            [item_segment] => {
+                let item_name = item_segment.ident.name;
+                return resolve_associated_item(
+                    tcx,
+                    root_res,
+                    item_name,
+                    ns,
+                    disambiguator,
+                    module_id,
+                );
+            }
+            [variant_segment, field_segment] => {
+                let variant_name = variant_segment.ident.name;
+                let field_name = field_segment.ident.name;
+                if let Res::Def(DefKind::Enum | DefKind::TyAlias, adt_did) = root_res
+                    && let Some(adt_def) =
+                        tcx.type_of(adt_did).instantiate_identity().skip_norm_wip().ty_adt_def()
+                    && let Some(variant_def) =
+                        adt_def.variants().iter().find(|v| v.name == variant_name)
+                {
+                    // NOTE: we use a dummy span since field_segment has a span from the anonymous
+                    // sourcemap we use to parse intra-doc paths
+                    let field_ident = Ident::with_dummy_span(field_name);
+                    return resolve_variant_field(root_res, variant_def, field_ident, ns)
+                        .into_iter()
+                        .collect();
                 }
             }
+            _ => {}
         }
+        vec![]
+    }
+
+    fn split_type_relative_path<'path>(
+        &self,
+        path: &'path [PathSegment],
+        item_id: DefId,
+        module_id: ModId,
+    ) -> Option<(Res, &'path [PathSegment])> {
+        for first_assoc_index in (1..path.len()).rev() {
+            if let Some(root_res) =
+                self.resolve_path(&path[..first_assoc_index], TypeNS, item_id, module_id)
+            {
+                return Some((root_res, &path[first_assoc_index..]));
+            }
+        }
+        None
     }
 }
 
@@ -492,11 +526,12 @@ fn resolve_primitive_inherent_assoc_item<'tcx>(
 
 fn resolve_self_ty<'tcx>(
     tcx: TyCtxt<'tcx>,
-    path_str: &str,
+    segments: &[PathSegment],
     ns: Namespace,
     item_id: DefId,
 ) -> Option<Res> {
-    if ns != TypeNS || path_str != "Self" {
+    if ns != TypeNS || segments.len() != 1 || segments.first().unwrap().ident.name != kw::SelfUpper
+    {
         return None;
     }
 
@@ -638,6 +673,17 @@ fn resolve_associated_item<'tcx>(
         Res::Def(DefKind::Struct | DefKind::Union | DefKind::Enum, did) => {
             resolve_assoc_on_adt(tcx, did, item_ident, ns, disambiguator, module_id)
         }
+        Res::Def(DefKind::Variant, did) => {
+            let adt_def_id = tcx.parent(did);
+            // FIXME: this is kind of a hack but is needed to handle fields of re-exported variants
+            // since variants can appear at the start of a path but they are still not root res's
+            // (they don't have their own pages)
+            let root_res = Res::Def(tcx.def_kind(adt_def_id), adt_def_id);
+            let adt_ty = tcx.type_of(adt_def_id).instantiate_identity().skip_norm_wip();
+            let adt_def = adt_ty.ty_adt_def().expect("variant parent must be ADT");
+            let variant_def = adt_def.variant_with_id(did);
+            resolve_variant_field(root_res, variant_def, item_ident, ns).into_iter().collect()
+        }
         Res::Def(DefKind::ForeignTy, did) => {
             resolve_assoc_on_simple_type(tcx, did, item_ident, ns, module_id)
         }
@@ -687,6 +733,23 @@ fn resolve_assoc_on_primitive<'tcx>(
     }
 }
 
+fn resolve_variant_field<'tcx>(
+    root_res: Res,
+    variant_def: &'tcx ty::VariantDef,
+    item_ident: Ident,
+    ns: Namespace,
+) -> Option<(Res, DefId)> {
+    if ns != ValueNS {
+        return None;
+    }
+
+    if let Some(def_id) = resolve_field(variant_def, item_ident.name) {
+        Some((root_res, def_id))
+    } else {
+        None
+    }
+}
+
 fn resolve_assoc_on_adt<'tcx>(
     tcx: TyCtxt<'tcx>,
     adt_def_id: DefId,
@@ -711,7 +774,7 @@ fn resolve_assoc_on_adt<'tcx>(
     if let Some(Disambiguator::Kind(DefKind::Field)) = disambiguator
         && (adt_def.is_struct() || adt_def.is_union())
     {
-        return resolve_structfield(adt_def, item_ident.name)
+        return resolve_field(adt_def.non_enum_variant(), item_ident.name)
             .into_iter()
             .map(|did| (root_res, did))
             .collect();
@@ -723,7 +786,7 @@ fn resolve_assoc_on_adt<'tcx>(
     }
 
     if ns == Namespace::ValueNS && (adt_def.is_struct() || adt_def.is_union()) {
-        return resolve_structfield(adt_def, item_ident.name)
+        return resolve_field(adt_def.non_enum_variant(), item_ident.name)
             .into_iter()
             .map(|did| (root_res, did))
             .collect();
@@ -767,14 +830,9 @@ fn resolve_assoc_on_simple_type<'tcx>(
     trait_assoc_items
 }
 
-fn resolve_structfield<'tcx>(adt_def: ty::AdtDef<'tcx>, item_name: Symbol) -> Option<DefId> {
-    debug!("looking for fields named {item_name} for {adt_def:?}");
-    adt_def
-        .non_enum_variant()
-        .fields
-        .iter()
-        .find(|field| field.name == item_name)
-        .map(|field| field.did)
+fn resolve_field<'tcx>(variant_def: &'tcx ty::VariantDef, item_name: Symbol) -> Option<DefId> {
+    debug!("looking for fields named {item_name} for {variant_def:?}");
+    variant_def.fields.iter().find(|field| field.name == item_name).map(|field| field.did)
 }
 
 /// Look to see if a resolved item has an associated item named `item_name`.
@@ -904,40 +962,76 @@ impl DocVisitor<'_> for LinkCollector<'_, '_> {
     }
 }
 
+#[derive(Debug)]
 enum PreprocessingError {
-    /// User error: `[std#x#y]` is not valid
-    MultipleAnchors,
+    InvalidPathSeparator,
     Disambiguator(MarkdownLinkRange, String),
-    MalformedGenerics(MalformedGenerics, String),
 }
 
 impl PreprocessingError {
     fn report(&self, cx: &DocContext<'_>, diag_info: DiagnosticInfo<'_>) {
         match self {
-            PreprocessingError::MultipleAnchors => report_multiple_anchors(cx, diag_info),
+            PreprocessingError::InvalidPathSeparator => {
+                report_diagnostic(
+                    cx.tcx,
+                    BROKEN_INTRA_DOC_LINKS,
+                    "failed to parse intra-doc path",
+                    &diag_info,
+                    |diag, span, _link_range| {
+                        let msg = "invalid path separator";
+                        if let Some(sp) = span {
+                            diag.span_label(sp, msg);
+                        } else {
+                            diag.note(msg);
+                        }
+                    },
+                );
+            }
             PreprocessingError::Disambiguator(range, msg) => {
                 disambiguator_error(cx, diag_info, range.clone(), msg.clone())
-            }
-            PreprocessingError::MalformedGenerics(err, path_str) => {
-                report_malformed_generics(cx, diag_info, *err, path_str)
             }
         }
     }
 }
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 struct PreprocessingInfo {
-    path_str: Box<str>,
+    path: IntraDocPath,
     disambiguator: Option<Disambiguator>,
     extra_fragment: Option<String>,
     link_text: Box<str>,
 }
 
-// Not a typedef to avoid leaking several private structures from this module.
-pub(crate) struct PreprocessedMarkdownLink(
-    Result<PreprocessingInfo, PreprocessingError>,
-    MarkdownLink,
-);
+#[derive(Debug)]
+struct PreprocessedMarkdownLink(PreprocessingResult, MarkdownLink);
+
+#[derive(Debug)]
+enum PreprocessingResult {
+    Success(PreprocessingInfo),
+    OldSyntax(PreprocessingInfo, OldSyntaxError),
+    Failure(PreprocessingError),
+}
+
+#[derive(Debug)]
+enum OldSyntaxError {
+    ParseError(String),
+}
+
+impl OldSyntaxError {
+    fn report(&self, tcx: TyCtxt<'_>, diag_info: &DiagnosticInfo<'_>) {
+        match self {
+            Self::ParseError(msg) => report_diagnostic(
+                tcx,
+                BROKEN_INTRA_DOC_LINKS,
+                format!("failed to parse intra-doc path"),
+                &diag_info,
+                |diag, _sp, _link_range| {
+                    diag.note(msg.clone());
+                },
+            ),
+        }
+    }
+}
 
 /// Returns:
 /// - `None` if the link should be ignored.
@@ -945,10 +1039,12 @@ pub(crate) struct PreprocessedMarkdownLink(
 /// - `Some(Ok(_))` if the link is valid
 ///
 /// `link_buffer` is needed for lifetime reasons; it will always be overwritten and the contents ignored.
+#[instrument(level = "debug", skip(doc_link_parser), ret)]
 fn preprocess_link(
+    doc_link_parser: &mut IntraDocLinkParser,
     ori_link: &MarkdownLink,
     dox: &str,
-) -> Option<Result<PreprocessingInfo, PreprocessingError>> {
+) -> Option<PreprocessingResult> {
     // IMPORTANT: To be kept in sync with the corresponding function in `rustc_resolve::rustdoc`.
     // Namely, whenever this function returns a successful result for a given input,
     // the rustc counterpart *MUST* return a link that's equal to `PreprocessingInfo.path_str`!
@@ -972,18 +1068,17 @@ fn preprocess_link(
     }
 
     let stripped = ori_link.link.replace('`', "");
-    let mut parts = stripped.split('#');
+    let (link, extra_fragment) =
+        stripped.rsplit_once('#').map_or((stripped.as_str(), None), |(link, frag)| {
+            // HACK: We want links like `r#async#` to be treated as the old-style `async`,
+            // not `async#` (with an empty fragment).
+            if link.contains("#") && frag.is_empty() { (link, None) } else { (link, Some(frag)) }
+        });
 
-    let link = parts.next().unwrap();
     let link = link.trim();
     if link.is_empty() {
         // This is an anchor to an element of the current page, nothing to do in here!
         return None;
-    }
-    let extra_fragment = parts.next();
-    if parts.next().is_some() {
-        // A valid link can't have multiple #'s
-        return Some(Err(PreprocessingError::MultipleAnchors));
     }
 
     // Parse and strip the disambiguator from the link, if present.
@@ -1002,7 +1097,10 @@ fn preprocess_link(
                     }
                     mdlr @ MarkdownLinkRange::WholeLink(_) => mdlr,
                 };
-                return Some(Err(PreprocessingError::Disambiguator(disambiguator_range, err_msg)));
+                return Some(PreprocessingResult::Failure(PreprocessingError::Disambiguator(
+                    disambiguator_range,
+                    err_msg,
+                )));
             } else {
                 return None;
             }
@@ -1043,34 +1141,47 @@ fn preprocess_link(
         return None;
     }
 
-    // Strip generics from the path.
-    let path_str = match strip_generics_from_path(path_str) {
-        Ok(path) => path,
-        Err(err) => {
-            debug!("link has malformed generics: {path_str}");
-            return Some(Err(PreprocessingError::MalformedGenerics(err, path_str.to_owned())));
+    let (path_parsed, old_syntax) = match doc_link_parser.parse(&*path_str) {
+        Ok(path) => (path, None),
+        Err(msgs) => {
+            let Ok(fake_parsed) = parse_old_intra_doc_as_fake_path(&path_str) else {
+                return Some(PreprocessingResult::Failure(
+                    PreprocessingError::InvalidPathSeparator,
+                ));
+            };
+
+            // The link is not an intra-doc link if the segments contain spaces.
+            if fake_parsed.iter().any(|s| s.ident.as_str().contains(' ')) {
+                return None;
+            }
+
+            let old_syntax = if resolve_primitive(&path_str, TypeNS).is_some() {
+                None
+            } else {
+                Some(OldSyntaxError::ParseError(msgs.join(", ")))
+            };
+            (fake_parsed, old_syntax)
         }
     };
 
-    // Sanity check to make sure we don't have any angle brackets after stripping generics.
-    assert!(!path_str.contains(['<', '>'].as_slice()));
-
-    // The link is not an intra-doc link if it still contains spaces after stripping generics.
-    if path_str.contains(' ') {
-        return None;
+    let path = IntraDocPath { raw: path_str.into(), parsed: path_parsed };
+    let extra_fragment = extra_fragment.map(|frag| frag.to_owned());
+    let link_text = Box::<str>::from(link_text);
+    let info = PreprocessingInfo { path, disambiguator, extra_fragment, link_text };
+    if let Some(err) = old_syntax {
+        Some(PreprocessingResult::OldSyntax(info, err))
+    } else {
+        Some(PreprocessingResult::Success(info))
     }
-
-    Some(Ok(PreprocessingInfo {
-        path_str,
-        disambiguator,
-        extra_fragment: extra_fragment.map(|frag| frag.to_owned()),
-        link_text: Box::<str>::from(link_text),
-    }))
 }
 
-fn preprocessed_markdown_links(s: &str) -> MarkdownLinks<PreprocessedMarkdownLink> {
+fn preprocessed_markdown_links(
+    doc_link_parser: &mut IntraDocLinkParser,
+    s: &str,
+) -> MarkdownLinks<PreprocessedMarkdownLink> {
     markdown_links(s, |link| {
-        preprocess_link(&link, s).map(|pp_link| PreprocessedMarkdownLink(pp_link, link))
+        preprocess_link(doc_link_parser, &link, s)
+            .map(|pp_link| PreprocessedMarkdownLink(pp_link, link))
     })
 }
 
@@ -1145,7 +1256,7 @@ impl LinkCollector<'_, '_> {
         }
 
         let mut try_insert_links_inner = |item_id, module_id, doc: &str| {
-            let markdown_links = preprocessed_markdown_links(doc);
+            let markdown_links = preprocessed_markdown_links(&mut self.link_parser, doc);
 
             for md_link in &markdown_links.links {
                 let link = self.resolve_link(
@@ -1283,8 +1394,17 @@ impl LinkCollector<'_, '_> {
             link_range: ori_link.range.clone(),
             link_kind: ori_link.kind,
         };
-        let PreprocessingInfo { path_str, disambiguator, extra_fragment, link_text } =
-            pp_link.as_ref().map_err(|err| err.report(self.cx, diag_info.clone())).ok()?;
+        let PreprocessingInfo { path, disambiguator, extra_fragment, link_text } = match pp_link {
+            PreprocessingResult::Success(info) => info,
+            PreprocessingResult::OldSyntax(info, err) => {
+                err.report(self.cx.tcx, &diag_info);
+                info
+            }
+            PreprocessingResult::Failure(err) => {
+                err.report(self.cx, diag_info.clone());
+                return None;
+            }
+        };
         let disambiguator = *disambiguator;
         // A missing Markdown definition might indicate a misspelled label.
         // The link might still resolve to a Rust item, so don't diagnose it yet.
@@ -1300,7 +1420,7 @@ impl LinkCollector<'_, '_> {
                 item_id,
                 module_id,
                 dis: disambiguator,
-                path_str: path_str.clone(),
+                path: path.clone(),
                 extra_fragment: extra_fragment.clone(),
             },
             diag_info.clone(), // this struct should really be Copy, but Range is not :(
@@ -1321,12 +1441,12 @@ impl LinkCollector<'_, '_> {
 
             self.links
                 .ambiguous
-                .entry((item.item_id, path_str.to_string()))
+                .entry((item.item_id, path.raw.to_string()))
                 .or_default()
                 .push(links);
             None
         } else if let Some((res, fragment)) = resolved.pop() {
-            self.compute_link(res, fragment, path_str, disambiguator, diag_info, link_text)
+            self.compute_link(res, fragment, &path.raw, disambiguator, diag_info, link_text)
         } else {
             None
         }
@@ -1621,29 +1741,30 @@ impl LinkCollector<'_, '_> {
 
     fn resolve_with_disambiguator_cached(
         &mut self,
-        key: ResolutionInfo,
+        info: ResolutionInfo,
         diag: DiagnosticInfo<'_>,
         // If errors are cached then they are only reported on first occurrence
         // which we want in some cases but not in others.
         cache_errors: bool,
         refdef_labels: Option<&[String]>,
     ) -> Option<Vec<(Res, Option<UrlFragment>)>> {
+        let key = info.to_key();
         if let Some(res) = self.links.visited.get(&key)
             && (res.is_some() || cache_errors)
         {
             return res.clone().map(|r| vec![r]);
         }
 
-        let mut candidates = self.resolve_with_disambiguator(&key, diag.clone(), refdef_labels);
+        let mut candidates = self.resolve_with_disambiguator(&info, diag.clone(), refdef_labels);
 
         // FIXME: it would be nice to check that the feature gate was enabled in the original crate, not just ignore it altogether.
         // However I'm not sure how to check that across crates.
         if let Some(candidate) = candidates.first()
             && candidate.0 == Res::Primitive(PrimitiveType::RawPointer)
-            && key.path_str.contains("::")
+            && info.path.raw.contains("::")
         // We only want to check this if this is an associated item.
         {
-            if key.item_id.is_local() && !self.cx.tcx.features().intra_doc_pointers() {
+            if info.item_id.is_local() && !self.cx.tcx.features().intra_doc_pointers() {
                 self.report_rawptr_assoc_feature_gate(diag.dox, &diag.link_range, diag.item);
                 return None;
             } else {
@@ -1656,14 +1777,14 @@ impl LinkCollector<'_, '_> {
         // won't emit an error. So at this point, we can just take the first candidate as it was
         // the first retrieved and use it to generate the link.
         if let [candidate, _candidate2, ..] = *candidates
-            && !ambiguity_error(self.cx, &diag, &key.path_str, &candidates, false)
+            && !ambiguity_error(self.cx, &diag, &info.path.raw, &candidates, false)
         {
             candidates = vec![candidate];
         }
 
         let mut out = Vec::with_capacity(candidates.len());
         for (res, def_id) in candidates {
-            let fragment = match (&key.extra_fragment, def_id) {
+            let fragment = match (&info.extra_fragment, def_id) {
                 (Some(_), Some(def_id)) => {
                     report_anchor_conflict(self.cx, diag, def_id);
                     return None;
@@ -1683,26 +1804,27 @@ impl LinkCollector<'_, '_> {
     }
 
     /// After parsing the disambiguator, resolve the main part of the link.
+    #[instrument(level = "debug", skip(self), ret)]
     fn resolve_with_disambiguator(
         &mut self,
-        key: &ResolutionInfo,
+        info: &ResolutionInfo,
         diag: DiagnosticInfo<'_>,
         refdef_labels: Option<&[String]>,
     ) -> Vec<(Res, Option<DefId>)> {
-        let disambiguator = key.dis;
-        let path_str = &key.path_str;
-        let item_id = key.item_id;
-        let module_id = key.module_id;
+        let disambiguator = info.dis;
+        let path = &info.path;
+        let item_id = info.item_id;
+        let module_id = info.module_id;
 
         match disambiguator.map(Disambiguator::ns) {
             Some(expected_ns) => {
-                match self.resolve(path_str, expected_ns, disambiguator, item_id, module_id) {
+                match self.resolve(path, expected_ns, disambiguator, item_id, module_id) {
                     Ok(candidates) => candidates,
                     Err(err) => {
                         resolution_failure(
                             self,
                             diag,
-                            path_str,
+                            path,
                             disambiguator,
                             smallvec![ResolutionFailure::NotResolved(err)],
                             refdef_labels,
@@ -1714,7 +1836,7 @@ impl LinkCollector<'_, '_> {
             None => {
                 // Try everything!
                 let candidate = |ns| {
-                    self.resolve(path_str, ns, None, item_id, module_id)
+                    self.resolve(path, ns, None, item_id, module_id)
                         .map_err(ResolutionFailure::NotResolved)
                 };
 
@@ -1743,7 +1865,7 @@ impl LinkCollector<'_, '_> {
                     resolution_failure(
                         self,
                         diag,
-                        path_str,
+                        path,
                         disambiguator,
                         candidates.into_iter().filter_map(|res| res.err()).collect(),
                         refdef_labels,
@@ -1805,13 +1927,13 @@ fn range_between_backticks(ori_link_range: &MarkdownLinkRange, dox: &str) -> Mar
 /// The difference between this and [`should_ignore_link()`] is that this
 /// check should only be used on links that still have disambiguators.
 fn should_ignore_link_with_disambiguators(link: &str) -> bool {
-    link.contains(|ch: char| !(ch.is_alphanumeric() || ":_<>, !*&;@()".contains(ch)))
+    link.contains(|ch: char| !(ch.is_alphanumeric() || ":_<>, !*&;@()#".contains(ch)))
 }
 
 /// Returns true if we should ignore `path_str` due to it being unlikely
 /// that it is an intra-doc link.
 fn should_ignore_link(path_str: &str) -> bool {
-    path_str.contains(|ch: char| !(ch.is_alphanumeric() || ":_<>, !*&;".contains(ch)))
+    path_str.contains(|ch: char| !(ch.is_alphanumeric() || ":_<>, !*&;#".contains(ch)))
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
@@ -2169,12 +2291,13 @@ fn suggest_path_name_typo(
 fn resolution_failure(
     collector: &LinkCollector<'_, '_>,
     diag_info: DiagnosticInfo<'_>,
-    path_str: &str,
+    path: &IntraDocPath,
     disambiguator: Option<Disambiguator>,
     kinds: SmallVec<[ResolutionFailure<'_>; 3]>,
     refdef_labels: Option<&[String]>,
 ) {
     let tcx = collector.cx.tcx;
+    let path_str = &path.raw;
     report_diagnostic(
         tcx,
         BROKEN_INTRA_DOC_LINKS,
@@ -2207,13 +2330,7 @@ fn resolution_failure(
                         .filter(|ns| *ns != expected_ns)
                         .find_map(|ns| {
                             collector
-                                .resolve(
-                                    path_str,
-                                    ns,
-                                    None,
-                                    unresolved.item_id,
-                                    unresolved.module_id,
-                                )
+                                .resolve(path, ns, None, unresolved.item_id, unresolved.module_id)
                                 .ok()
                                 .and_then(|candidates| candidates.first().copied())
                         })
@@ -2286,7 +2403,7 @@ fn resolution_failure(
                     let is_invalid_segment =
                         |segment: &str| segment.is_empty() || segment.contains(':');
 
-                    let mut name = path_str;
+                    let mut name = &*path.raw;
                     'outer: loop {
                         // FIXME(jynelson): this might conflict with my `Self` fix in #76467
                         let Some((start, end)) = name.rsplit_once("::") else {
@@ -2309,9 +2426,17 @@ fn resolution_failure(
                             break;
                         }
                         for ns in [TypeNS, ValueNS, MacroNS] {
-                            if let Ok(v_res) =
-                                collector.resolve(start, ns, None, item_id, module_id)
-                            {
+                            // FIXME: ideally we wouldn't re-parse and make a fake path here
+                            if let Ok(v_res) = collector.resolve(
+                                &IntraDocPath {
+                                    raw: start.into(),
+                                    parsed: parse_old_intra_doc_as_fake_path(start).unwrap(),
+                                },
+                                ns,
+                                None,
+                                item_id,
+                                module_id,
+                            ) {
                                 debug!("found partial_res={v_res:?}");
                                 if let Some(&res) = v_res.first() {
                                     *partial_res = Some(full_res(tcx, res));
@@ -2545,11 +2670,6 @@ fn resolution_failure(
     );
 }
 
-fn report_multiple_anchors(cx: &DocContext<'_>, diag_info: DiagnosticInfo<'_>) {
-    let msg = format!("`{}` contains multiple anchors", diag_info.ori_link);
-    anchor_failure(cx, diag_info, msg, 1)
-}
-
 fn report_anchor_conflict(cx: &DocContext<'_>, diag_info: DiagnosticInfo<'_>, def_id: DefId) {
     let (link, kind) = (diag_info.ori_link, Res::from_def_id(cx.tcx, def_id).descr());
     let msg = format!("`{link}` contains an anchor, but links to {kind}s are already anchored");
@@ -2590,40 +2710,6 @@ fn disambiguator_error(
         );
         diag.note(msg);
     });
-}
-
-fn report_malformed_generics(
-    cx: &DocContext<'_>,
-    diag_info: DiagnosticInfo<'_>,
-    err: MalformedGenerics,
-    path_str: &str,
-) {
-    report_diagnostic(
-        cx.tcx,
-        BROKEN_INTRA_DOC_LINKS,
-        format!("unresolved link to `{path_str}`"),
-        &diag_info,
-        |diag, sp, _link_range| {
-            let note = match err {
-                MalformedGenerics::UnbalancedAngleBrackets => "unbalanced angle brackets",
-                MalformedGenerics::MissingType => "missing type for generic parameters",
-                MalformedGenerics::HasFullyQualifiedSyntax => {
-                    diag.note(
-                        "see https://github.com/rust-lang/rust/issues/74563 for more information",
-                    );
-                    "fully-qualified syntax is unsupported"
-                }
-                MalformedGenerics::InvalidPathSeparator => "invalid path separator",
-                MalformedGenerics::TooManyAngleBrackets => "too many angle brackets",
-                MalformedGenerics::EmptyAngleBrackets => "empty angle brackets",
-            };
-            if let Some(span) = sp {
-                diag.span_label(span, note);
-            } else {
-                diag.note(note);
-            }
-        },
-    );
 }
 
 /// Report an ambiguity error, where there were multiple possible resolutions.

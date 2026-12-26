@@ -1,5 +1,6 @@
 use std::mem;
 use std::ops::Range;
+use std::sync::Arc;
 
 use itertools::Itertools;
 /// Re-export the markdown parser used by rustdoc.
@@ -7,20 +8,25 @@ pub use pulldown_cmark;
 use pulldown_cmark::{
     BrokenLink, BrokenLinkCallback, CowStr, Event, LinkType, Options, Parser, Tag,
 };
-use rustc_ast as ast;
 use rustc_ast::attr::AttributeExt;
 use rustc_ast::comments::beautify_doc_string;
 use rustc_ast::token::DocFragmentKind;
-use rustc_ast::{AttrKind, AttrStyle, join_path_syms};
+use rustc_ast::{self as ast, AttrKind, AttrStyle, PathSegment};
 use rustc_attr_ir::{Attribute, AttributeKind, DocAttribute};
 use rustc_data_structures::fx::FxIndexMap;
+use rustc_data_structures::sync::Lock;
 use rustc_data_structures::unord::UnordSet;
+use rustc_errors::emitter::Emitter;
+use rustc_errors::{DiagCtxt, DiagInner, format_diag_message};
 use rustc_middle::ty::TyCtxt;
+use rustc_parse::exp;
+use rustc_parse::lexer::StripTokens;
+use rustc_parse::parser::PathStyle;
+use rustc_session::parse::ParseSess;
 use rustc_span::def_id::DefId;
-use rustc_span::source_map::SourceMap;
-use rustc_span::{DUMMY_SP, InnerSpan, Span, Symbol, sym};
+use rustc_span::source_map::{FilePathMapping, SourceMap};
+use rustc_span::{DUMMY_SP, FileName, Ident, InnerSpan, Span, Symbol, kw, sym};
 use thin_vec::ThinVec;
-use tracing::{debug, trace};
 
 #[cfg(test)]
 mod tests;
@@ -50,47 +56,6 @@ pub struct DocFragment {
     /// later on. So instead, we compute it and store it here.
     pub from_expansion: bool,
     pub style: AttrStyle,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub enum MalformedGenerics {
-    /// This link has unbalanced angle brackets.
-    ///
-    /// For example, `Vec<T` should trigger this, as should `Vec<T>>`.
-    UnbalancedAngleBrackets,
-    /// The generics are not attached to a type.
-    ///
-    /// For example, `<T>` should trigger this.
-    ///
-    /// This is detected by checking if the path is empty after the generics are stripped.
-    MissingType,
-    /// The link uses fully-qualified syntax, which is currently unsupported.
-    ///
-    /// For example, `<Vec as IntoIterator>::into_iter` should trigger this.
-    ///
-    /// This is detected by checking if ` as ` (the keyword `as` with spaces around it) is inside
-    /// angle brackets.
-    HasFullyQualifiedSyntax,
-    /// The link has an invalid path separator.
-    ///
-    /// For example, `Vec:<T>:new()` should trigger this. Note that `Vec:new()` will **not**
-    /// trigger this because it has no generics and thus [`strip_generics_from_path`] will not be
-    /// called.
-    ///
-    /// Note that this will also **not** be triggered if the invalid path separator is inside angle
-    /// brackets because rustdoc mostly ignores what's inside angle brackets (except for
-    /// [`HasFullyQualifiedSyntax`](MalformedGenerics::HasFullyQualifiedSyntax)).
-    ///
-    /// This is detected by checking if there is a colon followed by a non-colon in the link.
-    InvalidPathSeparator,
-    /// The link has too many angle brackets.
-    ///
-    /// For example, `Vec<<T>>` should trigger this.
-    TooManyAngleBrackets,
-    /// The link has empty angle brackets.
-    ///
-    /// For example, `Vec<>` should trigger this.
-    EmptyAngleBrackets,
 }
 
 /// Removes excess indentation on comments in order for the Markdown
@@ -277,101 +242,6 @@ pub fn main_body_opts() -> Options {
         | Options::ENABLE_SMART_PUNCTUATION
 }
 
-fn strip_generics_from_path_segment(segment: Vec<char>) -> Result<Symbol, MalformedGenerics> {
-    let mut stripped_segment = String::new();
-    let mut param_depth = 0;
-
-    let mut latest_generics_chunk = String::new();
-
-    for c in segment {
-        if c == '<' {
-            param_depth += 1;
-            latest_generics_chunk.clear();
-        } else if c == '>' {
-            param_depth -= 1;
-            if latest_generics_chunk.contains(" as ") {
-                // The segment tries to use fully-qualified syntax, which is currently unsupported.
-                // Give a helpful error message instead of completely ignoring the angle brackets.
-                return Err(MalformedGenerics::HasFullyQualifiedSyntax);
-            }
-        } else if param_depth == 0 {
-            stripped_segment.push(c);
-        } else {
-            latest_generics_chunk.push(c);
-        }
-    }
-
-    if param_depth == 0 {
-        Ok(Symbol::intern(&stripped_segment))
-    } else {
-        // The segment has unbalanced angle brackets, e.g. `Vec<T` or `Vec<T>>`
-        Err(MalformedGenerics::UnbalancedAngleBrackets)
-    }
-}
-
-pub fn strip_generics_from_path(path_str: &str) -> Result<Box<str>, MalformedGenerics> {
-    if !path_str.contains(['<', '>']) {
-        return Ok(path_str.into());
-    }
-    let mut stripped_segments = vec![];
-    let mut path = path_str.chars().peekable();
-    let mut segment = Vec::new();
-
-    while let Some(chr) = path.next() {
-        match chr {
-            ':' => {
-                if path.next_if_eq(&':').is_some() {
-                    let stripped_segment =
-                        strip_generics_from_path_segment(mem::take(&mut segment))?;
-                    if !stripped_segment.is_empty() {
-                        stripped_segments.push(stripped_segment);
-                    }
-                } else {
-                    return Err(MalformedGenerics::InvalidPathSeparator);
-                }
-            }
-            '<' => {
-                segment.push(chr);
-
-                match path.next() {
-                    Some('<') => {
-                        return Err(MalformedGenerics::TooManyAngleBrackets);
-                    }
-                    Some('>') => {
-                        return Err(MalformedGenerics::EmptyAngleBrackets);
-                    }
-                    Some(chr) => {
-                        segment.push(chr);
-
-                        while let Some(chr) = path.next_if(|c| *c != '>') {
-                            segment.push(chr);
-                        }
-                    }
-                    None => break,
-                }
-            }
-            _ => segment.push(chr),
-        }
-        trace!("raw segment: {:?}", segment);
-    }
-
-    if !segment.is_empty() {
-        let stripped_segment = strip_generics_from_path_segment(segment)?;
-        if !stripped_segment.is_empty() {
-            stripped_segments.push(stripped_segment);
-        }
-    }
-
-    debug!("path_str: {path_str:?}\nstripped segments: {stripped_segments:?}");
-
-    if !stripped_segments.is_empty() {
-        let stripped_path = join_path_syms(stripped_segments);
-        Ok(stripped_path.into())
-    } else {
-        Err(MalformedGenerics::MissingType)
-    }
-}
-
 /// Has `#[rustc_doc_primitive]` or `#[doc(keyword)]` or `#[doc(attribute)]`.
 pub fn has_primitive_or_keyword_or_attribute_docs_ast(attrs: &[ast::Attribute]) -> bool {
     for attr in attrs {
@@ -421,7 +291,7 @@ fn preprocess_link(link: &str) -> Box<str> {
     // this function *MUST* return a link that's equal to `PreprocessingInfo.path_str`!
 
     let link = link.replace('`', "");
-    let link = link.split('#').next().unwrap();
+    let link = link.rsplit_once('#').map_or(link.as_str(), |(l, _)| l);
     let link = link.trim();
     let link = link.split_once('@').map_or(link, |(_, rhs)| rhs);
     let link = link.trim_suffix("()");
@@ -429,7 +299,7 @@ fn preprocess_link(link: &str) -> Box<str> {
     let link = link.trim_suffix("[]");
     let link = if link != "!" { link.trim_suffix('!') } else { link };
     let link = link.trim();
-    strip_generics_from_path(link).unwrap_or_else(|_| link.into())
+    link.into()
 }
 
 /// Keep inline and reference links `[]`,
@@ -548,6 +418,112 @@ fn collect_link_data<'input, F: BrokenLinkCallback<'input>>(
     }
 
     display_text.map(String::into_boxed_str)
+}
+
+pub fn parse_old_intra_doc_as_fake_path(path_str: &str) -> Result<ThinVec<PathSegment>, ()> {
+    path_str
+        .split("::")
+        .enumerate()
+        .map(|(i, s)| {
+            let sym = if s.is_empty() {
+                if i == 0 {
+                    // For a path like `::a::b`, use `kw::PathRoot` as the leading segment.
+                    kw::PathRoot
+                } else {
+                    return Err(()); // occurs in cases like `String::`
+                }
+            } else if s.contains(':') {
+                return Err(()); // occurs in cases like `String:::`
+            } else {
+                Symbol::intern(s)
+            };
+            Ok(PathSegment::from_ident(Ident::with_dummy_span(sym)))
+        })
+        .collect()
+}
+
+pub struct IntraDocLinkParser {
+    psess: ParseSess,
+    buffer: Arc<Lock<DiagBuffer>>,
+}
+
+impl IntraDocLinkParser {
+    pub fn new() -> Self {
+        let buffer = Arc::new(Lock::new(DiagBuffer::default()));
+        let emitter = BufferEmitter { buffer: Arc::clone(&buffer) };
+        let dcx = DiagCtxt::new(Box::new(emitter)).disable_warnings();
+        let source_map = Arc::new(SourceMap::new(FilePathMapping::empty()));
+        Self { psess: ParseSess::with_dcx(dcx, source_map), buffer }
+    }
+
+    pub fn parse(&self, path_str: &str) -> Result<ThinVec<PathSegment>, Vec<String>> {
+        // FIXME: should we reset with a fresh dcx each time? probably...
+
+        let file_name = FileName::intra_doc_link_source_code(path_str);
+        let mut parser = match rustc_parse::new_parser_from_source_str(
+            &self.psess,
+            file_name,
+            path_str.to_owned(),
+            StripTokens::Nothing,
+        ) {
+            Ok(parser) => parser.recovery(rustc_attr_parsing::Recovery::Forbidden),
+            Err(errs) => {
+                errs.into_iter().for_each(|e| e.emit());
+                return Err(self.buffer.borrow_mut().take());
+            }
+        };
+        let path = parser.parse_path(PathStyle::Type).map_err(|e| {
+            e.emit();
+            self.buffer.borrow_mut().take()
+        })?;
+        parser.expect(exp!(Eof)).map_err(|e| {
+            e.emit();
+            self.buffer.borrow_mut().take()
+        })?;
+        for s in &path.segments {
+            if let Some(args) = &s.args
+                && !args.is_angle_bracketed()
+            {
+                return Err(vec![format!("segment `{}` has fn-sugar generic args", s.ident)]);
+            }
+        }
+        if self.buffer.borrow().has_errors {
+            return Err(self.buffer.borrow_mut().take());
+        }
+        Ok(path.segments)
+    }
+}
+
+#[derive(Default)]
+struct DiagBuffer {
+    messages: Vec<String>,
+    has_errors: bool,
+}
+
+impl DiagBuffer {
+    fn take(&mut self) -> Vec<String> {
+        self.has_errors = false;
+        mem::take(&mut self.messages)
+    }
+}
+
+struct BufferEmitter {
+    buffer: Arc<Lock<DiagBuffer>>,
+}
+
+impl Emitter for BufferEmitter {
+    fn emit_diagnostic(&mut self, diag: DiagInner) {
+        let mut buffer = self.buffer.borrow_mut();
+        let main_msg = format_diag_message(&diag.messages[0].0, &diag.args);
+        buffer.messages.push(main_msg.into_owned());
+        if diag.is_error() {
+            buffer.has_errors = true;
+        }
+    }
+
+    fn source_map(&self) -> Option<&SourceMap> {
+        None
+    }
 }
 
 /// Returns a span encompassing all the document fragments.
