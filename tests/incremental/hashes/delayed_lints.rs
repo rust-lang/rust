@@ -6,6 +6,7 @@
 //@ compile-flags: -Z query-dep-graph -O -Zincremental-ignore-spans
 //@ ignore-backends: gcc
 #![feature(rustc_attrs)]
+#![warn(invalid_doc_attributes)]
 
 // This attribute is here so the `has_delayed_lints` will be true on all revisions
 #[doc(test = 1)]
