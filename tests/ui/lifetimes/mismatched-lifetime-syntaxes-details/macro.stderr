@@ -15,7 +15,7 @@ LL | fn repeated_macro<'a>(x: &'a u8) -> repeated!(Pair, Pair; &'_ u8) {
    |                           |         in this macro invocation
    |                           the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 note: the lint level is defined here
   --> $DIR/macro.rs:3:9
    |
