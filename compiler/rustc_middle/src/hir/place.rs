@@ -126,7 +126,31 @@ impl<'tcx> Place<'tcx> {
     /// Returns the type of this `Place` immediately before `projection_index`th projection
     /// is applied.
     pub fn ty_before_projection(&self, projection_index: usize) -> Ty<'tcx> {
-        assert!(projection_index < self.projections.len());
         if projection_index == 0 { self.base_ty } else { self.projections[projection_index - 1].ty }
+    }
+
+    /// Returns the index of the first packed field projection following the last
+    /// `Deref` projection in this place. If there are no `Deref` projections,
+    /// returns the index of the first packed field projection.
+    /// If no packed field projection is found, returns `None`.
+    pub fn first_packed_field_following_last_deref(&self) -> Option<usize> {
+        let after_last_deref = self
+            .projections
+            .iter()
+            .rposition(|p| p.kind == ProjectionKind::Deref)
+            .map_or(0, |i| i + 1);
+
+        (after_last_deref..self.projections.len()).find(|&i| {
+            matches!(self.projections[i].kind, ProjectionKind::Field(..))
+                && matches!(
+                self.ty_before_projection(i).kind(), ty::Adt(def, _) if
+                     def.repr().packed()
+                )
+        })
+    }
+
+    /// Returns whether this place contains a [`ProjectionKind::Deref`].
+    pub fn is_indirect(&self) -> bool {
+        self.projections.iter().any(|p| p.kind == ProjectionKind::Deref)
     }
 }
