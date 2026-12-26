@@ -1118,13 +1118,13 @@ unsafe fn min_stack_size(attr: *const libc::pthread_attr_t) -> usize {
 // No point in looking up __pthread_get_minstack() on non-glibc platforms.
 #[cfg(all(
     not(all(target_os = "linux", target_env = "gnu")),
-    not(any(target_os = "netbsd", target_os = "nuttx"))
+    not(any(target_os = "hurd", target_os = "netbsd", target_os = "nuttx"))
 ))]
 unsafe fn min_stack_size(_: *const libc::pthread_attr_t) -> usize {
     libc::PTHREAD_STACK_MIN
 }
 
-#[cfg(any(target_os = "netbsd", target_os = "nuttx"))]
+#[cfg(any(target_os = "hurd", target_os = "netbsd", target_os = "nuttx"))]
 unsafe fn min_stack_size(_: *const libc::pthread_attr_t) -> usize {
     static STACK: crate::sync::OnceLock<usize> = crate::sync::OnceLock::new();
 
