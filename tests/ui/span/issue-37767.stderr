@@ -48,12 +48,12 @@ LL |     fn foo(&self) {}
 help: disambiguate the method for candidate #1
    |
 LL -     a.foo()
-LL +     C::foo(&a)
+LL +     C::foo(a)
    |
 help: disambiguate the method for candidate #2
    |
 LL -     a.foo()
-LL +     D::foo(&a)
+LL +     D::foo(a)
    |
 
 error[E0034]: multiple applicable items in scope
