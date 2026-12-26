@@ -161,7 +161,8 @@ pub(crate) fn disallow_cfgs(sess: &Session, user_cfgs: &Cfg) {
             | (sym::target_c_long, None | Some(_))
             | (sym::target_c_longlong, None | Some(_))
             | (sym::target_c_float, None | Some(_))
-            | (sym::target_c_double, None | Some(_)) => disallow(cfg, "--target"),
+            | (sym::target_c_double, None | Some(_))
+            | (sym::target_c_longdouble, None | Some(_)) => disallow(cfg, "--target"),
             (sym::fmt_debug, None | Some(_)) => disallow(cfg, "-Z fmt-debug"),
             _ => {}
         }
@@ -324,6 +325,7 @@ pub(crate) fn default_configuration(sess: &Session) -> Cfg {
 
         ins_sym!(sym::target_c_float, sym::f32);
         ins_sym!(sym::target_c_double, target.infer_c_double());
+        ins_sym!(sym::target_c_longdouble, target.infer_c_longdouble());
     }
 
     if !sess.target.singlethread(&sess.rust_target_features) {
@@ -450,6 +452,8 @@ impl CheckCfg {
 
         ins!(sym::target_c_float, empty_values).extend([sym::f32]);
         ins!(sym::target_c_double, empty_values).extend([sym::f32, sym::f64]);
+        let long_doubles = [sym::f32, sym::f64, sym::x87_f80, sym::f128, sym::ppcf128];
+        ins!(sym::target_c_longdouble, empty_values).extend(long_doubles);
 
         // sym::target_*
         {
