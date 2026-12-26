@@ -260,8 +260,12 @@ impl CommandLineStep for GenerateCopyright {
                 builder.sess.require_submodule(submodule, None);
             }
         }
+
+        // Note that some paths might not exist when building from a tarball,
+        // especially from "rustc-src-slim"
         let cargo_manifests = paths_to_vendor
             .into_iter()
+            .filter(|(path, _submodules)| path.exists())
             .map(|(path, _submodules)| path.to_str().unwrap().to_string())
             .inspect(|path| assert!(!path.contains(','), "{path} contains a comma in its name"))
             .collect::<Vec<_>>()
@@ -273,6 +277,7 @@ impl CommandLineStep for GenerateCopyright {
             let cache_dir = builder.out.join("tmp").join("generate-copyright-vendor");
             builder.ensure(Vendor {
                 sync_args: Vec::new(),
+                sync_exclude: Vec::new(),
                 versioned_dirs: true,
                 root_dir: builder.src.clone(),
                 output_dir: Some(cache_dir.clone()),

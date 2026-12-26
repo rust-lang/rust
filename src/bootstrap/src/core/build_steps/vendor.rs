@@ -45,6 +45,8 @@ pub fn default_paths_to_vendor(builder: &Builder<'_>) -> Vec<(PathBuf, Vec<&'sta
 pub(crate) struct Vendor {
     /// Additional paths to synchronize during vendoring.
     pub(crate) sync_args: Vec<PathBuf>,
+    /// Default paths to exclude during vendoring.
+    pub(crate) sync_exclude: Vec<PathBuf>,
     /// Determines whether vendored dependencies use versioned directories.
     pub(crate) versioned_dirs: bool,
     /// The root directory of the source code.
@@ -74,6 +76,7 @@ impl CommandLineStep for Vendor {
     fn make_run(run: RunConfig<'_>) {
         let vendor = run.builder.ensure(Vendor {
             sync_args: run.builder.config.cmd.vendor_sync_args(),
+            sync_exclude: vec![],
             versioned_dirs: run.builder.config.cmd.vendor_versioned_dirs(),
             root_dir: run.builder.src.clone(),
             output_dir: None,
@@ -106,7 +109,9 @@ impl CommandLineStep for Vendor {
                 cmd.arg("--versioned-dirs");
             }
 
-            let to_vendor = default_paths_to_vendor(builder);
+            let mut to_vendor = default_paths_to_vendor(builder);
+            to_vendor.retain(|(manifest, _)| !self.sync_exclude.contains(manifest));
+
             // These submodules must be present for `x vendor` to work.
             for (_, submodules) in &to_vendor {
                 for submodule in submodules {
