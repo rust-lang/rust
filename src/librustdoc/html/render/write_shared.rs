@@ -36,7 +36,7 @@ use serde::de::DeserializeOwned;
 use serde::ser::SerializeSeq;
 use serde::{Deserialize, Serialize, Serializer};
 
-use super::{Context, RenderMode, collect_paths_for_type, ensure_trailing_slash};
+use super::{Context, ImplLinks, RenderMode, collect_paths_for_type, ensure_trailing_slash};
 use crate::clean::types::impl_may_apply_to_type_alias;
 use crate::clean::{Crate, Item, ItemId, ItemKind};
 use crate::config::{EmitType, PathToParts, RenderOptions, ShouldMerge};
@@ -742,7 +742,6 @@ impl TypeAliasPart {
                     // each type alias, and if it gives a different result, split the impl
                     for &(type_alias_fqp, type_alias_item) in type_aliases {
                         cx.id_map.borrow_mut().clear();
-                        cx.deref_id_map.borrow_mut().clear();
                         let type_alias_fqp = join_path_syms(type_alias_fqp);
                         if let Some(ret) = &mut ret {
                             ret.aliases.push(type_alias_fqp);
@@ -773,7 +772,10 @@ impl TypeAliasPart {
                                     show_default_items: true,
                                     show_non_assoc_items: true,
                                     toggle_open_by_default: true,
+                                    add_associated_items: false,
                                 },
+                                // They're added by the JS so no need to generate them here.
+                                Rc::new(RefCell::new(ImplLinks::new_impl(Default::default()))),
                             )
                             .to_string();
                             // The alternate display prints it as plaintext instead of HTML.

@@ -14,11 +14,9 @@
             {% endif %}
             {% for block in blocks %}
                 {% if block.should_render() %}
-                    {% if !block.heading.name.is_empty() %}
-                        <h3> {# #}
-                            <a href="#{{block.heading.href|safe}}">{{block.heading.name|wrapped|safe}}</a> {# #}
-                        </h3>
-                    {% endif %}
+                    <h3> {# #}
+                        <a href="#{{block.heading_id|safe}}">{{block.heading_kind.as_str()|wrapped|safe}}</a> {# #}
+                    </h3>
                     {% if !block.links.is_empty() %}
                         <ul class="block{% if !block.class.is_empty() +%} {{+block.class}}{% endif %}">
                             {% for link in block.links %}

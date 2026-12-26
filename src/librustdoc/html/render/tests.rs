@@ -1,4 +1,6 @@
+use std::cell::RefCell;
 use std::cmp::Ordering;
+use std::rc::Rc;
 
 use super::AllTypes;
 use super::print_item::compare_names;
@@ -47,7 +49,7 @@ fn test_all_types_prints_header_once() {
     // Regression test for #82477
     let all_types = AllTypes::new();
 
-    let buffer = all_types.print().to_string();
+    let buffer = all_types.print(Rc::new(RefCell::default())).to_string();
 
     assert_eq!(1, buffer.matches("List of all items").count());
 }
