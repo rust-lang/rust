@@ -151,6 +151,17 @@ pub fn check_crate(tcx: TyCtxt<'_>) {
         // what we are intending to discard, to help future type-based refactoring.
         type R = Result<(), ErrorGuaranteed>;
 
+        // `check_type_wf` below calls `effective_visibilities`, which would run mir_borrowchck sequentially.
+        // To avoid this single-threaded bottleneck, we prefil our query cache in parallel.
+        tcx.par_hir_body_owners(|item_def_id| {
+            let def_kind = tcx.def_kind(item_def_id);
+            if matches!(def_kind, DefKind::Fn | DefKind::AssocFn)
+                && !tcx.opaque_types_defined_by(item_def_id).is_empty()
+            {
+                tcx.ensure_ok().mir_borrowck(item_def_id);
+            }
+        });
+
         let _: R = tcx.ensure_result().check_type_wf(());
 
         for &trait_def_id in tcx.all_local_trait_impls(()).keys() {
