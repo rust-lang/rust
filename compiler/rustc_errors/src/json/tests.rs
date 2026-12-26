@@ -1,7 +1,8 @@
+use std::path::PathBuf;
 use std::str;
 
-use rustc_span::BytePos;
 use rustc_span::source_map::FilePathMapping;
+use rustc_span::{BytePos, FileName};
 use serde::Deserialize;
 
 use super::*;
