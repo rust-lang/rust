@@ -9,7 +9,10 @@ use crate::slice::sort::shared::find_existing_run;
 use crate::slice::sort::shared::smallsort::insertion_sort_shift_left;
 use crate::{cfg_select, intrinsics, slice};
 
+#[cfg(any(feature = "optimize_for_size", target_pointer_width = "16"))]
 pub(crate) mod heapsort;
+pub(crate) mod partition;
+#[cfg(not(any(feature = "optimize_for_size", target_pointer_width = "16")))]
 pub(crate) mod quicksort;
 
 /// Unstable sort called ipnsort by Lukas Bergdoll and Orson Peters.
@@ -134,5 +137,5 @@ where
     // Limit the number of imbalanced partitions to `2 * floor(log2(len))`.
     // The binary OR by one is used to eliminate the zero-check in the logarithm.
     let limit = 2 * (len | 1).ilog2();
-    crate::slice::sort::unstable::quicksort::quicksort(v, None, limit, is_less);
+    crate::slice::sort::unstable::quicksort::quicksort(v, None, limit, 0, is_less);
 }
