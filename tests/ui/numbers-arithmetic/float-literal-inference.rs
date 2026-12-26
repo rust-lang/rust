@@ -11,3 +11,5 @@ pub fn main() {
     let z = S { z: 1.0 };
     println!("{}", z.z);
 }
+
+//@ reference: expr.literal.float.inference-unique-type

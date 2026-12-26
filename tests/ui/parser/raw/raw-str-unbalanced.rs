@@ -20,3 +20,5 @@ const B: &'static str = r""## //~ ERROR too many `#` when terminating raw string
 fn test2() {}
 
 fn main() {}
+
+//@ reference: lex.token.literal.str-raw.body

@@ -43,3 +43,7 @@ fn main() {
     let x: i64 = -9223372036854775809; //~ error: literal out of range for `i64`
     let x = -9223372036854775809_i64; //~ error: literal out of range for `i64`
 }
+
+//@ reference: expr.literal.int.cast
+//@ reference: expr.literal.int.inference-default
+//@ reference: expr.operator.int-overflow.unary-neg

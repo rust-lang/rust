@@ -18,3 +18,7 @@ w!('r#crate);
 //~^ ERROR `crate` cannot be a raw lifetime
 
 fn main() {}
+
+//@ reference: lex.token.life.raw.allowed
+//@ reference: lex.token.life.raw.reserved
+//@ reference: lex.token.life.syntax

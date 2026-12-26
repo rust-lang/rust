@@ -32,3 +32,14 @@ fn main() {
     let _ = "\u8f";
     //~^ ERROR incorrect unicode escape sequence
 }
+
+//@ reference: expr.literal.byte-char.escape
+//@ reference: expr.literal.byte-string.escape
+//@ reference: expr.literal.escape.hex-ascii
+//@ reference: expr.literal.escape.hex-octet
+//@ reference: expr.literal.escape.unicode
+//@ reference: lex.token.byte.syntax
+//@ reference: lex.token.literal.char-escape.ascii
+//@ reference: lex.token.literal.char-escape.unicode
+//@ reference: lex.token.str-byte.escape
+//@ reference: lex.token.str-byte.escape-byte

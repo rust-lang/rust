@@ -15,3 +15,6 @@ fn main() {
     sink!("Foo"_);
     //~^ ERROR underscore literal suffix is not allowed
 }
+
+//@ reference: lex.token.literal.suffix.syntax
+//@ reference: lex.token.literal.suffix.validity

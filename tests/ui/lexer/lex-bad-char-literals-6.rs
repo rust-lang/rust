@@ -13,3 +13,5 @@ fn main() {
     let a: usize = "";
     //~^ ERROR: mismatched types
 }
+
+//@ reference: lex.token.literal.char.intro

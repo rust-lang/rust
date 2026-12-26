@@ -34,3 +34,7 @@ fn main() {
     demo3!(r"foo"#bar);
     demo3!(r#foo#bar);
 }
+
+//@ reference: lex.token.reserved-prefix.id
+//@ reference: lex.token.reserved-prefix.raw-token
+//@ reference: lex.token.reserved-prefix.syntax
