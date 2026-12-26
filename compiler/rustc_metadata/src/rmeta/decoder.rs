@@ -773,6 +773,12 @@ impl MetadataBlob {
         Svh::new(Fingerprint::from_le_bytes(bytes))
     }
 
+    pub(crate) fn public_crate_hash(&self) -> Svh {
+        // FIXME replace this when public api hash is available
+        // tracking issue #158844
+        self.get_crate_hash()
+    }
+
     pub(crate) fn list_crate_metadata(
         &self,
         out: &mut dyn io::Write,
@@ -787,11 +793,15 @@ impl MetadataBlob {
             "features".to_owned(),
             "items".to_owned(),
             "target_modifiers".to_owned(),
+            "public_hash".to_owned(),
         ];
         let ls_kinds = if ls_kinds.contains(&"all".to_owned()) { &all_ls_kinds } else { ls_kinds };
 
         for kind in ls_kinds {
             match &**kind {
+                "public_hash" => {
+                    writeln!(out, "Public hash: {}", self.public_crate_hash())?;
+                }
                 "root" => {
                     writeln!(out, "Crate info:")?;
                     writeln!(out, "name {}{}", root.name(), extra_filename)?;
