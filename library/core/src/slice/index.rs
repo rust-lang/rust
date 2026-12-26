@@ -644,7 +644,7 @@ const unsafe impl<T> SliceIndex<[T]> for ops::RangeFull {
 }
 
 /// The methods `index` and `index_mut` panic if:
-/// - the start of the range is greater than the end of the range or
+/// - the start of the range is greater than the end of the range plus one or
 /// - the end of the range is out of bounds.
 #[stable(feature = "inclusive_range", since = "1.26.0")]
 #[rustc_const_unstable(feature = "const_index", issue = "143775")]
