@@ -38,7 +38,6 @@ use rustc_middle::middle::resolve_bound_vars::Set1;
 use rustc_middle::ty::{AssocTag, Visibility};
 use rustc_session::diagnostics::feature_err;
 use rustc_session::output::ResolveDocLinks;
-use rustc_session::parse::ParseSess;
 use rustc_span::{
     BytePos, DUMMY_SP, Ident, ParentlessSpan, Span, Spanned, Symbol, bug, kw, respan, span_bug, sym,
 };
@@ -47,6 +46,7 @@ use smallvec::{SmallVec, smallvec};
 use thin_vec::ThinVec;
 use tracing::{debug, instrument, trace};
 
+use crate::rustdoc::IntraDocLinkParser;
 use crate::{
     BindingError, BindingKey, Decl, DelegationFnSig, Finalize, IdentKey, LateDecl, LocalModule,
     Module, ModuleOrUniformRoot, ParentScope, PathResult, Res, ResolutionError, Resolver, Segment,
@@ -848,8 +848,8 @@ pub(crate) struct DiagMetadata<'ast> {
 struct LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
     r: &'a mut Resolver<'ra, 'tcx>,
 
-    /// Used only to parse intra-doc links.
-    psess: ParseSess,
+    /// Used to parse intra-doc links.
+    doc_link_parser: IntraDocLinkParser,
 
     /// The module that represents the current item scope.
     parent_scope: ParentScope<'ra>,
@@ -1615,7 +1615,7 @@ impl<'a, 'ast, 'ra, 'tcx> LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
         let start_rib_kind = RibKind::Module(graph_root);
         LateResolutionVisitor {
             r: resolver,
-            psess: ParseSess::new(),
+            doc_link_parser: IntraDocLinkParser::new(),
             parent_scope,
             ribs: PerNS {
                 value_ns: vec![Rib::new(start_rib_kind)],
@@ -5842,7 +5842,9 @@ impl<'a, 'ast, 'ra, 'tcx> LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
 
         let mut need_traits_in_scope = false;
         for path_str in rustdoc::attrs_to_preprocessed_links(attrs) {
-            let Ok(path) = rustdoc::parse_intra_doc_path(&self.psess, &path_str)
+            let Ok(path) = self
+                .doc_link_parser
+                .parse(&path_str)
                 .map(Ok)
                 .unwrap_or_else(|_| rustdoc::parse_old_intra_doc_as_fake_path(&path_str))
             else {

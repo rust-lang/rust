@@ -22,11 +22,10 @@ use rustc_lint::Lint;
 use rustc_middle::ty::{self, Ty, TyCtxt};
 use rustc_resolve::rustdoc::pulldown_cmark::LinkType;
 use rustc_resolve::rustdoc::{
-    DocStrings, has_primitive_or_keyword_or_attribute_docs_hir, parse_intra_doc_path,
+    DocStrings, IntraDocLinkParser, has_primitive_or_keyword_or_attribute_docs_hir,
     parse_old_intra_doc_as_fake_path, prepare_to_doc_link_resolution,
     source_span_for_markdown_range,
 };
-use rustc_session::parse::ParseSess;
 use rustc_span::def_id::ModId;
 use rustc_span::edit_distance::find_best_match_for_name;
 use rustc_span::symbol::{Ident, Symbol, sym};
@@ -46,15 +45,18 @@ pub(super) fn collect_intra_doc_links(
     krate: Crate,
     cx: &mut DocContext<'_>,
 ) -> (Crate, LinkCollection) {
-    let mut collector =
-        LinkCollector { cx, psess: ParseSess::new(), links: LinkCollection::default() };
+    let mut collector = LinkCollector {
+        cx,
+        link_parser: IntraDocLinkParser::new(),
+        links: LinkCollection::default(),
+    };
     collector.visit_crate(&krate);
     (krate, collector.links)
 }
 
 pub(super) fn resolve_ambiguous_links(links: LinkCollection, cx: &mut DocContext<'_>) {
     // FIXME: should we somehow share psess with above?
-    LinkCollector { cx, psess: ParseSess::new(), links }.resolve_ambiguities();
+    LinkCollector { cx, link_parser: IntraDocLinkParser::new(), links }.resolve_ambiguities();
 }
 
 fn filter_assoc_items_by_name_and_namespace(
@@ -284,7 +286,7 @@ impl OwnedDiagnosticInfo {
 
 struct LinkCollector<'a, 'tcx> {
     cx: &'a mut DocContext<'tcx>,
-    psess: ParseSess,
+    link_parser: IntraDocLinkParser,
     links: LinkCollection,
 }
 
@@ -1037,9 +1039,9 @@ impl OldSyntaxError {
 /// - `Some(Ok(_))` if the link is valid
 ///
 /// `link_buffer` is needed for lifetime reasons; it will always be overwritten and the contents ignored.
-#[instrument(level = "debug", skip(psess), ret)]
+#[instrument(level = "debug", skip(doc_link_parser), ret)]
 fn preprocess_link(
-    psess: &ParseSess,
+    doc_link_parser: &mut IntraDocLinkParser,
     ori_link: &MarkdownLink,
     dox: &str,
 ) -> Option<PreprocessingResult> {
@@ -1139,7 +1141,7 @@ fn preprocess_link(
         return None;
     }
 
-    let (path_parsed, old_syntax) = match parse_intra_doc_path(psess, &*path_str) {
+    let (path_parsed, old_syntax) = match doc_link_parser.parse(&*path_str) {
         Ok(path) => (path, None),
         Err(msgs) => {
             let Ok(fake_parsed) = parse_old_intra_doc_as_fake_path(&path_str) else {
@@ -1148,7 +1150,6 @@ fn preprocess_link(
                 ));
             };
 
-            // FIXME: do we actually need this check?
             // The link is not an intra-doc link if the segments contain spaces.
             if fake_parsed.iter().any(|s| s.ident.as_str().contains(' ')) {
                 return None;
@@ -1175,11 +1176,12 @@ fn preprocess_link(
 }
 
 fn preprocessed_markdown_links(
-    psess: &ParseSess,
+    doc_link_parser: &mut IntraDocLinkParser,
     s: &str,
 ) -> MarkdownLinks<PreprocessedMarkdownLink> {
     markdown_links(s, |link| {
-        preprocess_link(psess, &link, s).map(|pp_link| PreprocessedMarkdownLink(pp_link, link))
+        preprocess_link(doc_link_parser, &link, s)
+            .map(|pp_link| PreprocessedMarkdownLink(pp_link, link))
     })
 }
 
@@ -1254,7 +1256,7 @@ impl LinkCollector<'_, '_> {
         }
 
         let mut try_insert_links_inner = |item_id, module_id, doc: &str| {
-            let markdown_links = preprocessed_markdown_links(&self.psess, doc);
+            let markdown_links = preprocessed_markdown_links(&mut self.link_parser, doc);
 
             for md_link in &markdown_links.links {
                 let link = self.resolve_link(

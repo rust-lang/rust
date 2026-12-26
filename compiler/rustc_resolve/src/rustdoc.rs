@@ -1,4 +1,6 @@
+use std::mem;
 use std::ops::Range;
+use std::sync::Arc;
 
 use itertools::Itertools;
 /// Re-export the markdown parser used by rustdoc.
@@ -12,14 +14,17 @@ use rustc_ast::token::DocFragmentKind;
 use rustc_ast::{self as ast, AttrKind, AttrStyle, PathSegment};
 use rustc_attr_ir::{Attribute, AttributeKind, DocAttribute};
 use rustc_data_structures::fx::FxIndexMap;
+use rustc_data_structures::sync::Lock;
 use rustc_data_structures::unord::UnordSet;
+use rustc_errors::emitter::Emitter;
+use rustc_errors::{DiagCtxt, DiagInner, format_diag_message};
 use rustc_middle::ty::TyCtxt;
 use rustc_parse::exp;
 use rustc_parse::lexer::StripTokens;
 use rustc_parse::parser::PathStyle;
 use rustc_session::parse::ParseSess;
 use rustc_span::def_id::DefId;
-use rustc_span::source_map::SourceMap;
+use rustc_span::source_map::{FilePathMapping, SourceMap};
 use rustc_span::{DUMMY_SP, FileName, Ident, InnerSpan, Span, Symbol, kw, sym};
 use thin_vec::ThinVec;
 
@@ -437,38 +442,88 @@ pub fn parse_old_intra_doc_as_fake_path(path_str: &str) -> Result<ThinVec<PathSe
         .collect()
 }
 
-pub fn parse_intra_doc_path(
-    psess: &ParseSess,
-    path_str: &str,
-) -> Result<ThinVec<PathSegment>, Vec<String>> {
-    psess.dcx().make_silent();
-    let file_name = FileName::intra_doc_link_source_code(path_str);
-    let mut parser = match rustc_parse::new_parser_from_source_str(
-        psess,
-        file_name,
-        path_str.to_owned(),
-        StripTokens::Nothing,
-    ) {
-        Ok(parser) => parser.recovery(rustc_attr_parsing::Recovery::Forbidden),
-        Err(errs) => {
-            let msgs = errs.into_iter().filter_map(|err| err.cancel_into_message()).collect();
-            return Err(msgs);
+pub struct IntraDocLinkParser {
+    psess: ParseSess,
+    buffer: Arc<Lock<DiagBuffer>>,
+}
+
+impl IntraDocLinkParser {
+    pub fn new() -> Self {
+        let buffer = Arc::new(Lock::new(DiagBuffer::default()));
+        let emitter = BufferEmitter { buffer: Arc::clone(&buffer) };
+        let dcx = DiagCtxt::new(Box::new(emitter)).disable_warnings();
+        let source_map = Arc::new(SourceMap::new(FilePathMapping::empty()));
+        Self { psess: ParseSess::with_dcx(dcx, source_map), buffer }
+    }
+
+    pub fn parse(&self, path_str: &str) -> Result<ThinVec<PathSegment>, Vec<String>> {
+        // FIXME: should we reset with a fresh dcx each time? probably...
+
+        let file_name = FileName::intra_doc_link_source_code(path_str);
+        let mut parser = match rustc_parse::new_parser_from_source_str(
+            &self.psess,
+            file_name,
+            path_str.to_owned(),
+            StripTokens::Nothing,
+        ) {
+            Ok(parser) => parser.recovery(rustc_attr_parsing::Recovery::Forbidden),
+            Err(errs) => {
+                errs.into_iter().for_each(|e| e.emit());
+                return Err(self.buffer.borrow_mut().take());
+            }
+        };
+        let path = parser.parse_path(PathStyle::Type).map_err(|e| {
+            e.emit();
+            self.buffer.borrow_mut().take()
+        })?;
+        parser.expect(exp!(Eof)).map_err(|e| {
+            e.emit();
+            self.buffer.borrow_mut().take()
+        })?;
+        for s in &path.segments {
+            if let Some(args) = &s.args
+                && !args.is_angle_bracketed()
+            {
+                return Err(vec![format!("segment `{}` has fn-sugar generic args", s.ident)]);
+            }
         }
-    };
-    let path = parser
-        .parse_path(PathStyle::Type)
-        .map_err(|e| e.cancel_into_message().into_iter().collect::<Vec<_>>())?;
-    parser
-        .expect(exp!(Eof))
-        .map_err(|e| e.cancel_into_message().into_iter().collect::<Vec<_>>())?;
-    for s in &path.segments {
-        if let Some(args) = &s.args
-            && !args.is_angle_bracketed()
-        {
-            return Err(vec![format!("segment `{}` has fn-sugar generic args", s.ident)]);
+        if self.buffer.borrow().has_errors {
+            return Err(self.buffer.borrow_mut().take());
+        }
+        Ok(path.segments)
+    }
+}
+
+#[derive(Default)]
+struct DiagBuffer {
+    messages: Vec<String>,
+    has_errors: bool,
+}
+
+impl DiagBuffer {
+    fn take(&mut self) -> Vec<String> {
+        self.has_errors = false;
+        mem::take(&mut self.messages)
+    }
+}
+
+struct BufferEmitter {
+    buffer: Arc<Lock<DiagBuffer>>,
+}
+
+impl Emitter for BufferEmitter {
+    fn emit_diagnostic(&mut self, diag: DiagInner) {
+        let mut buffer = self.buffer.borrow_mut();
+        let main_msg = format_diag_message(&diag.messages[0].0, &diag.args);
+        buffer.messages.push(main_msg.into_owned());
+        if diag.is_error() {
+            buffer.has_errors = true;
         }
     }
-    Ok(path.segments)
+
+    fn source_map(&self) -> Option<&SourceMap> {
+        None
+    }
 }
 
 /// Returns a span encompassing all the document fragments.
