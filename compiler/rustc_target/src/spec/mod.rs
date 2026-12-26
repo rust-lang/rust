@@ -1715,6 +1715,8 @@ supported_targets! {
 
     ("aarch64-unknown-serenity", aarch64_unknown_serenity),
     ("x86_64-unknown-serenity", x86_64_unknown_serenity),
+
+    ("x86_64-unknown-cosmo", x86_64_unknown_cosmo),
 }
 
 /// Cow-Vec-Str: Cow<'static, [Cow<'static, str>]>
@@ -1858,6 +1860,7 @@ crate::target_spec_enum! {
         Aix = "aix",
         AmdHsa = "amdhsa",
         Android = "android",
+        Cosmopolitan = "cosmo",
         Cuda = "cuda",
         Cygwin = "cygwin",
         Dragonfly = "dragonfly",
