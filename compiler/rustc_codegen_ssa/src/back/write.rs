@@ -282,10 +282,6 @@ pub struct TargetMachineFactoryConfig {
     /// so the path to the dwarf object has to be provided when we create the target machine.
     /// This can be ignored by backends which do not need it for their Split DWARF support.
     pub split_dwarf_file: Option<PathBuf>,
-
-    /// The name of the output object file. Used for setting OutputFilenames in target options
-    /// so that LLVM can emit the CodeView S_OBJNAME record in pdb files
-    pub output_obj_file: Option<PathBuf>,
 }
 
 impl TargetMachineFactoryConfig {
@@ -300,9 +296,7 @@ impl TargetMachineFactoryConfig {
             None
         };
 
-        let output_obj_file =
-            Some(cgcx.output_filenames.temp_path_for_cgu(OutputType::Object, module_name));
-        TargetMachineFactoryConfig { split_dwarf_file, output_obj_file }
+        TargetMachineFactoryConfig { split_dwarf_file }
     }
 }
 
