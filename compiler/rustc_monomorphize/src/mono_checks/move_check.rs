@@ -40,7 +40,6 @@ impl<'tcx> MirVisitor<'tcx> for MoveCheckVisitor<'tcx> {
             mir::TerminatorKind::Call { ref func, ref args, ref fn_span, .. }
             | mir::TerminatorKind::TailCall { ref func, ref args, ref fn_span } => {
                 let callee_ty = func.ty(self.body, self.tcx);
-                let callee_ty = self.monomorphize(callee_ty);
                 self.check_fn_args_move_size(callee_ty, args, *fn_span, location);
             }
             _ => {}
@@ -56,6 +55,12 @@ impl<'tcx> MirVisitor<'tcx> for MoveCheckVisitor<'tcx> {
 }
 
 impl<'tcx> MoveCheckVisitor<'tcx> {
+    /// This is not the typing env of body. The body is still generic and has its own param env
+    /// while this one is empty so only use it with values that went through monomorphize.
+    fn typing_env() -> ty::TypingEnv<'tcx> {
+        ty::TypingEnv::fully_monomorphized()
+    }
+
     fn monomorphize<T>(&self, value: T) -> T
     where
         T: TypeFoldable<TyCtxt<'tcx>>,
@@ -63,17 +68,13 @@ impl<'tcx> MoveCheckVisitor<'tcx> {
         trace!("monomorphize: self.instance={:?}", self.instance);
         self.instance.instantiate_mir_and_normalize_erasing_regions(
             self.tcx,
-            ty::TypingEnv::fully_monomorphized(),
+            Self::typing_env(),
             ty::EarlyBinder::bind(self.tcx, value),
         )
     }
 
     fn check_operand_move_size(&mut self, operand: &mir::Operand<'tcx>, location: Location) {
         let limit = self.tcx.move_size_limit();
-        if limit.0 == 0 {
-            return;
-        }
-
         let source_info = self.body.source_info(location);
         debug!(?source_info);
 
@@ -82,7 +83,7 @@ impl<'tcx> MoveCheckVisitor<'tcx> {
         };
     }
 
-    pub(super) fn check_fn_args_move_size(
+    fn check_fn_args_move_size(
         &mut self,
         callee_ty: Ty<'tcx>,
         args: &[Spanned<mir::Operand<'tcx>>],
@@ -90,10 +91,6 @@ impl<'tcx> MoveCheckVisitor<'tcx> {
         location: Location,
     ) {
         let limit = self.tcx.move_size_limit();
-        if limit.0 == 0 {
-            return;
-        }
-
         if args.is_empty() {
             return;
         }
@@ -130,9 +127,7 @@ impl<'tcx> MoveCheckVisitor<'tcx> {
     ) -> Option<Size> {
         let ty = operand.ty(self.body, self.tcx);
         let ty = self.monomorphize(ty);
-        let Ok(layout) =
-            self.tcx.layout_of(ty::TypingEnv::fully_monomorphized().as_query_input(ty))
-        else {
+        let Ok(layout) = self.tcx.layout_of(Self::typing_env().as_query_input(ty)) else {
             return None;
         };
         if layout.size.bytes_usize() > limit.0 {
