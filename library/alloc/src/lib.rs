@@ -126,6 +126,7 @@
 #![feature(deref_pure_trait)]
 #![feature(derive_const)]
 #![feature(diagnostic_on_move)]
+#![feature(diagnostic_opaque)]
 #![feature(dispatch_from_dyn)]
 #![feature(ergonomic_clones)]
 #![feature(error_generic_member_access)]

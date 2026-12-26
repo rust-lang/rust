@@ -651,6 +651,8 @@ pub(crate) struct ProcMacroDeriveResolutionFallback {
     "macro-expanded `macro_export` macros from the current crate cannot be referred to by absolute paths"
 )]
 pub(crate) struct MacroExpandedMacroExportsAccessedByAbsolutePaths {
+    #[primary_span]
+    pub span: Span,
     #[note("the macro is defined here")]
     pub definition: Span,
 }
@@ -1805,14 +1807,14 @@ pub(crate) enum UnusedImportsSugg {
 }
 
 #[derive(Diagnostic)]
-#[diag("attribute macro `{$attr_path}` is ambiguous")]
-#[note("ambiguous because of a name conflict with a tool namespace")]
-#[note("`{$tool}` could refer to a tool namespace")]
+#[diag("attribute `{$attr_path}` is ambiguous")]
+#[note("`{$tool}` could refer to either a tool namespace or {$other}")]
 pub(crate) struct ToolAttrAmbiguity {
     #[primary_span]
     pub path_span: Span,
     pub attr_path: String,
     pub tool: Symbol,
+    pub other: &'static str,
 }
 
 pub(crate) struct DuplicateLangItem {
