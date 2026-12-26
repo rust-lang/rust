@@ -14,11 +14,11 @@ LL |     let us = UnitStruct;
    |
    = note: a struct named `UnitStruct` exists in another namespace
 
-error[E0603]: tuple struct constructor `TupleStruct` is private
+error[E0603]: tuple struct constructor `TupleStruct` is non-exhaustive
   --> $DIR/struct.rs:23:32
    |
 LL |     let ts_explicit = structs::TupleStruct(640, 480);
-   |                                ^^^^^^^^^^^ private tuple struct constructor
+   |                                ^^^^^^^^^^^ non-exhaustive tuple struct constructor
    |
 note: the tuple struct constructor `TupleStruct` is defined here
   --> $DIR/auxiliary/structs.rs:12:1
@@ -27,11 +27,11 @@ LL | #[non_exhaustive]
 LL | pub struct TupleStruct(pub u16, pub u16);
    | ^^^^^^^^^^^^^^^^^^^^^^ cannot be constructed because it is `#[non_exhaustive]`
 
-error[E0603]: tuple struct constructor `TupleStruct` is private
+error[E0603]: tuple struct constructor `TupleStruct` is non-exhaustive
   --> $DIR/struct.rs:29:18
    |
 LL |     let structs::TupleStruct(c, d) = ts;
-   |                  ^^^^^^^^^^^ private tuple struct constructor
+   |                  ^^^^^^^^^^^ non-exhaustive tuple struct constructor
    |
 note: the tuple struct constructor `TupleStruct` is defined here
   --> $DIR/auxiliary/structs.rs:12:1
@@ -45,11 +45,11 @@ LL -     let structs::TupleStruct(c, d) = ts;
 LL +     let structs::TupleStruct { 0: c, 1: d, .. } = ts;
    |
 
-error[E0603]: unit struct `UnitStruct` is private
+error[E0603]: unit struct `UnitStruct` is non-exhaustive
   --> $DIR/struct.rs:38:32
    |
 LL |     let us_explicit = structs::UnitStruct;
-   |                                ^^^^^^^^^^ private unit struct
+   |                                ^^^^^^^^^^ non-exhaustive unit struct
    |
 note: the unit struct `UnitStruct` is defined here
   --> $DIR/auxiliary/structs.rs:9:1
@@ -58,11 +58,11 @@ LL | #[non_exhaustive]
 LL | pub struct UnitStruct;
    | ^^^^^^^^^^^^^^^^^^^^^ cannot be constructed because it is `#[non_exhaustive]`
 
-error[E0603]: unit struct `UnitStruct` is private
+error[E0603]: unit struct `UnitStruct` is non-exhaustive
   --> $DIR/struct.rs:43:18
    |
 LL |     let structs::UnitStruct = us;
-   |                  ^^^^^^^^^^ private unit struct
+   |                  ^^^^^^^^^^ non-exhaustive unit struct
    |
 note: the unit struct `UnitStruct` is defined here
   --> $DIR/auxiliary/structs.rs:9:1
