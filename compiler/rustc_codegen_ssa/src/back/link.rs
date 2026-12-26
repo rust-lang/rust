@@ -1145,6 +1145,7 @@ fn report_linker_output(
         escaped_stderr = for_each(&stderr, |line, output| {
             // This duplicate library warning is just not helpful at all.
             if line.starts_with("ld: warning: ignoring duplicate libraries: ")
+                || line.starts_with("ld: warning: __eh_frame section too large")
                 || deployment_mismatch(line)
                 || search_path(line)
             {
