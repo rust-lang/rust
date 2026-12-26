@@ -151,7 +151,7 @@ pub fn type_id_variant_docs(
 #[rustc_comptime]
 pub fn type_id_variant_non_exhaustive(base: crate::any::TypeId, variant: usize) -> bool;
 
-/// Gets the number of fields at the given `variant_index` represented by this `TypeId`.
+/// Gets the number of public fields at the given `variant_index` represented by this `TypeId`.
 ///
 /// The more user-friendly version of this intrinsic is [`core::any::TypeId::fields`].
 #[rustc_intrinsic]
@@ -178,7 +178,7 @@ pub fn type_id_non_exhaustive(_id: crate::any::TypeId) -> bool;
 #[rustc_comptime]
 pub fn type_id_generics(_id: crate::any::TypeId) -> &'static [crate::mem::type_info::Generic];
 
-/// Gets the [`FieldRepresentingType`]'s `TypeId` at the given index of the type represented by this `TypeId`.
+/// Gets the [`FieldRepresentingType`]'s `TypeId` at the given public index of the type represented by this `TypeId`.
 ///
 /// The more user-friendly version of this intrinsic is [`core::any::TypeId::field`].
 ///

@@ -110,21 +110,25 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
 
             sym::type_id_fields => {
                 let ty = self.read_type_id(&args[0])?;
-                let variant_idx = self.read_target_usize(&args[1])? as usize;
+                let exposed_variant_idx = self.read_target_usize(&args[1])? as usize;
 
-                let variants_num =
-                    ty.ty_adt_def().map(|adt_def| adt_def.variants().len()).unwrap_or(1);
-                if variant_idx >= variants_num {
+                let variants_num = ty
+                    .ty_adt_def()
+                    .map(|adt_def| self.get_reflected_variants_count(adt_def))
+                    .unwrap_or(1);
+                if exposed_variant_idx >= variants_num {
                     throw_ub!(BoundsCheckFailed {
                         len: variants_num as u64,
-                        index: variant_idx as u64
+                        index: exposed_variant_idx as u64
                     });
                 }
 
                 let fields_num = match ty.kind() {
                     ty::Adt(adt_def, _) => {
-                        let variant_def = &adt_def.variants()[VariantIdx::from_usize(variant_idx)];
-                        variant_def.fields.len()
+                        let (_idx, variant) =
+                            self.get_reflected_variants(adt_def)[exposed_variant_idx];
+                        let fields = self.get_reflected_fields(variant);
+                        fields.len()
                     }
                     ty::Tuple(fields) => fields.len(),
                     _ => 0, // Other types have no fields
@@ -135,39 +139,56 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
 
             sym::type_id_field_representing => {
                 let ty = self.read_type_id(&args[0])?;
-                let variant_idx = self.read_target_usize(&args[1])? as usize;
-                let field_idx = self.read_target_usize(&args[2])? as usize;
+                // These indices index into the exposed variants/fields. For SemVer reasons,
+                // they might not match the actual indices of the variants/fields on the ADT.
+                // We thus need to "translate" them to get the correct variant/field.
+                let exposed_variant_idx = self.read_target_usize(&args[1])? as usize;
+                let exposed_field_idx = self.read_target_usize(&args[2])? as usize;
 
-                let variants_num =
-                    ty.ty_adt_def().map(|adt_def| adt_def.variants().len()).unwrap_or(1);
-                if variant_idx >= variants_num {
+                let variants_num = ty
+                    .ty_adt_def()
+                    .map(|adt_def| self.get_reflected_variants_count(adt_def))
+                    .unwrap_or(1);
+                if exposed_variant_idx >= variants_num {
                     throw_ub!(BoundsCheckFailed {
                         len: variants_num as u64,
-                        index: variant_idx as u64
+                        index: exposed_variant_idx as u64
                     });
                 }
 
-                let fields_num = match ty.kind() {
+                let (fields_num, variant_idx, field_idx) = match ty.kind() {
                     ty::Adt(adt_def, _) => {
-                        let variant_def = &adt_def.variants()[VariantIdx::from_usize(variant_idx)];
-                        variant_def.fields.len()
+                        let (variant_idx, variant) =
+                            self.get_reflected_variants(adt_def)[exposed_variant_idx];
+                        let fields = self.get_reflected_fields(variant);
+
+                        let Some((field_idx, _field)) = fields.get(exposed_field_idx) else {
+                            throw_ub!(BoundsCheckFailed {
+                                len: fields.len() as u64,
+                                index: exposed_field_idx as u64
+                            });
+                        };
+                        (fields.len(), variant_idx, *field_idx)
                     }
-                    ty::Tuple(fields) => fields.len(),
-                    _ => 0, // Other types have no fields
+                    ty::Tuple(fields) => (
+                        fields.len(),
+                        VariantIdx::from_usize(exposed_variant_idx),
+                        FieldIdx::from(exposed_field_idx),
+                    ),
+                    _ => (
+                        /* fields_num */ 0,
+                        VariantIdx::from_usize(exposed_variant_idx),
+                        FieldIdx::from_usize(exposed_field_idx),
+                    ), // Other types have no fields
                 };
-                if field_idx >= fields_num {
+                if exposed_field_idx >= fields_num {
                     throw_ub!(BoundsCheckFailed {
                         len: fields_num as u64,
-                        index: field_idx as u64
+                        index: exposed_field_idx as u64
                     });
                 }
 
-                let frt = Ty::new_field_representing_type(
-                    *self.tcx,
-                    ty,
-                    VariantIdx::from_usize(variant_idx),
-                    FieldIdx::from_usize(field_idx),
-                );
+                let frt = Ty::new_field_representing_type(*self.tcx, ty, variant_idx, field_idx);
                 self.write_type_id(frt, dest)?;
             }
 
@@ -214,7 +235,8 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
 
             sym::type_id_variants => {
                 let ty = self.read_type_id(&args[0])?;
-                let variants_num = ty.ty_adt_def().map(|def| def.variants().len()).unwrap_or(1);
+                let variants_num =
+                    ty.ty_adt_def().map(|def| self.get_reflected_variants_count(def)).unwrap_or(1);
                 self.write_scalar(Scalar::from_target_usize(variants_num as u64, self), dest)?;
             }
 
@@ -243,15 +265,19 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
                 let base = self.read_type_id(&args[0])?;
 
                 let field_name = if let ty::Adt(def, _) = base.kind() {
-                    let variant_idx = self.read_target_usize(&args[1])? as usize;
-                    if variant_idx >= def.variants().len() {
+                    // For SemVer reasons, this index might not match the actual index of the
+                    // variant on the ADT. We thus need to "translate" it to get the correct variant.
+                    let exposed_variant_idx = self.read_target_usize(&args[1])? as usize;
+                    let variants = self.get_reflected_variants(def);
+                    if exposed_variant_idx >= variants.len() {
                         throw_ub!(BoundsCheckFailed {
                             len: def.variants().len() as u64,
-                            index: variant_idx as u64
+                            index: exposed_variant_idx as u64
                         });
                     }
-                    let variant_idx = VariantIdx::from_usize(variant_idx);
-                    def.variant(variant_idx).name
+
+                    let (_idx, variant) = variants[exposed_variant_idx];
+                    variant.name
                 } else {
                     span_bug!(self.cur_span(), "expected enum type, got {base}")
                 };
@@ -269,19 +295,19 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
                 let base = self.read_type_id(&args[0])?;
 
                 if let ty::Adt(def, _) = base.kind() {
-                    let variant_idx = self.read_target_usize(&args[1])? as usize;
-                    if variant_idx >= def.variants().len() {
+                    // For SemVer reasons, this index might not match the actual index of the
+                    // variant on the ADT. We thus need to "translate" it to get the correct variant.
+                    let exposed_variant_idx = self.read_target_usize(&args[1])? as usize;
+                    let variants = self.get_reflected_variants(def);
+                    if exposed_variant_idx >= variants.len() {
                         throw_ub!(BoundsCheckFailed {
                             len: def.variants().len() as u64,
-                            index: variant_idx as u64
+                            index: exposed_variant_idx as u64
                         });
                     }
-                    let variant_idx = VariantIdx::from_usize(variant_idx);
 
-                    self.write_reflect_attributes(
-                        dest,
-                        def.variant(variant_idx).def_id.get_attrs(&self.tcx),
-                    )?;
+                    let (_idx, variant) = variants[exposed_variant_idx];
+                    self.write_reflect_attributes(dest, variant.def_id.get_attrs(&self.tcx))?;
                 } else {
                     span_bug!(self.cur_span(), "expected enum type, got {base}")
                 };
@@ -291,15 +317,19 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
                 let base = self.read_type_id(&args[0])?;
 
                 let non_exhaustive = if let ty::Adt(def, _) = base.kind() {
-                    let variant_idx = self.read_target_usize(&args[1])? as usize;
-                    if variant_idx >= def.variants().len() {
+                    // For SemVer reasons, this index might not match the actual index of the
+                    // variant on the ADT. We thus need to "translate" it to get the correct variant.
+                    let exposed_variant_idx = self.read_target_usize(&args[1])? as usize;
+                    let variants = self.get_reflected_variants(def);
+                    if exposed_variant_idx >= variants.len() {
                         throw_ub!(BoundsCheckFailed {
                             len: def.variants().len() as u64,
-                            index: variant_idx as u64
+                            index: exposed_variant_idx as u64
                         });
                     }
-                    let variant_idx = VariantIdx::from_usize(variant_idx);
-                    def.variant(variant_idx).is_field_list_non_exhaustive()
+
+                    let (_idx, variant) = variants[exposed_variant_idx];
+                    variant.is_field_list_non_exhaustive()
                 } else {
                     span_bug!(self.cur_span(), "expected enum type, got {base}")
                 };
@@ -397,15 +427,19 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
                 let base = self.read_type_id(&args[0])?;
 
                 if let ty::Adt(def, _) = base.kind() {
-                    let variant_idx = self.read_target_usize(&args[1])? as usize;
-                    if variant_idx >= def.variants().len() {
+                    // For SemVer reasons, this index might not match the actual index of the
+                    // variant on the ADT. We thus need to "translate" it to get the correct variant.
+                    let exposed_variant_idx = self.read_target_usize(&args[1])? as usize;
+                    let variants = self.get_reflected_variants(def);
+                    if exposed_variant_idx >= variants.len() {
                         throw_ub!(BoundsCheckFailed {
                             len: def.variants().len() as u64,
-                            index: variant_idx as u64
+                            index: exposed_variant_idx as u64
                         });
                     }
-                    let var = def.variant(VariantIdx::from_usize(variant_idx)).def_id;
-                    self.write_doc_attributes(dest, Some(var))?;
+
+                    let (_idx, variant) = variants[exposed_variant_idx];
+                    self.write_doc_attributes(dest, Some(variant.def_id))?;
                 } else {
                     span_bug!(self.cur_span(), "expected enum type, got {base}")
                 };
