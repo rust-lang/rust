@@ -19,6 +19,8 @@ LL |     Expr: Expression<SqlType=<Col::SqlType as IntoNullable>::Nullable>, <Co
 error[E0277]: the trait bound `<Col as Expression>::SqlType: IntoNullable` is not satisfied
   --> $DIR/issue-38821.rs:41:22
    |
+LL | pub enum ColumnInsertValue<Col, Expr> where
+...
 LL |     Expr: Expression<SqlType=<Col::SqlType as IntoNullable>::Nullable>,
    |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `NotNull` is not implemented for `<Col as Expression>::SqlType`
    |

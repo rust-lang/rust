@@ -4137,11 +4137,32 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                     err.help(help);
                 }
             }
-            ObligationCauseCode::WhereClause(..)
-            | ObligationCauseCode::WhereClauseInExpr(..)
-            | ObligationCauseCode::HostEffectInExpr(..) => {
+            ObligationCauseCode::HostEffectInExpr(..) => {
                 // We hold the `DefId` of the item introducing the obligation, but displaying it
                 // doesn't add user usable information. It always point at an associated item.
+            }
+            ObligationCauseCode::WhereClause(..) | ObligationCauseCode::WhereClauseInExpr(..) => {
+                if let Some(pred) = predicate.as_clause() {
+                    if let Some(pred) = pred.as_trait_clause()
+                        && let ty = pred.self_ty().skip_binder()
+                    {
+                        if let ty::Param(param) = ty.kind() {
+                            let generics = self.infcx.tcx.generics_of(body_def_id);
+                            let generic_param = generics.type_param(param, tcx);
+                            let param_span = self.infcx.tcx.def_span(generic_param.def_id);
+                            err.span_context(param_span);
+                        } else if let ty::Alias(_, alias) = ty.kind()
+                            && let Some(arg) = alias.args.first()
+                            && let Some(ty) = arg.as_type()
+                            && let ty::Param(param) = ty.kind()
+                        {
+                            let generics = self.infcx.tcx.generics_of(body_def_id);
+                            let generic_param = generics.type_param(param, tcx);
+                            let param_span = self.infcx.tcx.def_span(generic_param.def_id);
+                            err.span_context(param_span);
+                        }
+                    }
+                }
             }
             ObligationCauseCode::OpaqueTypeBound(span, definition_def_id) => {
                 err.span_note(span, "required by a bound in an opaque type");

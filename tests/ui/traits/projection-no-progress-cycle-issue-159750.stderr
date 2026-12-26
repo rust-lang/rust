@@ -1,6 +1,8 @@
 error[E0277]: the trait bound `<Self as Queryable>::Container: Container<<Self as Queryable>::Output>` is not satisfied
   --> $DIR/projection-no-progress-cycle-issue-159750.rs:18:25
    |
+LL | trait Queryable {
+...
 LL |     fn finish(&self) -> <Self::Container as Container<Self::Output>>::IDContainer;
    |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `Container<<Self as Queryable>::Output>` is not implemented for `<Self as Queryable>::Container`
    |

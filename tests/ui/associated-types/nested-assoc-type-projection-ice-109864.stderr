@@ -39,6 +39,8 @@ LL | trait Bar<A, B> {
 error[E0277]: the trait bound `<A as Foo<B>>::Out: Qux<S>` is not satisfied
   --> $DIR/nested-assoc-type-projection-ice-109864.rs:34:10
    |
+LL | impl<A: Foo<B>, B> Fuzz<S2<B>> for S2<A> {
+...
 LL |         <<<A as Foo<B>>::Out as Qux<S>>::Out as Fuzz<S2<B>>>::Out,
    |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `Qux<S>` is not implemented for `<A as Foo<B>>::Out`
    |

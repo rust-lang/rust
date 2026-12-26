@@ -18,6 +18,7 @@ LL | impl CompareTo<u64> for i64 {
 error[E0277]: the trait bound `C: CompareTo<i32>` is not satisfied
   --> $DIR/repeated-supertrait-ambig.rs:30:15
    |
+LL | fn with_trait<C:CompareToInts>(c: &C) -> bool {
 LL |     c.same_as(22)
    |       ------- ^^ the trait `CompareTo<i32>` is not implemented for `C`
    |       |
@@ -46,6 +47,7 @@ LL | impl CompareTo<u64> for i64 {
 error[E0277]: the trait bound `C: CompareTo<i32>` is not satisfied
   --> $DIR/repeated-supertrait-ambig.rs:38:24
    |
+LL | fn with_ufcs2<C:CompareToInts>(c: &C) -> bool {
 LL |     CompareTo::same_as(c, 22)
    |     ------------------ ^ the trait `CompareTo<i32>` is not implemented for `C`
    |     |
