@@ -7,6 +7,6 @@ pub static A: i32 = 5;
 //@ is '$.index[?(@.name=="B")].inner.static.type.primitive' '"u32"'
 //@ is '$.index[?(@.name=="B")].inner.static.is_mutable' true
 // Expr value isn't gaurenteed, it'd be fine to change it.
-//@ is '$.index[?(@.name=="B")].inner.static.expr' '"_"'
+//@ is '$.index[?(@.name=="B")].inner.static.expr' '"2 + 3"'
 //@ is '$.index[?(@.name=="B")].inner.static.is_unsafe' false
 pub static mut B: u32 = 2 + 3;

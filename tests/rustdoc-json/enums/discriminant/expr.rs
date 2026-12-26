@@ -1,6 +1,6 @@
 pub enum Foo {
     //@ is "$.index[?(@.name=='Addition')].inner.variant.discriminant.value" '"0"'
-    //@ is "$.index[?(@.name=='Addition')].inner.variant.discriminant.expr" '"{ _ }"'
+    //@ is "$.index[?(@.name=='Addition')].inner.variant.discriminant.expr" '"0 + 0"'
     Addition = 0 + 0,
     //@ is "$.index[?(@.name=='Bin')].inner.variant.discriminant.value" '"1"'
     //@ is "$.index[?(@.name=='Bin')].inner.variant.discriminant.expr" '"0b1"'
@@ -15,10 +15,10 @@ pub enum Foo {
     //@ is "$.index[?(@.name=='Hex')].inner.variant.discriminant.expr" '"0x4"'
     Hex = 0x4,
     //@ is "$.index[?(@.name=='Cast')].inner.variant.discriminant.value" '"5"'
-    //@ is "$.index[?(@.name=='Cast')].inner.variant.discriminant.expr" '"{ _ }"'
+    //@ is "$.index[?(@.name=='Cast')].inner.variant.discriminant.expr" '"5 as isize"'
     Cast = 5 as isize,
     //@ is "$.index[?(@.name=='PubCall')].inner.variant.discriminant.value" '"6"'
-    //@ is "$.index[?(@.name=='PubCall')].inner.variant.discriminant.expr" '"{ _ }"'
+    //@ is "$.index[?(@.name=='PubCall')].inner.variant.discriminant.expr" '"six()"'
     PubCall = six(),
     //@ is "$.index[?(@.name=='PrivCall')].inner.variant.discriminant.value" '"7"'
     //@ is "$.index[?(@.name=='PrivCall')].inner.variant.discriminant.expr" '"{ _ }"'
