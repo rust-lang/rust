@@ -1,5 +1,5 @@
 //@ add-minicore
-//@ compile-flags: -Z merge-functions=disabled
+//@ compile-flags: -Cno-prepopulate-passes
 
 //@ revisions: windows-gnu
 //@[windows-gnu] compile-flags: --target x86_64-pc-windows-gnu
@@ -161,4 +161,13 @@ extern "sysv64" fn ret_c_maybezst_sysv64() -> CMaybeZst {
 #[no_mangle]
 extern "C" fn ret_c_maybezst_c() -> CMaybeZst {
     CMaybeZst
+}
+
+// CHECK-LABEL: define void @call_ret_c_maybezst_c()
+// linux: call void @ret_c_maybezst_c()
+// windows-msvc: call void @ret_c_maybezst_c(ptr {{[^,]*}})
+// windows-gnu: call void @ret_c_maybezst_c(ptr {{[^,]*}})
+#[no_mangle]
+extern "C" fn call_ret_c_maybezst_c() {
+    ret_c_maybezst_c();
 }

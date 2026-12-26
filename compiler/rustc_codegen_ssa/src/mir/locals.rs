@@ -71,7 +71,9 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
         }
         match &mut self.locals.values[local] {
             v @ LocalRef::PendingOperand => *v = LocalRef::Operand(op),
-            _ => bug!("expected pending operand"),
+            // Zero sized operands are pre-defined at construction time, ignore new definition.
+            LocalRef::Operand(op) => assert!(op.layout.is_zst()),
+            LocalRef::Place(_) | LocalRef::UnsizedPlace(_) => bug!("expected pending operand"),
         }
     }
 }
