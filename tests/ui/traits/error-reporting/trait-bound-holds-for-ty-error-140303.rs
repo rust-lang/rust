@@ -1,9 +1,6 @@
 //@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
 //@[next] compile-flags: -Znext-solver
-//@[old] failure-status: 101
-//@[old] dont-check-compiler-stderr
-//@[old] known-bug: #140303
 //@ compile-flags: -Zvalidate-mir --emit=link
 //@ edition: 2018
 
@@ -12,7 +9,7 @@
 // `mir_drops_elaborated_and_const_checked` even though there were
 // earlier errors.
 //
-// This ICEd during MIR validation with the old solver when normalizing
+// This used to ICE during MIR validation with the old solver when normalizing
 // the return type of `b(c)`. `fn c` returns `impl Future` which normalizes
 // to `{type error}`. The old solver is able to prove `impl Future: Future`,
 // but `{type error}: Future` results in ambiguity.
@@ -26,7 +23,7 @@ fn a() {
 }
 
 async fn c(); // kaboom
-//[next]~^ ERROR: free function without a body
+//~^ ERROR: free function without a body
 fn b<T: Trait>(e: T) -> impl Sized {
     fn mk<T>() -> T { todo!() }
     mk::<<T as Trait>::Assoc>()
