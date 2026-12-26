@@ -1290,10 +1290,6 @@ See [Tracking Issue for argument splatting #153629](https://github.com/rust-lang
 
 Stability attributes used internally by the standard library: `#[stable()]` and `#[unstable()]`.
 
-## `tests/ui/stack-probes`
-
-**FIXME**: Contains a single test, should likely be rehomed to `tests/ui/abi`.
-
 ## `tests/ui/stack-protector/`: `-Z stack-protector` command line flag
 
 See [Tracking Issue for stabilizing stack smashing protection (i.e., `-Z stack-protector`) #114903](https://github.com/rust-lang/rust/issues/114903).
@@ -1561,10 +1557,6 @@ Tests for gating and diagnostics when unstable features are used.
 ## `tests/ui/unused-crate-deps`
 
 Exercises the `unused_crate_dependencies` lint.
-
-## `tests/ui/unwind-abis/`
-
-**FIXME**: Contains a single test, should likely be rehomed to `tests/ui/abi/`.
 
 ## `tests/ui/use/`
 
