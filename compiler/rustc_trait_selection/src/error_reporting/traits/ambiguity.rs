@@ -830,7 +830,13 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
         let mut spans = vec![];
         let mut crates = vec![];
         let mut post = vec![];
-        let mut has_param_env = false;
+        let descr = if ambiguities.iter().all(|a| matches!(a, CandidateSource::DefId(_))) {
+            "`impl`s"
+        } else if ambiguities.iter().all(|a| matches!(a, CandidateSource::ParamEnv(_))) {
+            "`where` clauses"
+        } else {
+            "`impl`s and `where` clauses"
+        };
         for ambiguity in ambiguities {
             match ambiguity {
                 CandidateSource::DefId(impl_def_id) => match self.tcx.span_of_impl(*impl_def_id) {
@@ -843,7 +849,6 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                     }
                 },
                 CandidateSource::ParamEnv(span) => {
-                    has_param_env = true;
                     spans.push(*span);
                 }
             }
@@ -869,11 +874,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
             return;
         }
 
-        let msg = format!(
-            "multiple `impl`s{} satisfying `{}` found",
-            if has_param_env { " or `where` clauses" } else { "" },
-            predicate
-        );
+        let msg = format!("multiple {descr} satisfying `{}` found", predicate);
         let post = if post.len() > 1 || (post.len() == 1 && post[0].contains('\n')) {
             format!(":\n{}", post.iter().map(|p| format!("- {p}")).collect::<Vec<_>>().join("\n"))
         } else if post.len() == 1 {

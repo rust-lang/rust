@@ -4,7 +4,7 @@ error[E0283]: type annotations needed: cannot satisfy `Self: E<'a>`
 LL | trait F<'a>: for<F> E<'a> + for<'e> E<'e> {}
    |              ^^^^^^^^^^^^
    |
-note: multiple `impl`s or `where` clauses satisfying `Self: E<'a>` found
+note: multiple `where` clauses satisfying `Self: E<'a>` found
   --> $DIR/expected-region-found-kind.rs:9:14
    |
 LL | trait F<'a>: for<F> E<'a> + for<'e> E<'e> {}
@@ -28,7 +28,7 @@ error[E0283]: type annotations needed: cannot satisfy `T: E<'a>`
 LL |     T: F<'a, As: E<'a>>,
    |        ^^^^^^^^^^^^^^^^
    |
-note: multiple `impl`s or `where` clauses satisfying `T: E<'a>` found
+note: multiple `where` clauses satisfying `T: E<'a>` found
   --> $DIR/expected-region-found-kind.rs:14:8
    |
 LL |     T: F<'a, As: E<'a>>,

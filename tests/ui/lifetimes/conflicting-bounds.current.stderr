@@ -1,6 +1,6 @@
 error[E0283]: type annotations needed: cannot satisfy `Self: Gen<'source>`
    |
-note: multiple `impl`s or `where` clauses satisfying `Self: Gen<'source>` found
+note: multiple `where` clauses satisfying `Self: Gen<'source>` found
   --> $DIR/conflicting-bounds.rs:13:1
    |
 LL | pub trait Gen<'source> {
