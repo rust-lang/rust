@@ -26,7 +26,7 @@ pub const Q: i32 = 0 where for<'_delay> i32: Copy;
 //
 //@ has 'generic_const_items/constant.C.html'
 //@ has - '//*[@class="rust item-decl"]//code' \
-// "pub const C<'a>: u8 = _ /* 2u8 */ \
+// "pub const C<'a>: u8 = 1 + 1 /* 2u8 */ \
 // where \
 //     &'a (): Sized;"
 pub const C<'a>: u8 = 1 + 1 where &'a (): Sized;

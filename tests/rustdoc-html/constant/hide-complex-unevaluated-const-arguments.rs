@@ -61,14 +61,9 @@ impl<const S: Struct, St: Stage + ?Sized> Helper<S> for St {
     const OUT: usize = St::ABSTRACT;
 }
 
-// Currently in rustdoc, const arguments are not evaluated in this position
-// and therefore they fall under the realm of `print_const_expr`.
-// If rustdoc gets patched to evaluate const arguments, it is fine to replace
-// this test as long as one can ensure that private fields are not leaked!
-//
 //@ has hide_complex_unevaluated_const_arguments/trait.Sub.html \
 //      '//pre[@class="rust item-decl"]' \
-//      'pub trait Sub: Sup<{ _ }, { _ }> { }'
+//      'pub trait Sub: Sup<{ 90 * 20 * 4 }, { _ }> { }'
 pub trait Sub: Sup<{ 90 * 20 * 4 }, { Struct { private: () } }> {}
 
 pub trait Sup<const N: usize, const S: Struct> {}

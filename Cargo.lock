@@ -4435,6 +4435,7 @@ dependencies = [
  "rustc_lint_defs",
  "rustc_macros",
  "rustc_middle",
+ "rustc_privacy",
  "rustc_proc_macro",
  "rustc_serialize",
  "rustc_session",
