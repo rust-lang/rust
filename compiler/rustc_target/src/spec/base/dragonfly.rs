@@ -10,7 +10,6 @@ pub(crate) fn opts() -> TargetOptions {
         relro_level: RelroLevel::Full,
         has_thread_local: true,
         default_uwtable: true,
-        default_dwarf_version: 2,
         ..
     }
 }
