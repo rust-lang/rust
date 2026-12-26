@@ -796,6 +796,7 @@ impl<'tcx> TyCtxt<'tcx> {
             Node::GenericParam(param) => {
                 format!("{id} (generic_param {})", path_str(param.def_id))
             }
+            Node::UseBound(_) => node_str("use bound"),
             Node::Crate(..) => String::from("(root_crate)"),
             Node::WherePredicate(_) => node_str("where predicate"),
             Node::NestedUseTree(_) => node_str("use"),
@@ -1087,6 +1088,7 @@ impl<'tcx> TyCtxt<'tcx> {
             Node::Ctor(..) => self.hir_span_with_body(self.parent_hir_id(hir_id)),
             Node::Lifetime(lifetime) => lifetime.ident.span,
             Node::GenericParam(param) => param.span,
+            Node::UseBound(bound) => bound.span(),
             Node::Infer(i) => i.span,
             Node::LetStmt(local) => local.span,
             Node::Crate(item) => item.spans.inner_span,

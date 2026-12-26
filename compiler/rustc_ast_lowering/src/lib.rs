@@ -2279,11 +2279,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
         rbp: RelaxedBoundPolicy<'_>,
         itctx: ImplTraitContext,
     ) -> hir::GenericBound<'hir> {
-        if !tpb.attrs.is_empty() {
-            self.dcx().span_err(tpb.span(), "no attributes on bounds are supported yet");
-        }
-
-        match &tpb.kind {
+        let bound = match &tpb.kind {
             GenericBoundKind::Trait(p) => {
                 hir::GenericBound::Trait(self.lower_poly_trait_ref(p, rbp, itctx))
             }
@@ -2293,8 +2289,17 @@ impl<'hir> LoweringContext<'_, 'hir> {
             GenericBoundKind::Use(args, span) => hir::GenericBound::Use(
                 self.lower_precise_capturing_args(args),
                 self.lower_span(*span),
+                self.next_id(),
             ),
+        };
+
+        if !tpb.attrs.is_empty() {
+            self.dcx().span_err(tpb.span(), "no attributes on bounds are supported yet");
         }
+
+        self.lower_attrs(bound.hir_id(), &tpb.attrs, tpb.span(), AstTarget::GenericBound(tpb));
+
+        bound
     }
 
     fn lower_lifetime(

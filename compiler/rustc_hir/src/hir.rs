@@ -786,7 +786,7 @@ impl TraitBoundModifiers {
 pub enum GenericBound<'hir> {
     Trait(PolyTraitRef<'hir>),
     Outlives(&'hir Lifetime),
-    Use(&'hir [PreciseCapturingArg<'hir>], Span),
+    Use(&'hir [PreciseCapturingArg<'hir>], Span, HirId),
 }
 
 impl GenericBound<'_> {
@@ -801,7 +801,15 @@ impl GenericBound<'_> {
         match self {
             GenericBound::Trait(t, ..) => t.span,
             GenericBound::Outlives(l) => l.ident.span,
-            GenericBound::Use(_, span) => *span,
+            GenericBound::Use(_, span, _) => *span,
+        }
+    }
+
+    pub fn hir_id(&self) -> HirId {
+        match self {
+            GenericBound::Trait(poly_trait_ref) => poly_trait_ref.trait_ref.hir_ref_id,
+            GenericBound::Outlives(lifetime) => lifetime.hir_id,
+            GenericBound::Use(_, _, hir_id) => *hir_id,
         }
     }
 }
@@ -5114,6 +5122,8 @@ pub enum Node<'hir> {
     WherePredicate(&'hir WherePredicate<'hir>),
     PreciseCapturingNonLifetimeArg(&'hir PreciseCapturingNonLifetimeArg),
     TestBinderBoundTypeConstraint(&'hir TestBinderBoundTypeConstraint<'hir>),
+    // TODO(waffle): bweehhh
+    UseBound(&'hir GenericBound<'hir>),
     // Created by query feeding
     Synthetic,
     Err(Span),
@@ -5152,6 +5162,7 @@ impl<'hir> Node<'hir> {
             Node::ConstArgExprField(f) => Some(f.field),
             Node::PreciseCapturingNonLifetimeArg(a) => Some(a.ident),
             Node::Param(..)
+            | Node::UseBound(..)
             | Node::AnonConst(..)
             | Node::ConstBlock(..)
             | Node::ConstArg(..)

@@ -667,6 +667,9 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
             | Target::TypeParam
             | Target::LifetimeParam
             | Target::ConstParam
+            | Target::OutlivesBound
+            | Target::TraitBound
+            | Target::UseBound
             | Target::MacroDef
             | Target::PatField
             | Target::ExprField

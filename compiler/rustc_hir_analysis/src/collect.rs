@@ -433,7 +433,7 @@ impl<'tcx> ItemCtxt<'tcx> {
                     None
                 }
                 rustc_hir::GenericBound::Outlives(lifetime) => Some(lifetime),
-                rustc_hir::GenericBound::Use(_, span) => {
+                rustc_hir::GenericBound::Use(_, span, _) => {
                     dcx.span_err(span, "use bounds aren't supported in forall where clauses");
                     None
                 }

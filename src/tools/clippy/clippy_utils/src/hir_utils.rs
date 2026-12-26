@@ -321,7 +321,7 @@ impl HirEqInterExpr<'_, '_, '_> {
             (GenericBound::Outlives(l_lifetime), GenericBound::Outlives(r_lifetime)) => {
                 Self::eq_lifetime(l_lifetime, r_lifetime)
             },
-            (GenericBound::Use(l_capture, _), GenericBound::Use(r_capture, _)) => {
+            (GenericBound::Use(l_capture, _, _), GenericBound::Use(r_capture, _, _)) => {
                 over(l_capture, r_capture, |l, r| match (l, r) {
                     (PreciseCapturingArgKind::Lifetime(l_lifetime), PreciseCapturingArgKind::Lifetime(r_lifetime)) => {
                         Self::eq_lifetime(l_lifetime, r_lifetime)
