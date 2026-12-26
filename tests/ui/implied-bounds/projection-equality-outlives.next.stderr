@@ -1,0 +1,31 @@
+error[E0309]: the parameter type `T` may not live long enough
+  --> $DIR/projection-equality-outlives.rs:22:5
+   |
+LL | fn with_equality<'a, S: Sets<Set = T>, T>(_: &'a S) {
+   |                  -- the parameter type `T` must be valid for the lifetime `'a` as defined here...
+...
+LL |     require_outlives::<'a, S::Set>();
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ ...so that the type `T` will meet its required lifetime bounds
+   |
+help: consider adding an explicit lifetime bound
+   |
+LL | fn with_equality<'a, S: Sets<Set = T>, T: 'a>(_: &'a S) {
+   |                                         ++++
+
+error[E0309]: the parameter type `T` may not live long enough
+  --> $DIR/projection-equality-outlives.rs:23:5
+   |
+LL | fn with_equality<'a, S: Sets<Set = T>, T>(_: &'a S) {
+   |                  -- the parameter type `T` must be valid for the lifetime `'a` as defined here...
+...
+LL |     require_outlives::<'a, T>();
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^ ...so that the type `T` will meet its required lifetime bounds
+   |
+help: consider adding an explicit lifetime bound
+   |
+LL | fn with_equality<'a, S: Sets<Set = T>, T: 'a>(_: &'a S) {
+   |                                         ++++
+
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0309`.
