@@ -43,6 +43,7 @@ mod writeback;
 
 pub use coercion::can_coerce;
 use fn_ctxt::FnCtxt;
+use rustc_data_structures::fx::FxIndexSet;
 use rustc_data_structures::unord::UnordSet;
 use rustc_errors::codes::*;
 use rustc_errors::{Applicability, Diag, ErrorGuaranteed, struct_span_code_err};
@@ -53,8 +54,9 @@ use rustc_hir_analysis::check::check_abi;
 use rustc_hir_analysis::hir_ty_lowering::HirTyLowerer;
 use rustc_infer::traits::{ObligationCauseCode, ObligationInspector, TraitEngine, WellFormedLoc};
 use rustc_middle::middle::codegen_fn_attrs::CodegenFnAttrFlags;
-use rustc_middle::query::Providers;
+use rustc_middle::traits::ObligationCause;
 use rustc_middle::ty::{self, FnSigKind, Ty, TyCtxt, Unnormalized};
+use rustc_middle::util::Providers;
 use rustc_session::config;
 use rustc_span::def_id::LocalDefId;
 use rustc_span::{Span, bug, span_bug};
@@ -86,7 +88,7 @@ fn used_trait_imports(tcx: TyCtxt<'_>, def_id: LocalDefId) -> &UnordSet<LocalDef
 }
 
 fn typeck_root<'tcx>(tcx: TyCtxt<'tcx>, def_id: LocalDefId) -> &'tcx ty::TypeckResults<'tcx> {
-    typeck_with_inspect(tcx, def_id, None)
+    typeck_with_inspect(tcx, def_id, None, CollectPotentiallyRegionDependentGoals::No)
 }
 
 /// Same as `typeck` but `inspect` is invoked on evaluation of each root obligation.
@@ -105,7 +107,22 @@ pub fn inspect_typeck<'tcx>(
         return tcx.typeck(typeck_root_def_id);
     }
 
-    typeck_with_inspect(tcx, def_id, Some(inspect))
+    typeck_with_inspect(tcx, def_id, Some(inspect), CollectPotentiallyRegionDependentGoals::No)
+}
+
+fn potentially_region_dependent_goals<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    def_id: LocalDefId,
+) -> &'tcx FxIndexSet<(ty::Predicate<'tcx>, ObligationCause<'tcx>)> {
+    let typeck_results =
+        typeck_with_inspect(tcx, def_id, None, CollectPotentiallyRegionDependentGoals::Yes);
+    &typeck_results.potentially_region_dependent_goals
+}
+
+#[derive(Debug)]
+enum CollectPotentiallyRegionDependentGoals {
+    Yes,
+    No,
 }
 
 #[instrument(level = "debug", skip(tcx, inspector), ret)]
@@ -113,6 +130,7 @@ fn typeck_with_inspect<'tcx>(
     tcx: TyCtxt<'tcx>,
     def_id: LocalDefId,
     inspector: Option<ObligationInspector<'tcx>>,
+    collect_potentially_region_dependent_goals: CollectPotentiallyRegionDependentGoals,
 ) -> &'tcx ty::TypeckResults<'tcx> {
     assert!(!tcx.is_typeck_child(def_id.to_def_id()));
 
@@ -128,7 +146,12 @@ fn typeck_with_inspect<'tcx>(
 
     let param_env = tcx.param_env(def_id);
 
-    let root_ctxt = TypeckRootCtxt::new(tcx, def_id);
+    let root_ctxt = match collect_potentially_region_dependent_goals {
+        CollectPotentiallyRegionDependentGoals::Yes => {
+            TypeckRootCtxt::new_collecting_potentially_region_dependent_goals(tcx, def_id)
+        }
+        CollectPotentiallyRegionDependentGoals::No => TypeckRootCtxt::new(tcx, def_id),
+    };
     if let Some(inspector) = inspector {
         root_ctxt.infcx.attach_obligation_inspector(inspector);
     }
@@ -728,14 +751,13 @@ fn fatally_break_rust(tcx: TyCtxt<'_>, span: Span) -> ! {
     diag.emit_bug()
 }
 
-/// Adds query implementations to the [Providers] vtable, see [`rustc_middle::query`]
+/// Adds queries and hooks implementations to the [Providers] vtable, see [`rustc_middle::util`]
 pub fn provide(providers: &mut Providers) {
-    *providers = Providers {
-        method_autoderef_steps: method::probe::method_autoderef_steps,
-        typeck_root,
-        used_trait_imports,
-        check_transmutes: intrinsicck::check_transmutes,
-        check_offloads: intrinsicck::check_offloads,
-        ..*providers
-    };
+    providers.queries.method_autoderef_steps = method::probe::method_autoderef_steps;
+    providers.queries.typeck_root = typeck_root;
+    providers.queries.used_trait_imports = used_trait_imports;
+    providers.queries.check_transmutes = intrinsicck::check_transmutes;
+    providers.queries.check_offloads = intrinsicck::check_offloads;
+    providers.hooks.potentially_region_dependent_goals_in_typeck =
+        potentially_region_dependent_goals;
 }

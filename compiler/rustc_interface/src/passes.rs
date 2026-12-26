@@ -917,7 +917,7 @@ pub static DEFAULT_QUERY_PROVIDERS: LazyLock<Providers> = LazyLock::new(|| {
     rustc_query_impl::provide(providers);
     rustc_resolve::provide(&mut providers.queries);
     rustc_hir_analysis::provide(&mut providers.queries);
-    rustc_hir_typeck::provide(&mut providers.queries);
+    rustc_hir_typeck::provide(providers);
     ty::provide(&mut providers.queries);
     traits::provide(&mut providers.queries);
     solve::provide(&mut providers.queries);
