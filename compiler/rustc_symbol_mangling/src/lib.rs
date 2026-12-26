@@ -92,7 +92,6 @@ use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{CrateNum, LOCAL_CRATE};
 use rustc_middle::middle::codegen_fn_attrs::{CodegenFnAttrFlags, CodegenFnAttrs};
 use rustc_middle::mono::{InstantiationMode, MonoItem};
-use rustc_middle::query::Providers;
 use rustc_middle::ty::{self, Instance, InstanceKind, TyCtxt};
 use rustc_session::config::SymbolManglingVersion;
 use tracing::debug;
@@ -124,8 +123,25 @@ pub fn symbol_name_for_instance_in_crate<'tcx>(
     compute_symbol_name(tcx, instance, || instantiating_crate)
 }
 
-pub fn provide(providers: &mut Providers) {
-    *providers = Providers { symbol_name: symbol_name_provider, ..*providers };
+pub fn provide(providers: &mut rustc_middle::util::Providers) {
+    providers.queries.symbol_name = symbol_name_provider;
+    providers.hooks.uses_structural_symbol_order =
+        uses_structural_symbol_order;
+}
+
+fn uses_structural_symbol_order<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    instance: Instance<'tcx>,
+    symbol: ty::SymbolName<'tcx>,
+) -> bool {
+    let def_id = instance.def_id();
+
+    symbol.name.starts_with("_R")
+        && !symbol.name.starts_with("_RNxC")
+        && symbol_name_from_attrs(tcx, instance.def).is_none()
+        && !tcx.is_exportable(def_id)
+        && !(tcx.def_kind(def_id).has_codegen_attrs()
+            && is_offload_kernel(tcx.codegen_fn_attrs(def_id)))
 }
 
 /// Compute the v0 symbol name for an offload kernel instance. Forces
