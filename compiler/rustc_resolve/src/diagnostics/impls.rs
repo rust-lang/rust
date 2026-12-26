@@ -2740,10 +2740,23 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         let import_descr = nonimport_descr.clone() + " import";
         let get_descr = |b: Decl<'_>| if b.is_import() { &import_descr } else { &nonimport_descr };
 
+        let non_exhaustive = if let Some(def_id) = res.opt_def_id()
+            && !def_id.is_local()
+            && let Some(attr_span) = find_attr!(self.tcx, def_id, NonExhaustive(span) => *span)
+        {
+            Some(attr_span)
+        } else {
+            None
+        };
+
         // Print the primary message.
         let ident_descr = get_descr(decl);
-        let mut err =
-            self.dcx().create_err(diagnostics::IsPrivate { span: ident.span, ident_descr, ident });
+        let mut err = self.dcx().create_err(diagnostics::IsPrivate {
+            span: ident.span,
+            ident_descr,
+            ident,
+            non_exhaustive: non_exhaustive.is_some(),
+        });
 
         self.mention_default_field_values(source, ident, &mut err);
 
@@ -2783,16 +2796,11 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             false
         };
 
-        let mut non_exhaustive = None;
-        // If an ADT is foreign and marked as `non_exhaustive`, then that's
-        // probably why we have the privacy error.
-        // Otherwise, point out if the struct has any private fields.
-        if let Some(def_id) = res.opt_def_id()
-            && !def_id.is_local()
-            && let Some(attr_span) = find_attr!(self.tcx, def_id, NonExhaustive(span) => *span)
-        {
-            non_exhaustive = Some(attr_span);
+        if non_exhaustive.is_some() {
+            // If an ADT is foreign and marked as `non_exhaustive`, then that's
+            // probably why we have the privacy error.
         } else if let Some(span) = ctor_fields_span {
+            // Otherwise, point out if the struct has any private fields.
             let label = diagnostics::ConstructorPrivateIfAnyFieldPrivate { span };
             err.subdiagnostic(label);
             if let Res::Def(_, d) = res
