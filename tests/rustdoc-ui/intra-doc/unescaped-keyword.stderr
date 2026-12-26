@@ -1,0 +1,56 @@
+error: failed to parse intra-doc path
+  --> $DIR/unescaped-keyword.rs:10:17
+   |
+LL |     /// [name]: mod
+   |                 ^^^
+   |
+   = note: expected identifier, found keyword `mod`
+note: the lint level is defined here
+  --> $DIR/unescaped-keyword.rs:2:9
+   |
+LL | #![deny(warnings)]
+   |         ^^^^^^^^
+   = note: `#[deny(rustdoc::broken_intra_doc_links)]` implied by `#[deny(warnings)]`
+
+error: failed to parse intra-doc path
+  --> $DIR/unescaped-keyword.rs:8:25
+   |
+LL |     /// See [name] for [mod], [other name] for [crate::internal::mod]
+   |                         ^^^
+   |
+   = note: expected identifier, found keyword `mod`
+
+error: failed to parse intra-doc path
+  --> $DIR/unescaped-keyword.rs:11:23
+   |
+LL |     /// [other name]: crate::internal::mod
+   |                       ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: expected identifier, found keyword `mod`
+
+error: failed to parse intra-doc path
+  --> $DIR/unescaped-keyword.rs:8:49
+   |
+LL |     /// See [name] for [mod], [other name] for [crate::internal::mod]
+   |                                                 ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: expected identifier, found keyword `mod`
+
+error: failed to parse intra-doc path
+  --> $DIR/unescaped-keyword.rs:17:13
+   |
+LL | /// [name]: internal::mod
+   |             ^^^^^^^^^^^^^
+   |
+   = note: expected identifier, found keyword `mod`
+
+error: failed to parse intra-doc path
+  --> $DIR/unescaped-keyword.rs:15:21
+   |
+LL | /// See [name] for [internal::mod].
+   |                     ^^^^^^^^^^^^^
+   |
+   = note: expected identifier, found keyword `mod`
+
+error: aborting due to 6 previous errors
+

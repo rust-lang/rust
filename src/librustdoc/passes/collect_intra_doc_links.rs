@@ -19,9 +19,6 @@ use rustc_hir::def_id::{CRATE_DEF_ID, DefId, LOCAL_CRATE};
 use rustc_hir::{Mutability, Safety};
 use rustc_lint::Lint;
 use rustc_middle::ty::{self, Ty, TyCtxt};
-use rustc_parse::exp;
-use rustc_parse::lexer::StripTokens;
-use rustc_parse::parser::PathStyle;
 use rustc_resolve::rustdoc::pulldown_cmark::LinkType;
 use rustc_resolve::rustdoc::{
     DocStrings, MalformedGenerics, has_primitive_or_keyword_or_attribute_docs_hir,
@@ -32,7 +29,7 @@ use rustc_session::parse::ParseSess;
 use rustc_span::def_id::ModId;
 use rustc_span::edit_distance::find_best_match_for_name;
 use rustc_span::symbol::{Ident, Symbol, sym};
-use rustc_span::{BytePos, FileName, bug, span_bug};
+use rustc_span::{BytePos, bug, span_bug};
 use rustc_structures::CrateType;
 use smallvec::{SmallVec, smallvec};
 use tracing::{debug, info, instrument, trace};
@@ -209,13 +206,38 @@ pub(crate) enum UrlFragment {
     UserWritten(String),
 }
 
-#[derive(Clone, Debug, Hash, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub(crate) struct ResolutionInfo {
     item_id: DefId,
     module_id: ModId,
     dis: Option<Disambiguator>,
+    path: IntraDocPath,
+    extra_fragment: Option<String>,
+}
+
+impl ResolutionInfo {
+    fn to_key(&self) -> ResolutionKey {
+        ResolutionKey {
+            item_id: self.item_id,
+            dis: self.dis,
+            path_str: self.path.raw.clone(),
+            extra_fragment: self.extra_fragment.clone(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct ResolutionKey {
+    item_id: DefId,
+    dis: Option<Disambiguator>,
     path_str: Box<str>,
     extra_fragment: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+struct IntraDocPath {
+    raw: Box<str>,
+    parsed: Option<Path>,
 }
 
 #[derive(Debug, Clone)]
@@ -269,7 +291,7 @@ struct LinkCollector<'a, 'tcx> {
 pub(super) struct LinkCollection {
     /// Cache the resolved links so we can avoid resolving (and emitting errors for) the same link.
     /// The link will be `None` if it could not be resolved (i.e. the error was cached).
-    visited: FxHashMap<ResolutionInfo, Option<(Res, Option<UrlFragment>)>>,
+    visited: FxHashMap<ResolutionKey, Option<(Res, Option<UrlFragment>)>>,
     /// According to `rustc_resolve`, these links are ambiguous.
     ///
     /// However, we cannot link to an item that has been stripped from the documentation. If all
@@ -334,7 +356,7 @@ impl<'a, 'tcx> LinkCollector<'a, 'tcx> {
     #[instrument(level = "debug", skip(self), ret)]
     fn resolve<'path>(
         &self,
-        path_str: &'path str,
+        path: &'path IntraDocPath,
         ns: Namespace,
         disambiguator: Option<Disambiguator>,
         item_id: DefId,
@@ -342,18 +364,7 @@ impl<'a, 'tcx> LinkCollector<'a, 'tcx> {
     ) -> Result<Vec<(Res, Option<DefId>)>, UnresolvedPath<'path>> {
         let tcx = self.cx.tcx;
 
-        let path = match parse_intra_doc_path(&self.psess, path_str) {
-            Ok(path) => Some(path),
-            Err(msgs) => {
-                tcx.dcx().span_err(
-                    tcx.def_span(item_id),
-                    format!("failed to parse `{path_str}`: {}", msgs.join(", ")),
-                );
-                None
-            }
-        };
-
-        if let Some(res) = self.resolve_path(&path_str, ns, item_id, module_id) {
+        if let Some(res) = self.resolve_path(&path.raw, ns, item_id, module_id) {
             return Ok(match res {
                 Res::Def(
                     DefKind::AssocFn | DefKind::AssocConst | DefKind::AssocTy | DefKind::Variant,
@@ -368,13 +379,13 @@ impl<'a, 'tcx> LinkCollector<'a, 'tcx> {
                 item_id,
                 module_id,
                 partial_res: None,
-                unresolved: path_str.into(),
+                unresolved: path.raw.as_ref().into(),
             });
         }
 
-        if let Some(path) = path {
+        if let Some(p) = &path.parsed {
             let candidates =
-                self.resolve_type_relative_path(&path, ns, disambiguator, item_id, module_id);
+                self.resolve_type_relative_path(p, ns, disambiguator, item_id, module_id);
             if !candidates.is_empty() {
                 return Ok(candidates.into_iter().map(|(res, did)| (res, Some(did))).collect());
             }
@@ -382,18 +393,18 @@ impl<'a, 'tcx> LinkCollector<'a, 'tcx> {
 
         // Try to resolve a primitive's associated item.
         // NB: `path_root` could be empty when resolving in the root namespace (e.g. `::std`).
-        let (path_root, item_str) = match path_str.rsplit_once("::") {
+        let (path_root, item_str) = match path.raw.rsplit_once("::") {
             Some(res @ (_path_root, item_str)) if !item_str.is_empty() => res,
             _ => {
                 // If there's no `::`, or the `::` is at the end (e.g. `String::`) it's not an
                 // associated item. So we can be sure that `rustc_resolve` was accurate when it
                 // said it wasn't resolved.
-                debug!("`::` missing or at end, assuming {path_str} was not in scope");
+                debug!("`::` missing or at end, assuming {} was not in scope", path.raw);
                 return Err(UnresolvedPath {
                     item_id,
                     module_id,
                     partial_res: None,
-                    unresolved: path_str.into(),
+                    unresolved: path.raw.as_ref().into(),
                 });
             }
         };
@@ -959,8 +970,7 @@ impl DocVisitor<'_> for LinkCollector<'_, '_> {
 
 #[derive(Debug)]
 enum PreprocessingError {
-    /// User error: `[std#x#y]` is not valid
-    MultipleAnchors,
+    FailedParse(String),
     Disambiguator(MarkdownLinkRange, String),
     MalformedGenerics(MalformedGenerics, String),
 }
@@ -968,7 +978,17 @@ enum PreprocessingError {
 impl PreprocessingError {
     fn report(&self, cx: &DocContext<'_>, diag_info: DiagnosticInfo<'_>) {
         match self {
-            PreprocessingError::MultipleAnchors => report_multiple_anchors(cx, diag_info),
+            PreprocessingError::FailedParse(msg) => {
+                report_diagnostic(
+                    cx.tcx,
+                    BROKEN_INTRA_DOC_LINKS,
+                    format!("failed to parse intra-doc path"),
+                    &diag_info,
+                    |diag, _sp, _link_range| {
+                        diag.note(msg.clone());
+                    },
+                );
+            }
             PreprocessingError::Disambiguator(range, msg) => {
                 disambiguator_error(cx, diag_info, range.clone(), msg.clone())
             }
@@ -981,7 +1001,7 @@ impl PreprocessingError {
 
 #[derive(Debug, Clone)]
 struct PreprocessingInfo {
-    path_str: Box<str>,
+    path: IntraDocPath,
     disambiguator: Option<Disambiguator>,
     extra_fragment: Option<String>,
     link_text: Box<str>,
@@ -999,8 +1019,9 @@ pub(crate) struct PreprocessedMarkdownLink(
 /// - `Some(Ok(_))` if the link is valid
 ///
 /// `link_buffer` is needed for lifetime reasons; it will always be overwritten and the contents ignored.
-#[instrument(level = "debug", ret)]
+#[instrument(level = "debug", skip(psess), ret)]
 fn preprocess_link(
+    psess: &ParseSess,
     ori_link: &MarkdownLink,
     dox: &str,
 ) -> Option<Result<PreprocessingInfo, PreprocessingError>> {
@@ -1030,7 +1051,7 @@ fn preprocess_link(
     let (link, extra_fragment) =
         stripped.rsplit_once('#').map_or((stripped.as_str(), None), |(link, frag)| {
             // HACK: We want links like `r#async#` to be treated as the old-style `async`,
-            // not `async` with an empty fragment.
+            // not `async#` (with an empty fragment).
             if link.contains("#") && frag.is_empty() { (link, None) } else { (link, Some(frag)) }
         });
 
@@ -1114,17 +1135,32 @@ fn preprocess_link(
         return None;
     }
 
+    let path_parsed = match parse_intra_doc_path(psess, &*path_str) {
+        Ok(path) => Some(path),
+        Err(msgs) => {
+            if let Some(_res) = resolve_primitive(&*path_str, TypeNS) {
+                None
+            } else {
+                return Some(Err(PreprocessingError::FailedParse(msgs.join(", "))));
+            }
+        }
+    };
+    let path = IntraDocPath { raw: path_str, parsed: path_parsed };
+
     Some(Ok(PreprocessingInfo {
-        path_str,
+        path,
         disambiguator,
         extra_fragment: extra_fragment.map(|frag| frag.to_owned()),
         link_text: Box::<str>::from(link_text),
     }))
 }
 
-fn preprocessed_markdown_links(s: &str) -> MarkdownLinks<PreprocessedMarkdownLink> {
+fn preprocessed_markdown_links(
+    psess: &ParseSess,
+    s: &str,
+) -> MarkdownLinks<PreprocessedMarkdownLink> {
     markdown_links(s, |link| {
-        preprocess_link(&link, s).map(|pp_link| PreprocessedMarkdownLink(pp_link, link))
+        preprocess_link(psess, &link, s).map(|pp_link| PreprocessedMarkdownLink(pp_link, link))
     })
 }
 
@@ -1199,7 +1235,7 @@ impl LinkCollector<'_, '_> {
         }
 
         let mut try_insert_links_inner = |item_id, module_id, doc: &str| {
-            let markdown_links = preprocessed_markdown_links(doc);
+            let markdown_links = preprocessed_markdown_links(&self.psess, doc);
 
             for md_link in &markdown_links.links {
                 let link = self.resolve_link(
@@ -1337,7 +1373,7 @@ impl LinkCollector<'_, '_> {
             link_range: ori_link.range.clone(),
             link_kind: ori_link.kind,
         };
-        let PreprocessingInfo { path_str, disambiguator, extra_fragment, link_text } =
+        let PreprocessingInfo { path, disambiguator, extra_fragment, link_text } =
             pp_link.as_ref().map_err(|err| err.report(self.cx, diag_info.clone())).ok()?;
         let disambiguator = *disambiguator;
         // A missing Markdown definition might indicate a misspelled label.
@@ -1354,7 +1390,7 @@ impl LinkCollector<'_, '_> {
                 item_id,
                 module_id,
                 dis: disambiguator,
-                path_str: path_str.clone(),
+                path: path.clone(),
                 extra_fragment: extra_fragment.clone(),
             },
             diag_info.clone(), // this struct should really be Copy, but Range is not :(
@@ -1375,12 +1411,12 @@ impl LinkCollector<'_, '_> {
 
             self.links
                 .ambiguous
-                .entry((item.item_id, path_str.to_string()))
+                .entry((item.item_id, path.raw.to_string()))
                 .or_default()
                 .push(links);
             None
         } else if let Some((res, fragment)) = resolved.pop() {
-            self.compute_link(res, fragment, path_str, disambiguator, diag_info, link_text)
+            self.compute_link(res, fragment, &path.raw, disambiguator, diag_info, link_text)
         } else {
             None
         }
@@ -1675,29 +1711,30 @@ impl LinkCollector<'_, '_> {
 
     fn resolve_with_disambiguator_cached(
         &mut self,
-        key: ResolutionInfo,
+        info: ResolutionInfo,
         diag: DiagnosticInfo<'_>,
         // If errors are cached then they are only reported on first occurrence
         // which we want in some cases but not in others.
         cache_errors: bool,
         refdef_labels: Option<&[String]>,
     ) -> Option<Vec<(Res, Option<UrlFragment>)>> {
+        let key = info.to_key();
         if let Some(res) = self.links.visited.get(&key)
             && (res.is_some() || cache_errors)
         {
             return res.clone().map(|r| vec![r]);
         }
 
-        let mut candidates = self.resolve_with_disambiguator(&key, diag.clone(), refdef_labels);
+        let mut candidates = self.resolve_with_disambiguator(&info, diag.clone(), refdef_labels);
 
         // FIXME: it would be nice to check that the feature gate was enabled in the original crate, not just ignore it altogether.
         // However I'm not sure how to check that across crates.
         if let Some(candidate) = candidates.first()
             && candidate.0 == Res::Primitive(PrimitiveType::RawPointer)
-            && key.path_str.contains("::")
+            && info.path.raw.contains("::")
         // We only want to check this if this is an associated item.
         {
-            if key.item_id.is_local() && !self.cx.tcx.features().intra_doc_pointers() {
+            if info.item_id.is_local() && !self.cx.tcx.features().intra_doc_pointers() {
                 self.report_rawptr_assoc_feature_gate(diag.dox, &diag.link_range, diag.item);
                 return None;
             } else {
@@ -1710,14 +1747,14 @@ impl LinkCollector<'_, '_> {
         // won't emit an error. So at this point, we can just take the first candidate as it was
         // the first retrieved and use it to generate the link.
         if let [candidate, _candidate2, ..] = *candidates
-            && !ambiguity_error(self.cx, &diag, &key.path_str, &candidates, false)
+            && !ambiguity_error(self.cx, &diag, &info.path.raw, &candidates, false)
         {
             candidates = vec![candidate];
         }
 
         let mut out = Vec::with_capacity(candidates.len());
         for (res, def_id) in candidates {
-            let fragment = match (&key.extra_fragment, def_id) {
+            let fragment = match (&info.extra_fragment, def_id) {
                 (Some(_), Some(def_id)) => {
                     report_anchor_conflict(self.cx, diag, def_id);
                     return None;
@@ -1740,24 +1777,24 @@ impl LinkCollector<'_, '_> {
     #[instrument(level = "debug", skip(self), ret)]
     fn resolve_with_disambiguator(
         &mut self,
-        key: &ResolutionInfo,
+        info: &ResolutionInfo,
         diag: DiagnosticInfo<'_>,
         refdef_labels: Option<&[String]>,
     ) -> Vec<(Res, Option<DefId>)> {
-        let disambiguator = key.dis;
-        let path_str = &key.path_str;
-        let item_id = key.item_id;
-        let module_id = key.module_id;
+        let disambiguator = info.dis;
+        let path = &info.path;
+        let item_id = info.item_id;
+        let module_id = info.module_id;
 
         match disambiguator.map(Disambiguator::ns) {
             Some(expected_ns) => {
-                match self.resolve(path_str, expected_ns, disambiguator, item_id, module_id) {
+                match self.resolve(path, expected_ns, disambiguator, item_id, module_id) {
                     Ok(candidates) => candidates,
                     Err(err) => {
                         resolution_failure(
                             self,
                             diag,
-                            path_str,
+                            path,
                             disambiguator,
                             smallvec![ResolutionFailure::NotResolved(err)],
                             refdef_labels,
@@ -1769,7 +1806,7 @@ impl LinkCollector<'_, '_> {
             None => {
                 // Try everything!
                 let candidate = |ns| {
-                    self.resolve(path_str, ns, None, item_id, module_id)
+                    self.resolve(path, ns, None, item_id, module_id)
                         .map_err(ResolutionFailure::NotResolved)
                 };
 
@@ -1798,7 +1835,7 @@ impl LinkCollector<'_, '_> {
                     resolution_failure(
                         self,
                         diag,
-                        path_str,
+                        path,
                         disambiguator,
                         candidates.into_iter().filter_map(|res| res.err()).collect(),
                         refdef_labels,
@@ -2224,12 +2261,13 @@ fn suggest_path_name_typo(
 fn resolution_failure(
     collector: &LinkCollector<'_, '_>,
     diag_info: DiagnosticInfo<'_>,
-    path_str: &str,
+    path: &IntraDocPath,
     disambiguator: Option<Disambiguator>,
     kinds: SmallVec<[ResolutionFailure<'_>; 3]>,
     refdef_labels: Option<&[String]>,
 ) {
     let tcx = collector.cx.tcx;
+    let path_str = &path.raw;
     report_diagnostic(
         tcx,
         BROKEN_INTRA_DOC_LINKS,
@@ -2262,13 +2300,7 @@ fn resolution_failure(
                         .filter(|ns| *ns != expected_ns)
                         .find_map(|ns| {
                             collector
-                                .resolve(
-                                    path_str,
-                                    ns,
-                                    None,
-                                    unresolved.item_id,
-                                    unresolved.module_id,
-                                )
+                                .resolve(path, ns, None, unresolved.item_id, unresolved.module_id)
                                 .ok()
                                 .and_then(|candidates| candidates.first().copied())
                         })
@@ -2341,7 +2373,7 @@ fn resolution_failure(
                     let is_invalid_segment =
                         |segment: &str| segment.is_empty() || segment.contains(':');
 
-                    let mut name = path_str;
+                    let mut name = &*path.raw;
                     'outer: loop {
                         // FIXME(jynelson): this might conflict with my `Self` fix in #76467
                         let Some((start, end)) = name.rsplit_once("::") else {
@@ -2364,9 +2396,14 @@ fn resolution_failure(
                             break;
                         }
                         for ns in [TypeNS, ValueNS, MacroNS] {
-                            if let Ok(v_res) =
-                                collector.resolve(start, ns, None, item_id, module_id)
-                            {
+                            // FIXME: ideally `parsed`` would not always be None here
+                            if let Ok(v_res) = collector.resolve(
+                                &IntraDocPath { raw: start.into(), parsed: None },
+                                ns,
+                                None,
+                                item_id,
+                                module_id,
+                            ) {
                                 debug!("found partial_res={v_res:?}");
                                 if let Some(&res) = v_res.first() {
                                     *partial_res = Some(full_res(tcx, res));
@@ -2598,11 +2635,6 @@ fn resolution_failure(
             }
         },
     );
-}
-
-fn report_multiple_anchors(cx: &DocContext<'_>, diag_info: DiagnosticInfo<'_>) {
-    let msg = format!("`{}` contains multiple anchors", diag_info.ori_link);
-    anchor_failure(cx, diag_info, msg, 1)
 }
 
 fn report_anchor_conflict(cx: &DocContext<'_>, diag_info: DiagnosticInfo<'_>, def_id: DefId) {
