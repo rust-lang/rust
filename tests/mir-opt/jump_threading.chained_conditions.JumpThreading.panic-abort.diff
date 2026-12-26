@@ -43,9 +43,9 @@
           let mut _26: &str;
           scope 5 (inlined <String as PartialEq<str>>::eq) {
               scope 6 (inlined #[track_caller] <String as Index<RangeFull>>::index) {
-                  let _27: &str;
+                  let mut _27: &str;
                   scope 7 (inlined String::as_str) {
-                      let _28: &[u8];
+                      let mut _28: &[u8];
                       scope 8 (inlined Vec::<u8>::as_slice) {
                           let _29: *const [u8];
                           let mut _30: *const u8;
@@ -115,9 +115,9 @@
           let mut _46: &str;
           scope 31 (inlined <String as PartialEq<str>>::eq) {
               scope 32 (inlined #[track_caller] <String as Index<RangeFull>>::index) {
-                  let _47: &str;
+                  let mut _47: &str;
                   scope 33 (inlined String::as_str) {
-                      let _48: &[u8];
+                      let mut _48: &[u8];
                       scope 34 (inlined Vec::<u8>::as_slice) {
                           let _49: *const [u8];
                           let mut _50: *const u8;
@@ -221,9 +221,9 @@
           _10 = &(*_19);
           StorageAlloc(_7);
           StorageLive(_25);
+          _25 = copy (*_8);
           StorageLive(_26);
-          _25 = no_retag copy (*_8);
-          _26 = no_retag copy (*_10);
+          _26 = copy (*_10);
           StorageAlloc(_7);
           StorageLive(_27);
           StorageLive(_28);
@@ -287,9 +287,9 @@
           _16 = &(*_18);
           StorageAlloc(_13);
           StorageLive(_45);
+          _45 = copy (*_14);
           StorageLive(_46);
-          _45 = no_retag copy (*_14);
-          _46 = no_retag copy (*_16);
+          _46 = copy (*_16);
           StorageAlloc(_13);
           StorageLive(_47);
           StorageLive(_48);

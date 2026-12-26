@@ -10,14 +10,13 @@
       let mut _8: bool;
       let mut _9: bool;
       let mut _10: &bool;
-      let _11: &bool;
+      let mut _11: bool;
       let mut _12: bool;
       let mut _13: bool;
-      let mut _14: bool;
       scope 1 {
           debug c => _1;
           let mut _2: &bool;
-          let mut _15: &bool;
+          let mut _14: &bool;
           scope 2 {
               debug p => _2;
               let _5: bool;
@@ -34,8 +33,8 @@
       bb0: {
           StorageLive(_1);
           StorageLive(_2);
-          _15 = const borrow_in_loop::promoted[0];
-          _2 = &(*_15);
+          _14 = const borrow_in_loop::promoted[0];
+          _2 = &(*_14);
 -         StorageLive(_3);
           goto -> bb1;
       }
@@ -57,27 +56,24 @@
 -         StorageDead(_9);
 +         _1 = copy _5;
           StorageLive(_10);
-          StorageLive(_11);
-          _11 = &_1;
-          _10 = &(*_11);
+          _10 = &_1;
           _2 = move _10;
           StorageDead(_10);
-          StorageDead(_11);
-          StorageLive(_12);
+          StorageLive(_11);
+-         StorageLive(_12);
+-         _12 = copy _5;
 -         StorageLive(_13);
--         _13 = copy _5;
--         StorageLive(_14);
--         _14 = copy _7;
--         _12 = Ne(move _13, move _14);
-+         _12 = Ne(copy _5, copy _7);
-          switchInt(move _12) -> [0: bb3, otherwise: bb2];
+-         _13 = copy _7;
+-         _11 = Ne(move _12, move _13);
++         _11 = Ne(copy _5, copy _7);
+          switchInt(move _11) -> [0: bb3, otherwise: bb2];
       }
   
       bb2: {
--         StorageDead(_14);
 -         StorageDead(_13);
+-         StorageDead(_12);
           _0 = const ();
-          StorageDead(_12);
+          StorageDead(_11);
           StorageDead(_7);
           StorageDead(_5);
 -         StorageDead(_3);
@@ -87,10 +83,10 @@
       }
   
       bb3: {
--         StorageDead(_14);
 -         StorageDead(_13);
+-         StorageDead(_12);
 -         _4 = const ();
-          StorageDead(_12);
+          StorageDead(_11);
           StorageDead(_7);
           StorageDead(_5);
           goto -> bb1;

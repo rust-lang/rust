@@ -214,26 +214,9 @@ Thir {
             span: $DIR/const-array-slice-patterns.rs:11:22: 11:29 (#0),
         },
         Expr {
-            kind: Deref {
-                arg: e0,
-            },
-            ty: [u8; 4_usize],
-            temp_scope_id: 6,
-            span: $DIR/const-array-slice-patterns.rs:11:22: 11:29 (#0),
-        },
-        Expr {
-            kind: Borrow {
-                borrow_kind: Shared,
-                arg: e1,
-            },
-            ty: &'{erased} [u8; 4_usize],
-            temp_scope_id: 6,
-            span: $DIR/const-array-slice-patterns.rs:11:22: 11:29 (#0),
-        },
-        Expr {
             kind: PointerCoercion {
                 cast: Unsize,
-                source: e2,
+                source: e0,
                 is_from_as_cast: false,
             },
             ty: &'{erased} [u8],
@@ -244,7 +227,7 @@ Thir {
             kind: Scope {
                 region_scope: Node(6),
                 hir_id: HirId(DefId(0:5 ~ const_array_slice_patterns[8ec1]::SLICE).6),
-                value: e3,
+                value: e1,
             },
             ty: &'{erased} [u8],
             temp_scope_id: 6,
