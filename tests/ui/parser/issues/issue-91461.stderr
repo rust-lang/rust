@@ -1,14 +1,8 @@
-error: expected identifier, found reserved identifier `_`
-  --> $DIR/issue-91461.rs:2:7
+error: expected one of `!`, `)`, `,`, `.`, `::`, `?`, `{`, or an operator, found `:`
+  --> $DIR/issue-91461.rs:2:10
    |
 LL |     a(_:b:,)
-   |       ^ expected identifier, found reserved identifier
+   |          ^ expected one of 8 possible tokens
 
-error: expected one of `)`, `,`, `.`, `?`, or an operator, found `:`
-  --> $DIR/issue-91461.rs:2:8
-   |
-LL |     a(_:b:,)
-   |        ^ expected one of `)`, `,`, `.`, `?`, or an operator
-
-error: aborting due to 2 previous errors
+error: aborting due to 1 previous error
 
