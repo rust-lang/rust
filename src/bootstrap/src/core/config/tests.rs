@@ -63,6 +63,19 @@ fn download_ci_llvm() {
 }
 
 #[test]
+fn llvm_cache_key_reflects_build_config() {
+    let a = parse("[llvm]\nbuild-config = { A = \"1\" }");
+    let b = parse("[llvm]\nbuild-config = { A = \"2\" }");
+    assert_ne!(a.llvm_cache_key, b.llvm_cache_key);
+}
+
+#[test]
+fn llvm_bolt_ldflags_is_parsed() {
+    let config = parse("[llvm]\nbolt-ldflags = \"-Wl,-q\"");
+    assert_eq!(config.llvm_bolt_ldflags.as_deref(), Some("-Wl,-q"));
+}
+
+#[test]
 fn clap_verify() {
     Flags::command().debug_assert();
 }
