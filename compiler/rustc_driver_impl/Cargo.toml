@@ -68,4 +68,5 @@ rustc_randomized_layouts = [
     'rustc_index/rustc_randomized_layouts',
     'rustc_middle/rustc_randomized_layouts'
 ]
+sigmalloc = []
 # tidy-alphabetical-end

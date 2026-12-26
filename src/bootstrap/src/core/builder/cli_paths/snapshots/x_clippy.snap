@@ -98,3 +98,4 @@ expression: clippy
     - Set({compiler/rustc_type_ir_macros})
     - Set({compiler/rustc_unicode})
     - Set({compiler/rustc_windows_rc})
+    - Set({compiler/sigmalloc})
