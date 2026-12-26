@@ -23,8 +23,8 @@ use crate::consts::{IsInitOrFini, IsStatic, const_alloc_to_llvm};
 pub(crate) use crate::context::CodegenCx;
 use crate::context::{GenericCx, SCx};
 use crate::llvm::{
-    self, BasicBlock, ConstantInt, FALSE, FunctionSignature, TRUE, ToLlvmBool, Type, TypeKind,
-    Value, const_ptr_auth,
+    self, BasicBlock, FALSE, FunctionSignature, TRUE, ToLlvmBool, Type, TypeKind, Value,
+    const_ptr_auth,
 };
 
 pub(crate) fn maybe_sign_fn_ptr<'ll, 'tcx>(
@@ -385,19 +385,15 @@ impl<'ll, 'tcx> ConstCodegenMethods for CodegenCx<'ll, 'tcx> {
     }
 
     fn const_to_opt_uint(&self, v: Value<'ll>) -> Option<u64> {
-        try_as_const_integral(v).and_then(|v| unsafe {
-            let mut i = 0u64;
-            let success = llvm::LLVMRustConstIntGetZExtValue(v, &mut i);
-            success.then_some(i)
-        })
+        let mut i = 0u64;
+        let success = llvm::LLVMRustConstIntGetZExtValue(v, &mut i);
+        success.then_some(i)
     }
 
     fn const_to_opt_u128(&self, v: Value<'ll>, sign_ext: bool) -> Option<u128> {
-        try_as_const_integral(v).and_then(|v| unsafe {
-            let (mut lo, mut hi) = (0u64, 0u64);
-            let success = llvm::LLVMRustConstInt128Get(v, sign_ext, &mut hi, &mut lo);
-            success.then_some(hi_lo_to_u128(lo, hi))
-        })
+        let (mut lo, mut hi) = (0u64, 0u64);
+        let success = llvm::LLVMRustConstInt128Get(v, sign_ext, &mut hi, &mut lo);
+        success.then_some(u128::from(hi) << 64 | u128::from(lo))
     }
 
     fn scalar_to_backend_with_pac(
@@ -496,15 +492,6 @@ fn struct_in_context<'ll>(
 ) -> Value<'ll> {
     let len = c_uint::try_from(elts.len()).expect("LLVMConstStructInContext elements len overflow");
     unsafe { llvm::LLVMConstStructInContext(llcx, elts.as_ptr(), len, packed.to_llvm_bool()) }
-}
-
-#[inline]
-fn hi_lo_to_u128(lo: u64, hi: u64) -> u128 {
-    ((hi as u128) << 64) | (lo as u128)
-}
-
-fn try_as_const_integral<'ll>(v: Value<'ll>) -> Option<&'ll ConstantInt> {
-    unsafe { llvm::LLVMIsAConstantInt(v) }
 }
 
 pub(crate) fn get_dllimport<'tcx>(
