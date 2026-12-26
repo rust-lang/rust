@@ -13,6 +13,7 @@ trait Bar<T> {
 fn test_infer_version(x: &dyn Foo) {
     x.bar()
     //[next]~^ ERROR cannot move a value of type `dyn Foo`
+    //[next]~| ERROR cannot move a value of type `dyn Foo`
     //[next]~| ERROR cannot move out of `*x` which is behind a shared reference
 }
 
