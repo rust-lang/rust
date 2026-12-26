@@ -26,6 +26,7 @@
 #![feature(map_try_insert)]
 #![feature(min_specialization)]
 #![feature(negative_impls)]
+#![feature(unwrap_infallible)]
 #![feature(nonzero_internals)]
 #![feature(pattern_types)]
 #![feature(register_tool)]
