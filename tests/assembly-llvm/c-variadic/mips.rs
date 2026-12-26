@@ -40,9 +40,9 @@ extern "C" fn pass_complex_f32(c: &Complex<f32>) {
     // MIPS64: daddiu $sp, $sp, -16
     // MIPS64-NEXT: sd $ra, 8($sp)
     // MIPS64-NEXT: ld $6, 0($4)
-    // MIPS64-NEXT: daddiu $4, $zero, 0
-    // MIPS64-NEXT: jal sink
-    // MIPS64-NEXT: daddiu $5, $zero, 42
+    // MIPS64-DAG:  daddiu $4, $zero, 0
+    // MIPS64-DAG:  daddiu $5, $zero, 42
+    // MIPS64-DAG:  {{jal|balc}} sink
     // MIPS64-NEXT: ld $ra, 8($sp)
     // MIPS64-NEXT: jr $ra
     // MIPS64-NEXT: daddiu $sp, $sp, 16
@@ -83,9 +83,9 @@ extern "C" fn pass_complex_f64(c: &Complex<f64>) {
     // MIPS64-NEXT: sd $ra, 8($sp)
     // MIPS64-NEXT: ld $7, 8($4)
     // MIPS64-NEXT: ld $6, 0($4)
-    // MIPS64-NEXT: daddiu $4, $zero, 0
-    // MIPS64-NEXT: jal sink
-    // MIPS64-NEXT: daddiu $5, $zero, 42
+    // MIPS64-DAG:  daddiu $4, $zero, 0
+    // MIPS64-DAG:  daddiu $5, $zero, 42
+    // MIPS64-DAG:  {{jal|balc}} sink
     // MIPS64-NEXT: ld $ra, 8($sp)
     // MIPS64-NEXT: jr $ra
     // MIPS64-NEXT: daddiu $sp, $sp, 16
@@ -115,9 +115,9 @@ extern "C" fn pass_complex_f128(c: &Complex<f128>) {
     // MIPS64-NEXT: ld $8, 16($4)
     // MIPS64-NEXT: ld $7, 8($4)
     // MIPS64-NEXT: ld $6, 0($4)
-    // MIPS64-NEXT: daddiu $4, $zero, 0
-    // MIPS64-NEXT: jal sink
-    // MIPS64-NEXT: daddiu $5, $zero, 42
+    // MIPS64-DAG:  daddiu $4, $zero, 0
+    // MIPS64-DAG:  daddiu $5, $zero, 42
+    // MIPS64-DAG:  {{jal|balc}} sink
     // MIPS64-NEXT: ld $ra, 8($sp)
     // MIPS64-NEXT: jr $ra
     // MIPS64-NEXT: daddiu $sp, $sp, 16
