@@ -1,0 +1,37 @@
+- // MIR for `array_len` before GVN
++ // MIR for `array_len` after GVN
+  
+  fn array_len(_1: &[u8; N]) -> usize {
+      debug arr => _1;
+      let mut _0: usize;
+      let mut _2: &[u8];
+      let mut _3: &[u8; N];
+      let mut _4: usize;
+      let mut _5: bool;
+  
+      bb0: {
+          StorageLive(_2);
+          StorageLive(_3);
+          _3 = &(*_1);
+          _2 = move _3 as &[u8] (PointerCoercion(Unsize, Implicit));
+          StorageDead(_3);
+          StorageLive(_4);
+-         _4 = PtrMetadata(move _2);
++         _4 = const N;
+          StorageLive(_5);
+-         _5 = Le(copy _4, const <u8 as std::mem::SizedTypeProperties>::MAX_SLICE_LEN);
++         _5 = Le(const N, const 9223372036854775807_usize);
+          assume(move _5);
+          StorageDead(_5);
+-         _0 = no_retag move _4;
++         _0 = const N;
+          StorageDead(_4);
+          goto -> bb1;
+      }
+  
+      bb1: {
+          StorageDead(_2);
+          return;
+      }
+  }
+  
