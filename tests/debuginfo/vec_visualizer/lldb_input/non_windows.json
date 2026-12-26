@@ -13,13 +13,7 @@
     "summary": "lldb_lookup.SizeSummaryProvider",
     "children": {
      "type": "int",
-     "vals": [
-      -2147483648,
-      -1,
-      0,
-      1,
-      2147483647
-     ]
+     "vals": [-2147483648, -1, 0, 1, 2147483647]
     }
    },
    "vec_ref": {
@@ -30,42 +24,10 @@
     "children": {
      "type": "unsigned int *",
      "vals": [
-      {
-       "children": [
-        {
-         "name": "*[0]",
-         "type": "unsigned int",
-         "value": 0
-        }
-       ]
-      },
-      {
-       "children": [
-        {
-         "name": "*[1]",
-         "type": "unsigned int",
-         "value": 1
-        }
-       ]
-      },
-      {
-       "children": [
-        {
-         "name": "*[2]",
-         "type": "unsigned int",
-         "value": 2
-        }
-       ]
-      },
-      {
-       "children": [
-        {
-         "name": "*[3]",
-         "type": "unsigned int",
-         "value": 4294967295
-        }
-       ]
-      }
+      {"children": [{"name": "*[0]", "type": "unsigned int", "value": 0}]},
+      {"children": [{"name": "*[1]", "type": "unsigned int", "value": 1}]},
+      {"children": [{"name": "*[2]", "type": "unsigned int", "value": 2}]},
+      {"children": [{"name": "*[3]", "type": "unsigned int", "value": 4294967295}]}
      ]
     }
    },
@@ -77,48 +39,18 @@
     "children": {
      "type": "main::EndPad",
      "vals": [
-      {
-       "children": [
-        {
-         "name": "a",
-         "type": "unsigned int",
-         "value": 10
-        },
-        {
-         "name": "b",
-         "type": "unsigned char",
-         "value": 20
-        }
-       ]
-      },
-      {
-       "children": [
-        {
-         "name": "a",
-         "type": "unsigned int",
-         "value": 30
-        },
-        {
-         "name": "b",
-         "type": "unsigned char",
-         "value": 40
-        }
-       ]
-      },
-      {
-       "children": [
-        {
-         "name": "a",
-         "type": "unsigned int",
-         "value": 50
-        },
-        {
-         "name": "b",
-         "type": "unsigned char",
-         "value": 60
-        }
-       ]
-      }
+      {"children": [
+        {"name": "a", "type": "unsigned int", "value": 10},
+        {"name": "b", "type": "unsigned char", "value": 20}
+       ]},
+      {"children": [
+        {"name": "a", "type": "unsigned int", "value": 30},
+        {"name": "b", "type": "unsigned char", "value": 40}
+       ]},
+      {"children": [
+        {"name": "a", "type": "unsigned int", "value": 50},
+        {"name": "b", "type": "unsigned char", "value": 60}
+       ]}
      ]
     }
    },
@@ -130,48 +62,18 @@
     "children": {
      "type": "main::MidPad",
      "vals": [
-      {
-       "children": [
-        {
-         "name": "a",
-         "type": "unsigned char",
-         "value": 10
-        },
-        {
-         "name": "b",
-         "type": "unsigned int",
-         "value": 20
-        }
-       ]
-      },
-      {
-       "children": [
-        {
-         "name": "a",
-         "type": "unsigned char",
-         "value": 30
-        },
-        {
-         "name": "b",
-         "type": "unsigned int",
-         "value": 40
-        }
-       ]
-      },
-      {
-       "children": [
-        {
-         "name": "a",
-         "type": "unsigned char",
-         "value": 50
-        },
-        {
-         "name": "b",
-         "type": "unsigned int",
-         "value": 60
-        }
-       ]
-      }
+      {"children": [
+        {"name": "a", "type": "unsigned char", "value": 10},
+        {"name": "b", "type": "unsigned int", "value": 20}
+       ]},
+      {"children": [
+        {"name": "a", "type": "unsigned char", "value": 30},
+        {"name": "b", "type": "unsigned int", "value": 40}
+       ]},
+      {"children": [
+        {"name": "a", "type": "unsigned char", "value": 50},
+        {"name": "b", "type": "unsigned int", "value": 60}
+       ]}
      ]
     }
    },
@@ -183,34 +85,14 @@
     "children": {
      "type": "main::Point<double>",
      "vals": [
-      {
-       "children": [
-        {
-         "name": "x",
-         "type": "double",
-         "value": 0.0
-        },
-        {
-         "name": "y",
-         "type": "double",
-         "value": 1.1
-        }
-       ]
-      },
-      {
-       "children": [
-        {
-         "name": "x",
-         "type": "double",
-         "value": 2.2
-        },
-        {
-         "name": "y",
-         "type": "double",
-         "value": 3.3
-        }
-       ]
-      }
+      {"children": [
+        {"name": "x", "type": "double", "value": 0.0},
+        {"name": "y", "type": "double", "value": 1.1}
+       ]},
+      {"children": [
+        {"name": "x", "type": "double", "value": 2.2},
+        {"name": "y", "type": "double", "value": 3.3}
+       ]}
      ]
     }
    },
@@ -222,58 +104,26 @@
     "children": {
      "type": "main::Point<alloc::vec::Vec<int, alloc::alloc::Global> >",
      "vals": [
-      {
-       "children": [
-        {
-         "name": "x",
-         "type": "alloc::vec::Vec<int, alloc::alloc::Global>",
-         "children": {
+      {"children": [
+        {"name": "x", "type": "alloc::vec::Vec<int, alloc::alloc::Global>", "children": {
           "type": "int",
-          "vals": [
-           0,
-           0
-          ]
-         }
-        },
-        {
-         "name": "y",
-         "type": "alloc::vec::Vec<int, alloc::alloc::Global>",
-         "children": {
+          "vals": [0, 0]
+         }},
+        {"name": "y", "type": "alloc::vec::Vec<int, alloc::alloc::Global>", "children": {
           "type": "int",
-          "vals": [
-           1,
-           1
-          ]
-         }
-        }
-       ]
-      },
-      {
-       "children": [
-        {
-         "name": "x",
-         "type": "alloc::vec::Vec<int, alloc::alloc::Global>",
-         "children": {
+          "vals": [1, 1]
+         }}
+       ]},
+      {"children": [
+        {"name": "x", "type": "alloc::vec::Vec<int, alloc::alloc::Global>", "children": {
           "type": "int",
-          "vals": [
-           2,
-           2
-          ]
-         }
-        },
-        {
-         "name": "y",
-         "type": "alloc::vec::Vec<int, alloc::alloc::Global>",
-         "children": {
+          "vals": [2, 2]
+         }},
+        {"name": "y", "type": "alloc::vec::Vec<int, alloc::alloc::Global>", "children": {
           "type": "int",
-          "vals": [
-           3,
-           3
-          ]
-         }
-        }
-       ]
-      }
+          "vals": [3, 3]
+         }}
+       ]}
      ]
     }
    },
@@ -283,28 +133,7 @@
     "summary": "lldb_lookup.SizeSummaryProvider",
     "children": {
      "type": "int",
-     "vals": [
-      -2147483648,
-      -1,
-      0,
-      1,
-      2147483647
-     ]
-    }
-   },
-   "ref_mut_vec": {
-    "type": "alloc::vec::Vec<int, alloc::alloc::Global> *",
-    "synthetic": "lldb_lookup.StdVecSyntheticProvider",
-    "summary": "lldb_lookup.SizeSummaryProvider",
-    "children": {
-     "type": "int",
-     "vals": [
-      -2147483648,
-      -1,
-      0,
-      1,
-      2147483647
-     ]
+     "vals": [-2147483648, -1, 0, 1, 2147483647]
     }
    },
    "ptr_vec": {
@@ -313,13 +142,16 @@
     "summary": "lldb_lookup.SizeSummaryProvider",
     "children": {
      "type": "int",
-     "vals": [
-      -2147483648,
-      -1,
-      0,
-      1,
-      2147483647
-     ]
+     "vals": [-2147483648, -1, 0, 1, 2147483647]
+    }
+   },
+   "ref_mut_vec": {
+    "type": "alloc::vec::Vec<int, alloc::alloc::Global> *",
+    "synthetic": "lldb_lookup.StdVecSyntheticProvider",
+    "summary": "lldb_lookup.SizeSummaryProvider",
+    "children": {
+     "type": "int",
+     "vals": [-2147483648, -1, 0, 1, 2147483647]
     }
    },
    "ptr_mut_vec": {
@@ -328,13 +160,7 @@
     "summary": "lldb_lookup.SizeSummaryProvider",
     "children": {
      "type": "int",
-     "vals": [
-      -2147483648,
-      -1,
-      0,
-      1,
-      2147483647
-     ]
+     "vals": [-2147483648, -1, 0, 1, 2147483647]
     }
    },
    "some_vec": {
@@ -343,20 +169,10 @@
     "synthetic": "lldb_lookup.ClangEncodedEnumProvider",
     "summary": "lldb_lookup.ClangEncodedEnumSummaryProvider",
     "children": [
-     {
-      "name": "0",
-      "type": "alloc::vec::Vec<int, alloc::alloc::Global>",
-      "children": {
+     {"name": "0", "type": "alloc::vec::Vec<int, alloc::alloc::Global>", "children": {
        "type": "int",
-       "vals": [
-        -2147483648,
-        -1,
-        0,
-        1,
-        2147483647
-       ]
-      }
-     }
+       "vals": [-2147483648, -1, 0, 1, 2147483647]
+      }}
     ]
    },
    "some_empty_vec": {
@@ -364,532 +180,119 @@
     "pretty_print": "Some(size=0)",
     "synthetic": "lldb_lookup.ClangEncodedEnumProvider",
     "summary": "lldb_lookup.ClangEncodedEnumSummaryProvider",
-    "children": [
-     {
-      "name": "0",
-      "type": "alloc::vec::Vec<int, alloc::alloc::Global>"
-     }
-    ]
+    "children": [{"name": "0", "type": "alloc::vec::Vec<int, alloc::alloc::Global>"}]
    }
   }
  ],
  "types": {
-  "alloc::alloc::Global": {
-   "size": 0,
-   "type_class": 16384
-  },
-  "alloc::raw_vec::RawVec<int, alloc::alloc::Global>": {
-   "size": 16,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "inner",
-     "type": "alloc::raw_vec::RawVecInner<alloc::alloc::Global>",
-     "offset": 0
-    },
-    {
-     "name": "_marker",
-     "type": "core::marker::PhantomData<int>",
-     "offset": 16
-    }
-   ],
-   "generic_params": [
-    "int",
-    "alloc::alloc::Global"
-   ]
-  },
-  "alloc::raw_vec::RawVec<main::EndPad, alloc::alloc::Global>": {
-   "size": 16,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "inner",
-     "type": "alloc::raw_vec::RawVecInner<alloc::alloc::Global>",
-     "offset": 0
-    },
-    {
-     "name": "_marker",
-     "type": "core::marker::PhantomData<main::EndPad>",
-     "offset": 16
-    }
-   ],
-   "generic_params": [
-    "main::EndPad",
-    "alloc::alloc::Global"
-   ]
-  },
-  "alloc::raw_vec::RawVec<main::MidPad, alloc::alloc::Global>": {
-   "size": 16,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "inner",
-     "type": "alloc::raw_vec::RawVecInner<alloc::alloc::Global>",
-     "offset": 0
-    },
-    {
-     "name": "_marker",
-     "type": "core::marker::PhantomData<main::MidPad>",
-     "offset": 16
-    }
-   ],
-   "generic_params": [
-    "main::MidPad",
-    "alloc::alloc::Global"
-   ]
-  },
-  "alloc::raw_vec::RawVec<main::Point<alloc::vec::Vec<int, alloc::alloc::Global> >, alloc::alloc::Global>": {
-   "size": 16,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "inner",
-     "type": "alloc::raw_vec::RawVecInner<alloc::alloc::Global>",
-     "offset": 0
-    },
-    {
-     "name": "_marker",
-     "type": "core::marker::PhantomData<main::Point<alloc::vec::Vec<int, alloc::alloc::Global> > >",
-     "offset": 16
-    }
-   ],
-   "generic_params": [
-    "main::Point<alloc::vec::Vec<int, alloc::alloc::Global> >",
-    "alloc::alloc::Global"
-   ]
-  },
-  "alloc::raw_vec::RawVec<main::Point<double>, alloc::alloc::Global>": {
-   "size": 16,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "inner",
-     "type": "alloc::raw_vec::RawVecInner<alloc::alloc::Global>",
-     "offset": 0
-    },
-    {
-     "name": "_marker",
-     "type": "core::marker::PhantomData<main::Point<double> >",
-     "offset": 16
-    }
-   ],
-   "generic_params": [
-    "main::Point<double>",
-    "alloc::alloc::Global"
-   ]
-  },
-  "alloc::raw_vec::RawVec<unsigned int *, alloc::alloc::Global>": {
-   "size": 16,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "inner",
-     "type": "alloc::raw_vec::RawVecInner<alloc::alloc::Global>",
-     "offset": 0
-    },
-    {
-     "name": "_marker",
-     "type": "core::marker::PhantomData<unsigned int *>",
-     "offset": 16
-    }
-   ],
-   "generic_params": [
-    "unsigned int *",
-    "alloc::alloc::Global"
-   ]
-  },
-  "alloc::raw_vec::RawVecInner<alloc::alloc::Global>": {
-   "size": 16,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "ptr",
-     "type": "core::ptr::non_null::NonNull<unsigned char>",
-     "offset": 8
-    },
-    {
-     "name": "cap",
-     "type": "core::num::niche_types::UsizeNoHighBit",
-     "offset": 0
-    },
-    {
-     "name": "alloc",
-     "type": "alloc::alloc::Global",
-     "offset": 16
-    }
-   ],
-   "generic_params": [
-    "alloc::alloc::Global"
-   ]
-  },
-  "alloc::vec::Vec<int, alloc::alloc::Global>": {
-   "size": 24,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "buf",
-     "type": "alloc::raw_vec::RawVec<int, alloc::alloc::Global>",
-     "offset": 0
-    },
-    {
-     "name": "len",
-     "type": "unsigned long",
-     "offset": 16
-    }
-   ],
-   "generic_params": [
-    "int",
-    "alloc::alloc::Global"
-   ]
-  },
-  "alloc::vec::Vec<int, alloc::alloc::Global> *": {
-   "size": 8,
-   "type_class": 4096
-  },
-  "alloc::vec::Vec<main::EndPad, alloc::alloc::Global>": {
-   "size": 24,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "buf",
-     "type": "alloc::raw_vec::RawVec<main::EndPad, alloc::alloc::Global>",
-     "offset": 0
-    },
-    {
-     "name": "len",
-     "type": "unsigned long",
-     "offset": 16
-    }
-   ],
-   "generic_params": [
-    "main::EndPad",
-    "alloc::alloc::Global"
-   ]
-  },
-  "alloc::vec::Vec<main::MidPad, alloc::alloc::Global>": {
-   "size": 24,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "buf",
-     "type": "alloc::raw_vec::RawVec<main::MidPad, alloc::alloc::Global>",
-     "offset": 0
-    },
-    {
-     "name": "len",
-     "type": "unsigned long",
-     "offset": 16
-    }
-   ],
-   "generic_params": [
-    "main::MidPad",
-    "alloc::alloc::Global"
-   ]
-  },
-  "alloc::vec::Vec<main::Point<alloc::vec::Vec<int, alloc::alloc::Global> >, alloc::alloc::Global>": {
-   "size": 24,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "buf",
-     "type": "alloc::raw_vec::RawVec<main::Point<alloc::vec::Vec<int, alloc::alloc::Global> >, alloc::alloc::Global>",
-     "offset": 0
-    },
-    {
-     "name": "len",
-     "type": "unsigned long",
-     "offset": 16
-    }
-   ],
-   "generic_params": [
-    "main::Point<alloc::vec::Vec<int, alloc::alloc::Global> >",
-    "alloc::alloc::Global"
-   ]
-  },
-  "alloc::vec::Vec<main::Point<double>, alloc::alloc::Global>": {
-   "size": 24,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "buf",
-     "type": "alloc::raw_vec::RawVec<main::Point<double>, alloc::alloc::Global>",
-     "offset": 0
-    },
-    {
-     "name": "len",
-     "type": "unsigned long",
-     "offset": 16
-    }
-   ],
-   "generic_params": [
-    "main::Point<double>",
-    "alloc::alloc::Global"
-   ]
-  },
-  "alloc::vec::Vec<unsigned int *, alloc::alloc::Global>": {
-   "size": 24,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "buf",
-     "type": "alloc::raw_vec::RawVec<unsigned int *, alloc::alloc::Global>",
-     "offset": 0
-    },
-    {
-     "name": "len",
-     "type": "unsigned long",
-     "offset": 16
-    }
-   ],
-   "generic_params": [
-    "unsigned int *",
-    "alloc::alloc::Global"
-   ]
-  },
-  "core::marker::PhantomData<int>": {
-   "size": 0,
-   "type_class": 16384,
-   "generic_params": [
-    "int"
-   ]
-  },
-  "core::marker::PhantomData<main::EndPad>": {
-   "size": 0,
-   "type_class": 16384,
-   "generic_params": [
-    "main::EndPad"
-   ]
-  },
-  "core::marker::PhantomData<main::MidPad>": {
-   "size": 0,
-   "type_class": 16384,
-   "generic_params": [
-    "main::MidPad"
-   ]
-  },
-  "core::marker::PhantomData<main::Point<alloc::vec::Vec<int, alloc::alloc::Global> > >": {
-   "size": 0,
-   "type_class": 16384,
-   "generic_params": [
-    "main::Point<alloc::vec::Vec<int, alloc::alloc::Global> >"
-   ]
-  },
-  "core::marker::PhantomData<main::Point<double> >": {
-   "size": 0,
-   "type_class": 16384,
-   "generic_params": [
-    "main::Point<double>"
-   ]
-  },
-  "core::marker::PhantomData<unsigned int *>": {
-   "size": 0,
-   "type_class": 16384,
-   "generic_params": [
-    "unsigned int *"
-   ]
-  },
-  "core::num::niche_types::UsizeNoHighBit": {
-   "size": 8,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "__0",
-     "type": "unsigned long",
-     "offset": 0
-    }
-   ]
-  },
-  "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>": {
-   "size": 24,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "$variants$",
-     "type": "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>$Inner",
-     "offset": 0
-    }
-   ]
-  },
-  "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::None<alloc::vec::Vec<int, alloc::alloc::Global> >": {
-   "size": 24,
-   "type_class": 16384,
-   "generic_params": [
-    "alloc::vec::Vec<int, alloc::alloc::Global>"
-   ]
-  },
-  "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::Some<alloc::vec::Vec<int, alloc::alloc::Global> >": {
-   "size": 24,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "__0",
-     "type": "alloc::vec::Vec<int, alloc::alloc::Global>",
-     "offset": 0
-    }
-   ],
-   "generic_params": [
-    "alloc::vec::Vec<int, alloc::alloc::Global>"
-   ]
-  },
-  "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>$Inner": {
-   "size": 24,
-   "type_class": 65536,
-   "fields": [
-    {
-     "name": "$variant$4294967295",
-     "type": "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>$Inner::None$Variant",
-     "offset": 0
-    },
-    {
-     "name": "$variant$",
-     "type": "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>$Inner::Some$Variant",
-     "offset": 0
-    }
-   ]
-  },
-  "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>$Inner::None$Variant": {
-   "size": 16,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "$discr$",
-     "type": "unsigned long",
-     "offset": 0
-    },
-    {
-     "name": "value",
-     "type": "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::None<alloc::vec::Vec<int, alloc::alloc::Global> >",
-     "offset": 8
-    }
-   ]
-  },
-  "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>$Inner::Some$Variant": {
-   "size": 24,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "value",
-     "type": "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::Some<alloc::vec::Vec<int, alloc::alloc::Global> >",
-     "offset": 0
-    }
-   ]
-  },
-  "core::ptr::non_null::NonNull<unsigned char>": {
-   "size": 8,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "pointer",
-     "type": "unsigned char *",
-     "offset": 0
-    }
-   ],
-   "generic_params": [
-    "unsigned char"
-   ]
-  },
-  "double": {
-   "size": 8,
-   "type_class": 4,
-   "basic_type": 24
-  },
-  "int": {
-   "size": 4,
-   "type_class": 4,
-   "basic_type": 13
-  },
-  "main::EndPad": {
-   "size": 8,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "a",
-     "type": "unsigned int",
-     "offset": 0
-    },
-    {
-     "name": "b",
-     "type": "unsigned char",
-     "offset": 4
-    }
-   ]
-  },
-  "main::MidPad": {
-   "size": 8,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "a",
-     "type": "unsigned char",
-     "offset": 0
-    },
-    {
-     "name": "b",
-     "type": "unsigned int",
-     "offset": 4
-    }
-   ]
-  },
-  "main::Point<alloc::vec::Vec<int, alloc::alloc::Global> >": {
-   "size": 48,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "x",
-     "type": "alloc::vec::Vec<int, alloc::alloc::Global>",
-     "offset": 0
-    },
-    {
-     "name": "y",
-     "type": "alloc::vec::Vec<int, alloc::alloc::Global>",
-     "offset": 24
-    }
-   ],
-   "generic_params": [
-    "alloc::vec::Vec<int, alloc::alloc::Global>"
-   ]
-  },
-  "main::Point<double>": {
-   "size": 16,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "x",
-     "type": "double",
-     "offset": 0
-    },
-    {
-     "name": "y",
-     "type": "double",
-     "offset": 8
-    }
-   ],
-   "generic_params": [
-    "double"
-   ]
-  },
-  "unsigned char": {
-   "size": 1,
-   "type_class": 4,
-   "basic_type": 4
-  },
-  "unsigned char *": {
-   "size": 8,
-   "type_class": 4096
-  },
-  "unsigned int": {
-   "size": 4,
-   "type_class": 4,
-   "basic_type": 14
-  },
-  "unsigned int *": {
-   "size": 8,
-   "type_class": 4096
-  },
-  "unsigned long": {
-   "size": 8,
-   "type_class": 4,
-   "basic_type": 16
-  }
+  "alloc::alloc::Global": {"size": 0, "type_class": 16384},
+  "alloc::raw_vec::RawVec<int, alloc::alloc::Global>": {"size": 16, "type_class": 16384, "fields": [
+    {"offset": 0, "name": "inner", "type": "alloc::raw_vec::RawVecInner<alloc::alloc::Global>"},
+    {"offset": 16, "name": "_marker", "type": "core::marker::PhantomData<int>"}
+   ], "generic_params": ["int", "alloc::alloc::Global"]},
+  "alloc::raw_vec::RawVec<main::EndPad, alloc::alloc::Global>": {"size": 16, "type_class": 16384, "fields": [
+    {"offset": 0, "name": "inner", "type": "alloc::raw_vec::RawVecInner<alloc::alloc::Global>"},
+    {"offset": 16, "name": "_marker", "type": "core::marker::PhantomData<main::EndPad>"}
+   ], "generic_params": ["main::EndPad", "alloc::alloc::Global"]},
+  "alloc::raw_vec::RawVec<main::MidPad, alloc::alloc::Global>": {"size": 16, "type_class": 16384, "fields": [
+    {"offset": 0, "name": "inner", "type": "alloc::raw_vec::RawVecInner<alloc::alloc::Global>"},
+    {"offset": 16, "name": "_marker", "type": "core::marker::PhantomData<main::MidPad>"}
+   ], "generic_params": ["main::MidPad", "alloc::alloc::Global"]},
+  "alloc::raw_vec::RawVec<main::Point<alloc::vec::Vec<int, alloc::alloc::Global> >, alloc::alloc::Global>": {"size": 16, "type_class": 16384, "fields": [
+    {"offset": 0, "name": "inner", "type": "alloc::raw_vec::RawVecInner<alloc::alloc::Global>"},
+    {"offset": 16, "name": "_marker", "type": "core::marker::PhantomData<main::Point<alloc::vec::Vec<int, alloc::alloc::Global> > >"}
+   ], "generic_params": ["main::Point<alloc::vec::Vec<int, alloc::alloc::Global> >", "alloc::alloc::Global"]},
+  "alloc::raw_vec::RawVec<main::Point<double>, alloc::alloc::Global>": {"size": 16, "type_class": 16384, "fields": [
+    {"offset": 0, "name": "inner", "type": "alloc::raw_vec::RawVecInner<alloc::alloc::Global>"},
+    {"offset": 16, "name": "_marker", "type": "core::marker::PhantomData<main::Point<double> >"}
+   ], "generic_params": ["main::Point<double>", "alloc::alloc::Global"]},
+  "alloc::raw_vec::RawVec<unsigned int *, alloc::alloc::Global>": {"size": 16, "type_class": 16384, "fields": [
+    {"offset": 0, "name": "inner", "type": "alloc::raw_vec::RawVecInner<alloc::alloc::Global>"},
+    {"offset": 16, "name": "_marker", "type": "core::marker::PhantomData<unsigned int *>"}
+   ], "generic_params": ["unsigned int *", "alloc::alloc::Global"]},
+  "alloc::raw_vec::RawVecInner<alloc::alloc::Global>": {"size": 16, "type_class": 16384, "fields": [
+    {"offset": 8, "name": "ptr", "type": "core::ptr::non_null::NonNull<unsigned char>"},
+    {"offset": 0, "name": "cap", "type": "core::num::niche_types::UsizeNoHighBit"},
+    {"offset": 16, "name": "alloc", "type": "alloc::alloc::Global"}
+   ], "generic_params": ["alloc::alloc::Global"]},
+  "alloc::vec::Vec<int, alloc::alloc::Global>": {"size": 24, "type_class": 16384, "fields": [
+    {"offset": 0, "name": "buf", "type": "alloc::raw_vec::RawVec<int, alloc::alloc::Global>"},
+    {"offset": 16, "name": "len", "type": "usize"}
+   ], "generic_params": ["int", "alloc::alloc::Global"]},
+  "alloc::vec::Vec<int, alloc::alloc::Global> *": {"size": 8, "type_class": 4096},
+  "alloc::vec::Vec<main::EndPad, alloc::alloc::Global>": {"size": 24, "type_class": 16384, "fields": [
+    {"offset": 0, "name": "buf", "type": "alloc::raw_vec::RawVec<main::EndPad, alloc::alloc::Global>"},
+    {"offset": 16, "name": "len", "type": "usize"}
+   ], "generic_params": ["main::EndPad", "alloc::alloc::Global"]},
+  "alloc::vec::Vec<main::MidPad, alloc::alloc::Global>": {"size": 24, "type_class": 16384, "fields": [
+    {"offset": 0, "name": "buf", "type": "alloc::raw_vec::RawVec<main::MidPad, alloc::alloc::Global>"},
+    {"offset": 16, "name": "len", "type": "usize"}
+   ], "generic_params": ["main::MidPad", "alloc::alloc::Global"]},
+  "alloc::vec::Vec<main::Point<alloc::vec::Vec<int, alloc::alloc::Global> >, alloc::alloc::Global>": {"size": 24, "type_class": 16384, "fields": [
+    {"offset": 0, "name": "buf", "type": "alloc::raw_vec::RawVec<main::Point<alloc::vec::Vec<int, alloc::alloc::Global> >, alloc::alloc::Global>"},
+    {"offset": 16, "name": "len", "type": "usize"}
+   ], "generic_params": ["main::Point<alloc::vec::Vec<int, alloc::alloc::Global> >", "alloc::alloc::Global"]},
+  "alloc::vec::Vec<main::Point<double>, alloc::alloc::Global>": {"size": 24, "type_class": 16384, "fields": [
+    {"offset": 0, "name": "buf", "type": "alloc::raw_vec::RawVec<main::Point<double>, alloc::alloc::Global>"},
+    {"offset": 16, "name": "len", "type": "usize"}
+   ], "generic_params": ["main::Point<double>", "alloc::alloc::Global"]},
+  "alloc::vec::Vec<unsigned int *, alloc::alloc::Global>": {"size": 24, "type_class": 16384, "fields": [
+    {"offset": 0, "name": "buf", "type": "alloc::raw_vec::RawVec<unsigned int *, alloc::alloc::Global>"},
+    {"offset": 16, "name": "len", "type": "usize"}
+   ], "generic_params": ["unsigned int *", "alloc::alloc::Global"]},
+  "core::marker::PhantomData<int>": {"size": 0, "type_class": 16384, "generic_params": ["int"]},
+  "core::marker::PhantomData<main::EndPad>": {"size": 0, "type_class": 16384, "generic_params": ["main::EndPad"]},
+  "core::marker::PhantomData<main::MidPad>": {"size": 0, "type_class": 16384, "generic_params": ["main::MidPad"]},
+  "core::marker::PhantomData<main::Point<alloc::vec::Vec<int, alloc::alloc::Global> > >": {"size": 0, "type_class": 16384, "generic_params": ["main::Point<alloc::vec::Vec<int, alloc::alloc::Global> >"]},
+  "core::marker::PhantomData<main::Point<double> >": {"size": 0, "type_class": 16384, "generic_params": ["main::Point<double>"]},
+  "core::marker::PhantomData<unsigned int *>": {"size": 0, "type_class": 16384, "generic_params": ["unsigned int *"]},
+  "core::num::niche_types::UsizeNoHighBit": {"size": 8, "type_class": 16384, "fields": [
+    {"offset": 0, "name": "__0", "type": "usize"}
+   ]},
+  "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>": {"size": 24, "type_class": 16384, "fields": [
+    {"offset": 0, "name": "$variants$", "type": "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>$Inner"}
+   ]},
+  "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::None<alloc::vec::Vec<int, alloc::alloc::Global> >": {"size": 24, "type_class": 16384, "generic_params": ["alloc::vec::Vec<int, alloc::alloc::Global>"]},
+  "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::Some<alloc::vec::Vec<int, alloc::alloc::Global> >": {"size": 24, "type_class": 16384, "fields": [
+    {"offset": 0, "name": "__0", "type": "alloc::vec::Vec<int, alloc::alloc::Global>"}
+   ], "generic_params": ["alloc::vec::Vec<int, alloc::alloc::Global>"]},
+  "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>$Inner": {"size": 24, "type_class": 65536, "fields": [
+    {"offset": 0, "name": "$variant$4294967295", "type": "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>$Inner::None$Variant"},
+    {"offset": 0, "name": "$variant$", "type": "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>$Inner::Some$Variant"}
+   ]},
+  "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>$Inner::None$Variant": {"size": 16, "type_class": 16384, "fields": [
+    {"offset": 0, "name": "$discr$", "type": "unsigned long"},
+    {"offset": 8, "name": "value", "type": "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::None<alloc::vec::Vec<int, alloc::alloc::Global> >"}
+   ]},
+  "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>$Inner::Some$Variant": {"size": 24, "type_class": 16384, "fields": [
+    {"offset": 0, "name": "value", "type": "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::Some<alloc::vec::Vec<int, alloc::alloc::Global> >"}
+   ]},
+  "core::ptr::non_null::NonNull<unsigned char>": {"size": 8, "type_class": 16384, "fields": [
+    {"offset": 0, "name": "pointer", "type": "unsigned char *"}
+   ], "generic_params": ["unsigned char"]},
+  "double": {"size": 8, "type_class": 4, "basic_type": 24},
+  "int": {"size": 4, "type_class": 4, "basic_type": 13},
+  "main::EndPad": {"size": 8, "type_class": 16384, "fields": [
+    {"offset": 0, "name": "a", "type": "unsigned int"},
+    {"offset": 4, "name": "b", "type": "unsigned char"}
+   ]},
+  "main::MidPad": {"size": 8, "type_class": 16384, "fields": [
+    {"offset": 0, "name": "a", "type": "unsigned char"},
+    {"offset": 4, "name": "b", "type": "unsigned int"}
+   ]},
+  "main::Point<alloc::vec::Vec<int, alloc::alloc::Global> >": {"size": 48, "type_class": 16384, "fields": [
+    {"offset": 0, "name": "x", "type": "alloc::vec::Vec<int, alloc::alloc::Global>"},
+    {"offset": 24, "name": "y", "type": "alloc::vec::Vec<int, alloc::alloc::Global>"}
+   ], "generic_params": ["alloc::vec::Vec<int, alloc::alloc::Global>"]},
+  "main::Point<double>": {"size": 16, "type_class": 16384, "fields": [
+    {"offset": 0, "name": "x", "type": "double"},
+    {"offset": 8, "name": "y", "type": "double"}
+   ], "generic_params": ["double"]},
+  "unsigned char": {"size": 1, "type_class": 4, "basic_type": 4},
+  "unsigned char *": {"size": 8, "type_class": 4096},
+  "unsigned int": {"size": 4, "type_class": 4, "basic_type": 14},
+  "unsigned int *": {"size": 8, "type_class": 4096},
+  "unsigned long": {"size": 8, "type_class": 4, "basic_type": 16},
+  "usize": {"size": 8, "type_class": 32768, "basic_type": 16}
  }
 }
