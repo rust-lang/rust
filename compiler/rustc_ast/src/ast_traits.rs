@@ -8,8 +8,8 @@ use std::marker::PhantomData;
 use crate::tokenstream::{LazyTokenStream, WithTokens};
 use crate::{
     Arm, AssocItem, AttrItem, AttrKind, AttrVec, Attribute, Block, Crate, Expr, ExprField,
-    FieldDef, ForeignItem, GenericParam, Item, NodeId, Param, Pat, PatField, Path, Stmt, StmtKind,
-    Ty, Variant, Visibility, WherePredicate,
+    FieldDef, ForeignItem, GenericBound, GenericParam, Item, NodeId, Param, Pat, PatField, Path,
+    Stmt, StmtKind, Ty, Variant, Visibility, WherePredicate,
 };
 
 /// A trait for AST nodes having an ID.
@@ -103,6 +103,7 @@ impl_has_tokens_none!(
     ExprField,
     FieldDef,
     GenericParam,
+    GenericBound,
     Param,
     PatField,
     Variant,
@@ -252,6 +253,18 @@ impl_has_attrs!(
     WherePredicate,
 );
 impl_has_attrs_none!(Attribute, AttrItem, Block, Pat, Path, Ty, Visibility);
+
+impl HasAttrs for GenericBound {
+    const SUPPORTS_CUSTOM_INNER_ATTRS: bool = false;
+
+    fn attrs(&self) -> &[Attribute] {
+        &self.attrs
+    }
+
+    fn visit_attrs(&mut self, f: impl FnOnce(&mut AttrVec)) {
+        f(&mut self.attrs)
+    }
+}
 
 impl<T: HasAttrs> HasAttrs for WithTokens<T> {
     const SUPPORTS_CUSTOM_INNER_ATTRS: bool = T::SUPPORTS_CUSTOM_INNER_ATTRS;

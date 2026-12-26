@@ -2215,6 +2215,7 @@ symbols! {
         trace_macros,
         track_caller,
         trait_alias,
+        trait_bound_attributes,
         trait_ty,
         trait_upcasting,
         transmute,

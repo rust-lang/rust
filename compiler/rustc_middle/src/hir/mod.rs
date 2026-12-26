@@ -365,6 +365,7 @@ impl<'tcx> TyCtxt<'tcx> {
             | Node::NestedUseTree(_)
             | Node::Lifetime(_)
             | Node::GenericParam(_)
+            | Node::UseBound(_)
             | Node::Crate(_)
             | Node::Infer(_)
             | Node::WherePredicate(_)

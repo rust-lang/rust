@@ -402,19 +402,43 @@ impl TraitBoundModifiers {
 }
 
 #[derive(Clone, Encodable, Decodable, Debug, Walkable)]
-pub enum GenericBound {
+pub struct GenericBound {
+    pub kind: GenericBoundKind,
+    pub attrs: AttrVec,
+}
+
+impl GenericBound {
+    pub fn new_trait(tr: PolyTraitRef, attrs: AttrVec) -> Self {
+        Self { kind: GenericBoundKind::Trait(tr), attrs }
+    }
+
+    pub fn new_outlives(lt: Lifetime, attrs: AttrVec) -> Self {
+        Self { kind: GenericBoundKind::Outlives(lt), attrs }
+    }
+
+    pub fn new_use(args: ThinVec<PreciseCapturingArg>, sp: Span, attrs: AttrVec) -> Self {
+        Self { kind: GenericBoundKind::Use(args, sp), attrs }
+    }
+
+    pub fn span(&self) -> Span {
+        self.kind.span()
+    }
+}
+
+#[derive(Clone, Encodable, Decodable, Debug, Walkable)]
+pub enum GenericBoundKind {
     Trait(PolyTraitRef),
     Outlives(#[visitable(extra = LifetimeCtxt::Bound)] Lifetime),
     /// Precise capturing syntax: `impl Sized + use<'a>`
     Use(ThinVec<PreciseCapturingArg>, Span),
 }
 
-impl GenericBound {
+impl GenericBoundKind {
     pub fn span(&self) -> Span {
         match self {
-            GenericBound::Trait(t, ..) => t.span,
-            GenericBound::Outlives(l) => l.ident.span,
-            GenericBound::Use(_, span) => *span,
+            GenericBoundKind::Trait(t, ..) => t.span,
+            GenericBoundKind::Outlives(l) => l.ident.span,
+            GenericBoundKind::Use(_, span) => *span,
         }
     }
 }
@@ -1491,13 +1515,16 @@ impl Expr {
 
     pub fn to_bound(&self) -> Option<GenericBound> {
         match &self.kind {
-            ExprKind::Path(None, path) => Some(GenericBound::Trait(PolyTraitRef::new(
-                ThinVec::new(),
-                path.clone(),
-                TraitBoundModifiers::NONE,
-                self.span,
-                Parens::No,
-            ))),
+            ExprKind::Path(None, path) => Some(GenericBound::new_trait(
+                PolyTraitRef::new(
+                    ThinVec::new(),
+                    path.clone(),
+                    TraitBoundModifiers::NONE,
+                    self.span,
+                    Parens::No,
+                ),
+                AttrVec::new(), // FIXME: should this take attrs from self?...
+            )),
             _ => None,
         }
     }
@@ -4723,7 +4750,7 @@ mod size_asserts {
     static_assert_size!(ForeignItemKind, 16);
     static_assert_size!(GenericArg, 24);
     static_assert_size!(GenericArgs, 40);
-    static_assert_size!(GenericBound, 80);
+    static_assert_size!(GenericBoundKind, 80);
     static_assert_size!(GenericParam, 80);
     static_assert_size!(Generics, 40);
     static_assert_size!(Impl, 80);

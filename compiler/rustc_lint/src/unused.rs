@@ -1053,7 +1053,7 @@ impl EarlyLintPass for UnusedParens {
                 for i in 0..bounds.len() {
                     let is_last = i == bounds.len() - 1;
 
-                    if let ast::GenericBound::Trait(poly_trait_ref) = &bounds[i] {
+                    if let ast::GenericBoundKind::Trait(poly_trait_ref) = &bounds[i].kind {
                         let fn_with_explicit_ret_ty = if let [.., segment] =
                             &*poly_trait_ref.trait_ref.path.segments
                             && let Some(args) = segment.args.as_ref()

@@ -14,7 +14,7 @@ use rustc_ast::comments::{Comment, CommentStyle};
 use rustc_ast::tokenstream::{Spacing, TokenStream, TokenTree};
 use rustc_ast::{
     self as ast, AttrArgs, AttrKind, BindingMode, BlockCheckMode, ByRef, DelimArgs, GenericArg,
-    GenericBound, InlineAsmOperand, InlineAsmOptions, InlineAsmRegOrRegClass,
+    GenericBoundKind, InlineAsmOperand, InlineAsmOptions, InlineAsmRegOrRegClass,
     InlineAsmTemplatePiece, PatKind, RangeEnd, RangeSyntax, SelfKind, Term, attr, classify,
     token as tk,
 };
@@ -2113,12 +2113,14 @@ impl<'a> State<'a> {
                 self.word_space("+");
             }
 
-            match bound {
-                GenericBound::Trait(tref) => {
+            self.print_outer_attributes_inline(&bound.attrs);
+
+            match &bound.kind {
+                GenericBoundKind::Trait(tref) => {
                     self.print_poly_trait_ref(tref);
                 }
-                GenericBound::Outlives(lt) => self.print_lifetime(*lt),
-                GenericBound::Use(args, _) => {
+                GenericBoundKind::Outlives(lt) => self.print_lifetime(*lt),
+                GenericBoundKind::Use(args, _) => {
                     self.word("use");
                     self.word("<");
                     self.commasep(Inconsistent, args, |s, arg| match arg {
@@ -2141,8 +2143,11 @@ impl<'a> State<'a> {
             if i != 0 {
                 self.word(" + ");
             }
-            match bound {
-                ast::GenericBound::Outlives(lt) => self.print_lifetime(*lt),
+            match bound.kind {
+                ast::GenericBoundKind::Outlives(lt) => {
+                    self.print_outer_attributes_inline(&bound.attrs);
+                    self.print_lifetime(lt)
+                }
                 _ => {
                     panic!("expected a lifetime bound, found a trait bound")
                 }
