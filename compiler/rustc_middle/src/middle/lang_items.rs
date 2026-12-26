@@ -28,6 +28,11 @@ impl<'tcx> TyCtxt<'tcx> {
         self.lang_items().get(lang_item) == Some(def_id)
     }
 
+    // Gets the lang item for `def_id`, if it is one. Involves a hash map lookup.
+    //
+    // Note: if you need to take actions on a small number of fixed lang items (e.g.
+    // `LangItem::Sized` and `LangItem::MetaSized`), `LanguageItems::try_map_lang_item` is a faster
+    // alternative.
     pub fn as_lang_item(self, def_id: DefId) -> Option<LangItem> {
         self.lang_items().from_def_id(def_id)
     }
