@@ -703,7 +703,7 @@ struct MirUsedCollector<'a, 'tcx> {
 }
 
 impl<'a, 'tcx> MirUsedCollector<'a, 'tcx> {
-    /// This is not the typing env of body. The body is still generic and has its own param env
+    /// This is not the typing env of the body. The body is still generic and has its own param env
     /// while this one is empty so only use it with values that went through monomorphize.
     fn typing_env() -> ty::TypingEnv<'tcx> {
         ty::TypingEnv::fully_monomorphized()
