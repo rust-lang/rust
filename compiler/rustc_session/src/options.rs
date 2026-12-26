@@ -984,8 +984,7 @@ mod desc {
         components: `crto`, `libc`, `unwind`, `linker`, `sanitizers`, `mingw`";
     pub(crate) const parse_linker_features: &str =
         "a list of enabled (`+` prefix) and disabled (`-` prefix) features: `lld`";
-    pub(crate) const parse_polonius: &str =
-        "either no value or one of `legacy` (the default), `off`, or `next`";
+    pub(crate) const parse_polonius: &str = "one of `next` (the default), `legacy`, or `off`";
     pub(crate) const parse_annotate_moves: &str =
         "either a boolean (`yes`, `no`, `on`, `off`, etc.), or a size limit in bytes";
     pub(crate) const parse_stack_protector: &str = "one of (`none` (default), `strong`, or `all`)";
@@ -1084,7 +1083,7 @@ pub mod parse {
     /// Parses whether polonius is enabled, and if so, which version.
     pub(crate) fn parse_polonius(slot: &mut Polonius, v: Option<&str>) -> bool {
         match v {
-            Some("legacy") | None => {
+            Some("legacy") => {
                 *slot = Polonius::Legacy;
                 true
             }
@@ -2483,12 +2482,6 @@ options! {
     // - src/doc/rustc/src/codegen-options/index.md
 }
 
-const POLONIUS_HELP: &str = match Polonius::DEFAULT {
-    Polonius::Off => "enable polonius-based borrow-checker (default: no)",
-    Polonius::Next => "enable polonius-based borrow-checker (default: next)",
-    Polonius::Legacy => panic!("Polonius::Legacy is not a valid default value"),
-};
-
 options! {
     UnstableOptions, UnstableOptionsTargetModifiers, Z_OPTIONS, dbopts, "Z", "unstable",
 
@@ -2903,8 +2896,7 @@ options! {
         `vt-ptr-addr-discrimination - incorporate address discrimination in authenticated vtable pointers
         `vt-ptr-type-discrimination - incorporate type discrimination in authenticated vtable pointers
         Example: `-Zpointer-authentication=+calls,-init-fini`."),
-    polonius: Polonius = (Polonius::default(), parse_polonius, [TRACKED],
-        POLONIUS_HELP),
+    polonius: Polonius = (Polonius::default(), parse_polonius, [TRACKED], "set the polonius-based borrow-checker"),
     pre_link_arg: (/* redirected to pre_link_args */) = ((), parse_string_push, [UNTRACKED],
         "a single extra argument to prepend the linker invocation (can be used several times)"),
     pre_link_args: Vec<String> = (Vec::new(), parse_list, [UNTRACKED],

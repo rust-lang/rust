@@ -18,13 +18,3 @@ RUSTFLAGS_NOT_BOOTSTRAP="-Znext-solver=globally" ../x build library --stage 2
 RUSTFLAGS_NOT_BOOTSTRAP="-Znext-solver=globally" ../x test tests/ui \
     --compare-mode next-solver --stage 1 -- \
     --ignore-compare-mode-output="$SRC/src/tools/compiletest/next-solver-different-output.txt"
-
-# 2. For the polonius alpha, we run the UI tests under the polonius
-# compare-mode.
-#
-# Note that we keep the same rustflags to avoid needing to rebuild any stage 1
-# artifacts from the previous command. It also tests both features at the same
-# time.
-
-RUSTFLAGS_NOT_BOOTSTRAP="-Znext-solver=globally" ../x test tests/ui \
-    --compare-mode polonius --stage 1
