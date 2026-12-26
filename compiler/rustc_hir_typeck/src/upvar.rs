@@ -2119,32 +2119,26 @@ fn should_reborrow_from_env_of_parent_coroutine_closure<'tcx>(
 
 /// Truncate the capture so that the place being borrowed is in accordance with RFC 1240,
 /// which states that it's unsafe to take a reference into a struct marked `repr(packed)`.
+/// This only applies when the memory being referenced is directly part of the packed struct,
+/// not when they are separated by `Deref` projections.
+///
+/// Note: whenever you introduce a new `ByRef` capture, or remove a `Deref` projection
+/// from the capture path of an existing capture of this kind, you could create
+/// new unsafe references to packed fields. So make sure this function gets called
+/// *after* you do that, in order to address those references.
 #[must_use]
 fn restrict_repr_packed_field_ref_capture<'tcx>(
     mut place: Place<'tcx>,
     mut curr_borrow_kind: ty::UpvarCapture,
 ) -> (Place<'tcx>, ty::UpvarCapture) {
-    let pos = place.projections.iter().enumerate().position(|(i, p)| {
-        let ty = place.ty_before_projection(i);
+    // We only want repr packed restriction to be applied to reading references into a packed
+    // struct, and not when the data is being moved.
+    let ty::UpvarCapture::ByRef(_) = curr_borrow_kind else {
+        return (place, curr_borrow_kind);
+    };
 
-        // Return true for fields of packed structs.
-        match p.kind {
-            ProjectionKind::Field(..) => match ty.kind() {
-                ty::Adt(def, _) if def.repr().packed() => {
-                    // We stop here regardless of field alignment. Field alignment can change as
-                    // types change, including the types of private fields in other crates, and that
-                    // shouldn't affect how we compute our captures.
-                    true
-                }
-
-                _ => false,
-            },
-            _ => false,
-        }
-    });
-
-    if let Some(pos) = pos {
-        truncate_place_to_len_and_update_capture_kind(&mut place, &mut curr_borrow_kind, pos);
+    if let Some(i) = place.first_packed_field_following_last_deref() {
+        truncate_place_to_len_and_update_capture_kind(&mut place, &mut curr_borrow_kind, i);
     }
 
     (place, curr_borrow_kind)
@@ -2231,7 +2225,6 @@ impl<'a, 'tcx> euv::Delegate<'tcx> for InferBorrowKind<'a, 'tcx> {
 
         let (place, _) = restrict_capture_precision(place, dummy_capture_kind);
 
-        let (place, _) = restrict_repr_packed_field_ref_capture(place, dummy_capture_kind);
         self.fake_reads.push((place, cause, diag_expr_id));
     }
 
@@ -2282,15 +2275,10 @@ impl<'a, 'tcx> euv::Delegate<'tcx> for InferBorrowKind<'a, 'tcx> {
         assert_eq!(self.closure_def_id, upvar_id.closure_expr_id);
 
         // The region here will get discarded/ignored
-        let capture_kind = ty::UpvarCapture::ByRef(bk);
+        let mut capture_kind = ty::UpvarCapture::ByRef(bk);
 
         let span = self.fcx.tcx.hir_span(diag_expr_id);
         let place = self.fcx.normalize(span, Unnormalized::new_wip(place_with_id.place.clone()));
-
-        // We only want repr packed restriction to be applied to reading references into a packed
-        // struct, and not when the data is being moved. Therefore we call this method here instead
-        // of in `restrict_capture_precision`.
-        let (place, mut capture_kind) = restrict_repr_packed_field_ref_capture(place, capture_kind);
 
         // Raw pointers don't inherit mutability
         if place.deref_tys().any(Ty::is_raw_ptr) {
@@ -2342,6 +2330,9 @@ fn restrict_precision_for_drop_types<'a, 'tcx>(
 /// - No projections are applied to raw pointers, since these require unsafe blocks. We capture
 ///   them completely.
 /// - No projections are applied on top of Union ADTs, since these require unsafe blocks.
+///
+/// Also calls [`restrict_repr_packed_field_ref_capture()`] at the end; see that method's docs
+/// for some important info.
 #[must_use]
 fn restrict_precision_for_unsafe(
     mut place: Place<'_>,
@@ -2358,7 +2349,9 @@ fn restrict_precision_for_unsafe(
         }
     }
 
-    (place, curr_mode)
+    // We call this after all the other adjustments,
+    // because the raw pointer truncations could remove derefs.
+    restrict_repr_packed_field_ref_capture(place, curr_mode)
 }
 
 /// Truncate projections so that the following rules are obeyed by the captured `place`:
@@ -2366,14 +2359,15 @@ fn restrict_precision_for_unsafe(
 /// - No unsafe block is required to capture `place`.
 ///
 /// Returns the truncated place and updated capture mode.
+///
+/// Calls [`restrict_repr_packed_field_ref_capture()`] at the end; see that method's docs
+/// for some important info.
 #[instrument(ret, level = "debug")]
 #[must_use]
 fn restrict_capture_precision(
-    place: Place<'_>,
-    curr_mode: ty::UpvarCapture,
+    mut place: Place<'_>,
+    mut curr_mode: ty::UpvarCapture,
 ) -> (Place<'_>, ty::UpvarCapture) {
-    let (mut place, mut curr_mode) = restrict_precision_for_unsafe(place, curr_mode);
-
     if place.projections.is_empty() {
         // Nothing to do here
         return (place, curr_mode);
@@ -2389,7 +2383,9 @@ fn restrict_capture_precision(
         truncate_place_to_len_and_update_capture_kind(&mut place, &mut curr_mode, i)
     }
 
-    (place, curr_mode)
+    // calls `restrict_repr_packed_field_ref_capture()`;
+    // see that method's doc comment for important info
+    restrict_precision_for_unsafe(place, curr_mode)
 }
 
 /// Truncate deref of any reference.
@@ -2419,6 +2415,8 @@ fn adjust_for_use_closure(
 
     if let Some(idx) = first_deref {
         truncate_place_to_len_and_update_capture_kind(&mut place, &mut kind, idx);
+        // We removed a `Deref`, so we have to check this again
+        (place, _) = restrict_repr_packed_field_ref_capture(place, kind);
     }
 
     (place, ty::UpvarCapture::ByUse)
