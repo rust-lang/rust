@@ -7,11 +7,13 @@ LL |     field: <Foo<u8>>::Inherent,
 note: candidate #1 is defined in an impl for the type `Foo<<u8 as Identity>::Assoc>`
   --> $DIR/candidate-with-alias-2.rs:16:5
    |
+LL | impl Foo<<u8 as Identity>::Assoc> {
 LL |     type Inherent = u8;
    |     ^^^^^^^^^^^^^
 note: candidate #2 is defined in an impl for the type `Foo<<u16 as Identity>::Assoc>`
   --> $DIR/candidate-with-alias-2.rs:19:5
    |
+LL | impl Foo<<u16 as Identity>::Assoc> {
 LL |     type Inherent = u32;
    |     ^^^^^^^^^^^^^
 

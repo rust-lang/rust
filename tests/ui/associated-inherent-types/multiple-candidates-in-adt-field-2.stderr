@@ -7,11 +7,13 @@ LL |     field: <Foo<<u8 as Identity>::This>>::Inherent,
 note: candidate #1 is defined in an impl for the type `Foo<u8>`
   --> $DIR/multiple-candidates-in-adt-field-2.rs:9:5
    |
+LL | impl Foo<u8> {
 LL |     type Inherent = u16;
    |     ^^^^^^^^^^^^^
 note: candidate #2 is defined in an impl for the type `Foo<u16>`
   --> $DIR/multiple-candidates-in-adt-field-2.rs:12:5
    |
+LL | impl Foo<u16> {
 LL |     type Inherent = u32;
    |     ^^^^^^^^^^^^^
 
