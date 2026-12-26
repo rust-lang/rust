@@ -1,0 +1,48 @@
+error[E0608]: cannot index into a value of type `()`
+  --> $DIR/index-unit-from-in-place-method.rs:8:19
+   |
+LL |     let _ = sorted[0];
+   |                   ^^^
+   |
+note: method `sort` modifies its receiver in-place
+  --> $DIR/index-unit-from-in-place-method.rs:7:25
+   |
+LL |     let sorted = values.sort();
+   |                         ^^^^ this call modifies `values` in-place
+
+error[E0608]: cannot index into a value of type `()`
+  --> $DIR/index-unit-from-in-place-method.rs:10:26
+   |
+LL |     let _ = values.sort()[0];
+   |                          ^^^
+   |
+note: method `sort` modifies its receiver in-place
+  --> $DIR/index-unit-from-in-place-method.rs:10:20
+   |
+LL |     let _ = values.sort()[0];
+   |                    ^^^^ this call modifies `values` in-place
+
+error[E0608]: cannot index into a value of type `()`
+  --> $DIR/index-unit-from-in-place-method.rs:16:21
+   |
+LL |     let _ = assigned[0];
+   |                     ^^^
+
+error[E0369]: cannot add `{integer}` to `()`
+  --> $DIR/index-unit-from-in-place-method.rs:18:27
+   |
+LL |     let _ = values.sort() + 1;
+   |             ------------- ^ - {integer}
+   |             |
+   |             ()
+
+error[E0600]: cannot apply unary operator `-` to type `()`
+  --> $DIR/index-unit-from-in-place-method.rs:20:13
+   |
+LL |     let _ = -values.sort();
+   |             ^^^^^^^^^^^^^^ cannot apply unary operator `-`
+
+error: aborting due to 5 previous errors
+
+Some errors have detailed explanations: E0369, E0600, E0608.
+For more information about an error, try `rustc --explain E0369`.
