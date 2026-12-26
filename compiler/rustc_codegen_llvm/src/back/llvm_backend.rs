@@ -6,7 +6,7 @@ use std::cell::OnceCell;
 use std::ffi::CStr;
 use std::marker::PhantomData;
 use std::mem::ManuallyDrop;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::ptr;
 
 use rustc_ast::expand::allocator::AllocatorMethod;
@@ -17,8 +17,8 @@ use rustc_codegen_ssa::back::write::{
 };
 use rustc_codegen_ssa::traits::{CodegenBackend, ExtraBackendMethods, WriteBackendMethods};
 use rustc_codegen_ssa::{
-    CachedModuleCodegen, CompiledModule, CompiledModules, CrateInfo, ModuleCodegen, TargetConfig,
-    target_features,
+    CachedModuleCodegen, CompiledModule, CompiledModules, CrateInfo, ModuleCodegen, SymbolExport,
+    TargetConfig, target_features,
 };
 use rustc_data_structures::profiling::SelfProfilerRef;
 use rustc_errors::{DiagCtxt, DiagCtxtHandle};
@@ -304,6 +304,7 @@ impl CodegenBackend for LlvmCodegenBackend {
             replaced_rustc_intrinsics: replaced_intrinsics,
             fallback_rustc_intrinsics: fallback_intrinsics,
             thin_lto_supported: true,
+            bpf_link_supported: llvm_util::get_version() >= (24, 0, 0),
         };
 
         (init, config)
@@ -503,8 +504,18 @@ impl CodegenBackend for LlvmCodegenBackend {
             crate_info,
             metadata,
             outputs,
-            self.name(),
+            self,
         );
+    }
+
+    fn link_bpf_bitcode(
+        &self,
+        sess: &Session,
+        inputs: &[(String, Vec<u8>)],
+        exports: &[SymbolExport],
+        output: &Path,
+    ) {
+        back::write::link_bpf_bitcode(sess, inputs, exports, output)
     }
 }
 

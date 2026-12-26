@@ -4,6 +4,7 @@ use rustc_session::EarlySession;
 
 pub mod apple;
 pub mod archive;
+pub(crate) mod bpf;
 pub(crate) mod command;
 pub mod link;
 pub(crate) mod linker;

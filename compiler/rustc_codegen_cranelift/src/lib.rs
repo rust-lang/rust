@@ -161,6 +161,7 @@ impl CodegenBackend for CraneliftCodegenBackend {
             replaced_rustc_intrinsics: vec![sym::fma],
             fallback_rustc_intrinsics: vec![sym::type_id_eq],
             thin_lto_supported: false,
+            bpf_link_supported: false,
         };
 
         // FIXME return the actually used target features. this is necessary for #[cfg(target_feature)]
