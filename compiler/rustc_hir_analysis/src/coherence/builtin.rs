@@ -16,6 +16,7 @@ use rustc_middle::ty::print::PrintTraitRefExt as _;
 use rustc_middle::ty::{
     self, Ty, TyCtxt, TypeVisitableExt, TypingMode, Unnormalized, suggest_constraining_type_params,
 };
+use rustc_session::diagnostics::feature_err;
 use rustc_span::{DUMMY_SP, Ident, Span, Symbol, sym};
 use rustc_trait_selection::error_reporting::InferCtxtErrorExt;
 use rustc_trait_selection::traits::misc::{
@@ -240,6 +241,16 @@ fn visit_implementation_of_const_param_ty(checker: &Checker<'_>) -> Result<(), E
         Err(ConstParamTyImplementationError::UnsizedConstParamsFeatureRequired) => {
             let span = tcx.hir_expect_item(impl_did).expect_impl().self_ty.span;
             Err(tcx.dcx().emit_err(diagnostics::ConstParamTyImplOnUnsized { span }))
+        }
+        Err(ConstParamTyImplementationError::TypeInfoFeatureRequired) => {
+            let span = tcx.hir_expect_item(impl_did).expect_impl().self_ty.span;
+            Err(feature_err(
+                &tcx.sess,
+                sym::type_info,
+                span,
+                "implementing `ConstParamTy` for `TypeId` requires the `type_info` feature",
+            )
+            .emit_err())
         }
     }
 }

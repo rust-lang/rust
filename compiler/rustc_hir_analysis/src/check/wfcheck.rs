@@ -831,6 +831,12 @@ fn check_param_wf(tcx: TyCtxt<'_>, param: &ty::GenericParamDef) -> Result<(), Er
                 };
                 let mut diag = match ty.kind() {
                     ty::Bool | ty::Char | ty::Int(_) | ty::Uint(_) | ty::Error(_) => return Ok(()),
+                    ty::Adt(adt, _)
+                        if tcx.features().type_info()
+                            && tcx.is_lang_item(adt.did(), LangItem::TypeId) =>
+                    {
+                        return Ok(());
+                    }
                     ty::FnPtr(..) => tcx.dcx().struct_span_err(
                         span(),
                         "using function pointers as const generic parameters is forbidden",
@@ -878,6 +884,10 @@ fn check_param_wf(tcx: TyCtxt<'_>, param: &ty::GenericParamDef) -> Result<(), Er
                             ),
                         ])
                     }
+                    Err(ConstParamTyImplementationError::TypeInfoFeatureRequired) => Some(vec![(
+                        " `TypeId` as a const generic parameter".into(),
+                        sym::type_info,
+                    )]),
                     // May be able to implement `ConstParamTy`. Only emit the feature help
                     // if the type is local, since the user may be able to fix the local type.
                     Err(ConstParamTyImplementationError::InfrigingFields(..)) => {

@@ -214,6 +214,9 @@ fn encode_const_value<'tcx>(
         // User-defined types
         // Struct and enum values are encoded as their field values as literal arguments, preceded
         // by V<variant-index> for enum values.
+        ty::Adt(..) if let Some(inner_ty) = cv.try_to_type_id() => {
+            let _ = write!(s, "{}", tcx.type_id_hash(inner_ty).as_u128());
+        }
         ty::Adt(adt_def, ..) => {
             let contents = cv.destructure_adt_const();
             if adt_def.is_enum() {
