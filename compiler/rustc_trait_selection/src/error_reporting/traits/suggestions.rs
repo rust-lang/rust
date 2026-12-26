@@ -2108,6 +2108,37 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
         }
     }
 
+    pub(super) fn point_at_binop_rhs(
+        &self,
+        err: &mut Diag<'_>,
+        obligation: &PredicateObligation<'tcx>,
+    ) {
+        if let ObligationCauseCode::BinOp { lhs_hir_id, rhs_hir_id, .. } = obligation.cause.code()
+            && let Some(typeck) = &self.typeck_results
+            && let hir::Node::Expr(rhs) = self.tcx.hir_node(*rhs_hir_id)
+            && let hir::Node::Expr(lhs) = self.tcx.hir_node(*lhs_hir_id)
+            && let Some(rhs_ty) = typeck.expr_ty_adjusted_opt(rhs)
+            && let Some(lhs_ty) = typeck.expr_ty_adjusted_opt(lhs)
+        {
+            let rhs_ty = self.deeply_resolve_ignoring_regions(rhs_ty).peel_refs();
+            let lhs_ty = self.deeply_resolve_ignoring_regions(lhs_ty).peel_refs();
+            self.note_expression_origin_context(
+                err,
+                *rhs_hir_id,
+                Some(obligation.param_env),
+                rhs_ty,
+                lhs_ty,
+            );
+            self.note_expression_origin_context(
+                err,
+                *lhs_hir_id,
+                Some(obligation.param_env),
+                rhs_ty,
+                lhs_ty,
+            );
+        }
+    }
+
     // Suggest borrowing the type
     pub(super) fn suggest_borrowing_for_object_cast(
         &self,

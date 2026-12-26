@@ -51,6 +51,7 @@ help: the following other types implement trait `Add<Rhs>`
 error[E0277]: cannot add `{integer}` to `f64`
   --> $DIR/not-suggest-float-literal.rs:11:7
    |
+LL |     let y = 3;
 LL |     x + y
    |       ^ no implementation for `f64 + {integer}`
    |
@@ -126,6 +127,7 @@ help: the following other types implement trait `Sub<Rhs>`
 error[E0277]: cannot subtract `{integer}` from `f64`
   --> $DIR/not-suggest-float-literal.rs:24:7
    |
+LL |     let y = 3;
 LL |     x - y
    |       ^ no implementation for `f64 - {integer}`
    |
@@ -201,6 +203,7 @@ help: the following other types implement trait `Mul<Rhs>`
 error[E0277]: cannot multiply `f64` by `{integer}`
   --> $DIR/not-suggest-float-literal.rs:37:7
    |
+LL |     let y = 3;
 LL |     x * y
    |       ^ no implementation for `f64 * {integer}`
    |
@@ -265,6 +268,7 @@ help: the following other types implement trait `Div<Rhs>`
 error[E0277]: cannot divide `f64` by `{integer}`
   --> $DIR/not-suggest-float-literal.rs:50:7
    |
+LL |     let y = 3;
 LL |     x / y
    |       ^ no implementation for `f64 / {integer}`
    |

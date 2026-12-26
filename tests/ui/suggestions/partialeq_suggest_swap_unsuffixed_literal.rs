@@ -36,7 +36,15 @@ impl PartialEq<f32> for Fl {
 
 fn main() {
     let v = vec![1, 2, 3];
+
+
+
+
     let a = [1, 2, 3];
+
+
+
+
     let _ = a == v; //~ ERROR can't compare `[{integer}; 3]` with `Vec<{integer}>` [E0277]
     let _ = a != v; //~ ERROR can't compare `[{integer}; 3]` with `Vec<{integer}>` [E0277]
     assert_eq!(a, v); //~ ERROR can't compare `[{integer}; 3]` with `Vec<{integer}>` [E0277]

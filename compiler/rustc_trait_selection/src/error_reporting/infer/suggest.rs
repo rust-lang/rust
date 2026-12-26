@@ -12,7 +12,7 @@ use rustc_middle::traits::{MatchExpressionArmCause, ObligationCause, ObligationC
 use rustc_middle::ty::error::TypeError;
 use rustc_middle::ty::print::with_no_trimmed_paths;
 use rustc_middle::ty::{
-    self as ty, GenericArgKind, IsSuggestable, Ty, TypeVisitableExt, Unnormalized,
+    self as ty, GenericArgKind, IsSuggestable, ParamEnv, Ty, TypeVisitableExt, Unnormalized,
 };
 use rustc_span::{Span, sym};
 use tracing::debug;
@@ -24,6 +24,7 @@ use crate::diagnostics::{
 };
 use crate::error_reporting::TypeErrCtxt;
 use crate::error_reporting::infer::hir::Path;
+use crate::infer::InferCtxtExt;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 enum StatementAsExpression {
@@ -365,6 +366,88 @@ impl<'tcx> TypeErrCtxt<'_, 'tcx> {
                     return;
                 };
                 diag.subdiagnostic(suggestion);
+            }
+        }
+    }
+
+    pub(crate) fn note_expression_origin_context(
+        &self,
+        err: &mut Diag<'_>,
+        hir_id: hir::HirId,
+        param_env: Option<ParamEnv<'tcx>>,
+        expected_ty: Ty<'tcx>,
+        found_ty: Ty<'tcx>,
+    ) {
+        if let hir::Node::Expr(expr) = self.tcx.hir_node(hir_id)
+            && let hir::ExprKind::Path(hir::QPath::Resolved(None, path)) = expr.kind
+            && let hir::def::Res::Local(binding) = path.res
+            && let hir::Node::Pat(pat) = self.tcx.hir_node(binding)
+            && let hir::PatKind::Binding(..) = pat.kind
+            && let hir::Node::LetStmt(stmt) = self.tcx.parent_hir_node(binding)
+        {
+            err.span_context(pat.span);
+            if let Some(ty) = stmt.ty {
+                err.span_context(ty.span);
+            }
+            if let Some(init) = stmt.init {
+                match init.kind {
+                    hir::ExprKind::Block(block, _) if let Some(expr) = block.expr => {
+                        // Pointing at the tail expression in `let binding = { stmt; expr };`.
+                        err.span_context(expr.span);
+                        if let hir::ExprKind::Path(hir::QPath::Resolved(None, _)) = expr.kind {
+                            // We have `let x = 1; let y = { x }; match y { .. }`, so we follow
+                            // through `y` to `x`.
+                            self.note_expression_origin_context(
+                                err,
+                                expr.hir_id,
+                                param_env,
+                                expected_ty,
+                                found_ty,
+                            );
+                        }
+                    }
+                    hir::ExprKind::Block(block, _)
+                        if let [.., last] = &block.stmts[..]
+                            && let hir::StmtKind::Semi(expr) = last.kind =>
+                    {
+                        if let Some(ty) = self
+                            .typeck_results
+                            .as_ref()
+                            .and_then(|typeck_results| typeck_results.expr_ty_opt(expr))
+                            && let Some(param_env) = param_env
+                            && self.infcx.can_eq(param_env, ty, found_ty)
+                            && expected_ty == self.tcx.types.unit
+                        {
+                            err.span_suggestion_label(
+                                last.span.with_lo(expr.span.hi()),
+                                "remove this semicolon",
+                                "",
+                                Applicability::MachineApplicable,
+                            );
+                        } else {
+                            // This is a fallback. It is not as useful as the suggestion above, as
+                            // the type of this last statement isn't going to satisfy the need, but
+                            // a block without an expression is still very likely wrong, so we point
+                            // at it regardless.
+                            err.span_label(
+                                last.span,
+                                "`()` because this is a statement and not a tail expression",
+                            );
+                        }
+                    }
+                    hir::ExprKind::Path(hir::QPath::Resolved(None, _)) => {
+                        // We have `let x = 1; let y = x; match y { .. }`, so we follow through `y`
+                        // to `x`.
+                        self.note_expression_origin_context(
+                            err,
+                            init.hir_id,
+                            param_env,
+                            expected_ty,
+                            found_ty,
+                        );
+                    }
+                    _ => {}
+                }
             }
         }
     }

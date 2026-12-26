@@ -1,0 +1,60 @@
+error[E0308]: mismatched types
+  --> $DIR/assignment-to-binding-of-tailless-block.rs:40:12
+   |
+LL |     let v = {
+...
+LL |         2;
+   |          - help: remove this semicolon
+...
+LL |     let x = {
+...
+LL |         v
+...
+LL |     let y = x;
+...
+LL |     if let 42 = y {}
+   |            ^^   - this expression has type `()`
+   |            |
+   |            expected `()`, found integer
+
+error[E0277]: can't compare `{integer}` with `()`
+  --> $DIR/assignment-to-binding-of-tailless-block.rs:48:16
+   |
+LL |     let v = {
+...
+LL |         2;
+   |          - help: remove this semicolon
+...
+LL |     let x = {
+...
+LL |         v
+...
+LL |     let y = x;
+...
+LL |     assert!(42 == y);
+   |                ^^ no implementation for `{integer} == ()`
+   |
+   = help: the trait `PartialEq<()>` is not implemented for `{integer}`
+   = help: the following other types implement trait `PartialEq<Rhs>`:
+             f128
+             f16
+             f32
+             f64
+             i128
+             i16
+             i32
+             i64
+           and 8 others
+
+error[E0308]: mismatched types
+  --> $DIR/assignment-to-binding-of-tailless-block.rs:49:18
+   |
+LL |     assert!(y == 42);
+   |             -    ^^ expected `()`, found integer
+   |             |
+   |             expected because this is `()`
+
+error: aborting due to 3 previous errors
+
+Some errors have detailed explanations: E0277, E0308.
+For more information about an error, try `rustc --explain E0277`.

@@ -1,6 +1,7 @@
 error[E0308]: mismatched types
   --> $DIR/suggest-call-on-pat-mismatch.rs:7:12
    |
+LL |     let var = E::One;
 LL |     if let E::One(var1, var2) = var {
    |            ^^^^^^^^^^^^^^^^^^   --- this expression has type `fn(i32, i32) -> E {E::One}`
    |            |

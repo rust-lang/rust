@@ -1,6 +1,10 @@
 error[E0277]: can't compare `[{integer}; 3]` with `Vec<{integer}>`
-  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:40:15
+  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:48:15
    |
+LL |     let v = vec![1, 2, 3];
+...
+LL |     let a = [1, 2, 3];
+...
 LL |     let _ = a == v;
    |               ^^ no implementation for `[{integer}; 3] == Vec<{integer}>`
    |
@@ -17,8 +21,12 @@ LL +     let _ = v == a;
    |
 
 error[E0277]: can't compare `[{integer}; 3]` with `Vec<{integer}>`
-  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:41:15
+  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:49:15
    |
+LL |     let v = vec![1, 2, 3];
+...
+LL |     let a = [1, 2, 3];
+...
 LL |     let _ = a != v;
    |               ^^ no implementation for `[{integer}; 3] == Vec<{integer}>`
    |
@@ -35,7 +43,7 @@ LL +     let _ = v != a;
    |
 
 error[E0277]: can't compare `[{integer}; 3]` with `Vec<{integer}>`
-  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:42:5
+  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:50:5
    |
 LL |     assert_eq!(a, v);
    |     ^^^^^^^^^^^^^^^^ no implementation for `[{integer}; 3] == Vec<{integer}>`
@@ -54,7 +62,7 @@ LL |     assert_eq!(a, v);
    = note: `Vec<{integer}>` implements `PartialEq<[{integer}; 3]>`
 
 error[E0277]: can't compare `{integer}` with `T`
-  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:43:15
+  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:51:15
    |
 LL |     let _ = 4 == T(4);
    |               ^^ no implementation for `{integer} == T`
@@ -78,7 +86,7 @@ LL +     let _ = T(4) == 4;
    |
 
 error[E0308]: mismatched types
-  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:44:24
+  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:52:24
    |
 LL |     let _ = Some(1) == W(1);
    |             -------    ^^^^ expected `Option<{integer}>`, found `W<{integer}>`
@@ -95,7 +103,7 @@ LL +     let _ = W(1) == Some(1);
    |
 
 error[E0277]: can't compare `{integer}` with `U`
-  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:47:15
+  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:55:15
    |
 LL |     let _ = 4 == U(4);
    |               ^^ no implementation for `{integer} == U`
@@ -119,7 +127,7 @@ LL +     let _ = U(4) == 4;
    |
 
 error[E0277]: can't compare `{float}` with `Fl`
-  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:48:17
+  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:56:17
    |
 LL |     let _ = 1.5 == Fl(1.5);
    |                 ^^ no implementation for `{float} == Fl`
@@ -143,7 +151,7 @@ LL +     let _ = Fl(1.5) == 1.5;
    |
 
 error[E0277]: can't compare `{float}` with `T`
-  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:50:17
+  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:58:17
    |
 LL |     let _ = 1.5 == T(4);
    |                 ^^ no implementation for `{float} == T`

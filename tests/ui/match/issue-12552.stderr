@@ -1,6 +1,7 @@
 error[E0308]: mismatched types
   --> $DIR/issue-12552.rs:6:5
    |
+LL |   let t = Err(0);
 LL |   match t {
    |         - this expression has type `Result<_, {integer}>`
 LL |     Some(k) => match k {
@@ -16,6 +17,7 @@ LL |     Ok(Some(k)) => match k {
 error[E0308]: mismatched types
   --> $DIR/issue-12552.rs:9:5
    |
+LL |   let t = Err(0);
 LL |   match t {
    |         - this expression has type `Result<_, {integer}>`
 ...
