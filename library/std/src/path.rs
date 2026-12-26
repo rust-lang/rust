@@ -2776,7 +2776,19 @@ impl Path {
 
     fn _strip_prefix(&self, base: &Path) -> Result<&Path, StripPrefixError> {
         iter_after(self.components(), base.components())
-            .map(|c| c.as_path())
+            .map(|mut c| {
+                // `Prefix::VerbatimUNC` does not yield an implicit `RootDir` when `base`
+                // has no trailing separator (e.g. `\\?\UNC\server\share`), leaving `c`
+                // positioned at the physical `RootDir` of `self`. Advance past it so
+                // `strip_prefix` returns a relative path without a leading separator.
+                if c.front == State::StartDir
+                    && c.has_physical_root
+                    && matches!(c.prefix, Some(Prefix::VerbatimUNC(..)))
+                {
+                    c.next();
+                }
+                c.as_path()
+            })
             .ok_or(StripPrefixError(()))
     }
 
