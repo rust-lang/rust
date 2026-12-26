@@ -40,12 +40,15 @@ use minicore::*;
 
 extern "ptx-kernel" fn ptx() {}
 //~^ ERROR is not a supported ABI
+//~^^ WARN the ptx-kernel ABI is deprecated and will be removed in the future
 fn ptx_ptr(f: extern "ptx-kernel" fn()) {
     //~^ ERROR is not a supported ABI
+    //~^^ WARN the ptx-kernel ABI is deprecated and will be removed in the future
     f()
 }
 extern "ptx-kernel" {}
 //~^ ERROR is not a supported ABI
+//~^^ WARN the ptx-kernel ABI is deprecated and will be removed in the future
 extern "gpu-kernel" fn gpu() {}
 //~^ ERROR is not a supported ABI
 

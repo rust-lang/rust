@@ -3,7 +3,7 @@
 //@ only-nvptx64
 //@ ignore-nvptx64
 
-#![feature(abi_ptx)]
+#![feature(abi_gpu_kernel)]
 #![no_main]
 #![no_std]
 
@@ -19,7 +19,7 @@ extern crate non_inline_dependency as dep;
 
 // CHECK-LABEL: .visible .entry top_kernel(
 #[no_mangle]
-pub unsafe extern "ptx-kernel" fn top_kernel(a: *const u32, b: *mut u32) {
+pub unsafe extern "gpu-kernel" fn top_kernel(a: *const u32, b: *mut u32) {
     // CHECK:      call.uni (retval0),
     // CHECK-NEXT: wrapping_external_fn
     // CHECK:      ld.param.b32 %[[LHS:r[0-9]+]], [retval0+0];

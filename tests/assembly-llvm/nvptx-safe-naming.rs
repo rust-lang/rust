@@ -2,7 +2,7 @@
 //@ compile-flags: --crate-type cdylib
 //@ only-nvptx64
 
-#![feature(abi_ptx)]
+#![feature(abi_gpu_kernel)]
 #![no_std]
 
 //@ aux-build: breakpoint-panic-handler.rs
@@ -13,9 +13,8 @@ extern crate breakpoint_panic_handler;
 
 // CHECK-LABEL: .visible .entry top_kernel(
 #[no_mangle]
-pub unsafe extern "ptx-kernel" fn top_kernel(a: *const u32, b: *mut u32) {
-    // CHECK:      call.uni (retval0),
-    // CHECK-SAME: [[IMPL_FN]]
+pub unsafe extern "gpu-kernel" fn top_kernel(a: *const u32, b: *mut u32) {
+    // CHECK:      call.uni (retval0), [[IMPL_FN]]
     *b = deep::private::MyStruct::new(*a).square();
 }
 
