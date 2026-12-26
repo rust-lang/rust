@@ -6,7 +6,7 @@ use rustc_infer::infer::TyCtxtInferExt;
 use rustc_middle::query::Providers;
 use rustc_middle::traits::{BuiltinImplSource, CodegenObligationError};
 use rustc_middle::ty::{
-    self, ClosureKind, GenericArgs, Instance, PseudoCanonicalInput, TyCtxt, TypeVisitableExt,
+    self, ClosureKind, GenericArgs, Instance, PseudoCanonicalInput, Ty, TyCtxt, TypeVisitableExt,
     Unnormalized,
 };
 use rustc_span::{bug, sym};
@@ -18,7 +18,7 @@ fn resolve_instance_raw<'tcx>(
     tcx: TyCtxt<'tcx>,
     key: ty::PseudoCanonicalInput<'tcx, (DefId, GenericArgs<'tcx>)>,
 ) -> Result<Option<Instance<'tcx>>, ErrorGuaranteed> {
-    let PseudoCanonicalInput { typing_env, value: (def_id, args) } = key;
+    let PseudoCanonicalInput { typing_env, value: (def_id, mut args) } = key;
 
     let result = if let Some(trait_def_id) = tcx.trait_of_assoc(def_id) {
         debug!(" => associated item, attempting to find impl in typing_env {:#?}", typing_env);
@@ -38,6 +38,10 @@ fn resolve_instance_raw<'tcx>(
 
             let shim = if ty.needs_drop(tcx, typing_env) {
                 debug!(" => nontrivial drop glue");
+                // Dropping a wrapper type is the same thing as dropping the type that it wraps,
+                // so use the drop glue of the wrapped type.
+                let ty = peel_drop_glue_wrappers(tcx, typing_env, ty);
+                args = tcx.mk_args(&[ty.into()]);
                 match ty.kind() {
                     ty::Coroutine(coroutine_def_id, ..) => {
                         // FIXME: sync drop of coroutine with async drop (generate both versions?)
@@ -104,6 +108,118 @@ fn resolve_instance_raw<'tcx>(
     };
     debug!("resolve_instance: result={:?}", result);
     result
+}
+
+/// If `ty` is a "wrapper" around a single type that needs to be dropped, returns the wrapped type
+/// (with all such wrappers removed). Otherwise returns `ty`.
+///
+/// A wrapper is a struct without a `Drop` impl, a tuple or a closure, where exactly one field
+/// needs to be dropped, and all the other fields are trivially zero-sized (e.g. `PhantomData`).
+/// The wrapped field is then located at offset zero of the wrapper, so a pointer to the wrapper is
+/// also a valid pointer to the wrapped field, and the drop glue of the wrapper would do nothing
+/// else than drop that field. We can thus use the drop glue of the wrapped type to drop the
+/// wrapper, which avoids generating separate drop glue for each (instantiation of a) wrapper type.
+///
+/// This deliberately does not compute any layouts, as this function can be called while
+/// optimizing MIR, where computing the layout of e.g. coroutines could cause query cycles.
+fn peel_drop_glue_wrappers<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    typing_env: ty::TypingEnv<'tcx>,
+    mut ty: Ty<'tcx>,
+) -> Ty<'tcx> {
+    // The type of drop glue is a part of the type ID used for CFI, so do not share it.
+    if tcx.sess.is_sanitizer_cfi_enabled() || tcx.sess.is_sanitizer_kcfi_enabled() {
+        return ty;
+    }
+
+    'peel: loop {
+        let fields: Vec<Ty<'tcx>> = match ty.kind() {
+            ty::Adt(def, adt_args)
+                if def.is_struct()
+                    && !def.is_box()
+                    && !def.repr().packed()
+                    && def.destructor(tcx).is_none() =>
+            {
+                let mut fields = Vec::with_capacity(def.non_enum_variant().fields.len());
+                for field in &def.non_enum_variant().fields {
+                    let Ok(field_ty) =
+                        tcx.try_normalize_erasing_regions(typing_env, field.ty(tcx, adt_args))
+                    else {
+                        return ty;
+                    };
+                    fields.push(field_ty);
+                }
+                fields
+            }
+            ty::Tuple(tys) => tys.to_vec(),
+            ty::Closure(_, closure_args) => closure_args.as_closure().upvar_tys().to_vec(),
+            _ => return ty,
+        };
+
+        let mut wrapped = None;
+        for field_ty in fields {
+            if field_ty.needs_drop(tcx, typing_env) {
+                if wrapped.replace(field_ty).is_some() {
+                    // More than one field needs to be dropped.
+                    return ty;
+                }
+            } else if !is_trivially_zst(tcx, typing_env, field_ty, 0) {
+                // The wrapped field might not be located at offset zero.
+                return ty;
+            }
+        }
+
+        match wrapped {
+            // We need a thin pointer to the wrapped type, and the wrapped type has to be something
+            // that has drop glue on its own.
+            Some(wrapped)
+                if wrapped.is_sized(tcx, typing_env)
+                    && matches!(
+                        wrapped.kind(),
+                        ty::Closure(..)
+                            | ty::CoroutineClosure(..)
+                            | ty::Coroutine(..)
+                            | ty::Tuple(..)
+                            | ty::Adt(..)
+                            | ty::Array(..)
+                    ) =>
+            {
+                ty = wrapped;
+                continue 'peel;
+            }
+            _ => return ty,
+        }
+    }
+}
+
+/// Returns `true` if `ty` is known to be a zero-sized type with an alignment of one, without
+/// computing its layout. Returns `false` if that is not the case, or if we do not know.
+fn is_trivially_zst<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    typing_env: ty::TypingEnv<'tcx>,
+    ty: Ty<'tcx>,
+    depth: usize,
+) -> bool {
+    if depth > 8 {
+        return false;
+    }
+    match ty.kind() {
+        ty::FnDef(..) => true,
+        ty::Tuple(tys) => tys.iter().all(|ty| is_trivially_zst(tcx, typing_env, ty, depth + 1)),
+        ty::Closure(_, args) => args
+            .as_closure()
+            .upvar_tys()
+            .iter()
+            .all(|ty| is_trivially_zst(tcx, typing_env, ty, depth + 1)),
+        ty::Adt(def, _) if def.is_phantom_data() => true,
+        ty::Adt(def, args) if def.is_struct() && def.repr().align.is_none() => {
+            def.non_enum_variant().fields.iter().all(|field| {
+                tcx.try_normalize_erasing_regions(typing_env, field.ty(tcx, args))
+                    .is_ok_and(|ty| is_trivially_zst(tcx, typing_env, ty, depth + 1))
+            })
+        }
+        _ => false,
+    }
 }
 
 fn resolve_associated_item<'tcx>(
