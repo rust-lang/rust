@@ -8,7 +8,11 @@ impl TestCx<'_> {
     pub(super) fn run_codegen_units_test(&self) {
         assert!(self.variant.revision.is_none(), "revisions not relevant here");
 
-        let proc_res = self.compile_test(WillExecute::No, Emit::None);
+        // If we're adding minicore, that means we are no_core, and no_core executables don't link
+        // successfully. If we try adding -Zno-link to compile-flags in the crate, that gets added
+        // to minicore too, and then we don't emit an rlib. (oh the irony)
+        let emit = if self.props.add_minicore { Emit::NoLink } else { Emit::None };
+        let proc_res = self.compile_test(WillExecute::No, emit);
 
         if !proc_res.status.success() {
             self.fatal_proc_rec("compilation failed!", &proc_res);
