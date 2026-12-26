@@ -23,6 +23,8 @@ impl<T> Object for T {}
 fn body_bound<T: Trait>(value: T::Assoc) {
     let object: &dyn Object = &value;
     //[full]~^ ERROR unable to satisfy constraints because it cannot be proven
+    //[full]~^^ ERROR unable to satisfy constraints because it cannot be proven
+    //[full]~^^^ ERROR unable to satisfy constraints because it cannot be proven
     object.method();
 }
 
