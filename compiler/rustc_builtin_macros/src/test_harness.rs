@@ -266,11 +266,13 @@ fn generate_test_harness(
 /// #[rustc_main]
 /// pub fn main() {
 ///     extern crate test;
-///     test::test_main_env_args(&[
-///         &test_const1,
-///         &test_const2,
-///         &test_const3,
-///     ]);
+///     test::test_main_env_args(const {
+///         &[
+///             &test_const1,
+///             &test_const2,
+///             &test_const3,
+///         ]
+///     });
 /// }
 /// ```
 ///
@@ -307,7 +309,13 @@ fn add_main(cx: &mut TestCtxt<'_>, c: &mut ast::Crate) {
     test_runner.span = sp;
 
     let test_main_path_expr = ecx.expr_path(test_runner);
-    let call_test_main = ecx.expr_call(sp, test_main_path_expr, thin_vec![mk_tests_slice(cx, sp)]);
+    // The tests are statics, and a reference to a static is never promoted:
+    // without the const block `main` would build the list on its stack, one
+    // store per test.
+    let value = ecx.expr_block(ecx.block_expr(mk_tests_slice(cx, sp)));
+    let tests =
+        ecx.expr(sp, ast::ExprKind::ConstBlock(ast::AnonConst { id: ast::DUMMY_NODE_ID, value }));
+    let call_test_main = ecx.expr_call(sp, test_main_path_expr, thin_vec![tests]);
     let call_test_main = ecx.stmt_expr(call_test_main);
 
     // extern crate test
