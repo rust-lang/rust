@@ -12,7 +12,7 @@ use rustc_data_structures::stable_hash::{StableHash, StableHasher};
 use rustc_hashes::Hash128;
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::DefId;
-use rustc_middle::mir::interpret::{GlobalAlloc, PointerArithmetic, Scalar};
+use rustc_middle::mir::interpret::{GlobalAlloc, Scalar};
 use rustc_middle::ty::{Instance, TyCtxt};
 use rustc_session::{PointerAuthAddressDiscriminator, PointerAuthSchema};
 use rustc_span::bug;
@@ -206,36 +206,37 @@ impl<'ll, 'tcx> CodegenCx<'ll, 'tcx> {
         &self,
         global_alloc: GlobalAlloc<'tcx>,
         schema: Option<&PointerAuthSchema>,
-    ) -> Result<Value<'ll>, u64> {
+    ) -> Value<'ll> {
         match global_alloc {
-            GlobalAlloc::Function { instance, .. } => Ok(self.get_fn_addr(instance, schema)),
+            GlobalAlloc::Function { instance, .. } => self.get_fn_addr(instance, schema),
             GlobalAlloc::Static(def_id) => {
                 assert!(self.tcx.is_static(def_id));
                 assert!(!self.tcx.is_thread_local_static(def_id));
-                Ok(
-                    // `alloc_to_backend` might be called by `global_asm!` codegen. In which case
-                    // `global_asm!` would need to find the renamed statics to use for symbol name.
-                    self.renamed_statics
-                        .borrow()
-                        .get(&def_id)
-                        .copied()
-                        .unwrap_or_else(|| self.get_static(def_id)),
-                )
+                // `alloc_to_backend` might be called by `global_asm!` codegen. In which case
+                // `global_asm!` would need to find the renamed statics to use for symbol name.
+                self.renamed_statics
+                    .borrow()
+                    .get(&def_id)
+                    .copied()
+                    .unwrap_or_else(|| self.get_static(def_id))
             }
             GlobalAlloc::TypeId { .. } => {
                 // Drop the provenance, the offset contains the bytes of the hash, so
                 // just return 0 as base address.
-                Err(0)
+
+                let llval = self.const_usize(0);
+                self.const_int_to_ptr(llval)
             }
 
+            GlobalAlloc::Memory(alloc) if alloc.inner().len() == 0 => {
+                // For ZSTs directly codegen an aligned pointer.
+                // This avoids generating a zero-sized constant value and actually needing a
+                // real address at runtime.
+                let align = alloc.inner().align.bytes();
+                let align = self.const_usize(align);
+                self.const_int_to_ptr(align)
+            }
             GlobalAlloc::Memory(alloc) => {
-                if alloc.inner().len() == 0 {
-                    // For ZSTs directly codegen an aligned pointer.
-                    // This avoids generating a zero-sized constant value and actually needing a
-                    // real address at runtime.
-                    return Err(alloc.inner().align.bytes());
-                }
-
                 let init = const_alloc_to_llvm(self, alloc.inner(), IsStatic::No, IsInitOrFini::No);
                 let alloc = alloc.inner();
 
@@ -253,14 +254,14 @@ impl<'ll, 'tcx> CodegenCx<'ll, 'tcx> {
                     llvm::set_value_name(value, format!("alloc_{hash:032x}").as_bytes());
                 }
 
-                Ok(value)
+                value
             }
             GlobalAlloc::VTable(self_ty, dyn_ty) => {
                 let principal = dyn_ty
                     .principal()
                     .map(|principal| self.tcx.instantiate_bound_regions_with_erased(principal));
 
-                Ok(rustc_codegen_ssa::meth::get_vtable(self, self_ty, principal))
+                rustc_codegen_ssa::meth::get_vtable(self, self_ty, principal)
             }
         }
     }
@@ -422,18 +423,7 @@ impl<'ll, 'tcx> ConstCodegenMethods for CodegenCx<'ll, 'tcx> {
                 let (prov, offset) = ptr.prov_and_relative_offset();
                 let global_alloc = self.tcx.global_alloc(prov.alloc_id());
                 let base_addr_space = global_alloc.address_space(self);
-                let base_addr = match self.alloc_to_backend(global_alloc, schema) {
-                    Ok(base_addr) => base_addr,
-                    Err(base_addr) => {
-                        let val = base_addr.wrapping_add(offset.bytes());
-                        let llval = self.const_usize(self.tcx.truncate_to_target_usize(val));
-                        return if matches!(layout.primitive(), Pointer(_)) {
-                            unsafe { llvm::LLVMConstIntToPtr(llval, llty) }
-                        } else {
-                            self.const_bitcast(llval, llty)
-                        };
-                    }
-                };
+                let base_addr = self.alloc_to_backend(global_alloc, schema);
                 let llval = unsafe {
                     llvm::LLVMConstGEP2(
                         self.type_i8(),
