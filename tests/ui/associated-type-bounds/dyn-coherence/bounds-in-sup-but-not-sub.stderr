@@ -1,0 +1,21 @@
+error[E0038]: the trait `SubSub` is not dyn compatible
+  --> $DIR/bounds-in-sup-but-not-sub.rs:19:14
+   |
+LL | fn check(x: &dyn SubSub) {
+   |              ^^^^^^^^^^ `SubSub` is not dyn compatible
+   |
+note: for a trait to be dyn compatible it needs to allow building a vtable
+      for more information, visit <https://doc.rust-lang.org/reference/items/traits.html#dyn-compatibility>
+  --> $DIR/bounds-in-sup-but-not-sub.rs:11:27
+   |
+LL | trait Sub<T, U>: Super<T, Assoc = u32> + Super<U, Assoc = u64> {
+   |                           ^^^^^^^^^^^             ^^^^^^^^^^^ ...because it has conflicting associated item bounds for `Assoc` in supertraits: `<Self as Super<T>>::Assoc == u32` and `<Self as Super<U>>::Assoc == u64`
+   |                           |
+   |                           ...because it has conflicting associated item bounds for `Assoc` in supertraits: `<Self as Super<T>>::Assoc == u32` and `<Self as Super<U>>::Assoc == u64`
+...
+LL | trait SubSub: Sub<i32, i64> {}
+   |       ------ this trait is not dyn compatible...
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0038`.

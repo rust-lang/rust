@@ -1,0 +1,19 @@
+error[E0038]: the trait `Sub` is not dyn compatible
+  --> $DIR/different-generics-higher-ranked.rs:14:18
+   |
+LL | fn foo<T, U>(x: &dyn Sub<T, U>) {
+   |                  ^^^^^^^^^^^^^ `Sub` is not dyn compatible
+   |
+note: for a trait to be dyn compatible it needs to allow building a vtable
+      for more information, visit <https://doc.rust-lang.org/reference/items/traits.html#dyn-compatibility>
+  --> $DIR/different-generics-higher-ranked.rs:10:39
+   |
+LL | trait Sub<T, U>: for<'a> Super<'a, T, Assoc = &'a i32> + for<'b> Super<'b, U, Assoc = &'b i32> {
+   |       ---                             ^^^^^^^^^^^^^^^                         ^^^^^^^^^^^^^^^ ...because it has conflicting associated item bounds for `Assoc` in supertraits: `for<'a> <Self as Super<'a, T>>::Assoc == &'a i32` and `for<'b> <Self as Super<'b, U>>::Assoc == &'b i32`
+   |       |                               |
+   |       |                               ...because it has conflicting associated item bounds for `Assoc` in supertraits: `for<'a> <Self as Super<'a, T>>::Assoc == &'a i32` and `for<'b> <Self as Super<'b, U>>::Assoc == &'b i32`
+   |       this trait is not dyn compatible...
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0038`.
