@@ -114,6 +114,7 @@ pub struct WarningStruct;
 ///
 /// # title!
 #[doc(alias = "ThisIsAnAlias")]
+#[doc(alias = "<em>RustDocAliasXss</em>")]
 #[non_exhaustive]
 pub enum WhoLetTheDogOut {
     /// Woof!
