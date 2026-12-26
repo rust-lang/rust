@@ -1,6 +1,7 @@
 use crate::iter::{
     FusedIterator, Step, TrustedLen, TrustedRandomAccess, TrustedRandomAccessNoCoerce, TrustedStep,
 };
+use crate::marker::Destruct;
 use crate::num::NonZero;
 use crate::range::{Range, RangeFrom, RangeInclusive, legacy};
 use crate::{intrinsics, mem};
@@ -65,7 +66,8 @@ unsafe_range_trusted_random_access_impl! {
 }
 
 #[stable(feature = "new_range_api", since = "1.96.0")]
-impl<A: Step> Iterator for RangeIter<A> {
+#[rustc_const_unstable(feature = "const_iter", issue = "92476")]
+const impl<A: [const] Step + [const] Destruct> Iterator for RangeIter<A> {
     type Item = A;
 
     #[inline]
@@ -84,6 +86,8 @@ impl<A: Step> Iterator for RangeIter<A> {
     }
 
     #[inline]
+    // FIXME(const_iter): remove once `Iterator::nth` is const
+    #[rustc_do_not_const_check]
     fn nth(&mut self, n: usize) -> Option<A> {
         self.0.nth(n)
     }
@@ -96,7 +100,7 @@ impl<A: Step> Iterator for RangeIter<A> {
     #[inline]
     fn min(self) -> Option<A>
     where
-        A: Ord,
+        A: [const] Ord,
     {
         self.0.min()
     }
@@ -104,17 +108,22 @@ impl<A: Step> Iterator for RangeIter<A> {
     #[inline]
     fn max(self) -> Option<A>
     where
-        A: Ord,
+        A: [const] Ord,
     {
         self.0.max()
     }
 
     #[inline]
-    fn is_sorted(self) -> bool {
+    fn is_sorted(self) -> bool
+    where
+        Self: [const] Destruct,
+    {
         true
     }
 
     #[inline]
+    // FIXME(const_iter): remove once `Iterator::advance_by` is const
+    #[rustc_do_not_const_check]
     fn advance_by(&mut self, n: usize) -> Result<(), NonZero<usize>> {
         self.0.advance_by(n)
     }
@@ -133,31 +142,38 @@ impl<A: Step> Iterator for RangeIter<A> {
 }
 
 #[stable(feature = "new_range_api", since = "1.96.0")]
-impl<A: Step> DoubleEndedIterator for RangeIter<A> {
+#[rustc_const_unstable(feature = "const_iter", issue = "92476")]
+const impl<A: [const] Step + [const] Destruct> DoubleEndedIterator for RangeIter<A> {
     #[inline]
     fn next_back(&mut self) -> Option<A> {
         self.0.next_back()
     }
 
     #[inline]
+    // FIXME(const_iter): remove once `DoubleEndedIterator::nth_back` is const
+    #[rustc_do_not_const_check]
     fn nth_back(&mut self, n: usize) -> Option<A> {
         self.0.nth_back(n)
     }
 
     #[inline]
+    // FIXME(const_iter): remove once `DoubleEndedIterator::advance_back_by` is const
+    #[rustc_do_not_const_check]
     fn advance_back_by(&mut self, n: usize) -> Result<(), NonZero<usize>> {
         self.0.advance_back_by(n)
     }
 }
 
 #[unstable(feature = "trusted_len", issue = "37572")]
-unsafe impl<A: TrustedStep> TrustedLen for RangeIter<A> {}
+#[rustc_const_unstable(feature = "const_iter", issue = "92476")]
+const unsafe impl<A: [const] TrustedStep + [const] Destruct> TrustedLen for RangeIter<A> {}
 
 #[stable(feature = "new_range_api", since = "1.96.0")]
 impl<A: Step> FusedIterator for RangeIter<A> {}
 
 #[stable(feature = "new_range_api", since = "1.96.0")]
-impl<A: Step> IntoIterator for Range<A> {
+#[rustc_const_unstable(feature = "const_iter", issue = "92476")]
+const impl<A: [const] Step + [const] Destruct> IntoIterator for Range<A> {
     type Item = A;
     type IntoIter = RangeIter<A>;
 
@@ -200,7 +216,8 @@ impl<A: Step> RangeInclusiveIter<A> {
 }
 
 #[stable(feature = "new_range_inclusive_api", since = "1.95.0")]
-impl<A: Step> Iterator for RangeInclusiveIter<A> {
+#[rustc_const_unstable(feature = "const_iter", issue = "92476")]
+const impl<A: [const] Step + [const] Destruct> Iterator for RangeInclusiveIter<A> {
     type Item = A;
 
     #[inline]
@@ -219,6 +236,8 @@ impl<A: Step> Iterator for RangeInclusiveIter<A> {
     }
 
     #[inline]
+    // FIXME(const_iter): remove once `Iterator::nth` is const
+    #[rustc_do_not_const_check]
     fn nth(&mut self, n: usize) -> Option<A> {
         self.0.nth(n)
     }
@@ -231,7 +250,7 @@ impl<A: Step> Iterator for RangeInclusiveIter<A> {
     #[inline]
     fn min(self) -> Option<A>
     where
-        A: Ord,
+        A: [const] Ord,
     {
         self.0.min()
     }
@@ -239,48 +258,60 @@ impl<A: Step> Iterator for RangeInclusiveIter<A> {
     #[inline]
     fn max(self) -> Option<A>
     where
-        A: Ord,
+        A: [const] Ord,
     {
         self.0.max()
     }
 
     #[inline]
-    fn is_sorted(self) -> bool {
+    fn is_sorted(self) -> bool
+    where
+        Self: [const] Destruct,
+    {
         true
     }
 
     #[inline]
+    // FIXME(const_iter): remove once `Iterator::advance_by` is const
+    #[rustc_do_not_const_check]
     fn advance_by(&mut self, n: usize) -> Result<(), NonZero<usize>> {
         self.0.advance_by(n)
     }
 }
 
 #[stable(feature = "new_range_inclusive_api", since = "1.95.0")]
-impl<A: Step> DoubleEndedIterator for RangeInclusiveIter<A> {
+#[rustc_const_unstable(feature = "const_iter", issue = "92476")]
+const impl<A: [const] Step + [const] Destruct> DoubleEndedIterator for RangeInclusiveIter<A> {
     #[inline]
     fn next_back(&mut self) -> Option<A> {
         self.0.next_back()
     }
 
     #[inline]
+    // FIXME(const_iter): remove once `DoubleEndedIterator::nth_back` is const
+    #[rustc_do_not_const_check]
     fn nth_back(&mut self, n: usize) -> Option<A> {
         self.0.nth_back(n)
     }
 
     #[inline]
+    // FIXME(const_iter): remove once `DoubleEndedIterator::advance_back_by` is const
+    #[rustc_do_not_const_check]
     fn advance_back_by(&mut self, n: usize) -> Result<(), NonZero<usize>> {
         self.0.advance_back_by(n)
     }
 }
 
 #[unstable(feature = "trusted_len", issue = "37572")]
-unsafe impl<A: TrustedStep> TrustedLen for RangeInclusiveIter<A> {}
+#[rustc_const_unstable(feature = "const_iter", issue = "92476")]
+const unsafe impl<A: [const] TrustedStep + [const] Destruct> TrustedLen for RangeInclusiveIter<A> {}
 
 #[stable(feature = "new_range_inclusive_api", since = "1.95.0")]
 impl<A: Step> FusedIterator for RangeInclusiveIter<A> {}
 
 #[stable(feature = "new_range_inclusive_api", since = "1.95.0")]
-impl<A: Step> IntoIterator for RangeInclusive<A> {
+#[rustc_const_unstable(feature = "const_iter", issue = "92476")]
+const impl<A: [const] Step + [const] Destruct> IntoIterator for RangeInclusive<A> {
     type Item = A;
     type IntoIter = RangeInclusiveIter<A>;
 
@@ -362,7 +393,8 @@ impl<A: Step> RangeFromIter<A> {
 }
 
 #[stable(feature = "new_range_from_api", since = "1.96.0")]
-impl<A: Step> Iterator for RangeFromIter<A> {
+#[rustc_const_unstable(feature = "const_iter", issue = "92476")]
+const impl<A: [const] Step + [const] Destruct> Iterator for RangeFromIter<A> {
     type Item = A;
 
     #[inline]
@@ -404,6 +436,8 @@ impl<A: Step> Iterator for RangeFromIter<A> {
 
     #[inline]
     #[rustc_inherit_overflow_checks]
+    // FIXME(const_iter): remove once `Iterator::nth` is const
+    #[rustc_do_not_const_check]
     fn nth(&mut self, n: usize) -> Option<A> {
         // Typically `forward` will cause an overflow-check panic here,
         // but unset the exhausted flag to handle the uncommon cases.
@@ -430,13 +464,15 @@ impl<A: Step> Iterator for RangeFromIter<A> {
 }
 
 #[unstable(feature = "trusted_len", issue = "37572")]
-unsafe impl<A: TrustedStep> TrustedLen for RangeFromIter<A> {}
+#[rustc_const_unstable(feature = "const_iter", issue = "92476")]
+const unsafe impl<A: [const] TrustedStep + [const] Destruct> TrustedLen for RangeFromIter<A> {}
 
 #[stable(feature = "new_range_from_api", since = "1.96.0")]
 impl<A: Step> FusedIterator for RangeFromIter<A> {}
 
 #[stable(feature = "new_range_from_api", since = "1.96.0")]
-impl<A: Step> IntoIterator for RangeFrom<A> {
+#[rustc_const_unstable(feature = "const_iter", issue = "92476")]
+const impl<A: [const] Step + [const] Destruct> IntoIterator for RangeFrom<A> {
     type Item = A;
     type IntoIter = RangeFromIter<A>;
 

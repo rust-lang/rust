@@ -10,5 +10,7 @@ fn main() {
 
     [(); { for _ in 0usize.. {}; 0}];
     //~^ ERROR cannot use `for`
+    //~| ERROR `IntoIterator` is not yet stable
     //~| ERROR cannot use `for`
+    //~| ERROR `Iterator` is not yet stable
 }

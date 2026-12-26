@@ -360,8 +360,14 @@ macro_rules! impl_fold_via_try_fold {
     (fold -> try_fold) => {
         impl_fold_via_try_fold! { @internal fold -> try_fold }
     };
+    (const fold -> try_fold) => {
+        impl_fold_via_try_fold! { @internal_const fold -> try_fold }
+    };
     (rfold -> try_rfold) => {
         impl_fold_via_try_fold! { @internal rfold -> try_rfold }
+    };
+    (const rfold -> try_rfold) => {
+        impl_fold_via_try_fold! { @internal_const rfold -> try_rfold }
     };
     (spec_fold -> spec_try_fold) => {
         impl_fold_via_try_fold! { @internal spec_fold -> spec_try_fold }
@@ -374,6 +380,18 @@ macro_rules! impl_fold_via_try_fold {
         fn $fold<AAA, FFF>(mut self, init: AAA, fold: FFF) -> AAA
         where
             FFF: FnMut(AAA, Self::Item) -> AAA,
+        {
+            use crate::ops::NeverShortCircuit;
+
+            self.$try_fold(init, NeverShortCircuit::wrap_mut_2(fold)).0
+        }
+    };
+    (@internal_const $fold:ident -> $try_fold:ident) => {
+        #[inline]
+        fn $fold<AAA, FFF>(mut self, init: AAA, fold: FFF) -> AAA
+        where
+            Self: Sized + [const] crate::marker::Destruct,
+            FFF: [const] FnMut(AAA, Self::Item) -> AAA + [const] crate::marker::Destruct,
         {
             use crate::ops::NeverShortCircuit;
 
