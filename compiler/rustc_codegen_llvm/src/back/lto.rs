@@ -14,7 +14,6 @@ use rustc_codegen_ssa::back::write::{
 };
 use rustc_codegen_ssa::traits::*;
 use rustc_codegen_ssa::{CachedModuleCodegen, CompiledModule, ModuleCodegen, ModuleKind};
-use rustc_data_structures::fx::FxHashMap;
 use rustc_data_structures::memmap::Mmap;
 use rustc_data_structures::profiling::SelfProfilerRef;
 use rustc_errors::{DiagCtxt, DiagCtxtHandle};
@@ -228,7 +227,7 @@ fn fat_lto(
     for module in modules {
         match module {
             FatLtoInput::InMemory(m) => in_memory.push(m),
-            FatLtoInput::Serialized { name, bitcode_path } => {
+            FatLtoInput::OnDisk { name, bitcode_path } => {
                 info!("pushing serialized module {:?}", name);
                 serialized_modules
                     .push((SerializedModule::from_file(bitcode_path), CString::new(name).unwrap()));
@@ -383,29 +382,6 @@ fn thin_lto(
                 .unwrap_or_else(|()| WorkProductMap::default())
         });
 
-        let green_modules: FxHashMap<_, _> = modules
-            .iter()
-            .filter_map(|module| {
-                if let ThinLtoInput::Green { name, .. } = module {
-                    // It is possible for the work product to be missing even in the case
-                    // of a green dep node in case compilation got interrupted after the
-                    // main incr comp session got finalized, but before the LTO incr comp
-                    // session got finalized. In this case just don't attempt to reuse the
-                    // optimized module.
-                    let work_product = prev_work_products
-                        .as_ref()
-                        .unwrap()
-                        .get(&WorkProductId::from_cgu_name(name))?;
-                    Some((
-                        name.clone(),
-                        CachedModuleCodegen { name: name.clone(), source: work_product.clone() },
-                    ))
-                } else {
-                    None
-                }
-            })
-            .collect();
-
         let full_scope_len = modules.len();
         let mut thin_buffers = Vec::with_capacity(modules.len());
         let mut module_names = Vec::with_capacity(full_scope_len);
@@ -413,8 +389,8 @@ fn thin_lto(
 
         for (i, module) in modules.into_iter().enumerate() {
             let (name, buffer) = match module {
-                ThinLtoInput::Red { name, path: _, buffer } => (name, buffer),
-                ThinLtoInput::Green { name: cgu_name, bitcode_path } => {
+                ThinLtoInput::Serialized { name, buffer } => (name, buffer),
+                ThinLtoInput::OnDisk { name: cgu_name, bitcode_path } => {
                     (cgu_name, SerializedModule::from_file(bitcode_path))
                 }
             };
@@ -490,13 +466,11 @@ fn thin_lto(
             // prev_key_map, which will force the code to be recompiled.
             if old_path.exists() { ThinLTOKeysMap::load_from_file(&old_path).ok() } else { None }
         } else {
-            assert!(green_modules.is_empty());
             None
         };
         let curr_key_map = if incr_comp_session.is_some() {
             ThinLTOKeysMap::from_thin_lto_modules(&data, &thin_modules, &module_names)
         } else {
-            assert!(green_modules.is_empty());
             ThinLTOKeysMap::default()
         };
         info!("thin LTO cache key map loaded");
@@ -512,21 +486,28 @@ fn thin_lto(
         let mut copy_jobs = vec![];
         let mut opt_jobs = vec![];
 
+        if prev_key_map.is_some() {
+            assert!(incr_comp_session.unwrap().old_session_directory.is_some());
+        }
+
         info!("checking which modules can be-reused and which have to be re-optimized.");
         for (module_index, module_name) in shared.module_names.iter().enumerate() {
             let module_name = module_name_to_str(module_name);
-            if let (Some(prev_key_map), true) =
-                (prev_key_map.as_ref(), green_modules.contains_key(module_name))
+            if let Some(prev_key_map) = prev_key_map.as_ref()
+                && prev_key_map.keys.get(module_name) == curr_key_map.keys.get(module_name)
+                && let Some(work_product) = prev_work_products
+                    .as_ref()
+                    .unwrap()
+                    .get(&WorkProductId::from_cgu_name(module_name))
             {
-                assert!(incr_comp_session.unwrap().old_session_directory.is_some());
-
                 // If a module exists in both the current and the previous session,
                 // and has the same LTO cache key in both sessions, then we can re-use it
-                if prev_key_map.keys.get(module_name) == curr_key_map.keys.get(module_name) {
-                    copy_jobs.push(green_modules[module_name].clone());
-                    info!(" - {}: re-used", module_name);
-                    continue;
-                }
+                copy_jobs.push(CachedModuleCodegen {
+                    name: module_name.to_owned(),
+                    source: work_product.clone(),
+                });
+                info!(" - {}: re-used", module_name);
+                continue;
             }
 
             info!(" - {}: re-compiled", module_name);
