@@ -1,3 +1,5 @@
+// ignore-tidy-file-filelength
+
 mod raw_dylib;
 
 use std::collections::BTreeSet;
@@ -64,7 +66,7 @@ use super::{apple, rmeta_link, symbol_export, versioned_llvm_target};
 use crate::base::needs_allocator_shim_for_linking;
 use crate::{
     CodegenLintLevelSpecs, CompiledModule, CompiledModules, CrateInfo, NativeLib, SymbolExport,
-    diagnostics,
+    diagnostics, traits,
 };
 
 pub fn ensure_removed(dcx: DiagCtxtHandle<'_>, path: &Path) {
@@ -309,7 +311,7 @@ pub fn link_binary(
     crate_info: CrateInfo,
     metadata: EncodedMetadata,
     outputs: &OutputFilenames,
-    codegen_backend: &'static str,
+    codegen_backend: &dyn traits::CodegenBackend,
 ) {
     let _timer = sess.timer("link_binary");
     let mut tempfiles_for_stdout_output: Vec<PathBuf> = Vec::new();
@@ -1238,7 +1240,7 @@ fn link_natively(
     metadata: &EncodedMetadata,
     tmpdir: &Path,
     outputs: &OutputFilenames,
-    codegen_backend: &'static str,
+    codegen_backend: &dyn traits::CodegenBackend,
 ) {
     info!("preparing {:?} to {:?}", crate_type, out_filename);
     let (linker_path, flavor) = linker_and_flavor(sess);
@@ -1280,7 +1282,7 @@ fn link_natively(
         crate_info,
         metadata,
         self_contained_components,
-        codegen_backend,
+        codegen_backend.name(),
     );
 
     linker::disable_localization(&mut cmd);
@@ -1599,6 +1601,8 @@ fn link_natively(
             link_dwarf_object(sess, compiled_modules, crate_info, out_filename)
         }
     }
+
+    linker::bpf_codegen(sess, codegen_backend, crate_info, crate_type, out_filename);
 
     let strip = sess.opts.cg.strip;
 
@@ -1993,6 +1997,10 @@ pub fn linker_and_flavor(sess: &Session) -> (PathBuf, LinkerFlavor) {
         } else {
             flavor
         }
+    }
+
+    if let Some(bpf_lld) = sess.bpf_lld() {
+        return (bpf_lld.to_path_buf(), LinkerFlavor::Gnu(Cc::No, Lld::Yes));
     }
 
     let features = sess.opts.cg.linker_features;
@@ -2972,7 +2980,7 @@ fn linker_with_args(
         path,
         flavor,
         self_contained_components.are_any_components_enabled(),
-        &crate_info.target_cpu,
+        crate_info,
         codegen_backend,
     );
     let link_output_kind = link_output_kind(sess, crate_type);
@@ -3870,7 +3878,7 @@ fn add_dynamic_crate(cmd: &mut dyn Linker, sess: &Session, cratepath: &Path) {
     cmd.link_dylib_by_path(&rehome_lib_path(sess, cratepath), true);
 }
 
-fn relevant_lib(sess: &Session, lib: &NativeLib) -> bool {
+pub(crate) fn relevant_lib(sess: &Session, lib: &NativeLib) -> bool {
     match lib.cfg {
         Some(ref cfg) => eval_config_entry(sess, cfg).as_bool(),
         None => true,

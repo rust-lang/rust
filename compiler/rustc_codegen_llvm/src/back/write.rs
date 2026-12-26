@@ -12,7 +12,7 @@ use rustc_codegen_ssa::back::write::{
 };
 use rustc_codegen_ssa::base::wants_wasm_eh;
 use rustc_codegen_ssa::traits::*;
-use rustc_codegen_ssa::{CompiledModule, ModuleCodegen, ModuleKind};
+use rustc_codegen_ssa::{CompiledModule, ModuleCodegen, ModuleKind, SymbolExport};
 use rustc_data_structures::profiling::SelfProfilerRef;
 use rustc_data_structures::small_c_str::SmallCStr;
 use rustc_errors::{DiagCtxt, DiagCtxtHandle, Level};
@@ -36,8 +36,8 @@ use crate::builder::SBuilder;
 use crate::builder::gpu_offload::scalar_width;
 use crate::context::SimpleCx;
 use crate::diagnostics::{
-    CopyBitcode, FromLlvmDiag, FromLlvmOptimizationDiag, LlvmError, ParseTargetMachineConfig,
-    UnsupportedCompression, WithLlvmError, WriteBytecode,
+    BpfParseLinkedBitcode, CopyBitcode, FromLlvmDiag, FromLlvmOptimizationDiag, LlvmError,
+    ParseTargetMachineConfig, UnsupportedCompression, WithLlvmError, WriteBytecode,
 };
 use crate::llvm::diagnostic::OptimizationDiagnosticKind::*;
 use crate::llvm::{self, DiagnosticInfo, TpdeWrapper, TypeKind};
@@ -99,6 +99,101 @@ fn write_output_file<'ll>(
     }
 
     result.into_result().unwrap_or_else(|()| llvm_err(dcx, LlvmError::WriteOutput { path: output }))
+}
+
+// Calls that BPF code generation may create. `compiler_builtins` defines them.
+const BPF_LIBCALLS: [&CStr; 8] = [
+    c"memcpy",
+    c"memset",
+    c"memmove",
+    c"__multi3",
+    c"__divti3",
+    c"__modti3",
+    c"__udivti3",
+    c"__umodti3",
+];
+
+pub(crate) fn compile_bitcode_to_object(
+    sess: &Session,
+    bitcode: &[u8],
+    exports: &[SymbolExport],
+    output: &Path,
+) {
+    let dcx = sess.dcx();
+    let config = TargetMachineFactoryConfig { split_dwarf_file: None, output_obj_file: None };
+    let tm = target_machine_factory(sess, sess.opts.optimize)(dcx, config);
+    unsafe {
+        let llcx_raw = llvm::LLVMContextCreate();
+        let llcx = llvm::wrap_llcx(llcx_raw);
+        // LLVM's default handler exits the process on errors, so report them through `sess`.
+        let old_handler = llvm::LLVMRustContextTakeDiagnosticHandler(llcx);
+        llvm::LLVMRustContextConfigureDiagnosticHandler(
+            llcx,
+            linked_bitcode_diagnostic,
+            ptr::from_ref(sess).cast_mut().cast(),
+            false,
+            ptr::null(),
+            0,
+            ptr::null(),
+            false,
+        );
+        let Some(llmod) = llvm::LLVMRustParseBitcodeForLTO(
+            llcx,
+            bitcode.as_ptr(),
+            bitcode.len(),
+            c"bpf".as_ptr(),
+        ) else {
+            let (major, minor, patch) = llvm_util::get_version();
+            dcx.emit_fatal(BpfParseLinkedBitcode {
+                lld: sess.bpf_lld().unwrap_or(Path::new("rust-lld")),
+                error: llvm::last_error().unwrap_or_default(),
+                llvm_version: format!("{major}.{minor}.{patch}"),
+            })
+        };
+        // LTO keeps every library call that `compiler_builtins` defines, but BPF code generation
+        // fails on most of them, and only the BPF loader uses the object.
+        let exports: Vec<_> = exports.iter().map(|sym| SmallCStr::new(&sym.name)).collect();
+        let exports: Vec<_> = exports.iter().map(|sym| sym.as_ptr()).collect();
+        let libcalls = BPF_LIBCALLS.map(CStr::as_ptr);
+        llvm::LLVMRustPruneBPFLinkedModule(
+            llmod,
+            exports.as_ptr(),
+            exports.len(),
+            libcalls.as_ptr(),
+            libcalls.len(),
+        );
+        write_output_file(
+            dcx,
+            tm.raw(),
+            false,
+            llmod,
+            output,
+            None,
+            llvm::FileType::ObjectFile,
+            &sess.prof,
+            sess.verify_llvm_ir(),
+        );
+        llvm::LLVMRustContextSetDiagnosticHandler(llcx, old_handler);
+        drop(tm);
+        llvm::LLVMContextDispose(llcx_raw);
+    }
+    dcx.abort_if_errors();
+}
+
+unsafe extern "C" fn linked_bitcode_diagnostic(info: &DiagnosticInfo, sess: *mut c_void) {
+    let sess = unsafe { &*sess.cast::<Session>() };
+    let message =
+        llvm::build_string(|s| unsafe { llvm::LLVMRustWriteDiagnosticInfoToString(info, s) })
+            .expect("non-UTF8 diagnostic");
+    match info.severity() {
+        llvm::DiagnosticSeverity::Error => {
+            sess.dcx().emit_err(FromLlvmDiag { message });
+        }
+        llvm::DiagnosticSeverity::Warning => {
+            sess.dcx().emit_warn(FromLlvmDiag { message });
+        }
+        _ => {}
+    }
 }
 
 pub(crate) fn create_informational_target_machine(sess: &Session) -> OwnedTargetMachine {
@@ -1013,7 +1108,15 @@ pub(crate) fn codegen(
                         "LLVM_module_codegen_make_bitcode",
                         &*module.name,
                     );
-                    ModuleBuffer::new(llmod, cgcx.lto != Lto::Fat)
+                    // No summary in bitcode objects. With a ThinLTO summary, `lld` with
+                    // `--lto-emit-llvm` writes each module to the same file, overwriting the
+                    // others. With a full LTO summary, `lld` drops functions that ThinLTO
+                    // renamed, since their callers use a different GUID.
+                    if cgcx.target_obj_is_bitcode {
+                        ModuleBuffer::without_summary(llmod)
+                    } else {
+                        ModuleBuffer::new(llmod, cgcx.lto != Lto::Fat)
+                    }
                 };
                 let data = thin.data();
                 let _timer = prof

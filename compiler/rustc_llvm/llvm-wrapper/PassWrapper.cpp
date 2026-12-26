@@ -5,6 +5,7 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringSet.h"
 #include "llvm/Analysis/Lint.h"
 #include "llvm/Analysis/RuntimeLibcallInfo.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
@@ -38,6 +39,7 @@
 #include "llvm/TargetParser/Host.h"
 #include "llvm/Transforms/IPO/FatLTOCleanup.h"
 #include "llvm/Transforms/IPO/FunctionImport.h"
+#include "llvm/Transforms/IPO/GlobalDCE.h"
 #include "llvm/Transforms/IPO/Internalize.h"
 #include "llvm/Transforms/IPO/LowerTypeTests.h"
 #include "llvm/Transforms/IPO/ThinLTOBitcodeWriter.h"
@@ -54,6 +56,7 @@
 #endif
 #include "llvm/Transforms/Utils/CanonicalizeAliases.h"
 #include "llvm/Transforms/Utils/FunctionImportUtils.h"
+#include "llvm/Transforms/Utils/ModuleUtils.h"
 #include "llvm/Transforms/Utils/NameAnonGlobals.h"
 #include <set>
 #include <string>
@@ -1299,6 +1302,29 @@ extern "C" void LLVMRustRunRestrictionPass(LLVMModuleRef M, char **Symbols,
   internalizeModule(*unwrap(M), PreserveFunctions);
 }
 
+extern "C" void LLVMRustPruneBPFLinkedModule(LLVMModuleRef M,
+                                             const char **Exports,
+                                             size_t NumExports,
+                                             const char **Libcalls,
+                                             size_t NumLibcalls) {
+  Module &Mod = *unwrap(M);
+  StringSet<> Exported;
+  for (size_t I = 0; I < NumExports; I++)
+    Exported.insert(Exports[I]);
+  internalizeModule(Mod, [&](const GlobalValue &GV) {
+    return Exported.contains(GV.getName());
+  });
+
+  SmallVector<GlobalValue *> Kept;
+  for (size_t I = 0; I < NumLibcalls; I++)
+    if (Function *F = Mod.getFunction(Libcalls[I]); F && !F->isDeclaration())
+      Kept.push_back(F);
+  appendToCompilerUsed(Mod, Kept);
+
+  ModuleAnalysisManager MAM;
+  GlobalDCEPass().run(Mod, MAM);
+}
+
 extern "C" void
 LLVMRustSetDataLayoutFromTargetMachine(LLVMModuleRef Module,
                                        LLVMTargetMachineRef TMR) {
@@ -1638,8 +1664,8 @@ extern "C" bool LLVMRustPrepareThinLTOImport(const LLVMRustThinLTOData *Data,
   return true;
 }
 
-extern "C" LLVMRustBuffer *LLVMRustModuleSerialize(LLVMModuleRef M,
-                                                   bool is_thin) {
+extern "C" LLVMRustBuffer *
+LLVMRustModuleSerialize(LLVMModuleRef M, bool is_thin, bool emit_summary) {
   auto Ret = std::make_unique<LLVMRustBuffer>();
   {
     auto OS = raw_string_ostream(Ret->data);
@@ -1669,9 +1695,10 @@ extern "C" LLVMRustBuffer *LLVMRustModuleSerialize(LLVMModuleRef M,
       if (is_thin) {
         MPM.addPass(ThinLTOBitcodeWriterPass(OS, nullptr));
       } else {
-        forceFullLTOSummary(unwrap(M));
+        if (emit_summary)
+          forceFullLTOSummary(unwrap(M));
         MPM.addPass(BitcodeWriterPass(OS, /*ShouldPreserveUseListOrder=*/false,
-                                      /*EmitSummaryIndex=*/true));
+                                      /*EmitSummaryIndex=*/emit_summary));
       }
       MPM.run(*unwrap(M), MAM);
     }

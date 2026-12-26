@@ -15,18 +15,20 @@ use rustc_middle::ty::{SymbolName, TyCtxt};
 use rustc_session::Session;
 use rustc_session::config::{self, DebugInfo, LinkerPluginLto, Lto, OptLevel, Strip};
 use rustc_span::bug;
-use rustc_structures::CrateType;
-use rustc_target::spec::{Arch, Cc, CfgAbi, LinkOutputKind, LinkerFlavor, Lld, Os};
+use rustc_structures::{CrateType, NativeLibKind};
+use rustc_target::spec::{Arch, Cc, CfgAbi, LinkOutputKind, LinkerFeatures, LinkerFlavor, Lld, Os};
 use tracing::{debug, warn};
 
 use super::command::Command;
 use super::symbol_export;
 use crate::back::link::{
-    find_native_static_library, try_find_native_dynamic_library, try_find_native_static_library,
+    find_native_static_library, relevant_lib, try_find_native_dynamic_library,
+    try_find_native_static_library,
 };
 use crate::back::symbol_export::allocator_shim_symbols;
 use crate::base::needs_allocator_shim_for_linking;
-use crate::{SymbolExport, diagnostics};
+use crate::traits::CodegenBackend;
+use crate::{CrateInfo, NativeLib, SymbolExport, diagnostics};
 
 #[cfg(test)]
 mod tests;
@@ -52,7 +54,7 @@ pub(crate) fn get_linker<'a>(
     linker: &Path,
     flavor: LinkerFlavor,
     self_contained: bool,
-    target_cpu: &'a str,
+    crate_info: &'a CrateInfo,
     codegen_backend: &'static str,
 ) -> Box<dyn Linker + 'a> {
     let msvc_tool = find_msvc_tools::find_tool(sess.target.arch.desc(), "link.exe");
@@ -137,6 +139,12 @@ pub(crate) fn get_linker<'a>(
     // FIXME: Move `/LIBPATH` addition for uwp targets from the linker construction
     // to the linker args construction.
     assert!(cmd.get_args().is_empty() || sess.target.cfg_abi == CfgAbi::Uwp);
+    let target_cpu = &crate_info.target_cpu;
+    if sess.bpf_lld().is_some() {
+        check_bpf_crate_link_args(sess, crate_info);
+        return Box::new(BpfLldLinker { cmd, sess, target_cpu });
+    }
+
     match flavor {
         LinkerFlavor::Unix(Cc::No) if sess.target.os == Os::Aix => {
             Box::new(AixLinker::new(cmd, sess)) as Box<dyn Linker>
@@ -280,6 +288,7 @@ generate_arg_methods! {
     AixLinker<'_>
     LlbcLinker<'_>
     BpfLinker<'_>
+    BpfLldLinker<'_>
     dyn Linker + '_
 }
 
@@ -1957,4 +1966,128 @@ impl<'a> Linker for BpfLinker<'a> {
     fn windows_subsystem(&mut self, _subsystem: WindowsSubsystemKind) {}
 
     fn linker_plugin_lto(&mut self) {}
+}
+
+struct BpfLldLinker<'a> {
+    cmd: Command,
+    sess: &'a Session,
+    target_cpu: &'a str,
+}
+
+impl<'a> Linker for BpfLldLinker<'a> {
+    fn cmd(&mut self) -> &mut Command {
+        &mut self.cmd
+    }
+
+    fn set_output_kind(
+        &mut self,
+        _output_kind: LinkOutputKind,
+        _crate_type: CrateType,
+        _out_filename: &Path,
+    ) {
+        self.link_arg("--lto-emit-llvm");
+    }
+
+    fn link_staticlib_by_name(&mut self, _name: &str, _verbatim: bool, _whole_archive: bool) {
+        self.sess.dcx().emit_fatal(diagnostics::BpfStaticlibNotSupported)
+    }
+
+    fn link_staticlib_by_path(&mut self, path: &Path, _whole_archive: bool) {
+        self.link_arg(path);
+    }
+
+    // Whether there is debug info, and so BTF, is decided by `-C debuginfo`.
+    fn debuginfo(&mut self, _strip: Strip, _: &[PathBuf]) {}
+
+    fn optimize(&mut self) {
+        let opt_level = match self.sess.opts.optimize {
+            OptLevel::No => "0",
+            OptLevel::Less => "1",
+            OptLevel::More | OptLevel::Size | OptLevel::SizeMin => "2",
+            OptLevel::Aggressive => "3",
+        };
+        self.link_arg(format!("--lto-O{opt_level}"));
+        self.link_arg(format!("-plugin-opt=mcpu={}", self.target_cpu));
+        let target_args = self.sess.target.llvm_args.iter().map(AsRef::<str>::as_ref);
+        for arg in target_args.chain(self.sess.opts.cg.llvm_args.iter().map(String::as_str)) {
+            self.link_args(&["-mllvm", arg]);
+        }
+    }
+
+    fn full_relro(&mut self) {}
+
+    fn partial_relro(&mut self) {}
+
+    fn no_relro(&mut self) {}
+
+    fn gc_sections(&mut self, _keep_metadata: bool) {}
+
+    fn pgo_gen(&mut self) {}
+
+    fn no_crt_objects(&mut self) {}
+
+    fn no_default_libraries(&mut self) {}
+
+    fn control_flow_guard(&mut self) {}
+
+    fn ehcont_guard(&mut self) {}
+
+    fn export_symbols(&mut self, _tmpdir: &Path, _crate_type: CrateType, symbols: &[SymbolExport]) {
+        // Keep programs, maps, global functions and the license.
+        for sym in symbols {
+            self.link_arg(format!("--export-dynamic-symbol={}", sym.name));
+        }
+    }
+
+    fn windows_subsystem(&mut self, _subsystem: WindowsSubsystemKind) {}
+
+    fn linker_plugin_lto(&mut self) {}
+}
+
+pub(crate) fn bpf_codegen(
+    sess: &Session,
+    codegen_backend: &dyn CodegenBackend,
+    crate_info: &CrateInfo,
+    crate_type: CrateType,
+    out: &Path,
+) {
+    if sess.bpf_lld().is_none() {
+        return;
+    }
+    let bitcode = fs::read(out).unwrap_or_else(|error| {
+        sess.dcx().emit_fatal(diagnostics::BpfReadLinkedBitcode { path: out, error })
+    });
+    if sess.opts.cg.save_temps {
+        let path = out.with_extension("linked.bc");
+        if let Err(error) = fs::write(&path, &bitcode) {
+            sess.dcx().emit_warn(diagnostics::BpfSaveLinkedBitcode { path: &path, error });
+        }
+    }
+    // Don't leave the bitcode or a partial object behind if code generation fails.
+    let remove_output = rustc_data_structures::defer(|| {
+        let _ = fs::remove_file(out);
+    });
+    let exports = &crate_info.exported_symbols[&crate_type];
+    codegen_backend.compile_bitcode_to_object(sess, &bitcode, exports, out);
+    remove_output.disable();
+}
+
+fn check_bpf_crate_link_args(sess: &Session, crate_info: &CrateInfo) {
+    // Linker arguments from the command line select `bpf-linker` instead. Those from crates are
+    // only known now, so ask for an explicit choice.
+    if sess.opts.cg.linker_features.enabled.contains(LinkerFeatures::LLD) {
+        return;
+    }
+    let is_link_arg =
+        |lib: &NativeLib| lib.kind == NativeLibKind::LinkArg && relevant_lib(sess, lib);
+    let crate_name = if crate_info.used_libraries.iter().any(is_link_arg) {
+        crate_info.local_crate_name
+    } else if let Some((cnum, _)) =
+        crate_info.native_libraries.iter().find(|(_, libs)| libs.iter().any(is_link_arg))
+    {
+        crate_info.crate_name[cnum]
+    } else {
+        return;
+    };
+    sess.dcx().emit_fatal(diagnostics::BpfLldCrateLinkArgs { crate_name });
 }
