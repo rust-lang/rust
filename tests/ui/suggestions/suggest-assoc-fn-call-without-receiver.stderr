@@ -4,6 +4,7 @@ error[E0599]: no method named `hello` found for struct `A` in the current scope
 LL | struct A {}
    | -------- method `hello` not found for this struct
 ...
+LL |     let _a = A {};
 LL |     _a.hello(1);
    |        ^^^^^ this is an associated function, not a method
    |
@@ -25,6 +26,8 @@ error[E0599]: no method named `test` found for struct `A` in the current scope
    |
 LL | struct A {}
    | -------- method `test` not found for this struct
+...
+LL |     let _a = A {};
 ...
 LL |     _a.test(1);
    |        ^^^^ this is an associated function, not a method
@@ -49,6 +52,7 @@ error[E0599]: no method named `hello` found for struct `B<&str>` in the current 
 LL | struct B<T> {
    | ----------- method `hello` not found for this struct
 ...
+LL |     let _b = B {_b: ""};
 LL |     _b.hello(1);
    |        ^^^^^ this is an associated function, not a method
    |
@@ -70,6 +74,8 @@ error[E0599]: no method named `test` found for struct `B<&str>` in the current s
    |
 LL | struct B<T> {
    | ----------- method `test` not found for this struct
+...
+LL |     let _b = B {_b: ""};
 ...
 LL |     _b.test(1);
    |        ^^^^ this is an associated function, not a method

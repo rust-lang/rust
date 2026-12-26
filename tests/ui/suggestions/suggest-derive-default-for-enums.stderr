@@ -4,6 +4,7 @@ error[E0599]: the method `bar` exists for enum `MyEnum`, but its trait bounds we
 LL | enum MyEnum {
    | ----------- method `bar` not found for this enum because it doesn't satisfy `MyEnum: Default` or `MyEnum: Foo`
 ...
+LL |     let x = MyEnum::A;
 LL |     x.bar();
    |       ^^^ method cannot be called on `MyEnum` due to unsatisfied trait bounds
    |

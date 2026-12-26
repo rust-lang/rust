@@ -1,6 +1,7 @@
 error[E0599]: no method named `method` found for reference `&T` in the current scope
   --> $DIR/issue-21673.rs:6:7
    |
+LL | fn call_method<T: std::fmt::Debug>(x: &T) {
 LL |     x.method()
    |       ^^^^^^ method not found in `&T`
    |

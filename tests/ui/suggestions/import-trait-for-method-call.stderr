@@ -1,6 +1,7 @@
 error[E0599]: no method named `finish` found for struct `DefaultHasher` in the current scope
   --> $DIR/import-trait-for-method-call.rs:6:7
    |
+LL |     let h = bh.build_hasher();
 LL |     h.finish()
    |       ^^^^^^ method not found in `DefaultHasher`
    |
@@ -20,6 +21,7 @@ error[E0599]: the method `as_ref` exists for reference `&dyn Bar`, but its trait
 LL | trait Bar {}
    | --------- doesn't satisfy `dyn Bar: AsRef<_>`
 ...
+LL |     let x: &dyn Bar = &s;
 LL |     x.as_ref();
    |       ^^^^^^ method cannot be called on `&dyn Bar` due to unsatisfied trait bounds
    |

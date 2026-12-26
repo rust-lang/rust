@@ -151,6 +151,8 @@ LL |     let _res = (..10).contains(3);
 error[E0599]: no method named `error_method` found for type `usize` in the current scope
   --> $DIR/issue-90315.rs:62:15
    |
+LL |     let end: usize = 10;
+...
 LL |     if 1..end.error_method() {
    |               ^^^^^^^^^^^^ method not found in `usize`
 
@@ -166,6 +168,8 @@ LL |     if 1..end.error_method() {
 error[E0599]: `usize` is not an iterator
   --> $DIR/issue-90315.rs:68:18
    |
+LL |     let b = 10 as usize;
+...
 LL |     let _res = b.take(1)..a;
    |                  ^^^^ `usize` is not an iterator
    |

@@ -4,6 +4,7 @@ error[E0599]: the method `insert` exists for struct `HashSet<Value>`, but its tr
 LL | struct Value(u32);
    | ------------ doesn't satisfy `Value: Eq` or `Value: Hash`
 ...
+LL |     let hs = HashSet::<Value>::new();
 LL |     hs.insert(Value(0));
    |        ^^^^^^
    |
@@ -25,6 +26,7 @@ LL |
 LL | struct Object<T>(T);
    | ---------------- method `use_eq` not found for this struct
 ...
+LL | fn function(foo: Object<NoDerives>) {
 LL |     foo.use_eq();
    |         ^^^^^^ method cannot be called on `Object<NoDerives>` due to unsatisfied trait bounds
    |
@@ -50,6 +52,8 @@ LL |
 LL | struct Object<T>(T);
    | ---------------- method `use_ord` not found for this struct
 ...
+LL | fn function(foo: Object<NoDerives>) {
+LL |     foo.use_eq();
 LL |     foo.use_ord();
    |         ^^^^^^^ method cannot be called on `Object<NoDerives>` due to unsatisfied trait bounds
    |
@@ -74,6 +78,8 @@ LL | pub struct NoDerives;
 LL |
 LL | struct Object<T>(T);
    | ---------------- method `use_ord_and_partial_ord` not found for this struct
+...
+LL | fn function(foo: Object<NoDerives>) {
 ...
 LL |     foo.use_ord_and_partial_ord();
    |         ^^^^^^^^^^^^^^^^^^^^^^^ method cannot be called on `Object<NoDerives>` due to unsatisfied trait bounds

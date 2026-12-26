@@ -1,6 +1,7 @@
 error[E0599]: no method named `deref` found for reference `&()` in the current scope
   --> $DIR/shadow.rs:19:11
    |
+LL |     fn f(x: &()) {
 LL |         x.deref();
    |           ^^^^^ method not found in `&()`
    |

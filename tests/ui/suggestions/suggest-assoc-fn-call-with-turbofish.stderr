@@ -4,6 +4,7 @@ error[E0599]: no method named `self_ty_ref_hello` found for struct `GenericAssoc
 LL | struct GenericAssocMethod<T>(T);
    | ---------------------------- method `self_ty_ref_hello` not found for this struct
 ...
+LL |     let x = GenericAssocMethod(33);
 LL |     x.self_ty_ref_hello();
    |       ^^^^^^^^^^^^^^^^^ this is an associated function, not a method
    |
@@ -26,6 +27,8 @@ error[E0599]: no method named `self_ty_hello` found for struct `GenericAssocMeth
    |
 LL | struct GenericAssocMethod<T>(T);
    | ---------------------------- method `self_ty_hello` not found for this struct
+...
+LL |     let x = GenericAssocMethod(33);
 ...
 LL |     x.self_ty_hello();
    |       ^^^^^^^^^^^^^ this is an associated function, not a method
@@ -50,6 +53,7 @@ error[E0599]: no method named `default_hello` found for struct `GenericAssocMeth
 LL | struct GenericAssocMethod<T>(T);
    | ---------------------------- method `default_hello` not found for this struct
 ...
+LL |     let y = GenericAssocMethod(33i32);
 LL |     y.default_hello();
    |       ^^^^^^^^^^^^^ this is an associated function, not a method
    |
@@ -71,6 +75,8 @@ error[E0599]: no method named `self_ty_ref_hello` found for struct `GenericAssoc
    |
 LL | struct GenericAssocMethod<T>(T);
    | ---------------------------- method `self_ty_ref_hello` not found for this struct
+...
+LL |     let y = GenericAssocMethod(33i32);
 ...
 LL |     y.self_ty_ref_hello();
    |       ^^^^^^^^^^^^^^^^^ this is an associated function, not a method
@@ -94,6 +100,8 @@ error[E0599]: no method named `self_ty_hello` found for struct `GenericAssocMeth
    |
 LL | struct GenericAssocMethod<T>(T);
    | ---------------------------- method `self_ty_hello` not found for this struct
+...
+LL |     let y = GenericAssocMethod(33i32);
 ...
 LL |     y.self_ty_hello();
    |       ^^^^^^^^^^^^^ this is an associated function, not a method

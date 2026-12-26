@@ -23,6 +23,8 @@ LL |     foo().i;
 error[E0599]: no method named `bar` found for struct `Box<dyn Fn() -> Foo>` in the current scope
   --> $DIR/call-on-missing.rs:22:14
    |
+LL |     let callable = Box::new(|| Foo { i: 1 }) as Box<dyn Fn() -> Foo>;
+LL |
 LL |     callable.bar();
    |              ^^^ method not found in `Box<dyn Fn() -> Foo>`
    |

@@ -38,6 +38,7 @@ error[E0599]: no method named `method` found for struct `MySmartPtr<T>` in the c
 LL | struct MySmartPtr<T>(T);
    | -------------------- method `method` not found for this struct
 ...
+LL |   let p = MySmartPtr(Content);
 LL |   p.method();
    |     ^^^^^^ method not found in `MySmartPtr<Content>`
 

@@ -3,7 +3,8 @@ error[E0599]: no method named `kaname` found for struct `Homura` in the current 
    |
 LL | struct Homura;
    | ------------- method `kaname` not found for this struct
-...
+LL |
+LL | fn akemi(homura: Homura) {
 LL |     let Some(ref madoka) = Some(homura.kaname());
    |                                        ^^^^^^ method not found in `Homura`
 

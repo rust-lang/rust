@@ -4,6 +4,8 @@ error[E0599]: no method named `foo` found for struct `Bar` in the current scope
 LL | struct Bar;
    | ---------- method `foo` not found for this struct
 ...
+LL |     let f1 = Bar;
+LL |
 LL |     f1.foo(1usize);
    |        ^^^ method not found in `Bar`
    |

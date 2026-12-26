@@ -41,6 +41,7 @@ LL | pub struct NoDerives;
 LL | struct Object<T, A>(T, A);
    | ------------------- method `use_clone` not found for this struct
 ...
+LL | fn fun3(foo: Object<NoDerives, SomeDerives>) {
 LL |     foo.use_clone();
    |         ^^^^^^^^^ method cannot be called on `Object<NoDerives, SomeDerives>` due to unsatisfied trait bounds
    |

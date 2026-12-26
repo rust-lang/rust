@@ -4,6 +4,7 @@ error[E0599]: no method named `foo` found for struct `A` in the current scope
 LL | struct A {
    | -------- method `foo` not found for this struct
 ...
+LL |     let _a = A {};
 LL |     _a.foo();
    |        ^^^ this is an associated function, not a method
    |
@@ -25,6 +26,8 @@ error[E0599]: no method named `baz` found for struct `A` in the current scope
    |
 LL | struct A {
    | -------- method `baz` not found for this struct
+...
+LL |     let _a = A {};
 ...
 LL |     _a.baz(0);
    |        ^^^ this is an associated function, not a method
@@ -49,6 +52,7 @@ error[E0599]: no method named `bar` found for struct `A` in the current scope
 LL | struct A {
    | -------- method `bar` not found for this struct
 ...
+LL |     let _b = A {};
 LL |     _b.bar();
    |        ^^^ this is an associated function, not a method
    |

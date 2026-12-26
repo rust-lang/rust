@@ -1071,6 +1071,57 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         }
     }
 
+    fn point_at_receiver(&self, err: &mut Diag<'_>, hir_id: hir::HirId) {
+        let hir::Node::Expr(expr) = self.tcx.hir_node(hir_id) else { return };
+        let hir::ExprKind::MethodCall(segment, rcvr, _args, _) = expr.kind else { return };
+        let hir::ExprKind::Path(hir::QPath::Resolved(None, path)) = rcvr.kind else { return };
+        let hir::def::Res::Local(hir_id) = path.res else { return };
+        self.follow_bindings(err, hir_id, segment.ident);
+    }
+
+    fn follow_bindings(&self, err: &mut Diag<'_>, hir_id: hir::HirId, item_ident: Ident) {
+        let hir::Node::Pat(pat) = self.tcx.hir_node(hir_id) else { return };
+        err.span_context(pat.span);
+        let hir::Node::LetStmt(stmt) = self.tcx.parent_hir_node(hir_id) else { return };
+        if let Some(ty) = stmt.ty {
+            err.span_context(ty.span);
+        }
+        let Some(init) = stmt.init else { return };
+        let expr = match init.kind {
+            hir::ExprKind::Block(block, _) if let Some(expr) = block.innermost_block().expr => expr,
+            hir::ExprKind::Block(block, None) if let [.., last] = block.innermost_block().stmts => {
+                if let hir::StmtKind::Semi(expr) = last.kind
+                    && let Some(ty) = self.typeck_results.borrow().expr_ty_adjusted_opt(expr)
+                    && let Ok(_pick) = self.probe_for_name(
+                        crate::method::probe::Mode::MethodCall,
+                        item_ident,
+                        None,
+                        IsSuggestion(true),
+                        ty,
+                        last.hir_id,
+                        crate::method::probe::ProbeScope::AllTraits,
+                    )
+                {
+                    err.span_suggestion_label(
+                        last.span.with_lo(expr.span.hi()),
+                        "remove this semicolon",
+                        "",
+                        Applicability::MachineApplicable,
+                    );
+                } else {
+                    err.span_label(last.span, "receiver is `()` because of this statement");
+                }
+                return;
+            }
+            _ => init,
+        };
+        if let hir::ExprKind::Path(hir::QPath::Resolved(None, path)) = expr.kind
+            && let hir::def::Res::Local(hir_id) = path.res
+        {
+            self.follow_bindings(err, hir_id, item_ident);
+        }
+    }
+
     fn find_possible_candidates_for_method(
         &self,
         err: &mut Diag<'_>,
@@ -1418,6 +1469,8 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             should_label_not_found,
             custom_span_label,
         );
+
+        self.point_at_receiver(&mut err, expr_id);
 
         self.suggest_unwrapping_inner_self(&mut err, source, rcvr_ty, item_ident);
 

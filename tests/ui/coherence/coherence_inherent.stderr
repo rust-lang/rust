@@ -1,6 +1,7 @@
 error[E0599]: no method named `the_fn` found for reference `&TheStruct` in the current scope
   --> $DIR/coherence_inherent.rs:32:11
    |
+LL |     fn call_the_fn(s: &TheStruct) {
 LL |         s.the_fn();
    |           ^^^^^^ method not found in `&TheStruct`
    |

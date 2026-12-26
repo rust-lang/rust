@@ -4,6 +4,8 @@ error[E0599]: no method named `example` found for struct `Example` in the curren
 LL | struct Example {
    | -------------- method `example` not found for this struct
 ...
+LL |     let demo = Example {
+...
 LL |     demo.example(1);
    |          ^^^^^^^ field, not a method
    |

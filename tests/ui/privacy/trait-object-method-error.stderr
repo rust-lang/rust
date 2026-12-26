@@ -1,6 +1,7 @@
 error[E0599]: no method named `struct_impl_method` found for struct `Box<dyn MyTrait>` in the current scope
   --> $DIR/trait-object-method-error.rs:19:9
    |
+LL |     let obj: Box<dyn MyTrait> = Box::new(ImplType);
 LL |     obj.struct_impl_method();
    |         ^^^^^^^^^^^^^^^^^^
    |

@@ -108,6 +108,7 @@ error[E0599]: the method `get` exists for struct `Rc<Bar<_>>`, but its trait bou
 LL | struct Bar<R>(std::marker::PhantomData<R>);
    | ------------- doesn't satisfy `Bar<_>: Deref`
 ...
+LL |     let t = std::rc::Rc::new(Bar(std::marker::PhantomData));
 LL |     t.get();
    |       ^^^ method cannot be called on `Rc<Bar<_>>` due to unsatisfied trait bounds
    |
@@ -136,6 +137,8 @@ error[E0599]: the method `get` exists for reference `&Rc<Bar<_>>`, but its trait
    |
 LL | struct Bar<R>(std::marker::PhantomData<R>);
    | ------------- doesn't satisfy `Bar<_>: Deref`
+...
+LL |     let t = &t;
 ...
 LL |     t.get();
    |       ^^^ method cannot be called on `&Rc<Bar<_>>` due to unsatisfied trait bounds

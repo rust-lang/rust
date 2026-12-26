@@ -4,6 +4,7 @@ error[E0599]: no method named `closure` found for struct `Obj<F>` in the current
 LL | struct Obj<F> where F: FnMut() -> u32 {
    | ------------- method `closure` not found for this struct
 ...
+LL |     let o = Obj { closure: || 42 };
 LL |     o.closure();
    |       ^^^^^^^ field, not a method
    |

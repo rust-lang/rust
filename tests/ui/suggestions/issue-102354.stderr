@@ -1,6 +1,7 @@
 error[E0599]: no method named `func` found for type `i32` in the current scope
   --> $DIR/issue-102354.rs:9:7
    |
+LL |     let x: i32 = 123;
 LL |     x.func();
    |       ^^^^ this is an associated function, not a method
    |

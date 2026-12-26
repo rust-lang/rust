@@ -4,6 +4,7 @@ error[E0599]: no method named `kind` found for struct `InferOk<T>` in the curren
 LL | struct InferOk<T> {
    | ----------------- method `kind` not found for this struct
 ...
+LL | fn foo(i: InferOk<Ty>) {
 LL |     let k = i.kind();
    |               ^^^^ method not found in `InferOk<Ty>`
    |

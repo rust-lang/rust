@@ -1,6 +1,7 @@
 error[E0599]: `i32` is not an iterator
   --> $DIR/issue-84495.rs:3:24
    |
+LL |     let x: i32 = 1;
 LL |     println!("{:?}", x.count());
    |                        ^^^^^ `i32` is not an iterator
    |

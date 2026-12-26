@@ -4,6 +4,7 @@ error[E0599]: no method named `bar` found for struct `Bar<u32>` in the current s
 LL | struct Bar<T>(T);
    | ------------- method `bar` not found for this struct
 ...
+LL |     fn foo(self) {
 LL |         self.bar()
    |              ^^^ method not found in `Bar<u32>`
    |

@@ -19,6 +19,7 @@ error[E0599]: no method named `baz` found for struct `S` in the current scope
 LL | struct S;
    | -------- method `baz` not found for this struct
 ...
+LL |     let s = S;
 LL |     s.baz(10);
    |       ^^^
    |

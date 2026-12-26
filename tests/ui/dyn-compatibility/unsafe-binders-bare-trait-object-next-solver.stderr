@@ -55,6 +55,8 @@ error[E0599]: no method named `method` found for reference `&dyn Foo` in the cur
 LL |     fn method(self: &unsafe<'ops> &'a Bar) {}
    |                     --------------------- the method might not be found because of this arbitrary self type
 ...
+LL | fn test(x: &dyn Foo) {
+LL |
 LL |     x.method();
    |       ^^^^^^ method not found in `&dyn Foo`
 

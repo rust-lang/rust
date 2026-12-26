@@ -7,6 +7,7 @@ LL |
 LL | struct NonCopy;
    | -------------- doesn't satisfy `NonCopy: Clone` or `NonCopy: Copy`
 ...
+LL |     let x: Foo<NonCopy> = Foo(NonCopy, NonCopy, NonCopy);
 LL |     _ = x.clone();
    |           ^^^^^ method cannot be called on `Foo<NonCopy>` due to unsatisfied trait bounds
    |

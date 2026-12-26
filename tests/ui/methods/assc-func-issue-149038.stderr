@@ -1,6 +1,7 @@
 error[E0599]: no method named `foo` found for reference `&S` in the current scope
   --> $DIR/assc-func-issue-149038.rs:5:14
    |
+LL |     fn bar(&self) {
 LL |         self.foo();
    |              ^^^ this is an associated function, not a method
    |

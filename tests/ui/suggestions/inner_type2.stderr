@@ -14,6 +14,7 @@ LL |     pub fn method(&self) {}
 error[E0599]: no method named `method` found for union `MaybeUninit<T>` in the current scope
   --> $DIR/inner_type2.rs:23:10
    |
+LL |     let item = std::mem::MaybeUninit::new(Struct { p: 42_u32 });
 LL |     item.method();
    |          ^^^^^^ method not found in `MaybeUninit<Struct<u32>>`
    |

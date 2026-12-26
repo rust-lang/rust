@@ -37,6 +37,8 @@ LL |     x += 2;
 error[E0599]: no method named `z` found for reference `&str` in the current scope
   --> $DIR/error-festival.rs:18:7
    |
+LL |     let x = "a";
+...
 LL |     x.z();
    |       ^ method not found in `&str`
 

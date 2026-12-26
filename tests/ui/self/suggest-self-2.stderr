@@ -43,6 +43,8 @@ LL |         bar();
 error[E0599]: no method named `bar` found for reference `&Foo` in the current scope
   --> $DIR/suggest-self-2.rs:20:14
    |
+LL |     fn foo(&self) {
+...
 LL |         self.bar();
    |              ^^^ method not found in `&Foo`
 
