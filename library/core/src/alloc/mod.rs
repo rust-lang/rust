@@ -259,6 +259,95 @@ impl fmt::Display for AllocError {
 /// Implementors must also uphold the overall `Allocator` contract described in the previous
 /// sections.
 ///
+/// # Examples
+///
+/// Generally, a type with field `UnsafeCell<[MaybeUninit<u8>; N]>` cannot soundly implement
+/// `Allocator` by returning pointers into this field. Such a type must only implement the
+/// trait with a level of indirection. This is because moving the allocator value invalidates
+/// other pointers into its fields. This violates the ownership requirements, as the allocator
+/// must not invalidate access to memory blocks it has currently handed out, which it does not
+/// own.
+///
+/// ```rust,ignore (unsound vs. conflicting impls)
+/// # use core::alloc::Allocator;
+/// use core::{cell::UnsafeCell, mem::MaybeUninit};
+///
+/// pub struct SimpleBump<const N: usize> {
+///     memory: UnsafeCell<[MaybeUninit<u8>; N]>,
+///     used: usize,
+/// }
+///
+/// // UNSOUND: pointers get invalidated when the allocator is moved
+/// unsafe impl<const N: usize> Allocator for SimpleBump<N> {}
+///
+/// // Possible: moving/reborrowing `&` doesn't affect shared pointers to the inner `UnsafeCell`
+/// unsafe impl<const N: usize> Allocator for &'_ SimpleBump<N> {}
+/// ```
+///
+/// Conflicts also arise when using unique references like `&mut SimpleBump<N>` and `Box<SimpleBump<N>>`,
+/// as they may invalidate other pointers to their contents when used, for instance when moved or
+/// reborrowed. This contradicts the contract of `Allocator` the same as without the indirection. It's
+/// necessary that the memory is behind a shared indirection permitting read-write, such as
+/// `&UnsafeCell<_>` or a raw pointer.
+///
+/// ```rust,ignore (required impl methods omitted)
+/// # use core::alloc::Allocator;
+/// use core::{cell::UnsafeCell, mem::MaybeUninit};
+///
+/// pub struct SimpleBump<const N: usize> {
+///     memory: Box<UnsafeCell<[MaybeUninit<u8>; N]>>,
+///     used: usize,
+/// }
+///
+/// // still UNSOUND: Box gets retagged when moved, also invalidating pointers to the contained array
+/// unsafe impl<const N: usize> Allocator for SimpleBump<N> {}
+///
+/// use std::rc::Rc;
+///
+/// pub struct SimpleBumpRc<const N: usize> {
+///     memory: Rc<UnsafeCell<[MaybeUninit<u8>; N]>>,
+///     used: usize,
+/// }
+///
+/// // Possible: `Rc` is backed by a raw pointer. Shared borrowing through `Rc` goes to an `UnsafeCell`
+/// // and does not affect existing pointers.
+/// unsafe impl<const N: usize> Allocator for SimpleBumpRc<N> {}
+///
+/// pub struct SimpleBumpRaw {
+///     memory: NonNull<[u8]>,
+///     used: usize,
+/// }
+///
+/// // Possible: Raw pointers have no side effects on move. Be careful to avoid unintended retagging with
+/// // intermittently created references, and with references to uninit memory.
+/// unsafe impl Allocator for SimpleBumpRaw {}
+/// ```
+///
+/// Storing an allocator's backing memory inside a [`Pin`](core::pin::Pin) does *not* resolve the aliasing
+/// problems either. While `Pin` makes some guarantees about how the pointee can be used, and
+/// provides guarantees about its drop, it currently does not suppress the aliasing semantics of
+/// `Box` and `&mut`.
+///
+/// ```rust,ignore (required impl methods omitted)
+/// # use core::alloc::Allocator;
+/// use core::pin::Pin;
+/// use core::{cell::UnsafeCell, mem::MaybeUninit};
+///
+/// pub struct SimpleBump<const N: usize> {
+///     memory: UnsafeCell<[MaybeUninit<u8>; N]>,
+///     used: usize,
+/// }
+///
+/// // UNSOUND: `Pin` is just a struct; moving `Pin<Box>` still retags the `Box`
+/// unsafe impl<const N: usize> Allocator for Pin<Box<SimpleBump<N>>> {}
+///
+/// // UNSOUND: `Pin` is just a struct; moving `Pin<&mut T>` still retags the reference
+/// unsafe impl<const N: usize> Allocator for Pin<&'_ mut SimpleBump<N>> {}
+/// ```
+///
+/// Any use of the pinned value still invalidates pointers into `memory`, as the use of the `Box` or
+/// mutable reference, even inside of `Pin`, asserts its uniqueness (currently).
+///
 /// [`allocate`]: Allocator::allocate
 /// [`allocate_zeroed`]: Allocator::allocate_zeroed
 /// [`dealloc`]: ../../alloc/alloc/fn.dealloc.html
