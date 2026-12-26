@@ -1,6 +1,7 @@
 // Suggest not mutably borrowing a mutable reference
 //@ run-rustfix
 #![crate_type = "rlib"]
+#![allow(unused)]
 
 pub fn f(b: &mut i32) {
     //~^ ERROR: cannot borrow
@@ -12,6 +13,7 @@ pub fn f(b: &mut i32) {
     //~| HELP: if there is only one mutable reborrow, remove the `&mut`
     g(&mut &mut b);
     //~^ NOTE: cannot borrow as mutable
+    //~| HELP: reborrow the mutable reference
 }
 
 pub fn g(b: &mut i32) { //~ NOTE: the binding is already a mutable borrow
@@ -19,6 +21,7 @@ pub fn g(b: &mut i32) { //~ NOTE: the binding is already a mutable borrow
     h(&mut &mut b);
     //~^ ERROR: cannot borrow
     //~| NOTE: cannot borrow as mutable
+    //~| HELP: reborrow the mutable reference
 }
 
 pub fn h(_: &mut i32) {}

@@ -347,7 +347,7 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                             ..
                         })) => {
                             if suggest {
-                                err.span_note(sp, "the binding is already a mutable borrow");
+                                err.span_label(sp, "the binding is already a mutable borrow");
                                 err.span_suggestion_verbose(
                                     pat_span.shrink_to_lo(),
                                     "consider making the binding mutable if you need to reborrow \
@@ -358,87 +358,72 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                             }
                         }
                         _ => {
-                            err.span_note(
+                            err.span_label(
                                 decl.source_info.span,
                                 "the binding is already a mutable borrow",
                             );
                         }
                     }
-                    if let Ok(snippet) =
-                        self.infcx.tcx.sess.source_map().span_to_snippet(source_info.span)
-                    {
-                        if snippet.starts_with("&mut ") {
-                            // In calls, `&mut &mut T` may be deref-coerced to `&mut T`, and
-                            // removing the extra `&mut` is the most direct suggestion. But for
-                            // pattern-matching expressions (`match`, `if let`, `while let`), that
-                            // can easily turn into a move, so prefer suggesting an explicit
-                            // reborrow via `&mut *x` instead.
-                            let mut in_pat_scrutinee = false;
-                            let mut is_deref_coerced = false;
-                            if let Some(expr) = self.find_expr(source_info.span) {
-                                let tcx = self.infcx.tcx;
-                                let span = expr.span.source_callsite();
-                                for (_, node) in tcx.hir_parent_iter(expr.hir_id) {
-                                    if let Node::Expr(parent_expr) = node {
-                                        match parent_expr.kind {
-                                            ExprKind::Match(scrutinee, ..)
-                                                if scrutinee
-                                                    .span
-                                                    .source_callsite()
-                                                    .contains(span) =>
-                                            {
-                                                in_pat_scrutinee = true;
-                                                break;
-                                            }
-                                            ExprKind::Let(let_expr)
-                                                if let_expr
-                                                    .init
-                                                    .span
-                                                    .source_callsite()
-                                                    .contains(span) =>
-                                            {
-                                                in_pat_scrutinee = true;
-                                                break;
-                                            }
-                                            _ => {}
-                                        }
+                    // In calls, `&mut &mut T` may be deref-coerced to `&mut T`, and
+                    // removing the extra `&mut` is the most direct suggestion. But for
+                    // pattern-matching expressions (`match`, `if let`, `while let`), that
+                    // can easily turn into a move, so prefer suggesting an explicit
+                    // reborrow via `&mut *x` instead.
+                    if let Some(expr) = self.find_expr(source_info.span) {
+                        let tcx = self.infcx.tcx;
+                        let mut in_pat_scrutinee = false;
+                        let span = expr.span.source_callsite();
+                        for (_, node) in tcx.hir_parent_iter(expr.hir_id) {
+                            if let Node::Expr(parent_expr) = node {
+                                match parent_expr.kind {
+                                    ExprKind::Match(scrutinee, ..)
+                                        if scrutinee.span.source_callsite().contains(span) =>
+                                    {
+                                        in_pat_scrutinee = true;
+                                        break;
                                     }
+                                    ExprKind::Let(let_expr)
+                                        if let_expr.init.span.source_callsite().contains(span) =>
+                                    {
+                                        in_pat_scrutinee = true;
+                                        break;
+                                    }
+                                    _ => {}
                                 }
-
-                                let typeck = tcx.typeck(self.mir_def_id());
-                                is_deref_coerced =
-                                    typeck.expr_adjustments(expr).iter().any(|adj| {
-                                        matches!(adj.kind, ty::adjustment::Adjust::Deref(_))
-                                    });
                             }
+                        }
 
-                            if in_pat_scrutinee {
-                                // Best-effort structured suggestion: insert `*` after `&mut `.
+                        let typeck = tcx.typeck(self.mir_def_id());
+                        let is_deref_coerced = typeck
+                            .expr_adjustments(expr)
+                            .iter()
+                            .any(|adj| matches!(adj.kind, ty::adjustment::Adjust::Deref(_)));
+
+                        if let hir::ExprKind::AddrOf(_kind, _mutbl, inner_expr) = expr.kind {
+                            if !in_pat_scrutinee && is_deref_coerced {
+                                let mut suggestion =
+                                    vec![(expr.span.until(inner_expr.span), String::new())];
+                                if expr.span.hi() != inner_expr.span.hi() {
+                                    // This is necessary if the expression has parentheses
+                                    suggestion.push((
+                                        inner_expr.span.shrink_to_hi().with_hi(expr.span.hi()),
+                                        String::new(),
+                                    ));
+                                }
+                                err.multipart_suggestion(
+                                    "if there is only one mutable reborrow, remove the `&mut`",
+                                    suggestion,
+                                    Applicability::MaybeIncorrect,
+                                );
+                            } else {
                                 err.span_suggestion_verbose(
-                                    source_info
-                                        .span
-                                        .with_lo(source_info.span.lo() + BytePos(5))
-                                        .shrink_to_lo(),
-                                    "to reborrow the mutable reference, add `*`",
+                                    inner_expr.span.shrink_to_lo(),
+                                    "reborrow the mutable reference",
                                     "*",
                                     Applicability::MaybeIncorrect,
                                 );
-                            } else if is_deref_coerced {
-                                // We don't have access to the HIR to get accurate spans, but we
-                                // can give a best effort structured suggestion.
-                                err.span_suggestion_verbose(
-                                    source_info.span.with_hi(source_info.span.lo() + BytePos(5)),
-                                    "if there is only one mutable reborrow, remove the `&mut`",
-                                    "",
-                                    Applicability::MaybeIncorrect,
-                                );
                             }
-                        } else {
-                            // This can occur with things like `(&mut self).foo()`.
-                            err.span_help(source_info.span, "try removing `&mut` here");
                         }
-                    } else {
-                        err.span_help(source_info.span, "try removing `&mut` here");
                     }
                 } else if decl.mutability.is_not() {
                     if matches!(
