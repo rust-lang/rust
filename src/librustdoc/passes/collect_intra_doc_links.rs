@@ -970,7 +970,6 @@ impl DocVisitor<'_> for LinkCollector<'_, '_> {
 
 #[derive(Debug)]
 enum PreprocessingError {
-    FailedParse(String),
     Disambiguator(MarkdownLinkRange, String),
     MalformedGenerics(MalformedGenerics, String),
 }
@@ -978,17 +977,6 @@ enum PreprocessingError {
 impl PreprocessingError {
     fn report(&self, cx: &DocContext<'_>, diag_info: DiagnosticInfo<'_>) {
         match self {
-            PreprocessingError::FailedParse(msg) => {
-                report_diagnostic(
-                    cx.tcx,
-                    BROKEN_INTRA_DOC_LINKS,
-                    format!("failed to parse intra-doc path"),
-                    &diag_info,
-                    |diag, _sp, _link_range| {
-                        diag.note(msg.clone());
-                    },
-                );
-            }
             PreprocessingError::Disambiguator(range, msg) => {
                 disambiguator_error(cx, diag_info, range.clone(), msg.clone())
             }
@@ -1007,11 +995,36 @@ struct PreprocessingInfo {
     link_text: Box<str>,
 }
 
-// Not a typedef to avoid leaking several private structures from this module.
-pub(crate) struct PreprocessedMarkdownLink(
-    Result<PreprocessingInfo, PreprocessingError>,
-    MarkdownLink,
-);
+#[derive(Debug)]
+struct PreprocessedMarkdownLink(PreprocessingResult, MarkdownLink);
+
+#[derive(Debug)]
+enum PreprocessingResult {
+    Success(PreprocessingInfo),
+    OldSyntax(PreprocessingInfo, OldSyntaxError),
+    Failure(PreprocessingError),
+}
+
+#[derive(Debug)]
+enum OldSyntaxError {
+    ParseError(String),
+}
+
+impl OldSyntaxError {
+    fn report(&self, tcx: TyCtxt<'_>, diag_info: &DiagnosticInfo<'_>) {
+        match self {
+            Self::ParseError(msg) => report_diagnostic(
+                tcx,
+                BROKEN_INTRA_DOC_LINKS,
+                format!("failed to parse intra-doc path"),
+                &diag_info,
+                |diag, _sp, _link_range| {
+                    diag.note(msg.clone());
+                },
+            ),
+        }
+    }
+}
 
 /// Returns:
 /// - `None` if the link should be ignored.
@@ -1024,7 +1037,7 @@ fn preprocess_link(
     psess: &ParseSess,
     ori_link: &MarkdownLink,
     dox: &str,
-) -> Option<Result<PreprocessingInfo, PreprocessingError>> {
+) -> Option<PreprocessingResult> {
     // IMPORTANT: To be kept in sync with the corresponding function in `rustc_resolve::rustdoc`.
     // Namely, whenever this function returns a successful result for a given input,
     // the rustc counterpart *MUST* return a link that's equal to `PreprocessingInfo.path_str`!
@@ -1077,7 +1090,10 @@ fn preprocess_link(
                     }
                     mdlr @ MarkdownLinkRange::WholeLink(_) => mdlr,
                 };
-                return Some(Err(PreprocessingError::Disambiguator(disambiguator_range, err_msg)));
+                return Some(PreprocessingResult::Failure(PreprocessingError::Disambiguator(
+                    disambiguator_range,
+                    err_msg,
+                )));
             } else {
                 return None;
             }
@@ -1123,7 +1139,10 @@ fn preprocess_link(
         Ok(path) => path,
         Err(err) => {
             debug!("link has malformed generics: {path_str}");
-            return Some(Err(PreprocessingError::MalformedGenerics(err, path_str.to_owned())));
+            return Some(PreprocessingResult::Failure(PreprocessingError::MalformedGenerics(
+                err,
+                path_str.to_owned(),
+            )));
         }
     };
 
@@ -1135,23 +1154,35 @@ fn preprocess_link(
         return None;
     }
 
+    let extra_fragment = extra_fragment.map(|frag| frag.to_owned());
+    let link_text = Box::<str>::from(link_text);
     let path_parsed = match parse_intra_doc_path(psess, &*path_str) {
         Ok(path) => Some(path),
         Err(msgs) => {
             if let Some(_res) = resolve_primitive(&*path_str, TypeNS) {
                 None
             } else {
-                return Some(Err(PreprocessingError::FailedParse(msgs.join(", "))));
+                let path = IntraDocPath { raw: path_str, parsed: None };
+                let info = PreprocessingInfo {
+                    path,
+                    disambiguator,
+                    extra_fragment: extra_fragment.map(|frag| frag.to_owned()),
+                    link_text: Box::<str>::from(link_text),
+                };
+                return Some(PreprocessingResult::OldSyntax(
+                    info,
+                    OldSyntaxError::ParseError(msgs.join(", ")),
+                ));
             }
         }
     };
     let path = IntraDocPath { raw: path_str, parsed: path_parsed };
 
-    Some(Ok(PreprocessingInfo {
+    Some(PreprocessingResult::Success(PreprocessingInfo {
         path,
         disambiguator,
-        extra_fragment: extra_fragment.map(|frag| frag.to_owned()),
-        link_text: Box::<str>::from(link_text),
+        extra_fragment,
+        link_text,
     }))
 }
 
@@ -1373,8 +1404,17 @@ impl LinkCollector<'_, '_> {
             link_range: ori_link.range.clone(),
             link_kind: ori_link.kind,
         };
-        let PreprocessingInfo { path, disambiguator, extra_fragment, link_text } =
-            pp_link.as_ref().map_err(|err| err.report(self.cx, diag_info.clone())).ok()?;
+        let PreprocessingInfo { path, disambiguator, extra_fragment, link_text } = match pp_link {
+            PreprocessingResult::Success(info) => info,
+            PreprocessingResult::OldSyntax(info, err) => {
+                err.report(self.cx.tcx, &diag_info);
+                info
+            }
+            PreprocessingResult::Failure(err) => {
+                err.report(self.cx, diag_info.clone());
+                return None;
+            }
+        };
         let disambiguator = *disambiguator;
         // A missing Markdown definition might indicate a misspelled label.
         // The link might still resolve to a Rust item, so don't diagnose it yet.

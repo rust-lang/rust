@@ -37,7 +37,7 @@ LL |     /// See [name] for [mod], [other name] for [crate::internal::mod]
    = note: expected identifier, found keyword `mod`
 
 error: failed to parse intra-doc path
-  --> $DIR/unescaped-keyword.rs:17:13
+  --> $DIR/unescaped-keyword.rs:21:13
    |
 LL | /// [name]: internal::mod
    |             ^^^^^^^^^^^^^
@@ -45,7 +45,7 @@ LL | /// [name]: internal::mod
    = note: expected identifier, found keyword `mod`
 
 error: failed to parse intra-doc path
-  --> $DIR/unescaped-keyword.rs:15:21
+  --> $DIR/unescaped-keyword.rs:19:21
    |
 LL | /// See [name] for [internal::mod].
    |                     ^^^^^^^^^^^^^
