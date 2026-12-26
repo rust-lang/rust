@@ -1247,15 +1247,7 @@ impl<'a, 'tcx> BoundVarContext<'a, 'tcx> {
             })
             .collect();
 
-        let binders: Vec<_> = generics
-            .params
-            .iter()
-            .filter(|param| {
-                matches!(param.kind, GenericParamKind::Lifetime { .. })
-                    && self.tcx.is_late_bound(param.hir_id)
-            })
-            .map(|param| late_arg_as_bound_arg(param))
-            .collect();
+        let binders = self.late_bound_vars_from_generics(generics).collect();
         self.record_late_bound_vars(hir_id, binders);
         let scope = Scope::Binder {
             hir_id,
@@ -1265,6 +1257,17 @@ impl<'a, 'tcx> BoundVarContext<'a, 'tcx> {
             where_bound_origin: None,
         };
         self.with(scope, walk);
+    }
+
+    fn late_bound_vars_from_generics(
+        &self,
+        generics: &'tcx hir::Generics<'tcx>,
+    ) -> impl Iterator<Item = ty::BoundVariableKind<'tcx>> {
+        generics
+            .params
+            .iter()
+            .filter(|param| param.is_lifetime() && self.tcx.is_late_bound(param.hir_id))
+            .map(late_arg_as_bound_arg)
     }
 
     fn visit_early<F>(&mut self, hir_id: HirId, generics: &'tcx hir::Generics<'tcx>, walk: F)
@@ -1865,33 +1868,7 @@ impl<'a, 'tcx> BoundVarContext<'a, 'tcx> {
                         constraint.ident,
                         ty::AssocTag::Fn,
                     ) {
-                    bound_vars.extend(
-                        self.tcx
-                            .generics_of(assoc_fn.def_id)
-                            .own_params
-                            .iter()
-                            .map(|param| generic_param_def_as_bound_arg(param)),
-                    );
-                    // `resolve_bound_vars` is computed per HIR owner. `visit_early_late`
-                    // records this associated function's binder before walking its signature,
-                    // so reuse that in-progress binder instead of recursively querying `fn_sig`.
-                    let fn_bound_vars = if assoc_fn.def_id == constraint.hir_id.owner.to_def_id() {
-                        let fn_hir_id =
-                            self.tcx.local_def_id_to_hir_id(assoc_fn.def_id.expect_local());
-                        self.rbv
-                            .late_bound_vars
-                            .get(&fn_hir_id.local_id)
-                            .expect("late-bound vars for the current function were not recorded")
-                            .clone()
-                    } else {
-                        self.tcx
-                            .fn_sig(assoc_fn.def_id)
-                            .instantiate_identity()
-                            .skip_norm_wip()
-                            .bound_vars()
-                            .to_vec()
-                    };
-                    bound_vars.extend(fn_bound_vars);
+                    self.extend_rtn_bound_vars(assoc_fn.def_id, &mut bound_vars);
                     bound_vars
                 } else {
                     self.tcx
@@ -2399,16 +2376,7 @@ impl<'a, 'tcx> BoundVarContext<'a, 'tcx> {
         // Append the early-bound vars on the function, and then the late-bound ones.
         // We actually turn type parameters into higher-ranked types here, but we
         // deny them later in HIR lowering.
-        bound_vars.extend(
-            self.tcx
-                .generics_of(item_def_id)
-                .own_params
-                .iter()
-                .map(|param| generic_param_def_as_bound_arg(param)),
-        );
-        bound_vars.extend(
-            self.tcx.fn_sig(item_def_id).instantiate_identity().skip_norm_wip().bound_vars(),
-        );
+        self.extend_rtn_bound_vars(item_def_id, &mut bound_vars);
 
         // SUBTLE: Stash the old bound vars onto the *item segment* before appending
         // the new bound vars. We do this because we need to know how many bound vars
@@ -2429,6 +2397,33 @@ impl<'a, 'tcx> BoundVarContext<'a, 'tcx> {
         let existing_bound_vars_saved = existing_bound_vars.clone();
         existing_bound_vars.extend(bound_vars);
         self.record_late_bound_vars(item_segment.hir_id, existing_bound_vars_saved);
+    }
+
+    fn extend_rtn_bound_vars(
+        &self,
+        item_def_id: DefId,
+        bound_vars: &mut Vec<ty::BoundVariableKind<'tcx>>,
+    ) {
+        // Both `generics_of` and `fn_sig` can cycle when methods refer to each other via RTN.
+        // Use the local HIR unless the method inherits its signature through delegation.
+        if let Some(local_id) = item_def_id.as_local()
+            && self.tcx.hir_opt_delegation_sig_id(local_id).is_none()
+            && let Some(generics) = self.tcx.hir_get_generics(local_id)
+        {
+            let early = super::early_bound_lifetimes_from_generics(self.tcx, generics)
+                .chain(generics.params.iter().filter(|param| !param.is_lifetime()));
+            bound_vars.extend(early.map(late_arg_as_bound_arg));
+            bound_vars.extend(self.late_bound_vars_from_generics(generics));
+        } else {
+            bound_vars.extend(
+                self.tcx
+                    .generics_of(item_def_id)
+                    .own_params
+                    .iter()
+                    .map(generic_param_def_as_bound_arg),
+            );
+            bound_vars.extend(self.tcx.fn_sig(item_def_id).skip_binder().bound_vars());
+        }
     }
 
     /// Walk the generics of the item for a trait bound whose self type
