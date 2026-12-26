@@ -1579,6 +1579,8 @@ pub(crate) enum InvalidTargetHelp {
     UseRustcAlign,
     #[help("use `#[rustc_align_static(...)]` instead")]
     UseRustcAlignStatic,
+    #[help("you might have meant to use `#[macro_use]` to export macros contained by this `mod`")]
+    UseMacroUse,
 }
 
 #[derive(Diagnostic)]
