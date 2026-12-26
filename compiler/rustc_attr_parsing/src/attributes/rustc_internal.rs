@@ -15,8 +15,7 @@ use super::prelude::*;
 use super::util::parse_single_integer;
 use crate::diagnostics;
 use crate::diagnostics::{
-    AttributeRequiresOpt, CguFieldsMissing, RustcScalableVectorCountOutOfRange,
-    UnknownExternLangItem, UnknownLangItem,
+    AttributeRequiresOpt, CguFieldsMissing, RustcScalableVectorCountOutOfRange, UnknownLangItem,
 };
 
 pub(crate) struct RustcMainParser;
@@ -556,15 +555,6 @@ impl SingleAttributeParser for LangParser {
             return None;
         };
 
-        // Only weak lang items may be applied to foreign items,
-        // except for `ForeignTy` which can be a normal lang item.
-        if [Target::ForeignFn, Target::ForeignStatic, Target::ForeignMod].contains(&cx.target)
-            && !lang_item.is_weak()
-        {
-            cx.emit_err(UnknownExternLangItem { span: cx.attr_span, lang_item: lang_item.name() });
-            return None;
-        }
-
         // Check the target
         let allowed_targets: &[_] = &[Allow(lang_item.target())];
         cx.check_target(&format!(" = \"{name}\""), &AllowedTargets::AllowList(allowed_targets));
@@ -586,15 +576,6 @@ impl NoArgsAttributeParser for RustcHasIncoherentInherentImplsParser {
     ]);
     const STABILITY: AttributeStability = unstable!(rustc_attrs);
     const CREATE: fn(Span) -> AttributeKind = |_| AttributeKind::RustcHasIncoherentInherentImpls;
-}
-
-pub(crate) struct PanicHandlerParser;
-
-impl NoArgsAttributeParser for PanicHandlerParser {
-    const PATH: &[Symbol] = &[sym::panic_handler];
-    const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[Allow(Target::Fn)]);
-    const STABILITY: AttributeStability = AttributeStability::Stable;
-    const CREATE: fn(Span) -> AttributeKind = |s| AttributeKind::Lang(LangItem::PanicImpl, s);
 }
 
 pub(crate) struct RustcNounwindParser;

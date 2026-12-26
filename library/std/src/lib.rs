@@ -780,8 +780,8 @@ pub use core::{
 #[stable(feature = "rust1", since = "1.0.0")]
 #[expect(deprecated, reason = "`try! macro")]
 pub use core::{
-    assert_eq, assert_ne, debug_assert, debug_assert_eq, debug_assert_ne, r#try, unimplemented,
-    unreachable, write, writeln,
+    assert_eq, assert_ne, debug_assert, debug_assert_eq, debug_assert_ne, panic_handler, r#try,
+    unimplemented, unreachable, write, writeln,
 };
 #[stable(feature = "assert_matches", since = "1.96.0")]
 pub use core::{assert_matches, debug_assert_matches};
