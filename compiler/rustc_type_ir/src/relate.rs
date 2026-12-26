@@ -226,6 +226,7 @@ impl<I: Interner> Relate<I> for ty::AliasConst<I> {
         b: ty::AliasConst<I>,
     ) -> RelateResult<I, ty::AliasConst<I>> {
         let cx = relation.cx();
+        tracing::info!("RELATED(a = {a:?}, b = {b:?}) == {:?}", a.kind == a.kind);
         if a.kind != b.kind {
             Err(TypeError::ConstMismatch(ExpectedFound::new(
                 Const::new_alias(cx, ty::IsRigid::yes_if_next_solver(cx), a),
@@ -615,6 +616,7 @@ pub fn structurally_relate_consts<I: Interner, R: TypeRelation<I>>(
                         .zip(branches_b.iter())
                         .all(|(a, b)| relation.relate(a, b).is_ok())
                 }
+                (ty::ValTreeKind::TypeId(ty_a), ty::ValTreeKind::TypeId(ty_b)) => ty_a == ty_b,
                 _ => false,
             }
         }

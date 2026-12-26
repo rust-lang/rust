@@ -535,6 +535,7 @@ impl<I: Interner> FlagComputation<I> {
                             self.add_const(ct);
                         }
                     }
+                    ty::ValTreeKind::TypeId(..) => (),
                 }
             }
             ty::ConstKind::Expr(e) => self.add_args(e.args().as_slice()),

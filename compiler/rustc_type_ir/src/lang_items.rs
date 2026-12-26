@@ -14,6 +14,7 @@ pub enum SolverProjectionLangItem {
     FnStaticFnPtr,
     FutureOutput,
     Metadata,
+    TypeMaterializerTarget,
     // tidy-alphabetical-end
 }
 
@@ -66,6 +67,7 @@ pub enum SolverTraitLangItem {
     TrivialClone,
     TryAsDyn,
     Tuple,
+    TypeMaterializer,
     Unpin,
     Unsize,
     // tidy-alphabetical-end

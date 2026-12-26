@@ -1139,6 +1139,31 @@ where
     ) -> Result<Candidate<I>, NoSolutionOrRerunNonErased> {
         unreachable!("try_as_dyn helper trait doesn't have assoc types")
     }
+
+    fn consider_builtin_trait_type_materializer(
+        ecx: &mut EvalCtxt<'_, D>,
+        goal: Goal<<D as SolverDelegate>::Interner, Self>,
+    ) -> Result<Candidate<<D as SolverDelegate>::Interner>, NoSolutionOrRerunNonErased> {
+        let ty::Tuple(..) = goal.predicate.self_ty().kind() else {
+            return Err(NoSolution.into());
+        };
+
+        let def_id = goal.predicate.alias.expect_projection_ty_def_id();
+        match ecx.cx().as_projection_lang_item(def_id) {
+            Some(SolverProjectionLangItem::TypeMaterializerTarget) => (),
+            _ => return Err(NoSolution.into()),
+        }
+
+        let const_ty = goal.predicate.alias.args.const_at(1);
+        let Some(ty) = const_ty.try_to_type() else {
+            return Err(NoSolution.into());
+        };
+
+        ecx.probe_builtin_trait_candidate(BuiltinImplSource::Misc).enter(|ecx| {
+            ecx.instantiate_select_assoc_candidate_term(goal, ty.into())?;
+            ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)
+        })
+    }
 }
 
 impl<D, I> EvalCtxt<'_, D>
