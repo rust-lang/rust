@@ -1866,7 +1866,7 @@ fn item_variants(
             let heading_and_fields = match &variant_data.kind {
                 clean::VariantKind::Struct(s) => {
                     // If there is no field to display, no need to add the heading.
-                    if s.fields.iter().any(|f| !f.is_doc_hidden()) {
+                    if s.fields.iter().any(|f| !f.is_stripped()) {
                         Some(("Fields", &s.fields))
                     } else {
                         None
@@ -1874,8 +1874,8 @@ fn item_variants(
                 }
                 clean::VariantKind::Tuple(fields) => {
                     // Documentation on tuple variant fields is rare, so to reduce noise we only emit
-                    // the section if at least one field is documented.
-                    if fields.iter().any(|f| !f.doc_value().is_empty()) {
+                    // the section if at least one field is documented and displayed.
+                    if fields.iter().any(|f| !f.is_stripped() && !f.doc_value().is_empty()) {
                         Some(("Tuple Fields", fields))
                     } else {
                         None
