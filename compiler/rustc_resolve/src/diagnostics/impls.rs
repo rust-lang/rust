@@ -2215,9 +2215,13 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 "a macro with the same name is defined here".to_string(),
             );
             if let Some(def_id) = self.local_macro_def_scopes[def_id].opt_def_id() {
-                span.push_span_label(
-                    self.def_span(def_id),
-                    "consider annotating this `mod` with `#[macro_use]`".to_string(),
+                let def_span = self.def_span(def_id);
+                span.push_span_context(def_span.shrink_to_lo());
+                err.span_suggestion_verbose(
+                    def_span.shrink_to_lo(),
+                    "consider annotating this `mod` with `#[macro_use]`",
+                    "#[macro_use]\n",
+                    Applicability::MachineApplicable,
                 );
             }
 

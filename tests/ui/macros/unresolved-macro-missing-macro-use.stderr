@@ -1,22 +1,24 @@
 error: cannot find macro `a_macro` in this scope
-  --> $DIR/unresolved-macro-missing-macro-use.rs:11:5
+  --> $DIR/unresolved-macro-missing-macro-use.rs:12:5
    |
 LL |     a_macro!();
    |     ^^^^^^^
    |
 help: you might be missing a `#[macro_use]` attribute on a `mod` module or `use` import
-  --> $DIR/unresolved-macro-missing-macro-use.rs:5:5
+  --> $DIR/unresolved-macro-missing-macro-use.rs:6:5
    |
-LL | / mod has_a_macro {
-LL | |
-LL | |     macro_rules! a_macro { () => {} }
-   | |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
-...  |
-LL | | }
-   | |_- consider annotating this `mod` with `#[macro_use]`
+LL | mod has_a_macro {
+...
+LL |     macro_rules! a_macro { () => {} }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
+help: consider annotating this `mod` with `#[macro_use]`
+   |
+LL + #[macro_use]
+LL | mod has_a_macro {
+   |
 
 warning: unused macro definition: `a_macro`
-  --> $DIR/unresolved-macro-missing-macro-use.rs:5:18
+  --> $DIR/unresolved-macro-missing-macro-use.rs:6:18
    |
 LL |     macro_rules! a_macro { () => {} }
    |                  ^^^^^^^

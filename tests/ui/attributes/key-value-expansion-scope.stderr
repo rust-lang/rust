@@ -7,14 +7,15 @@ LL | #![doc = in_mod!()]
 help: you might be missing a `#[macro_use]` attribute on a `mod` module or `use` import
   --> $DIR/key-value-expansion-scope.rs:27:5
    |
-LL | / mod macros_stay {
-LL | |     #![doc = in_mod!()]
-...  |
-LL | |     macro_rules! in_mod { () => { "" } }
-   | |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
-...  |
-LL | | }
-   | |_- consider annotating this `mod` with `#[macro_use]`
+LL | mod macros_stay {
+...
+LL |     macro_rules! in_mod { () => { "" } }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
+help: consider annotating this `mod` with `#[macro_use]`
+   |
+LL + #[macro_use]
+LL | mod macros_stay {
+   |
 
 error: cannot find macro `in_block` in this scope
   --> $DIR/key-value-expansion-scope.rs:6:10
@@ -37,16 +38,15 @@ LL | #[doc = in_root!()]
 help: you might be missing a `#[macro_use]` attribute on a `mod` module or `use` import
   --> $DIR/key-value-expansion-scope.rs:19:1
    |
-LL | / #![doc = in_root!()]
-LL | |
-LL | | #![doc = in_mod!()]
-LL | | #![doc = in_mod_escape!()]
-...  |
-LL | | macro_rules! in_root { () => { "" } }
-   | | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
-...  |
-LL | | fn main() {}
-   | |____________- consider annotating this `mod` with `#[macro_use]`
+LL | #![doc = in_root!()]
+...
+LL | macro_rules! in_root { () => { "" } }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
+help: consider annotating this `mod` with `#[macro_use]`
+   |
+LL + #[macro_use]
+LL | #![doc = in_root!()]
+   |
 
 error: cannot find macro `in_mod` in this scope
   --> $DIR/key-value-expansion-scope.rs:9:9
@@ -57,14 +57,15 @@ LL | #[doc = in_mod!()]
 help: you might be missing a `#[macro_use]` attribute on a `mod` module or `use` import
   --> $DIR/key-value-expansion-scope.rs:27:5
    |
-LL | / mod macros_stay {
-LL | |     #![doc = in_mod!()]
-...  |
-LL | |     macro_rules! in_mod { () => { "" } }
-   | |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
-...  |
-LL | | }
-   | |_- consider annotating this `mod` with `#[macro_use]`
+LL | mod macros_stay {
+...
+LL |     macro_rules! in_mod { () => { "" } }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
+help: consider annotating this `mod` with `#[macro_use]`
+   |
+LL + #[macro_use]
+LL | mod macros_stay {
+   |
 
 error: cannot find macro `in_mod_escape` in this scope
   --> $DIR/key-value-expansion-scope.rs:10:9
@@ -75,14 +76,15 @@ LL | #[doc = in_mod_escape!()]
 help: you might be missing a `#[macro_use]` attribute on a `mod` module or `use` import
   --> $DIR/key-value-expansion-scope.rs:42:5
    |
-LL | / mod macros_escape {
-LL | |     #![doc = in_mod_escape!()]
-...  |
-LL | |     macro_rules! in_mod_escape { () => { "" } }
-   | |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
-...  |
-LL | | }
-   | |_- consider annotating this `mod` with `#[macro_use]`
+LL | mod macros_escape {
+...
+LL |     macro_rules! in_mod_escape { () => { "" } }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
+help: consider annotating this `mod` with `#[macro_use]`
+   |
+LL + #[macro_use]
+LL | mod macros_escape {
+   |
 
 error: cannot find macro `in_block` in this scope
   --> $DIR/key-value-expansion-scope.rs:11:9
@@ -105,16 +107,15 @@ LL |     #![doc = in_root!()]
 help: you might be missing a `#[macro_use]` attribute on a `mod` module or `use` import
   --> $DIR/key-value-expansion-scope.rs:19:1
    |
-LL | / #![doc = in_root!()]
-LL | |
-LL | | #![doc = in_mod!()]
-LL | | #![doc = in_mod_escape!()]
-...  |
-LL | | macro_rules! in_root { () => { "" } }
-   | | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
-...  |
-LL | | fn main() {}
-   | |____________- consider annotating this `mod` with `#[macro_use]`
+LL | #![doc = in_root!()]
+...
+LL | macro_rules! in_root { () => { "" } }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
+help: consider annotating this `mod` with `#[macro_use]`
+   |
+LL + #[macro_use]
+LL | #![doc = in_root!()]
+   |
 
 error: cannot find macro `in_mod` in this scope
   --> $DIR/key-value-expansion-scope.rs:14:14
@@ -125,14 +126,15 @@ LL |     #![doc = in_mod!()]
 help: you might be missing a `#[macro_use]` attribute on a `mod` module or `use` import
   --> $DIR/key-value-expansion-scope.rs:27:5
    |
-LL | / mod macros_stay {
-LL | |     #![doc = in_mod!()]
-...  |
-LL | |     macro_rules! in_mod { () => { "" } }
-   | |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
-...  |
-LL | | }
-   | |_- consider annotating this `mod` with `#[macro_use]`
+LL | mod macros_stay {
+...
+LL |     macro_rules! in_mod { () => { "" } }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
+help: consider annotating this `mod` with `#[macro_use]`
+   |
+LL + #[macro_use]
+LL | mod macros_stay {
+   |
 
 error: cannot find macro `in_mod_escape` in this scope
   --> $DIR/key-value-expansion-scope.rs:15:14
@@ -143,14 +145,15 @@ LL |     #![doc = in_mod_escape!()]
 help: you might be missing a `#[macro_use]` attribute on a `mod` module or `use` import
   --> $DIR/key-value-expansion-scope.rs:42:5
    |
-LL | / mod macros_escape {
-LL | |     #![doc = in_mod_escape!()]
-...  |
-LL | |     macro_rules! in_mod_escape { () => { "" } }
-   | |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
-...  |
-LL | | }
-   | |_- consider annotating this `mod` with `#[macro_use]`
+LL | mod macros_escape {
+...
+LL |     macro_rules! in_mod_escape { () => { "" } }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
+help: consider annotating this `mod` with `#[macro_use]`
+   |
+LL + #[macro_use]
+LL | mod macros_escape {
+   |
 
 error: cannot find macro `in_block` in this scope
   --> $DIR/key-value-expansion-scope.rs:16:14
@@ -197,14 +200,15 @@ LL | #[doc = in_mod!()]
 help: you might be missing a `#[macro_use]` attribute on a `mod` module or `use` import
   --> $DIR/key-value-expansion-scope.rs:27:5
    |
-LL | / mod macros_stay {
-LL | |     #![doc = in_mod!()]
-...  |
-LL | |     macro_rules! in_mod { () => { "" } }
-   | |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
-...  |
-LL | | }
-   | |_- consider annotating this `mod` with `#[macro_use]`
+LL | mod macros_stay {
+...
+LL |     macro_rules! in_mod { () => { "" } }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
+help: consider annotating this `mod` with `#[macro_use]`
+   |
+LL + #[macro_use]
+LL | mod macros_stay {
+   |
 
 error: cannot find macro `in_block` in this scope
   --> $DIR/key-value-expansion-scope.rs:65:9
@@ -227,14 +231,15 @@ LL |     #![doc = in_mod!()]
 help: you might be missing a `#[macro_use]` attribute on a `mod` module or `use` import
   --> $DIR/key-value-expansion-scope.rs:27:5
    |
-LL | / mod macros_stay {
-LL | |     #![doc = in_mod!()]
-...  |
-LL | |     macro_rules! in_mod { () => { "" } }
-   | |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
-...  |
-LL | | }
-   | |_- consider annotating this `mod` with `#[macro_use]`
+LL | mod macros_stay {
+...
+LL |     macro_rules! in_mod { () => { "" } }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
+help: consider annotating this `mod` with `#[macro_use]`
+   |
+LL + #[macro_use]
+LL | mod macros_stay {
+   |
 
 error: cannot find macro `in_block` in this scope
   --> $DIR/key-value-expansion-scope.rs:70:14
