@@ -13,3 +13,12 @@ mod dummy {
     /// ```
     fn f2() {}
 }
+
+#[doc(test(attr(deny(unused_variables))))]
+#[target_feature(enable = "avx2")]
+pub unsafe fn skipped() {}
+
+/// ```
+/// let unused = 1;
+/// ```
+pub fn ordinary() {}
