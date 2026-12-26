@@ -284,18 +284,18 @@ impl SourceMap {
         Ok(self.new_source_file(filename, src))
     }
 
-    /// Loads source file as a binary blob.
+    /// Loads a binary file without registering it as a source file.
+    pub fn load_binary_file(&self, path: &Path) -> io::Result<Arc<[u8]>> {
+        self.file_loader.read_binary_file(path)
+    }
+
+    /// Loads a binary file and registers it for source locations.
     ///
     /// Unlike `load_file`, guarantees that no normalization like BOM-removal
     /// takes place.
-    pub fn load_binary_file(&self, path: &Path) -> io::Result<(Arc<[u8]>, Span)> {
-        let bytes = self.file_loader.read_binary_file(path)?;
-
-        // We need to add file to the `SourceMap`, so that it is present
-        // in dep-info. There's also an edge case that file might be both
-        // loaded as a binary via `include_bytes!` and as proper `SourceFile`
-        // via `mod`, so we try to use real file contents and not just an
-        // empty string.
+    pub fn load_binary_file_with_span(&self, path: &Path) -> io::Result<(Arc<[u8]>, Span)> {
+        let bytes = self.load_binary_file(path)?;
+        // Register valid UTF-8 to preserve source locations for include_str!.
         let text = std::str::from_utf8(&bytes).unwrap_or("").to_string();
         let filename = FileName::Real(self.path_mapping.to_real_filename(&self.working_dir, path));
         let file = self.new_source_file(filename, text);
