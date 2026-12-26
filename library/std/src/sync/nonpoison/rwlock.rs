@@ -260,6 +260,7 @@ impl<T> RwLock<T> {
     /// ```
     #[unstable(feature = "lock_value_accessors", issue = "133407")]
     // #[unstable(feature = "nonpoison_rwlock", issue = "134645")]
+    #[lint::should_not_be_called_on_const_items]
     pub fn set(&self, value: T) {
         if mem::needs_drop::<T>() {
             // If the contained value has a non-trivial destructor, we
@@ -287,6 +288,7 @@ impl<T> RwLock<T> {
     /// ```
     #[unstable(feature = "lock_value_accessors", issue = "133407")]
     // #[unstable(feature = "nonpoison_rwlock", issue = "134645")]
+    #[lint::should_not_be_called_on_const_items]
     pub fn replace(&self, value: T) -> T {
         let mut guard = self.write();
         mem::replace(&mut *guard, value)
@@ -331,6 +333,7 @@ impl<T: ?Sized> RwLock<T> {
     /// ```
     #[inline]
     #[unstable(feature = "nonpoison_rwlock", issue = "134645")]
+    #[lint::should_not_be_called_on_const_items]
     pub fn read(&self) -> RwLockReadGuard<'_, T> {
         unsafe {
             self.inner.read();
@@ -370,6 +373,7 @@ impl<T: ?Sized> RwLock<T> {
     /// ```
     #[inline]
     #[unstable(feature = "nonpoison_rwlock", issue = "134645")]
+    #[lint::should_not_be_called_on_const_items]
     pub fn try_read(&self) -> TryLockResult<RwLockReadGuard<'_, T>> {
         unsafe {
             if self.inner.try_read() { Ok(RwLockReadGuard::new(self)) } else { Err(WouldBlock) }
@@ -405,6 +409,7 @@ impl<T: ?Sized> RwLock<T> {
     /// ```
     #[inline]
     #[unstable(feature = "nonpoison_rwlock", issue = "134645")]
+    #[lint::should_not_be_called_on_const_items]
     pub fn write(&self) -> RwLockWriteGuard<'_, T> {
         unsafe {
             self.inner.write();
@@ -446,6 +451,7 @@ impl<T: ?Sized> RwLock<T> {
     /// ```
     #[inline]
     #[unstable(feature = "nonpoison_rwlock", issue = "134645")]
+    #[lint::should_not_be_called_on_const_items]
     pub fn try_write(&self) -> TryLockResult<RwLockWriteGuard<'_, T>> {
         unsafe {
             if self.inner.try_write() { Ok(RwLockWriteGuard::new(self)) } else { Err(WouldBlock) }
@@ -532,6 +538,7 @@ impl<T: ?Sized> RwLock<T> {
     /// ```
     #[unstable(feature = "lock_value_accessors", issue = "133407")]
     // #[unstable(feature = "nonpoison_rwlock", issue = "134645")]
+    #[lint::should_not_be_called_on_const_items]
     pub fn with<F, R>(&self, f: F) -> R
     where
         F: FnOnce(&T) -> R,
@@ -566,6 +573,7 @@ impl<T: ?Sized> RwLock<T> {
     /// ```
     #[unstable(feature = "lock_value_accessors", issue = "133407")]
     // #[unstable(feature = "nonpoison_rwlock", issue = "134645")]
+    #[lint::should_not_be_called_on_const_items]
     pub fn with_mut<F, R>(&self, f: F) -> R
     where
         F: FnOnce(&mut T) -> R,

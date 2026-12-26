@@ -628,6 +628,7 @@ impl<T: ?Sized> RwLock<T> {
     /// ```
     #[inline]
     #[stable(feature = "mutex_unpoison", since = "1.77.0")]
+    #[lint::should_not_be_called_on_const_items]
     pub fn clear_poison(&self) {
         self.poison.clear();
     }

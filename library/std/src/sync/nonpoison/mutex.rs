@@ -237,6 +237,7 @@ impl<T> Mutex<T> {
     /// ```
     #[unstable(feature = "lock_value_accessors", issue = "133407")]
     // #[unstable(feature = "nonpoison_mutex", issue = "134645")]
+    #[lint::should_not_be_called_on_const_items]
     pub fn set(&self, value: T) {
         if mem::needs_drop::<T>() {
             // If the contained value has a non-trivial destructor, we
@@ -264,6 +265,7 @@ impl<T> Mutex<T> {
     /// ```
     #[unstable(feature = "lock_value_accessors", issue = "133407")]
     // #[unstable(feature = "nonpoison_mutex", issue = "134645")]
+    #[lint::should_not_be_called_on_const_items]
     pub fn replace(&self, value: T) -> T {
         let mut guard = self.lock();
         mem::replace(&mut *guard, value)
@@ -304,6 +306,7 @@ impl<T: ?Sized> Mutex<T> {
     /// assert_eq!(*mutex.lock(), 10);
     /// ```
     #[unstable(feature = "nonpoison_mutex", issue = "134645")]
+    #[lint::should_not_be_called_on_const_items]
     pub fn lock(&self) -> MutexGuard<'_, T> {
         unsafe {
             self.inner.lock();
@@ -343,6 +346,7 @@ impl<T: ?Sized> Mutex<T> {
     /// assert_eq!(*mutex.lock().unwrap(), 10);
     /// ```
     #[unstable(feature = "nonpoison_mutex", issue = "134645")]
+    #[lint::should_not_be_called_on_const_items]
     pub fn try_lock(&self) -> TryLockResult<MutexGuard<'_, T>> {
         unsafe { if self.inner.try_lock() { Ok(MutexGuard::new(self)) } else { Err(WouldBlock) } }
     }
@@ -407,6 +411,7 @@ impl<T: ?Sized> Mutex<T> {
     /// ```
     #[unstable(feature = "lock_value_accessors", issue = "133407")]
     // #[unstable(feature = "nonpoison_mutex", issue = "134645")]
+    #[lint::should_not_be_called_on_const_items]
     pub fn with_mut<F, R>(&self, f: F) -> R
     where
         F: FnOnce(&mut T) -> R,
