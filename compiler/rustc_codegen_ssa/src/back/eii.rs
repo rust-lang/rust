@@ -8,17 +8,10 @@ use rustc_span::Symbol;
 use crate::CrateInfo;
 
 fn eii_impl_crate_name(crate_info: &CrateInfo, cnum: CrateNum) -> Symbol {
-    if cnum == LOCAL_CRATE {
-        crate_info.local_crate_name
-    } else {
-        crate_info.crate_name[&cnum]
-    }
+    if cnum == LOCAL_CRATE { crate_info.local_crate_name } else { crate_info.crate_name[&cnum] }
 }
 
-pub(super) fn check_externally_implementable_item_linkage(
-    sess: &Session,
-    crate_info: &CrateInfo,
-) {
+pub(super) fn check_externally_implementable_item_linkage(sess: &Session, crate_info: &CrateInfo) {
     if crate_info.eii_linkage.is_empty() {
         return;
     }
