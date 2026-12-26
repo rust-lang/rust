@@ -590,6 +590,7 @@ impl<BorrowType: marker::BorrowType, K, V>
     /// - There must be another KV in the direction travelled.
     /// - The KV produced by this call must not be aliased by any other
     ///   live mutable reference
+    #[inline(always)]
     unsafe fn perform_next_unchecked<F, R>(&mut self, f: F) -> R
     where
         F: Fn(&Handle<NodeRef<BorrowType, K, V, marker::LeafOrInternal>, marker::KV>) -> R,
@@ -619,6 +620,7 @@ impl<BorrowType: marker::BorrowType, K, V>
     /// - There must be another KV in the direction travelled.
     /// - The KV produced by this call must not be aliased by any other
     ///   live mutable reference
+    #[inline(always)]
     unsafe fn perform_next_back_unchecked<F, R>(&mut self, f: F) -> R
     where
         F: Fn(&Handle<NodeRef<BorrowType, K, V, marker::LeafOrInternal>, marker::KV>) -> R,
