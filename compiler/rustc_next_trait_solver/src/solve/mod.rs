@@ -14,6 +14,7 @@
 mod assembly;
 mod effect_goals;
 mod eval_ctxt;
+mod fulfill;
 pub mod inspect;
 mod project_goals;
 mod search_graph;
@@ -33,6 +34,7 @@ use tracing::instrument;
 pub use self::eval_ctxt::{
     EvalCtxt, SolverDelegateEvalExt, evaluate_root_goal_for_proof_tree_raw_provider, fast_path,
 };
+pub use self::fulfill::FulfillmentCtxt;
 use crate::delegate::SolverDelegate;
 use crate::solve::assembly::Candidate;
 
