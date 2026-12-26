@@ -36,6 +36,12 @@ pub(super) enum RecoverQPath {
     No,
 }
 
+#[derive(Copy, Clone, PartialEq)]
+pub(super) enum AllowPatTy {
+    Yes,
+    No,
+}
+
 pub(super) enum RecoverQuestionMark {
     Yes,
     No,
@@ -116,6 +122,7 @@ impl<'a> Parser<'a> {
         self.parse_ty_common(
             AllowPlus::Yes,
             AllowCVariadic::No,
+            AllowPatTy::Yes,
             RecoverQPath::Yes,
             RecoverReturnSign::Yes,
             None,
@@ -130,6 +137,7 @@ impl<'a> Parser<'a> {
         self.parse_ty_common(
             AllowPlus::Yes,
             AllowCVariadic::No,
+            AllowPatTy::Yes,
             RecoverQPath::Yes,
             RecoverReturnSign::Yes,
             Some(ty_params),
@@ -144,6 +152,7 @@ impl<'a> Parser<'a> {
         let ty = self.parse_ty_common(
             AllowPlus::Yes,
             AllowCVariadic::Yes,
+            AllowPatTy::Yes,
             RecoverQPath::Yes,
             RecoverReturnSign::Yes,
             None,
@@ -184,6 +193,7 @@ impl<'a> Parser<'a> {
         self.parse_ty_common(
             AllowPlus::No,
             AllowCVariadic::No,
+            AllowPatTy::No,
             RecoverQPath::Yes,
             RecoverReturnSign::Yes,
             None,
@@ -197,6 +207,7 @@ impl<'a> Parser<'a> {
         self.parse_ty_common(
             AllowPlus::No,
             AllowCVariadic::No,
+            AllowPatTy::No,
             RecoverQPath::Yes,
             RecoverReturnSign::Yes,
             None,
@@ -208,6 +219,7 @@ impl<'a> Parser<'a> {
         self.parse_ty_common(
             AllowPlus::Yes,
             AllowCVariadic::No,
+            AllowPatTy::Yes,
             RecoverQPath::Yes,
             RecoverReturnSign::Yes,
             None,
@@ -221,6 +233,7 @@ impl<'a> Parser<'a> {
         self.parse_ty_common(
             AllowPlus::Yes,
             AllowCVariadic::No,
+            AllowPatTy::Yes,
             RecoverQPath::Yes,
             RecoverReturnSign::OnlyFatArrow,
             None,
@@ -257,6 +270,7 @@ impl<'a> Parser<'a> {
                 match self.parse_ty_common(
                     allow_plus,
                     AllowCVariadic::No,
+                    AllowPatTy::Yes,
                     recover_qpath,
                     recover_return_sign,
                     None,
@@ -291,6 +305,7 @@ impl<'a> Parser<'a> {
         &mut self,
         allow_plus: AllowPlus,
         allow_c_variadic: AllowCVariadic,
+        allow_pat_ty: AllowPatTy,
         recover_qpath: RecoverQPath,
         recover_return_sign: RecoverReturnSign,
         ty_generics: Option<&Generics>,
@@ -303,7 +318,7 @@ impl<'a> Parser<'a> {
             |mv_kind| matches!(mv_kind, MetaVarKind::Ty { .. }),
             |this| this.parse_ty_no_question_mark_recover(),
         ) {
-            return Ok(ty);
+            return self.maybe_parse_pat_ty(ty, allow_pat_ty);
         }
 
         self.recover_from_outer_attributes("types")?;
@@ -447,6 +462,7 @@ impl<'a> Parser<'a> {
 
         let span = lo.to(self.prev_token.span);
         let mut ty = self.mk_ty(span, kind);
+        ty = self.maybe_parse_pat_ty(ty, allow_pat_ty)?;
 
         // Try to recover from use of `+` with incorrect priority.
         match allow_plus {
@@ -572,6 +588,26 @@ impl<'a> Parser<'a> {
                 (mutbl, None)
             }
         }
+    }
+
+    fn maybe_parse_pat_ty(
+        &mut self,
+        mut ty: Box<Ty>,
+        allow_pat_ty: AllowPatTy,
+    ) -> PResult<'a, Box<Ty>> {
+        if allow_pat_ty == AllowPatTy::No {
+            return Ok(ty);
+        }
+        let ate_is = self.eat_forced_keyword_noexpect(sym::is)
+            || (self.token_uninterpolated_span().edition().at_least_edition_future()
+                && self.eat_keyword_noexpect(sym::is));
+        if ate_is {
+            let pat = self.parse_ty_pat(false)?;
+            let span = ty.span.to(self.prev_token.span);
+            self.psess.gated_spans.gate(sym::pattern_types_syntax, span);
+            ty = self.mk_ty(span, TyKind::Pat(ty, pat));
+        }
+        Ok(ty)
     }
 
     fn maybe_recover_ref_ty_no_leading_ampersand<'cx>(
@@ -862,25 +898,41 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_pat_ty(&mut self) -> PResult<'a, TyKind> {
-        let ty = self.parse_ty()?;
+        let ty = self.parse_ty_common(
+            AllowPlus::Yes,
+            AllowCVariadic::No,
+            AllowPatTy::No,
+            RecoverQPath::Yes,
+            RecoverReturnSign::Yes,
+            None,
+            RecoverQuestionMark::Yes,
+        )?;
 
         self.expect_keyword(exp!(Is))?;
+        let pat = self.parse_ty_pat(true)?;
+        Ok(TyKind::Pat(ty, pat))
+    }
 
+    fn parse_ty_pat(&mut self, allow_top_alt: bool) -> PResult<'a, Box<ast::TyPat>> {
         let pat = if self.eat(exp!(Bang)) {
             let lo = self.prev_token.span;
             self.expect_keyword(exp!(Null))?;
-            Self::mk_ty_pat(TyPatKind::NotNull, lo.to(self.token.span))
+            Self::mk_ty_pat(TyPatKind::NotNull, lo.to(self.prev_token.span))
         } else {
-            let pat = self.parse_pat_no_top_guard(
-                None,
-                super::RecoverComma::No,
-                super::RecoverColon::No,
-                super::CommaRecoveryMode::EitherTupleOrPipe,
-            )?;
+            let pat = if allow_top_alt {
+                self.parse_pat_no_top_guard(
+                    None,
+                    super::RecoverComma::No,
+                    super::RecoverColon::No,
+                    super::CommaRecoveryMode::EitherTupleOrPipe,
+                )?
+            } else {
+                self.parse_pat_no_top_alt(None, None)?
+            };
+
             self.pat_to_ty_pat(pat)
         };
-
-        Ok(TyKind::Pat(ty, Box::new(pat)))
+        Ok(Box::new(pat))
     }
 
     fn pat_to_ty_pat(&self, pat: ast::Pat) -> ast::TyPat {

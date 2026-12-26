@@ -1,0 +1,8 @@
+error: expected one of `!`, `(`, `+`, `::`, `;`, `<`, or `where`, found `is`
+  --> $DIR/syntax-edition-fail.rs:10:14
+   |
+LL | type T = u32 is 1..;
+   |              ^^ expected one of 7 possible tokens
+
+error: aborting due to 1 previous error
+
