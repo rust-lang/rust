@@ -1,3 +1,128 @@
+Version 1.101.0 (2026-12-24)
+==========================
+
+<a id="1.101.0-Language"></a>
+
+Language
+--------
+- [Stabilize the `#[optimize]` attribute](https://github.com/rust-lang/rust/pull/157273), which lets you hint the compiler to optimize an individual function for `size` or `speed`, or to reduce optimizations with `none` (similar to `-Copt-level=0`). The attribute also applies to closures defined inside the annotated function.
+- [Allow unary operand types to be inferred later](https://github.com/rust-lang/rust/pull/159744)
+- [Implement `Fn` traits for safe functions of any ABI](https://github.com/rust-lang/rust/pull/160186)
+- [Stabilize the WebAssembly `wide-arithmetic` target feature](https://github.com/rust-lang/rust/pull/160877)
+- [Guarantee that `extern "C"` and `extern "C-unwind"` functions are mutually ABI-compatible](https://github.com/rust-lang/rust/pull/161904)
+- [Paths to associated types in type parameter defaults that are not fully qualified now get properly resolved](https://github.com/rust-lang/rust/pull/161998)
+- [Add `let_underscore_drop_guard` lint.](https://github.com/rust-lang/rust/pull/164414) It lints against using `let _ = expr;` or `_ = expr` in order to ignore a `DropGuard`.
+
+<a id="1.101.0-Compiler"></a>
+
+Compiler
+--------
+- [Make inline attributes apply to the generated `poll` in async fn](https://github.com/rust-lang/rust/pull/149245)
+- [Allow `#[inline(always)]` together with `#[target_feature(enable = "<feature>")]`](https://github.com/rust-lang/rust/pull/162460). This was previously a hard error due to soundness issues unearthed in LLVM. These issues have been fixed as of LLVM23, as such the feature is now available.
+- [Stabilize `-Zembed-metadata` as `-Cembed-metadata`](https://github.com/rust-lang/rust/pull/163436). This flag can be used to reduce the disk size of generated .rlib files. Cargo might use it in the future to reduce the size of the build directory.
+- [Retry linking without `--no-rosegment` if unsupported](https://github.com/rust-lang/rust/pull/166973)
+
+<a id="1.101.0-Libraries"></a>
+
+Libraries
+---------
+- [Guarantee that the alignment of `RawWakerVTable` is at least 8 bytes](https://github.com/rust-lang/rust/pull/158186)
+- [`'static` lifetimes in `thread_local!` are now elided like in ordinary `static` variables](https://github.com/rust-lang/rust/pull/159564)
+- [`Vec::into_boxed_slice`](https://doc.rust-lang.org/stable/std/vec/struct.Vec.html#method.into_boxed_slice) is now guaranteed to be in-place if `len() == capacity()`
+
+<a id="1.101.0-Stabilized-APIs"></a>
+
+Stabilized APIs
+---------------
+
+- [`String::into_chars`](https://doc.rust-lang.org/stable/std/string/struct.String.html#method.into_chars)
+- [`string::IntoChars`](https://doc.rust-lang.org/stable/std/string/struct.IntoChars.html)
+- [`Vec::try_remove`](https://doc.rust-lang.org/stable/std/vec/struct.Vec.html#method.try_remove)
+- [`vec::IntoIter`](https://doc.rust-lang.org/stable/std/vec/struct.IntoIter.html) is now explicitly nameable as a type with custom allocators
+- [`vec::IntoIter::allocator`](https://doc.rust-lang.org/stable/std/vec/struct.IntoIter.html#method.allocator)
+- [`<[T]>::split_once`](https://doc.rust-lang.org/stable/std/primitive.slice.html#method.split_once)
+- [`<[T]>::rsplit_once`](https://doc.rust-lang.org/stable/std/primitive.slice.html#method.rsplit_once)
+- [`<*const T>::try_cast_aligned`](https://doc.rust-lang.org/stable/std/primitive.pointer.html#method.try_cast_aligned)
+- [`<*mut T>::try_cast_aligned`](https://doc.rust-lang.org/stable/std/primitive.pointer.html#method.try_cast_aligned-1)
+- [`NonNull::try_cast_aligned`](https://doc.rust-lang.org/stable/std/ptr/struct.NonNull.html#method.try_cast_aligned)
+- [`<*const T>::cast_slice`](https://doc.rust-lang.org/stable/std/primitive.pointer.html#method.cast_slice)
+- [`<*mut T>::cast_slice`](https://doc.rust-lang.org/stable/std/primitive.pointer.html#method.cast_slice-1)
+- [`NonNull::cast_slice`](https://doc.rust-lang.org/stable/std/ptr/struct.NonNull.html#method.cast_slice)
+- [`<uN>::funnel_shl`](https://doc.rust-lang.org/stable/std/primitive.usize.html#method.funnel_shl)
+- [`<uN>::funnel_shr`](https://doc.rust-lang.org/stable/std/primitive.usize.html#method.funnel_shr)
+- [`<uN>::unchecked_funnel_shl`](https://doc.rust-lang.org/stable/std/primitive.usize.html#method.unchecked_funnel_shl)
+- [`<uN>::unchecked_funnel_shr`](https://doc.rust-lang.org/stable/std/primitive.usize.html#method.unchecked_funnel_shr)
+- [`From<&NonZero<T>> for &T`](https://doc.rust-lang.org/stable/std/convert/trait.From.html#impl-From<%26NonZero<T>>-for-%26T)
+- [`From<[NonZero<T>; N]> for [T; N]`](https://doc.rust-lang.org/stable/std/convert/trait.From.html#impl-From%3C%5BNonZero%3CT%3E;+N%5D%3E-for-%5BT;+N%5D)
+- [`TryFrom<&T> for &NonZero<T>`](https://doc.rust-lang.org/stable/std/convert/trait.TryFrom.html#impl-TryFrom<%26i32>-for-%26NonZero<i32>)
+- [`TryFrom<&[T]> for &[NonZero<T>]`](https://doc.rust-lang.org/stable/std/convert/trait.TryFrom.html#impl-TryFrom%3C%26%5BT%5D%3E-for-%26%5BNonZero%3CT%3E%5D)
+- [`TryFrom<[T; N]> for [NonZero<T>; N]`](https://doc.rust-lang.org/stable/std/convert/trait.TryFrom.html#impl-TryFrom%3C%5BT;+N%5D%3E-for-%5BNonZero%3CT%3E;+N%5D)
+- [`impl Default for NumBuffer`](https://doc.rust-lang.org/stable/std/fmt/struct.NumBuffer.html#impl-Default-for-NumBuffer%3CT%3E)
+- [`ffi::c_str::Display`](https://doc.rust-lang.org/stable/std/ffi/c_str/struct.Display.html)
+- [`ffi::CStr::display`](https://doc.rust-lang.org/stable/std/ffi/struct.CStr.html#method.display)
+- [`fmt::DebugList::entry_with`](https://doc.rust-lang.org/stable/std/fmt/struct.DebugList.html#method.entry_with)
+- [`fmt::DebugMap::key_with`](https://doc.rust-lang.org/stable/std/fmt/struct.DebugMap.html#method.key_with)
+- [`fmt::DebugMap::value_with`](https://doc.rust-lang.org/stable/std/fmt/struct.DebugMap.html#method.value_with)
+- [`fmt::DebugSet::entry_with`](https://doc.rust-lang.org/stable/std/fmt/struct.DebugSet.html#method.entry_with)
+- [`fmt::DebugStruct::field_with`](https://doc.rust-lang.org/stable/std/fmt/struct.DebugStruct.html#method.field_with)
+- [`fmt::DebugTuple::field_with`](https://doc.rust-lang.org/stable/std/fmt/struct.DebugTuple.html#method.field_with)
+- [`sync::SyncView`](https://doc.rust-lang.org/stable/std/sync/struct.SyncView.html)
+- [`os::windows::process::CommandExt::inherit_handles`](https://doc.rust-lang.org/stable/std/os/windows/process/trait.CommandExt.html#tymethod.inherit_handles)
+- [`os::windows::process::ExitCodeExt`](https://doc.rust-lang.org/stable/std/os/windows/process/trait.ExitCodeExt.html)
+- [`arch::loongarch64::lsx_*`](https://doc.rust-lang.org/stable/core/arch/loongarch64/index.html?search=loongarch64%3A%3Alsx_)
+- [`arch::loongarch64::lasx_*`](https://doc.rust-lang.org/stable/core/arch/loongarch64/index.html?search=loongarch64%3A%3Alasx_)
+
+These previously stable APIs are now stable in const contexts:
+
+- [`BinaryHeap::len`](https://doc.rust-lang.org/stable/std/collections/struct.BinaryHeap.html#method.len)
+- [`BinaryHeap::is_empty`](https://doc.rust-lang.org/stable/std/collections/struct.BinaryHeap.html#method.is_empty)
+- [`BTreeMap::len`](https://doc.rust-lang.org/stable/std/collections/struct.BTreeMap.html#method.len)
+- [`BTreeMap::is_empty`](https://doc.rust-lang.org/stable/std/collections/struct.BTreeMap.html#method.is_empty)
+- [`BTreeSet::len`](https://doc.rust-lang.org/stable/std/collections/struct.BTreeSet.html#method.len)
+- [`BTreeSet::is_empty`](https://doc.rust-lang.org/stable/std/collections/struct.BTreeSet.html#method.is_empty)
+- [`LinkedList::len`](https://doc.rust-lang.org/stable/std/collections/struct.LinkedList.html#method.len)
+- [`LinkedList::is_empty`](https://doc.rust-lang.org/stable/std/collections/struct.LinkedList.html#method.is_empty)
+- [`VecDeque::len`](https://doc.rust-lang.org/stable/std/collections/struct.VecDeque.html#method.len)
+- [`VecDeque::is_empty`](https://doc.rust-lang.org/stable/std/collections/struct.VecDeque.html#method.is_empty)
+
+<a id="1.101.0-Cargo"></a>
+
+Cargo
+-----
+
+- [Two new configs are added: `build.profile` and `install.profile`.](https://github.com/rust-lang/cargo/pull/17215) These override the default profile Cargo compiles with -- see the [documentation](https://doc.rust-lang.org/stable/cargo/reference/config.html#buildprofile) for more details.
+- [Stabilize `profile.trim-paths`.](https://github.com/rust-lang/cargo/pull/17488) This profile setting sanitizes absolute paths embedded in build outputs, such as paths in panic messages and debuginfo, for privacy and reproducibility. See [RFC 3127](https://rust-lang.github.io/rfcs/3127-trim-paths.html) and the [documentation](https://doc.rust-lang.org/stable/cargo/reference/profiles.html#trim-paths).
+
+<a id="1.101.0-Rustdoc"></a>
+
+Rustdoc
+-----
+- [The settings popover in rustdoc is now organized as tabs](https://github.com/rust-lang/rust/pull/163224)
+
+<a id="1.101.0-Compatibility-Notes"></a>
+
+Compatibility Notes
+-------------------
+- [Zero-sized types with a C ABI (`repr(C)` and arrays) are no longer considered ABI-compatible with other zero-sized types](https://doc.rust-lang.org/stable/std/primitive.fn.html#abi-compatibility)
+- [`*-windows-gnu` targets use native thread-local storage now](https://github.com/rust-lang/rust/pull/159021)
+- [Rust now rejects `#[cfg]` attributes on expressions when removing the expression would leave invalid syntax, even if the predicate currently evaluates to `true`](https://github.com/rust-lang/rust/pull/159580). Previously, such code could compile on one target but fail on another when the predicate evaluated to `false`.
+- [In match guards, it's no longer possible to mutate a place being matched on by first assigning to one of its fields or elements. In nested slice index expressions, it's no longer possible to replace an indexed-into slice mid-indexing by first assigning to one of its elements.](https://github.com/rust-lang/rust/pull/160902)
+- [Error on non-literal expressions in doc attributes on macro calls](https://github.com/rust-lang/rust/pull/160904)
+- [Updated documentation of `fn_addr_eq` to remove incorrectly claimed guarantees](https://github.com/rust-lang/rust/pull/162140)
+- [Make `std::fs::{File, ReadDir, DirEntry}` always `needs_drop` even when unsupported](https://github.com/rust-lang/rust/pull/162444)
+- [It is now an error if it is ambiguous whether an attribute refers to a tool attribute or an attribute macro](https://github.com/rust-lang/rust/pull/162597)
+ `#![no_implicit_prelude]` no longer [suppresses tool attributes](https://github.com/rust-lang/rust/pull/165377) which makes certain cases no longer an error.
+- [Leading parenthesized precise capturing lists in bare trait object types (e.g., `(use<…>)+`) are no longer syntactically valid](https://github.com/rust-lang/rust/pull/162652)
+- [Fix the feature gating of `#[rustc_splat]` in function types and required trait functions](https://github.com/rust-lang/rust/pull/162761)
+- [Introduce future compatibility warning for `#[panic_handler]` on `unsafe fn`](https://github.com/rust-lang/rust/pull/162974)
+- [Add future incompatibility lint for accidentally allowed imports of items in the unstable `intrinsics` module](https://github.com/rust-lang/rust/pull/163161)
+- [Slightly weaken lifetime handling in coherence checking](https://github.com/rust-lang/rust/pull/163267)
+- [Update the minimum external LLVM to 22](https://github.com/rust-lang/rust/pull/163572)
+- [Add a future compatibility warning for `#[no_link]`](https://github.com/rust-lang/rust/pull/164028)
+- `std::vec::from_elem`, an implementation detail of the `vec!` macro, was incorrectly marked as stable since 1.0 and is now deprecated. In all cases, `std::vec::from_elem(x, n)` should be replaced with `vec![x; n]`. We plan to remove this function in a future release.
+- [Prevent `OUT_DIR` env var from leaking into `cargo run`.](https://github.com/rust-lang/cargo/pull/17503) `OUT_DIR` is set only for build script execution and compilation of the crate, but has been accidentally leaked since 1.77.0.
+- [Cargo now fetches with the `git` CLI by default when `git` is installed,](https://github.com/rust-lang/cargo/pull/17329) for better compatibility, especially for SSH fetches. When `git` is not found, Cargo falls back to the built-in Git support with a warning, as we may fully drop the support [in the future](https://github.com/rust-lang/cargo/pull/17568).
+
 Version 1.100.1 (2026-11-27)
 ==========================
 
