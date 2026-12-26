@@ -2500,7 +2500,8 @@ macro_rules! int_impl {
         }
 
         /// Panic-free bitwise shift-left; yields `self << mask(rhs)`, where `mask` removes
-        /// any high-order bits of `rhs` that would cause the shift to exceed the bitwidth of the type.
+        /// any high-order bits of `rhs` that would cause the shift to equal or exceed the
+        /// bitwidth of the type.
         ///
         /// Beware that, unlike most other `wrapping_*` methods on integers, this
         /// does *not* give the same result as doing the shift in infinite precision
@@ -2536,8 +2537,9 @@ macro_rules! int_impl {
             }
         }
 
-        /// Panic-free bitwise shift-right; yields `self >> mask(rhs)`, where `mask`
-        /// removes any high-order bits of `rhs` that would cause the shift to exceed the bitwidth of the type.
+        /// Panic-free bitwise shift-right; yields `self >> mask(rhs)`, where `mask` removes
+        /// any high-order bits of `rhs` that would cause the shift to equal or exceed the
+        /// bitwidth of the type.
         ///
         /// Beware that, unlike most other `wrapping_*` methods on integers, this
         /// does *not* give the same result as doing the shift in infinite precision
