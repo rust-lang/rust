@@ -1436,7 +1436,7 @@ fn test_supported_crate_types() {
     assert!(check_ignore(&config, "//@ needs-crate-type: cdylib, dylib"));
     assert!(check_ignore(
         &config,
-        "//@ needs-crate-type: bin, cdylib, dylib, lib, proc-macro, rlib, staticlib"
+        "//@ needs-crate-type: bin, cdylib, dylib, lib, rlib, staticlib"
     ));
 }
 

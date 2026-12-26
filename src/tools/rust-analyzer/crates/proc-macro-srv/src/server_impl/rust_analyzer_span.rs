@@ -61,8 +61,10 @@ impl server::Server for RaSpanServer<'_> {
         f(symbol.as_str())
     }
 
-    fn track_env_var(&mut self, var: &str, value: Option<&str>) {
-        self.tracked_env.env_vars.insert(var.into(), value.map(Into::into));
+    fn env_var(&mut self, var: &str) -> Result<String, Option<Vec<u8>>> {
+        let value = std::env::var(var).ok();
+        self.tracked_env.env_vars.insert(var.into(), value.as_deref().map(Into::into));
+        value.ok_or_else(|| None)
     }
     fn track_path(&mut self, path: &str) {
         self.tracked_env.paths.insert(path.into());

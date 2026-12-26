@@ -564,6 +564,16 @@ impl Span {
     pub fn from_raw_span(RawSpan(a): RawSpan) -> Span {
         Span(a)
     }
+
+    #[inline]
+    pub fn encode_raw(self) -> u64 {
+        unsafe { std::mem::transmute(self) }
+    }
+
+    #[inline]
+    pub fn decode_raw(sp: u64) -> Span {
+        unsafe { std::mem::transmute(sp) }
+    }
 }
 
 /// Span wrapper that provides equality and ordering based only on the `lo`/`hi` fields. Exists

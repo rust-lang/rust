@@ -36,6 +36,7 @@ rustc_target = { path = "../rustc_target" }
 tempfile = "3.20"
 tracing = "0.1"
 twox-hash = { version = "2", default-features = false, features = ["xxhash3_128", "std"] }
+wasmparser = { version = "0.252.0", default-features = false, features = ["std", "component-model", "simd"] }
 # tidy-alphabetical-end
 
 [target.'cfg(target_os = "aix")'.dependencies]

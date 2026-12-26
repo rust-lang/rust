@@ -1449,6 +1449,14 @@ pub fn build_session(
         None
     };
 
+    let wasm_triple = TargetTuple::from_tuple("wasm32-wasip2");
+    let (_wasm_target, target_warnings) =
+        Target::search(&wasm_triple, sopts.sysroot.path(), sopts.unstable_opts.unstable_options)
+            .unwrap_or_else(|e| dcx.fatal(format!("Error loading host specification: {e}")));
+    for warning in target_warnings.warning_messages() {
+        dcx.warn(warning)
+    }
+
     let host_triple = config::host_tuple();
     let target_triple = sopts.target_triple.tuple();
     // FIXME use host sysroot?
@@ -1485,6 +1493,7 @@ pub fn build_session(
             sopts.unstable_opts.implicit_sysroot_deps,
         ))
     };
+
     let wasm_proc_macro_filesearch = if sopts.unstable_opts.wasm_proc_macros {
         Some(Arc::new(FileSearch::new(
             &sopts.search_paths,
