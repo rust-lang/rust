@@ -58,8 +58,6 @@ impl<'tcx> MiriMachine<'tcx> {
         // Also initialize `missing_weak_symbol`.
         let place = ecx.allocate(ecx.machine.layouts.usize, MiriMemoryKind::ExternStatic.into())?;
         ecx.write_int(0, &place)?;
-        // ecx.machine.extern_static_weak_import_default =
-        //     Some(place.ptr().into_pointer_or_addr().unwrap());
 
         interp_ok(())
     }
@@ -89,7 +87,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                         && let ty::FnPtr(..) = args.type_at(0).kind()
                     {
                         assert!(extern_decl_layout.is_1zst()); // lang item requirement
-                        interp_ok(ecx.fn_ptr(FnVal::Other(DynSym(link_name))))
+                        ecx.fn_ptr(FnVal::Other(DynSym(link_name)))
                     } else {
                         throw_ub_format!(
                             "attempting to use shimmed function `{link_name}` as data via `extern static`"

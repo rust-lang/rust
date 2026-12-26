@@ -1453,6 +1453,12 @@ impl<'tcx> Machine<'tcx> for MiriMachine<'tcx> {
     ) -> InterpResult<'tcx, Pointer> {
         ecx.extern_static_pointer(def_id)
     }
+    fn extern_fn_pointer(
+        ecx: &InterpCx<'tcx, Self>,
+        instance: ty::Instance<'tcx>,
+    ) -> InterpResult<'tcx, Pointer> {
+        ecx.extern_fn_pointer(instance)
+    }
 
     fn init_local_allocation(
         ecx: &MiriInterpCx<'tcx>,

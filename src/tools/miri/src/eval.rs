@@ -529,7 +529,7 @@ fn call_main<'tcx>(
             .unwrap()
             .unwrap();
 
-            let main_ptr = ecx.fn_ptr(FnVal::Instance(entry_instance));
+            let main_ptr = ecx.fn_ptr(FnVal::Instance(entry_instance)).unwrap();
 
             // Always using DEFAULT is okay since we don't support signals in Miri anyway.
             // (This means we are effectively ignoring `-Zon-broken-pipe`.)

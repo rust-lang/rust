@@ -396,7 +396,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 {
                     ecx.check_shim_symbol_clash(name)?;
                     let ptr = match shim {
-                        ShimmedSymbol::Function(_) => ecx.fn_ptr(FnVal::Other(DynSym(name))),
+                        ShimmedSymbol::Function(_) => ecx.fn_ptr(FnVal::Other(DynSym(name)))?,
                         ShimmedSymbol::StaticData(_ptr) => {
                             throw_unsup_format!(
                                 "GetProcAddress: encountered non-function symbol {name:?}"

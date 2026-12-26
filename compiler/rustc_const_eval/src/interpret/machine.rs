@@ -126,7 +126,7 @@ pub trait Machine<'tcx>: Sized {
     /// Machines can define extra (non-instance) things that represent values of function pointers.
     /// For example, Miri uses this to return a function pointer from `dlsym`
     /// that can later be called to execute the right thing.
-    type ExtraFnVal: Debug + Copy;
+    type ExtraFnVal: Debug + Copy + Eq + Hash;
 
     /// Extra data stored in every call frame.
     type FrameExtra;
@@ -400,6 +400,11 @@ pub trait Machine<'tcx>: Sized {
     fn extern_static_pointer(
         ecx: &InterpCx<'tcx, Self>,
         def_id: DefId,
+    ) -> InterpResult<'tcx, Pointer<Option<Self::Provenance>>>;
+    /// Return a pointer to the given `extern { fn }`.
+    fn extern_fn_pointer(
+        ecx: &InterpCx<'tcx, Self>,
+        instance: ty::Instance<'tcx>,
     ) -> InterpResult<'tcx, Pointer<Option<Self::Provenance>>>;
 
     /// "Int-to-pointer cast"
@@ -833,6 +838,17 @@ pub macro compile_time_machine(<$tcx: lifetime>) {
         // Use the `AllocId` associated with the `DefId`. Any actual *access* will fail.
         interp_ok(Pointer::new(
             Some(ecx.tcx.reserve_and_set_static_alloc(def_id).into()),
+            Size::ZERO,
+        ))
+    }
+    fn extern_fn_pointer(
+        ecx: &InterpCx<$tcx, Self>,
+        instance: ty::Instance<$tcx>,
+    ) -> InterpResult<$tcx, Pointer<Option<CtfeProvenance>>> {
+        // Use the `AllocId` associated with the function.
+        let salt = Self::get_global_alloc_salt(ecx, Some(instance));
+        interp_ok(Pointer::new(
+            Some(ecx.tcx.reserve_and_set_fn_alloc(instance, salt).into()),
             Size::ZERO,
         ))
     }

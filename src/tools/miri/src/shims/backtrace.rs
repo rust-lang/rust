@@ -49,7 +49,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             data.push((frame.instance(), span.lo()));
         }
 
-        let ptrs: Vec<_> = data
+        let ptrs = data
             .into_iter()
             .map(|(instance, pos)| {
                 // We represent a frame pointer by using the `span.lo` value
@@ -58,10 +58,10 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 // to reconstruct the needed frame information in `handle_miri_resolve_frame`.
                 // Note that we never actually read or write anything from/to this pointer -
                 // all of the data is represented by the pointer value itself.
-                let fn_ptr = ecx.fn_ptr(FnVal::Instance(instance));
-                fn_ptr.wrapping_offset(Size::from_bytes(pos.0), ecx)
+                let fn_ptr = ecx.fn_ptr(FnVal::Instance(instance))?;
+                interp_ok(fn_ptr.wrapping_offset(Size::from_bytes(pos.0), ecx))
             })
-            .collect();
+            .collect::<InterpResult<'tcx, Vec<_>>>()?;
 
         match flags {
             0 => {
@@ -125,7 +125,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         // Reconstruct the original function pointer,
         // which we pass to user code.
-        let fn_ptr = ecx.fn_ptr(FnVal::Instance(fn_instance));
+        let fn_ptr = ecx.fn_ptr(FnVal::Instance(fn_instance))?;
 
         // `u32` is not enough to fit line/colno, which can be `usize`. It seems unlikely that a
         // file would have more than 2^32 lines or columns, but whatever, just default to 0.
