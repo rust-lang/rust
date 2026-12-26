@@ -98,6 +98,9 @@ impl<'diag, 'tcx> BorrowCheckRootCtxt<'diag, 'tcx> {
     }
 
     fn handle_opaque_type_uses(&mut self) {
+        if self.collect_region_constraints_results.is_empty() {
+            return;
+        }
         let mut per_body_info = Vec::new();
         for (def_id, input) in &mut self.collect_region_constraints_results {
             let (num_entries, opaque_types) = clone_and_resolve_opaque_types(
@@ -163,8 +166,8 @@ impl<'diag, 'tcx> BorrowCheckRootCtxt<'diag, 'tcx> {
     ///
     /// As a performance optimization, we also eagerly finish borrowck for bodies
     /// which don't depend on opaque types. In this case they get removed from
-    /// `collect_region_constraints_results` and the final result gets put into
-    /// `propagated_borrowck_results`.
+    /// `collect_region_constraints_results` and, for nested bodies, the final result
+    /// gets put into `propagated_borrowck_results`.
     fn apply_closure_requirements_modulo_opaques(
         &mut self,
         diags_buffer: &mut BorrowckDiagnosticsBuffer<'diag, 'tcx>,
@@ -181,9 +184,10 @@ impl<'diag, 'tcx> BorrowCheckRootCtxt<'diag, 'tcx> {
             // or it has a nested body which does.
             //
             // If the current body does not depend on any opaque types, we eagerly compute
-            // its final result and write it into `self.propagated_borrowck_results`. This
-            // avoids having to compute its closure requirements modulo regions, as they
-            // are just the same as its final closure requirements.
+            // its final result and (for nested bodies) write it into
+            // `self.propagated_borrowck_results`. This avoids having to compute its
+            // closure requirements modulo regions, as they are just the same as its
+            // final closure requirements.
             let mut depends_on_opaques = input.infcx.has_opaque_types_in_storage();
 
             // Iterate over all nested bodies of `input`. If that nested body depends on
@@ -217,7 +221,7 @@ impl<'diag, 'tcx> BorrowCheckRootCtxt<'diag, 'tcx> {
             // we're able to use it when visiting its parent later in this function.
             //
             // If the current body does not depend on opaque types, we finish borrowck
-            // and write its result into `propagated_borrowck_results`.
+            // and (for nested bodies) write its result into `propagated_borrowck_results`.
             if depends_on_opaques {
                 if def_id != self.root_def_id {
                     let req = Self::compute_closure_requirements_modulo_opaques(&input);
@@ -227,7 +231,9 @@ impl<'diag, 'tcx> BorrowCheckRootCtxt<'diag, 'tcx> {
             } else {
                 assert!(input.deferred_closure_requirements.is_empty());
                 let result = borrowck_check_region_constraints(self, diags_buffer, input);
-                self.propagated_borrowck_results.insert(def_id, result);
+                if def_id != self.root_def_id {
+                    self.propagated_borrowck_results.insert(def_id, result);
+                }
             }
         }
     }
@@ -267,30 +273,39 @@ impl<'diag, 'tcx> BorrowCheckRootCtxt<'diag, 'tcx> {
     }
 
     pub(super) fn do_mir_borrowck(&mut self) {
-        // The list of all bodies we need to borrowck. This first looks at
-        // nested bodies, and then their parents. This means accessing e.g.
-        // `used_mut_upvars` for a closure can assume that we've already
-        // checked that closure.
-        let all_bodies = self
-            .tcx
-            .nested_bodies_within(self.root_def_id)
-            .iter()
-            .chain(std::iter::once(self.root_def_id));
-        for def_id in all_bodies {
-            let result = borrowck_collect_region_constraints(self, def_id);
-            self.collect_region_constraints_results.insert(def_id, result);
-        }
-
         let diags_buffer = &mut BorrowckDiagnosticsBuffer::default();
+        let nested_bodies = self.tcx.nested_bodies_within(self.root_def_id);
 
-        // We now apply the closure requirements of nested bodies modulo
-        // opaques. In case a body does not depend on opaque types, we
-        // eagerly check its region constraints and use the final closure
-        // requirements.
-        //
-        // We eagerly finish borrowck for bodies which don't depend on
-        // opaques.
-        self.apply_closure_requirements_modulo_opaques(diags_buffer);
+        if nested_bodies.is_empty() {
+            let result = borrowck_collect_region_constraints(self, self.root_def_id);
+            if !result.infcx.has_opaque_types_in_storage() {
+                borrowck_check_region_constraints(self, diags_buffer, result);
+            } else {
+                // `CollectRegionConstraintsResult` is large (~3.4 KiB), so avoid
+                // `IndexMap`'s default 3-slot growth.
+                self.collect_region_constraints_results.reserve_exact(1);
+                self.collect_region_constraints_results.insert(self.root_def_id, result);
+            }
+        } else {
+            // The list of all bodies we need to borrowck. This first looks at
+            // nested bodies, and then their parents. This means accessing e.g.
+            // `used_mut_upvars` for a closure can assume that we've already
+            // checked that closure.
+            self.collect_region_constraints_results.reserve_exact(nested_bodies.len() + 1);
+            for def_id in nested_bodies.iter().chain(std::iter::once(self.root_def_id)) {
+                let result = borrowck_collect_region_constraints(self, def_id);
+                self.collect_region_constraints_results.insert(def_id, result);
+            }
+
+            // We now apply the closure requirements of nested bodies modulo
+            // opaques. In case a body does not depend on opaque types, we
+            // eagerly check its region constraints and use the final closure
+            // requirements.
+            //
+            // We eagerly finish borrowck for bodies which don't depend on
+            // opaques.
+            self.apply_closure_requirements_modulo_opaques(diags_buffer);
+        }
 
         // We handle opaque type uses for all bodies together.
         self.handle_opaque_type_uses();
@@ -317,7 +332,9 @@ impl<'diag, 'tcx> BorrowCheckRootCtxt<'diag, 'tcx> {
             }
 
             let result = borrowck_check_region_constraints(self, diags_buffer, input);
-            self.propagated_borrowck_results.insert(def_id, result);
+            if def_id != self.root_def_id {
+                self.propagated_borrowck_results.insert(def_id, result);
+            }
         }
         diags_buffer.emit_errors();
     }
