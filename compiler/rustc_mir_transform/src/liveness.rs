@@ -749,30 +749,15 @@ impl<'a, 'tcx> AssignmentResult<'a, 'tcx> {
                 _ => {}
             }
 
+            // Only `Assign` and `SetDiscriminant` to tracked places can kill liveness (see
+            // `DefUse::for_place`); other statements and terminators only preserve
+            // or add liveness. Walking backward between such assignments, the live set only
+            // grows, so its union (`ever_live`) is already captured right before each visited
+            // assignment or at the end of a predecessor block (and `START_BLOCK` entry below).
             for (statement_index, statement) in bb_data.statements.iter().enumerate().rev() {
-                let location = Location { block: bb, statement_index };
-                cursor.seek_before_primary_effect(location);
-                let live = cursor.get();
-                ever_live.union(live);
-                match &statement.kind {
-                    StatementKind::Assign((place, _)) => {
-                        check_place(
-                            *place,
-                            AccessKind::Assign,
-                            statement.source_info,
-                            location,
-                            live,
-                        );
-                    }
-                    StatementKind::SetDiscriminant { place, .. } => {
-                        check_place(
-                            **place,
-                            AccessKind::Assign,
-                            statement.source_info,
-                            location,
-                            live,
-                        );
-                    }
+                let place = match &statement.kind {
+                    StatementKind::Assign((place, _)) => *place,
+                    StatementKind::SetDiscriminant { place, .. } => **place,
                     StatementKind::StorageAlloc(_)
                     | StatementKind::StorageLive(_)
                     | StatementKind::StorageDead(_)
@@ -783,8 +768,16 @@ impl<'a, 'tcx> AssignmentResult<'a, 'tcx> {
                     | StatementKind::PlaceMention(_)
                     | StatementKind::ConstEvalCounter
                     | StatementKind::BackwardIncompatibleDropHint { .. }
-                    | StatementKind::AscribeUserType(_, _) => (),
+                    | StatementKind::AscribeUserType(_, _) => continue,
+                };
+                if checked_places.get(place.as_ref()).is_none() {
+                    continue;
                 }
+                let location = Location { block: bb, statement_index };
+                cursor.seek_before_primary_effect(location);
+                let live = cursor.get();
+                ever_live.union(live);
+                check_place(place, AccessKind::Assign, statement.source_info, location, live);
             }
         }
 
