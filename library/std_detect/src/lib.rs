@@ -14,6 +14,14 @@
 
 #![unstable(feature = "stdarch_internal", issue = "none")]
 #![feature(staged_api, doc_cfg, allow_internal_unstable)]
+#![cfg_attr(
+    all(
+        not(miri),
+        not(any(target_arch = "x86", target_arch = "x86_64")),
+        any(target_os = "linux", target_os = "android"),
+    ),
+    feature(sanitize)
+)]
 #![deny(rust_2018_idioms)]
 #![allow(clippy::shadow_reuse)]
 #![cfg_attr(test, allow(unused_imports))]
