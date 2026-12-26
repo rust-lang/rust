@@ -51,7 +51,6 @@ impl From<DefKind> for Target {
             DefKind::Macro(..) => Target::MacroDef,
             DefKind::Mod => Target::Mod,
             DefKind::ForeignMod => Target::ForeignMod,
-            DefKind::GlobalAsm => Target::GlobalAsm,
             DefKind::TyAlias => Target::TyAlias,
             DefKind::Enum => Target::Enum,
             DefKind::Struct => Target::Struct,
@@ -65,6 +64,7 @@ impl From<DefKind> for Target {
 }
 
 impl From<&hir::Item<'_>> for Target {
+    #[track_caller]
     fn from(item: &hir::Item<'_>) -> Target {
         match item.kind {
             ItemKind::ExternCrate(..) => Target::ExternCrate,
@@ -75,7 +75,7 @@ impl From<&hir::Item<'_>> for Target {
             ItemKind::Macro(..) => Target::MacroDef,
             ItemKind::Mod(..) => Target::Mod,
             ItemKind::ForeignMod { .. } => Target::ForeignMod,
-            ItemKind::GlobalAsm { .. } => Target::GlobalAsm,
+            ItemKind::GlobalAsm { .. } => unreachable!(),
             ItemKind::TyAlias(..) => Target::TyAlias,
             ItemKind::Enum(..) => Target::Enum,
             ItemKind::Struct(..) => Target::Struct,

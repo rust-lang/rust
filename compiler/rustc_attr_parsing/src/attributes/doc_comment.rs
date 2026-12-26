@@ -107,7 +107,6 @@ pub(crate) const DOC_TARGETS: AllowedTargets<'static> = {
         Warn(Target::Expression),
         Warn(Target::ForLoop),
         Warn(Target::ForeignMod),
-        Warn(Target::GlobalAsm),
         Warn(Target::LifetimeParam),
         Warn(Target::Loop),
         Warn(Target::MacroCall),

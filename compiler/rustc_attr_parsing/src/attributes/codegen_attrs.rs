@@ -82,7 +82,6 @@ impl NoArgsAttributeParser for ColdParser {
         Warn(Target::ForLoop),
         Warn(Target::ForeignMod),
         Warn(Target::ForeignStatic),
-        Warn(Target::GlobalAsm),
         Warn(Target::Impl { of_trait: false }),
         Warn(Target::Impl { of_trait: true }),
         Warn(Target::LifetimeParam),
@@ -486,7 +485,6 @@ impl NoArgsAttributeParser for NoMangleParser {
         Warn(Target::ForeignFn),     // #164789: regressions in `sapp-linux`
         Warn(Target::ForeignMod),    // #164789: regressions in `holochain-wasmer`, `cosnmic-space`
         Warn(Target::ForeignStatic), // #164789: regressions in `rust-cpp`
-        Warn(Target::GlobalAsm),
         Warn(Target::Impl { of_trait: false }),
         Warn(Target::Impl { of_trait: true }),
         Warn(Target::LifetimeParam),

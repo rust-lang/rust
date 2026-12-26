@@ -7,8 +7,8 @@ pub use rustc_ast::visit::AssocCtxt;
 use rustc_ast::{
     Arm, AssocItemKind, Closure, ConstBlockItem, ConstItem, Crate, EnumDef, Expr, ExprField,
     FieldDef, Fn, ForeignItemKind, ForeignMod, GenericParam, GenericParamKind, Generics, Impl,
-    InlineAsm, MacroDef, ModKind, Param, Pat, Safety, StaticItem, Stmt, Trait, TraitAlias, TyAlias,
-    UseTree, Variant, VariantData, WherePredicate, ast,
+    MacroDef, ModKind, Param, Pat, Safety, StaticItem, Stmt, Trait, TraitAlias, TyAlias, UseTree,
+    Variant, VariantData, WherePredicate, ast,
 };
 use rustc_macros::{Decodable, Encodable, StableHash};
 use rustc_span::{Ident, Symbol};
@@ -40,7 +40,6 @@ pub enum AstTarget<'a> {
     Fn(&'a Fn),
     Mod(&'a Safety, &'a Ident, &'a ModKind),
     ForeignMod(&'a ForeignMod),
-    GlobalAsm(&'a InlineAsm),
     TyAlias(&'a TyAlias),
     Enum(&'a Ident, &'a Generics, &'a EnumDef),
     Struct(&'a Ident, &'a Generics, &'a VariantData),
@@ -103,7 +102,6 @@ pub enum Target {
     Closure,
     Mod,
     ForeignMod,
-    GlobalAsm,
     TyAlias,
     Enum,
     Variant,
@@ -196,6 +194,7 @@ impl<'a> AstTarget<'a> {
         }
     }
 
+    #[track_caller]
     pub fn from_ast_item(kind: &'a ast::ItemKind) -> Self {
         match kind {
             ast::ItemKind::ExternCrate(symbol, ident) => AstTarget::ExternCrate(symbol, ident),
@@ -210,7 +209,7 @@ impl<'a> AstTarget<'a> {
             ast::ItemKind::Fn(f) => AstTarget::Fn(f),
             ast::ItemKind::Mod(s, i, mk) => AstTarget::Mod(s, i, mk),
             ast::ItemKind::ForeignMod(foreign_mod) => AstTarget::ForeignMod(foreign_mod),
-            ast::ItemKind::GlobalAsm(inline_asm) => AstTarget::GlobalAsm(inline_asm),
+            ast::ItemKind::GlobalAsm(_) => unreachable!(),
             ast::ItemKind::TyAlias(ty_alias) => AstTarget::TyAlias(ty_alias),
             ast::ItemKind::Enum(i, g, ed) => AstTarget::Enum(i, g, ed),
             ast::ItemKind::Struct(i, g, vd) => AstTarget::Struct(i, g, vd),
@@ -256,7 +255,6 @@ impl Target {
             AstTarget::Fn(_) => Target::Fn,
             AstTarget::Mod(..) => Target::Mod,
             AstTarget::ForeignMod(_) => Target::ForeignMod,
-            AstTarget::GlobalAsm(_) => Target::GlobalAsm,
             AstTarget::TyAlias(_) => Target::TyAlias,
             AstTarget::Enum(..) => Target::Enum,
             AstTarget::Struct(..) => Target::Struct,
@@ -299,7 +297,6 @@ impl Target {
             | Target::Closure
             | Target::Mod
             | Target::ForeignMod
-            | Target::GlobalAsm
             | Target::TyAlias
             | Target::Enum
             | Target::Variant
@@ -332,6 +329,8 @@ impl Target {
             | Target::Break => false,
         }
     }
+
+    #[track_caller]
     pub fn from_ast_item(item: &ast::Item) -> Target {
         match item.kind {
             ast::ItemKind::ExternCrate(..) => Target::ExternCrate,
@@ -342,7 +341,7 @@ impl Target {
             ast::ItemKind::Fn { .. } => Target::Fn,
             ast::ItemKind::Mod(..) => Target::Mod,
             ast::ItemKind::ForeignMod { .. } => Target::ForeignMod,
-            ast::ItemKind::GlobalAsm { .. } => Target::GlobalAsm,
+            ast::ItemKind::GlobalAsm { .. } => unreachable!(),
             ast::ItemKind::TyAlias(..) => Target::TyAlias,
             ast::ItemKind::Enum(..) => Target::Enum,
             ast::ItemKind::Struct(..) => Target::Struct,
@@ -422,7 +421,6 @@ impl Target {
             Target::ForeignMod => "foreign module",
             Target::ForeignStatic => "foreign static item",
             Target::ForeignTy => "foreign type",
-            Target::GlobalAsm => "global asm",
             Target::Impl { .. } => "implementation block",
             Target::LifetimeParam => "lifetime parameter",
             Target::Loop => "loop",
@@ -474,7 +472,6 @@ impl Target {
             Target::ForeignMod => "foreign modules",
             Target::ForeignStatic => "foreign statics",
             Target::ForeignTy => "foreign types",
-            Target::GlobalAsm => "global asms",
             Target::Impl { of_trait: false } => "inherent impl blocks",
             Target::Impl { of_trait: true } => "trait impl blocks",
             Target::LifetimeParam => "lifetime parameters",
