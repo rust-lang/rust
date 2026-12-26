@@ -417,3 +417,87 @@ fn minimal_scc_representative_2() {
     assert_eq!(relation.minimal_scc_representative("b"), "a");
     assert_eq!(relation.minimal_scc_representative("c"), "c");
 }
+
+#[test]
+fn scc_closure_matches_fixpoint() {
+    let assert_equiv = |builder: TransitiveRelationBuilder<usize>| {
+        assert_eq!(builder.compute_closure_scc(), builder.compute_closure_fixpoint());
+    };
+
+    // Empty relation.
+    assert_equiv(TransitiveRelationBuilder::default());
+
+    // Non-reflexive singleton edge.
+    let mut b = TransitiveRelationBuilder::default();
+    b.add(0, 1);
+    let scc = b.compute_closure_scc();
+    assert!(scc.contains(0, 1));
+    assert!(!scc.contains(0, 0));
+    assert!(!scc.contains(1, 1));
+    assert_equiv(b);
+
+    // Reflexive singleton.
+    let mut b = TransitiveRelationBuilder::default();
+    b.add(0, 0);
+    assert_equiv(b);
+
+    // Chains into and out of multi-node SCCs, plus self-loops and non-reflexive singletons.
+    let mut b = TransitiveRelationBuilder::default();
+    for &(u, v) in &[
+        (0, 1),
+        (1, 2),
+        (2, 1),
+        (2, 3),
+        (3, 4),
+        (4, 5),
+        (5, 3),
+        (5, 6),
+        (6, 7),
+        (7, 7),
+        (8, 2),
+        (8, 9),
+    ] {
+        b.add(u, v);
+    }
+    assert_equiv(b);
+
+    // Deterministic pseudo-random graphs of varying sizes and densities.
+    let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
+    let mut next_u64 = || {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        seed
+    };
+
+    for n in 1usize..=40 {
+        for _trial in 0..4 {
+            let mut b = TransitiveRelationBuilder::default();
+            let edge_count = (next_u64() as usize) % (n * 3 + 1);
+            for _ in 0..edge_count {
+                let u = (next_u64() as usize) % n;
+                let v = (next_u64() as usize) % n;
+                b.add(u, v);
+            }
+            assert_equiv(b);
+        }
+    }
+}
+
+#[test]
+fn large_chain() {
+    const N: usize = 500;
+    let mut builder = TransitiveRelationBuilder::default();
+    for i in 0..N - 1 {
+        builder.add(i, i + 1);
+    }
+    let relation = builder.freeze();
+
+    for &i in &[0, 1, 17, 123, 250, 498, 499] {
+        assert!(!relation.contains(i, i));
+        for &j in &[0, 1, 17, 123, 250, 498, 499] {
+            assert_eq!(relation.contains(i, j), i < j);
+        }
+    }
+    assert_eq!(relation.minimal_upper_bounds(0, 123), vec![123]);
+    assert_eq!(relation.parents(123), vec![124]);
+    assert!(relation.parents(N - 1).is_empty());
+}

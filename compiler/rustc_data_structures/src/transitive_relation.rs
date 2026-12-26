@@ -3,10 +3,12 @@ use std::hash::Hash;
 use std::mem;
 use std::ops::Deref;
 
-use rustc_index::bit_set::BitMatrix;
+use rustc_index::bit_set::{BitMatrix, DenseBitSet};
 
 use crate::frozen::Frozen;
 use crate::fx::{FxHashSet, FxIndexSet};
+use crate::graph::scc::Sccs;
+use crate::graph::vec_graph::VecGraph;
 
 #[cfg(test)]
 mod tests;
@@ -108,6 +110,21 @@ impl<T: Eq + Hash + Copy> TransitiveRelationBuilder<T> {
     /// the final result. After this, all elements will be immutable to maintain
     /// the correctness of the result.
     pub fn freeze(self) -> TransitiveRelation<T> {
+        // Avoid `VecGraph`/`Sccs` allocation overhead when each `BitMatrix` row fits in one word.
+        const SMALL_RELATION_THRESHOLD: usize = 64;
+
+        let closure = if self.edges.is_empty() {
+            BitMatrix::new(self.elements.len(), self.elements.len())
+        } else if self.elements.len() <= SMALL_RELATION_THRESHOLD {
+            self.compute_closure_fixpoint()
+        } else {
+            self.compute_closure_scc()
+        };
+
+        TransitiveRelation { builder: Frozen::freeze(self), closure: Frozen::freeze(closure) }
+    }
+
+    fn compute_closure_fixpoint(&self) -> BitMatrix<usize, usize> {
         let mut matrix = BitMatrix::new(self.elements.len(), self.elements.len());
         let mut changed = true;
         while changed {
@@ -120,7 +137,68 @@ impl<T: Eq + Hash + Copy> TransitiveRelationBuilder<T> {
                 changed |= matrix.union_rows(edge.target.0, edge.source.0);
             }
         }
-        TransitiveRelation { builder: Frozen::freeze(self), closure: Frozen::freeze(matrix) }
+        matrix
+    }
+
+    fn compute_closure_scc(&self) -> BitMatrix<usize, usize> {
+        let num_nodes = self.elements.len();
+        let mut has_self_loop = DenseBitSet::new_empty(num_nodes);
+        let mut edge_pairs = Vec::with_capacity(self.edges.len());
+        for edge in &self.edges {
+            if edge.source == edge.target {
+                has_self_loop.insert(edge.source.0);
+            } else {
+                edge_pairs.push((edge.source.0, edge.target.0));
+            }
+        }
+
+        let graph = VecGraph::<usize>::new(num_nodes, edge_pairs);
+        let sccs: Sccs<usize, usize> = Sccs::new(&graph);
+        let num_sccs = sccs.num_sccs();
+
+        let mut scc_offsets = vec![0usize; num_sccs + 1];
+        for node in 0..num_nodes {
+            scc_offsets[sccs.scc(node) + 1] += 1;
+        }
+        for scc in 0..num_sccs {
+            scc_offsets[scc + 1] += scc_offsets[scc];
+        }
+        let mut scc_members = vec![0usize; num_nodes];
+        let mut next_pos = scc_offsets[..num_sccs].to_vec();
+        for node in 0..num_nodes {
+            let scc = sccs.scc(node);
+            scc_members[next_pos[scc]] = node;
+            next_pos[scc] += 1;
+        }
+
+        let mut matrix = BitMatrix::new(num_nodes, num_nodes);
+        // `all_sccs` iterates in post-order, so successor SCC rows are already complete.
+        for scc in sccs.all_sccs() {
+            let members = &scc_members[scc_offsets[scc]..scc_offsets[scc + 1]];
+            let rep = members[0];
+
+            if members.len() > 1 {
+                for &node in members {
+                    matrix.insert(rep, node);
+                }
+            } else if has_self_loop.contains(rep) {
+                matrix.insert(rep, rep);
+            }
+
+            for &succ in sccs.successors(scc) {
+                let succ_members = &scc_members[scc_offsets[succ]..scc_offsets[succ + 1]];
+                let succ_rep = succ_members[0];
+                matrix.union_rows(succ_rep, rep);
+                if succ_members.len() == 1 {
+                    matrix.insert(rep, succ_rep);
+                }
+            }
+
+            for &other in &members[1..] {
+                matrix.union_rows(rep, other);
+            }
+        }
+        matrix
     }
 }
 
