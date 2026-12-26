@@ -197,7 +197,6 @@ pub static BUILTIN_ATTRIBUTES: &[Symbol] = &[
     sym::rustc_deny_explicit_impl,
     sym::rustc_deprecated_safe_2024,
     sym::rustc_diagnostic_item,
-    sym::rustc_diagnostic_opaque,
     sym::rustc_do_not_const_check,
     sym::rustc_doc_primitive,
     sym::rustc_dummy,

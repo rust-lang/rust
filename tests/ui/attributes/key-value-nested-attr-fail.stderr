@@ -4,17 +4,17 @@ error: `cfg` is not supported in this position
 LL | #![doc = #[cfg(false)] "content"]
    |          ^^^^^^^^^^^^^
 
-error: this attribute is not allowed in this context
-  --> $DIR/key-value-nested-attr-fail.rs:77:9
-   |
-LL | #[doc = #[replace::with("that")] "this"]
-   |         ^^^^^^^^^^^^^^^^^^^^^^^^
-
 error: `cfg` is not supported in this position
   --> $DIR/key-value-nested-attr-fail.rs:53:27
    |
 LL | #[clippy::insubstantial = #[cfg(true)] "insignificant"]
    |                           ^^^^^^^^^^^^
+
+error: this attribute is not allowed in this context
+  --> $DIR/key-value-nested-attr-fail.rs:77:9
+   |
+LL | #[doc = #[replace::with("that")] "this"]
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^
 
 error: this attribute is not allowed in this context
   --> $DIR/key-value-nested-attr-fail.rs:17:10
