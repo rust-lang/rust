@@ -2281,16 +2281,16 @@ impl Niche {
     }
 }
 
-/// Whether niche optimizations should be performed during layout calculation.
-///
-/// [`UnsafeCell`] and [`UnsafePinned`] both disable niche optimizations.
+/// Whether this type can have niches.
+/// [`UnsafeCell`] and [`UnsafePinned`] both cannot have niches even if their fields do. The same
+/// goes for all `is_like_unsafe_cell`/`is_like_unsafe_pinned` types, in particular, coroutines.
 ///
 /// [`UnsafeCell`]: std::cell::UnsafeCell
 /// [`UnsafePinned`]: std::pin::UnsafePinned
 #[derive(PartialEq, Eq, Clone, Copy)]
-pub enum NicheOptimizations {
-    Enabled,
-    Disabled,
+pub enum ExposeNiches {
+    Yes,
+    No,
 }
 
 // NOTE: This struct is generic over the FieldIdx and VariantIdx for rust-analyzer usage.

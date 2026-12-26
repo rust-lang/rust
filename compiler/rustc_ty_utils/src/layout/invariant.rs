@@ -50,6 +50,10 @@ pub(super) fn layout_sanity_check<'tcx>(cx: &LayoutCx<'tcx>, layout: &TyAndLayou
             layout.ty
         );
     }
+    // UnsafeCell/UnsafePinned cannot have niches.
+    if layout.ty.is_like_unsafe_cell(tcx) || layout.ty.is_like_unsafe_pinned(tcx) {
+        assert!(layout.largest_niche.is_none());
+    }
 
     /// Yields non-ZST fields of the type
     fn non_zst_fields<'tcx, 'a>(
