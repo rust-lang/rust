@@ -67,9 +67,13 @@ pub(crate) fn write_shared(
 ) -> Result<(), Error> {
     // NOTE(EtomicBomb): I don't think we need sync here because no read-after-write?
     cx.fs.set_sync_only(true);
+
+    let _lock;
     let lock_file = cx.dst.join(".lock");
-    // Write shared runs within a flock; disable thread dispatching of IO temporarily.
-    let _lock = try_err!(flock::Lock::new(&lock_file), &lock_file);
+    if opt.should_merge.write_rendered_cci {
+        // Write shared runs within a flock; disable thread dispatching of IO temporarily.
+        _lock = try_err!(flock::Lock::new(&lock_file), &lock_file);
+    }
 
     let search_index =
         build_index(krate, &mut cx.cache, tcx, &cx.dst, &cx.resource_suffix, &opt.should_merge)?;
@@ -104,10 +108,9 @@ pub(crate) fn write_shared(
         );
     }
 
-    let mut crates = CrateInfo::read_many(&opt.include_parts_dir)?;
-    crates.push(info);
-
     if opt.should_merge.write_rendered_cci {
+        let mut crates = CrateInfo::read_many(&opt.include_parts_dir)?;
+        crates.push(info);
         write_not_crate_specific(
             &crates,
             &cx.dst,

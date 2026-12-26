@@ -1,6 +1,19 @@
 //@ needs-target-std
 
-use run_make_support::{cwd, htmldocck, path, rust_lib_name, rustc, rustdoc};
+// Test rustdoc's `--write-doc-meta-dir` / `--read-doc-meta-dir` feature (kitchen sink).
+
+use run_make_support::{cwd, htmldocck, path, rfs, rust_lib_name, rustc, rustdoc};
+
+fn read_out_dir(out_dir: impl AsRef<std::path::Path>) -> Vec<String> {
+    let mut contents = rfs::read_dir(&out_dir)
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap()
+        .into_iter()
+        .map(|entry| entry.file_name().into_string().unwrap())
+        .collect::<Vec<String>>();
+    contents.sort();
+    contents
+}
 
 fn main() {
     let out_dir = path("out");
@@ -14,6 +27,12 @@ fn main() {
         .arg(format!("--write-doc-meta-dir=info/doc.parts/quebec"))
         .arg("--enable-index-page")
         .run();
+
+    // because index page is a shared resource, it's not written when doc meta is used,
+    // even though the CLI option is enabled
+    assert_eq!(read_out_dir("quebec-out"), vec!["quebec", "src",]);
+
+    assert_eq!(read_out_dir("quebec-out/src"), vec!["quebec",]);
 
     rustc()
         .input("tango.rs")
@@ -30,6 +49,11 @@ fn main() {
         .arg(format!("--write-doc-meta-dir=info/doc.parts/tango"))
         .arg("--enable-index-page")
         .run();
+
+    assert_eq!(read_out_dir("quebec-out"), vec!["quebec", "src",]);
+    assert_eq!(read_out_dir("tango-out"), vec!["src", "tango",]);
+    assert_eq!(read_out_dir("quebec-out/src"), vec!["quebec",]);
+    assert_eq!(read_out_dir("tango-out/src"), vec!["tango",]);
 
     rustc()
         .input("sierra.rs")
@@ -49,6 +73,13 @@ fn main() {
         .arg("--enable-index-page")
         .run();
 
+    assert_eq!(read_out_dir("quebec-out"), vec!["quebec", "src",]);
+    assert_eq!(read_out_dir("tango-out"), vec!["src", "tango",]);
+    assert_eq!(read_out_dir("sierra-out"), vec!["sierra", "src",]);
+    assert_eq!(read_out_dir("quebec-out/src"), vec!["quebec",]);
+    assert_eq!(read_out_dir("tango-out/src"), vec!["tango",]);
+    assert_eq!(read_out_dir("sierra-out/src"), vec!["sierra",]);
+
     rustc()
         .input("romeo.rs")
         .crate_name("romeo")
@@ -67,6 +98,15 @@ fn main() {
         .arg("--enable-index-page")
         .run();
 
+    assert_eq!(read_out_dir("quebec-out"), vec!["quebec", "src",]);
+    assert_eq!(read_out_dir("tango-out"), vec!["src", "tango",]);
+    assert_eq!(read_out_dir("sierra-out"), vec!["sierra", "src",]);
+    assert_eq!(read_out_dir("romeo-out"), vec!["romeo", "src",]);
+    assert_eq!(read_out_dir("quebec-out/src"), vec!["quebec",]);
+    assert_eq!(read_out_dir("tango-out/src"), vec!["tango",]);
+    assert_eq!(read_out_dir("sierra-out/src"), vec!["sierra",]);
+    assert_eq!(read_out_dir("romeo-out/src"), vec!["romeo",]);
+
     rustdoc()
         .input("indigo.rs")
         .crate_name("indigo")
@@ -75,6 +115,17 @@ fn main() {
         .arg(format!("--write-doc-meta-dir=info/doc.parts/indigo"))
         .arg("--enable-index-page")
         .run();
+
+    assert_eq!(read_out_dir("quebec-out"), vec!["quebec", "src",]);
+    assert_eq!(read_out_dir("tango-out"), vec!["src", "tango",]);
+    assert_eq!(read_out_dir("sierra-out"), vec!["sierra", "src",]);
+    assert_eq!(read_out_dir("romeo-out"), vec!["romeo", "src",]);
+    assert_eq!(read_out_dir(&out_dir), vec!["indigo", "src",]);
+    assert_eq!(read_out_dir("quebec-out/src"), vec!["quebec",]);
+    assert_eq!(read_out_dir("tango-out/src"), vec!["tango",]);
+    assert_eq!(read_out_dir("sierra-out/src"), vec!["sierra",]);
+    assert_eq!(read_out_dir("romeo-out/src"), vec!["romeo",]);
+    assert_eq!(read_out_dir(&out_dir.join("src")), vec!["indigo",]);
 
     rustdoc()
         .arg("-Zunstable-options")

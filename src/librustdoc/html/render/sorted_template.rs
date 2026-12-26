@@ -73,6 +73,9 @@ impl<F: FileFormat> fmt::Display for SortedTemplate<F> {
     }
 }
 
+// FIXME(#167532): once the new `doc-meta-dir` CCI CLI is stable, this kludge can be removed.
+// We can maintain the legacy approach by writing CCI files into the out directory,
+// which should require a lot less code.
 impl<F: FileFormat> FromStr for SortedTemplate<F> {
     type Err = Error;
     fn from_str(s: &str) -> Result<Self, Self::Err> {

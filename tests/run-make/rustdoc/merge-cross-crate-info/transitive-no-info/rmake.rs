@@ -1,6 +1,22 @@
 //@ needs-target-std
 
-use run_make_support::{cwd, htmldocck, path, rust_lib_name, rustc, rustdoc};
+// When three crates are chained together, and no metadata merge step is done,
+// there should be no cross-crate metadata in the doc out folder.
+//
+// Test rustdoc's `--write-doc-meta-dir` / `--read-doc-meta-dir` feature.
+
+use run_make_support::{cwd, htmldocck, path, rfs, rust_lib_name, rustc, rustdoc};
+
+fn read_out_dir(out_dir: impl AsRef<std::path::Path>) -> Vec<String> {
+    let mut contents = rfs::read_dir(&out_dir)
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap()
+        .into_iter()
+        .map(|entry| entry.file_name().into_string().unwrap())
+        .collect::<Vec<String>>();
+    contents.sort();
+    contents
+}
 
 fn main() {
     let out_dir = path("out");
@@ -13,6 +29,8 @@ fn main() {
         .arg("-Zunstable-options")
         .arg("--write-doc-meta-dir=info/doc.parts/quebec")
         .run();
+
+    assert_eq!(read_out_dir(&out_dir), vec!["quebec", "src",]);
 
     rustc()
         .input("tango.rs")
@@ -29,6 +47,8 @@ fn main() {
         .arg("--write-doc-meta-dir=info/doc.parts/tango")
         .run();
 
+    assert_eq!(read_out_dir(&out_dir), vec!["quebec", "src", "tango",]);
+
     rustdoc()
         .input("sierra.rs")
         .crate_name("sierra")
@@ -38,6 +58,8 @@ fn main() {
         .arg("-Zunstable-options")
         .arg("--write-doc-meta-dir=info/doc.parts/sierra")
         .run();
+
+    assert_eq!(read_out_dir(&out_dir), vec!["quebec", "sierra", "src", "tango",]);
 
     htmldocck().arg(&out_dir).arg("sierra.rs").run();
 }
