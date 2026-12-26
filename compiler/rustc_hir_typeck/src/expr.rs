@@ -1567,6 +1567,8 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         // otherwise check exactly as a let statement
         self.check_decl((let_expr, hir_id).into());
 
+        self.suggest_fix_for_let_without_eq(let_expr);
+
         // but return a bool, for this is a boolean expression
         if let ast::Recovered::Yes(error_guaranteed) = let_expr.recovered {
             self.set_tainted_by_errors(error_guaranteed);
@@ -1574,6 +1576,40 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         } else {
             self.tcx.types.bool
         }
+    }
+
+    /// Emits the error stashed by the parser for `let <expr>` with no `=`, adding a suggestion
+    /// based on the type of the expression.
+    fn suggest_fix_for_let_without_eq(&self, let_expr: &'tcx hir::LetExpr<'tcx>) {
+        let init = let_expr.init;
+        if !self.dcx().has_stashed_diagnostic(init.span, StashKey::LetWithoutEq) {
+            return;
+        }
+        let ty = self.deeply_resolve_ignoring_regions_with_obligations(self.node_ty(init.hir_id));
+        self.dcx().try_steal_modify_and_emit_err(init.span, StashKey::LetWithoutEq, |err| {
+            if ty.is_bool() {
+                err.span_suggestion_verbose(
+                    let_expr.span.until(init.span),
+                    "remove `let` to use the expression as a condition",
+                    "",
+                    Applicability::MaybeIncorrect,
+                );
+            } else if let Some(adt) = ty.peel_refs().ty_adt_def() {
+                let pat = if self.tcx.is_diagnostic_item(sym::Option, adt.did()) {
+                    "Some(value) = "
+                } else if self.tcx.is_diagnostic_item(sym::Result, adt.did()) {
+                    "Ok(value) = "
+                } else {
+                    return;
+                };
+                err.span_suggestion_verbose(
+                    init.span.shrink_to_lo(),
+                    "add a pattern to match the value against",
+                    pat,
+                    Applicability::MaybeIncorrect,
+                );
+            }
+        });
     }
 
     fn check_expr_loop(

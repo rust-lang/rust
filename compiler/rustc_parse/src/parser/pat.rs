@@ -1,7 +1,7 @@
 use std::ops::Bound;
 
 use rustc_ast::mut_visit::{self, MutVisitor};
-use rustc_ast::parser::ExprPrecedence;
+use rustc_ast::parser::{ExprPrecedence, prec_let_scrutinee_needs_par};
 use rustc_ast::token::NtPatKind::*;
 use rustc_ast::token::{self, IdentKind, MetaVarKind, Token};
 use rustc_ast::visit::{self, Visitor};
@@ -92,6 +92,7 @@ enum EatOrResult {
 pub enum PatternLocation {
     LetBinding,
     FunctionParameter,
+    LetCondition,
 }
 
 impl<'a> Parser<'a> {
@@ -160,6 +161,19 @@ impl<'a> Parser<'a> {
         self.parse_pat_no_top_guard_inner(expected, rc, ra, rt, None).map(|(pat, _)| pat)
     }
 
+    pub(super) fn parse_pat_for_let_expr(&mut self, in_condition: bool) -> PResult<'a, Pat> {
+        let syntax_loc = in_condition.then_some(PatternLocation::LetCondition);
+
+        self.parse_pat_no_top_guard_inner(
+            None,
+            RecoverComma::Yes,
+            RecoverColon::Yes,
+            CommaRecoveryMode::LikelyTuple,
+            syntax_loc,
+        )
+        .map(|(pat, _)| pat)
+    }
+
     /// Returns the pattern and a bool indicating whether we recovered from a trailing vert (true =
     /// recovered).
     fn parse_pat_no_top_guard_inner(
@@ -196,6 +210,14 @@ impl<'a> Parser<'a> {
         };
         if rc == RecoverComma::Yes && !first_pat.could_be_never_pattern() {
             self.maybe_recover_unexpected_comma(first_pat.span, rt)?;
+        }
+        if matches!(syntax_loc, Some(PatternLocation::LetCondition))
+            && leading_vert_span.is_none()
+            && self.token == token::OrOr
+            && matches!(first_pat.kind, PatKind::Err(_))
+            && self.dcx().has_stashed_diagnostic(first_pat.span, StashKey::ExprInPat)
+        {
+            return Ok((first_pat, trailing_vert));
         }
 
         // If the next token is not a `|`,
@@ -292,6 +314,7 @@ impl<'a> Parser<'a> {
                 PatternLocation::FunctionParameter => {
                     TopLevelOrPatternNotAllowed::FunctionParameter { span, sub }
                 }
+                PatternLocation::LetCondition => unreachable!(),
             });
             if trailing_vert {
                 err.delay_as_bug();
@@ -400,6 +423,7 @@ impl<'a> Parser<'a> {
         &mut self,
         pat_span: Span,
         is_end_bound: bool,
+        syntax_loc: Option<PatternLocation>,
     ) -> Option<(ErrorGuaranteed, Span)> {
         if self.prev_token.is_keyword(kw::Underscore) || !self.may_recover() {
             // Don't recover anything after an `_` or if recovery is disabled.
@@ -475,11 +499,17 @@ impl<'a> Parser<'a> {
             return None;
         };
 
+        // In a `let` condition, stop before `&&` and `||` so we don't consume the rest of a chain.
+        let bound = if matches!(syntax_loc, Some(PatternLocation::LetCondition)) {
+            Bound::Excluded(prec_let_scrutinee_needs_par())
+        } else {
+            Bound::Unbounded
+        };
+
         // Parse an associative expression such as `+ expr`, `% expr`, ...
         // Assignments, ranges and `|` are disabled by [`Restrictions::IS_PAT`].
-        let Ok((expr, _)) = snapshot
-            .parse_expr_assoc_rest(Bound::Unbounded, false, expr)
-            .map_err(|err| err.cancel())
+        let Ok((expr, _)) =
+            snapshot.parse_expr_assoc_rest(bound, false, expr).map_err(|err| err.cancel())
         else {
             // We got a trailing method/operator, but that wasn't an expression.
             return None;
@@ -846,7 +876,7 @@ impl<'a> Parser<'a> {
             } else if self.check(exp!(OpenParen)) {
                 self.parse_pat_tuple_struct(qself, path)?
             } else {
-                match self.maybe_recover_trailing_expr(span, false) {
+                match self.maybe_recover_trailing_expr(span, false, syntax_loc) {
                     Some((guar, _)) => PatKind::Err(guar),
                     None => PatKind::Path(qself, path),
                 }
@@ -881,7 +911,7 @@ impl<'a> Parser<'a> {
             match self.parse_literal_maybe_minus() {
                 Ok(begin) => {
                     let begin = self
-                        .maybe_recover_trailing_expr(begin.span, false)
+                        .maybe_recover_trailing_expr(begin.span, false, syntax_loc)
                         .map(|(guar, sp)| self.mk_expr_err(sp, guar))
                         .unwrap_or(begin);
 
@@ -1115,10 +1145,16 @@ impl<'a> Parser<'a> {
             PatKind::Tuple(fields)
         };
 
-        Ok(match self.maybe_recover_trailing_expr(open_paren.to(self.prev_token.span), false) {
-            None => pat,
-            Some((guar, _)) => PatKind::Err(guar),
-        })
+        Ok(
+            match self.maybe_recover_trailing_expr(
+                open_paren.to(self.prev_token.span),
+                false,
+                syntax_loc,
+            ) {
+                None => pat,
+                Some((guar, _)) => PatKind::Err(guar),
+            },
+        )
     }
 
     /// Report a tuple or parenthesized pattern whose elements carry inline type
@@ -1475,7 +1511,7 @@ impl<'a> Parser<'a> {
             self.parse_literal_maybe_minus()
         }?;
 
-        let recovered = self.maybe_recover_trailing_expr(bound.span, true);
+        let recovered = self.maybe_recover_trailing_expr(bound.span, true, None);
 
         // recover trailing `)`
         if let Some(open_paren) = open_paren {
@@ -1560,7 +1596,7 @@ impl<'a> Parser<'a> {
         // but not `ident @ subpat` as `subpat` was already checked and `ident` continues with `@`.
 
         let pat = if sub.is_none()
-            && let Some((guar, _)) = self.maybe_recover_trailing_expr(ident.span, false)
+            && let Some((guar, _)) = self.maybe_recover_trailing_expr(ident.span, false, syntax_loc)
         {
             PatKind::Err(guar)
         } else {
