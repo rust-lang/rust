@@ -2,8 +2,11 @@ use rustc_attr_ir::InstructionSetAttr;
 use rustc_data_structures::fx::{FxHashMap, FxHashSet, FxIndexSet};
 use rustc_data_structures::unord::{UnordMap, UnordSet};
 use rustc_hir::def::DefKind;
-use rustc_hir::def_id::{DefId, LOCAL_CRATE, LocalDefId};
-use rustc_lint_defs::builtin::{AARCH64_SOFTFLOAT_NEON, X86_SOFTFLOAT_SSE};
+use rustc_hir::def_id::{DefId, LOCAL_CRATE, LocalDefId, LocalModId};
+use rustc_lint_defs::builtin::{
+    AARCH64_SOFTFLOAT_NEON, WASM_PROBLEMATIC_TARGET_FEATURE, X86_SOFTFLOAT_SSE,
+};
+use rustc_macros::Diagnostic;
 use rustc_middle::middle::codegen_fn_attrs::{TargetFeature, TargetFeatureKind};
 use rustc_middle::query::Providers;
 use rustc_middle::ty::TyCtxt;
@@ -174,13 +177,50 @@ fn asm_target_features(tcx: TyCtxt<'_>, did: DefId) -> &FxIndexSet<Symbol> {
 /// Checks the function annotated with `#[target_feature]` is not a safe
 /// trait method implementation, reporting an error if it is.
 pub(crate) fn check_target_feature_trait_unsafe(tcx: TyCtxt<'_>, id: LocalDefId, attr_span: Span) {
+    // The `#[target_feature]` attribute is allowed on WebAssembly targets on
+    // all functions, but a FCW is being emitted in preparation to migrating to
+    // a hard error (see #167941).
+    //
+    // Prior to stabilizing the `target_feature_11` feature, `#[target_feature]`
+    // was only permitted on unsafe functions because on most targets execution
+    // of instructions that are not supported is considered undefined behavior.
+    // For WebAssembly which is a 100% safe target at execution time it's not
+    // possible to execute undefined instructions, and even if a future feature
+    // was added in some form for this it would be a deterministic trap. There
+    // is no undefined behavior when executing WebAssembly so
+    // `#[target_feature]` is allowed on safe functions (but again, only for
+    // WebAssembly). But, for trait methods, this is being phased out.
+    //
+    // Note that this is also allowed if `actually_rustdoc` so if a target is
+    // documenting some wasm-specific code then it's not spuriously denied.
+    //
+    // Now that `#[target_feature]` is permitted on safe functions, this
+    // exception must still exist for allowing the attribute on `main`, `start`,
+    // and other functions that are not usually allowed.
+    if tcx.sess.opts.actually_rustdoc {
+        return;
+    }
+
     if let DefKind::AssocFn = tcx.def_kind(id) {
         let parent_id = tcx.local_parent(id);
         if let DefKind::Trait | DefKind::Impl { of_trait: true } = tcx.def_kind(parent_id) {
-            tcx.dcx().emit_err(diagnostics::TargetFeatureSafeTrait {
-                span: attr_span,
-                def: tcx.def_span(id),
-            });
+            if tcx.sess.target.is_like_wasm {
+                #[derive(Diagnostic)]
+                #[diag("problematic `#[target_feature]` usage on a safe trait method")]
+                struct WasmTargetFeatureOnSafe;
+
+                tcx.emit_node_span_lint(
+                    WASM_PROBLEMATIC_TARGET_FEATURE,
+                    tcx.local_def_id_to_hir_id(LocalModId::new_unchecked(id)),
+                    attr_span,
+                    WasmTargetFeatureOnSafe,
+                );
+            } else {
+                tcx.dcx().emit_err(diagnostics::TargetFeatureSafeTrait {
+                    span: attr_span,
+                    def: tcx.def_span(id),
+                });
+            }
         }
     }
 }

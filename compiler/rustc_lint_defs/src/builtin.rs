@@ -163,6 +163,7 @@ pub mod hardwired {
             USELESS_DEPRECATED,
             VARARGS_WITHOUT_PATTERN,
             WARNINGS,
+            WASM_PROBLEMATIC_TARGET_FEATURE,
             X86_SOFTFLOAT_SSE,
             // tidy-alphabetical-end
         ]
@@ -5833,4 +5834,43 @@ declare_lint! {
     Deny,
     "detects usage of `#[no_link]` on `extern crate` items",
     @future_incompatible = future_release_error(164032, ReportInDeps::Yes),
+}
+
+declare_lint! {
+    /// The `wasm_problematic_target_feature` lint detects that you used
+    /// `#[target_feature]` on a main function, panic handler, safe trait method,
+    /// or same default function in a trait.
+    ///
+    /// ### Example
+    ///
+    /// ```rust,ignore (only an error for WASM)
+    /// trait Foo {
+    ///     fn foo(&self);
+    ///
+    ///     #[target_feature(enable = "extended-const")]
+    ///     fn bar(&self) {}
+    /// }
+    /// ```
+    ///
+    /// This will produce:
+    ///
+    /// ```test
+    /// warning: problematic `#[target_feature]` usage on a safe trait method
+    /// --> $DIR/example.rs:4:22
+    /// |
+    /// |     #[cfg_attr(wasm, target_feature(enable = "bulk-memory"))]
+    /// |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    /// |
+    /// = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    /// = note: for more information, see issue #167941 <https://github.com/rust-lang/rust/issues/167941>
+    /// = note: `#[warn(wasm_problematic_target_feature)]` (part of `#[warn(future_incompatible)]`) on by default
+    /// ```
+    ///
+    /// ### Explanation
+    ///
+    /// See <https://github.com/rust-lang/reference/pull/2434>.
+    pub WASM_PROBLEMATIC_TARGET_FEATURE,
+    Warn,
+    "detects problematic usage of `#[target_feature]` on wasm platforms",
+    @future_incompatible = future_release_error(167941, ReportInDeps::No),
 }

@@ -1,0 +1,21 @@
+warning: problematic `#[target_feature]` usage on a safe trait method
+  --> $DIR/wasm-matching-errors.rs:22:22
+   |
+LL |     #[cfg_attr(wasm, target_feature(enable = "bulk-memory"))]
+   |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+   = note: for more information, see issue #167941 <https://github.com/rust-lang/rust/issues/167941>
+   = note: `#[warn(wasm_problematic_target_feature)]` (part of `#[warn(future_incompatible)]`) on by default
+
+warning: problematic `#[target_feature]` usage on a safe trait method
+  --> $DIR/wasm-matching-errors.rs:11:22
+   |
+LL |     #[cfg_attr(wasm, target_feature(enable = "bulk-memory"))]
+   |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+   = note: for more information, see issue #167941 <https://github.com/rust-lang/rust/issues/167941>
+
+warning: 2 warnings emitted
+

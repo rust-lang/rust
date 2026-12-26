@@ -2,6 +2,8 @@ use rustc_attr_ir::{
     CoverageAttrKind, InstrumentFnAttr, OptimizeAttr, RtsanSetting, UsedBy, find_attr,
 };
 use rustc_feature::AttributeStability;
+use rustc_lint_defs::builtin::WASM_PROBLEMATIC_TARGET_FEATURE;
+use rustc_macros::Diagnostic;
 use rustc_session::diagnostics::feature_err;
 use rustc_span::edition::Edition::Edition2024;
 use rustc_structures::SanitizerSet;
@@ -689,15 +691,36 @@ impl CombineAttributeParser for TargetFeatureParser {
 
     fn finalize_check(cx: &mut FinalizeCheckContext<'_, '_>, attr_span: Span) {
         // `#[target_feature]` is incompatible with lang item functions,
-        // except on WASM where calling target-feature functions is safe (see #84988).
-        if !cx.sess().target.is_like_wasm && !cx.sess().opts.actually_rustdoc {
+        // except on WASM.
+        if !cx.sess().opts.actually_rustdoc {
             // `#[panic_handler]` is checked first so it takes priority in the diagnostic.
             let lang_kind = cx
                 .all_attrs
                 .iter()
                 .find_map(|a| [sym::panic_handler, sym::lang].into_iter().find(|&s| a.word_is(s)));
             if let Some(kind) = lang_kind {
-                cx.emit_err(TargetFeatureOnLangItem { attr_span, kind, item_span: cx.target_span });
+                if cx.sess().target.is_like_wasm {
+                    // FCW for #[target_feature] on WASM panic handlers, see #167941.
+                    if kind == sym::panic_handler {
+                        #[derive(Diagnostic)]
+                        #[diag(
+                            "problematic `#[target_feature]` usage on a `#[panic_handler]` function"
+                        )]
+                        struct WasmTargetFeatureOnPanicHandler;
+
+                        cx.emit_lint(
+                            WASM_PROBLEMATIC_TARGET_FEATURE,
+                            WasmTargetFeatureOnPanicHandler,
+                            attr_span,
+                        );
+                    }
+                } else {
+                    cx.emit_err(TargetFeatureOnLangItem {
+                        attr_span,
+                        kind,
+                        item_span: cx.target_span,
+                    });
+                }
             }
         }
     }
