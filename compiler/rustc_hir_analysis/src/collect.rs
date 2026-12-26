@@ -36,6 +36,7 @@ use rustc_infer::infer::{InferCtxt, SolverRegionConstraint, TyCtxtInferExt};
 use rustc_infer::traits::{DynCompatibilityViolation, ObligationCause};
 use rustc_lint_defs::builtin::REPR_C_ENUMS_LARGER_THAN_INT;
 use rustc_middle::query::Providers;
+use rustc_middle::ty::print::with_types_for_signature;
 use rustc_middle::ty::util::{Discr, IntTypeExt};
 use rustc_middle::ty::{
     self, AdtKind, Const, IsSuggestable, Ty, TyCtxt, TypeVisitableExt, TypingMode, Unnormalized,
@@ -1398,7 +1399,7 @@ fn recover_infer_ret_ty<'tcx>(
         diag.span_suggestion_verbose(
             infer_ret_ty.span,
             "replace with the correct return type",
-            suggestable_ret_ty,
+            with_types_for_signature!(suggestable_ret_ty.to_string()),
             Applicability::MachineApplicable,
         );
         recovered_ret_ty = Some(suggestable_ret_ty);

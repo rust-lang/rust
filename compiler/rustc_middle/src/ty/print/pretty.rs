@@ -794,7 +794,7 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
             }
             ty::RawPtr(ty, mutbl) => {
                 write!(self, "*{} ", mutbl.ptr_str())?;
-                ty.print(self)?;
+                self.print_type_with_dyn_trait_parens(ty)?;
             }
             ty::Ref(r, ty, mutbl) => {
                 write!(self, "&")?;
@@ -802,7 +802,8 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
                     r.print(self)?;
                     write!(self, " ")?;
                 }
-                ty::TypeAndMut { ty, mutbl }.print(self)?;
+                write!(self, "{}", mutbl.prefix_str())?;
+                self.print_type_with_dyn_trait_parens(ty)?;
             }
             ty::Never => write!(self, "!")?,
             ty::Tuple(tys) => {
@@ -1552,6 +1553,27 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
             self.print_def_path(def_id, ty::GenericArgs::empty())?;
         }
 
+        Ok(())
+    }
+
+    fn print_type_with_dyn_trait_parens(&mut self, ty: Ty<'tcx>) -> Result<(), PrintError> {
+        let needs_parens = match ty.kind() {
+            ty::Dynamic(predicates, region) => {
+                RTN_MODE.with(|mode| mode.get() != RtnMode::ForDiagnostic)
+                    && !self.should_print_optional_region(region)
+                    && predicates.principal().is_some() as usize + predicates.auto_traits().count()
+                        > 1
+            }
+            _ => false,
+        };
+
+        if needs_parens {
+            write!(self, "(")?;
+        }
+        ty.print(self)?;
+        if needs_parens {
+            write!(self, ")")?;
+        }
         Ok(())
     }
 
