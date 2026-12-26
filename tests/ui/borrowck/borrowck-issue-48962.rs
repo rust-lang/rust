@@ -1,3 +1,5 @@
+//@ run-rustfix
+#![allow(unused, dead_code)]
 struct Node {
     elem: i32,
     next: Option<Box<Node>>,

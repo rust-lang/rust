@@ -1,5 +1,5 @@
 error[E0382]: use of moved value: `src`
-  --> $DIR/borrowck-issue-48962.rs:14:5
+  --> $DIR/borrowck-issue-48962.rs:16:5
    |
 LL |     let mut src = &mut node;
    |         ------- move occurs because `src` has type `&mut Node`, which does not implement the `Copy` trait
@@ -7,9 +7,14 @@ LL |     {src};
    |      --- value moved here
 LL |     src.next = None;
    |     ^^^^^^^^ value used here after move
+   |
+help: consider creating a fresh reborrow of `src` here
+   |
+LL |     {&mut *src};
+   |      ++++++
 
 error[E0382]: use of moved value: `src`
-  --> $DIR/borrowck-issue-48962.rs:20:5
+  --> $DIR/borrowck-issue-48962.rs:22:5
    |
 LL |     let mut src = &mut (22, 44);
    |         ------- move occurs because `src` has type `&mut (i32, i32)`, which does not implement the `Copy` trait
@@ -17,6 +22,11 @@ LL |     {src};
    |      --- value moved here
 LL |     src.0 = 66;
    |     ^^^^^^^^^^ value used here after move
+   |
+help: consider creating a fresh reborrow of `src` here
+   |
+LL |     {&mut *src};
+   |      ++++++
 
 error: aborting due to 2 previous errors
 
