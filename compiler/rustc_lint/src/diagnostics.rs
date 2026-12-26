@@ -3023,10 +3023,15 @@ impl Subdiagnostic for MismatchedLifetimeSyntaxesSuggestion {
             }
         };
 
-        let applicability = |optional_alternative| {
+        let applicability = |optional_alternative, lint_spans: &[(Span, String)]| {
             // `cargo fix` can't handle more than one fix for the same issue,
             // so hide alternative suggestions from it by marking them as maybe-incorrect
-            if optional_alternative {
+            //
+            // Using lifetimes in macros may result in incorrect fix suggestions;
+            // prevent `cargo fix` from applying them automatically.
+            if optional_alternative
+                || lint_spans.iter().any(|(sp, _)| !sp.can_be_used_for_suggestions())
+            {
                 Applicability::MaybeIncorrect
             } else {
                 Applicability::MachineApplicable
@@ -3035,11 +3040,15 @@ impl Subdiagnostic for MismatchedLifetimeSyntaxesSuggestion {
 
         match self {
             Implicit { suggestions, optional_alternative } => {
-                let suggestions = suggestions.into_iter().map(|s| (s, String::new())).collect();
+                let suggestions: Vec<(Span, String)> =
+                    suggestions.into_iter().map(|s| (s, String::new())).collect();
+
+                let applicability = applicability(optional_alternative, &suggestions);
+
                 diag.multipart_suggestion_with_style(
                     msg!("remove the lifetime name from references"),
                     suggestions,
-                    applicability(optional_alternative),
+                    applicability,
                     style(optional_alternative),
                 );
             }
@@ -3058,13 +3067,15 @@ impl Subdiagnostic for MismatchedLifetimeSyntaxesSuggestion {
                 let implicit_suggestions =
                     implicit_suggestions.into_iter().map(|s| (s, String::new()));
 
-                let suggestions =
+                let suggestions: Vec<(Span, String)> =
                     implicit_suggestions.chain(explicit_anonymous_suggestions).collect();
+
+                let applicability = applicability(optional_alternative, &suggestions);
 
                 diag.multipart_suggestion_with_style(
                     message,
                     suggestions,
-                    applicability(optional_alternative),
+                    applicability,
                     style(optional_alternative),
                 );
             }
@@ -3073,10 +3084,13 @@ impl Subdiagnostic for MismatchedLifetimeSyntaxesSuggestion {
                 let msg = msg!("consistently use `{$lifetime_name}`")
                     .arg("lifetime_name", lifetime_name)
                     .format();
+
+                let applicability = applicability(optional_alternative, &suggestions);
+
                 diag.multipart_suggestion_with_style(
                     msg,
                     suggestions,
-                    applicability(optional_alternative),
+                    applicability,
                     style(optional_alternative),
                 );
             }
