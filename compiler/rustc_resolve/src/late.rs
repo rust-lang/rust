@@ -5768,9 +5768,16 @@ impl<'a, 'ast, 'ra, 'tcx> LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
         self.r.current_owner.trait_map.insert(node_id, traits);
     }
 
+    fn cache_failed_rustdoc_path(&mut self, path_str: &str, ns: Namespace) {
+        self.r
+            .doc_link_resolutions
+            .entry(self.parent_scope.module.nearest_parent_mod().expect_local())
+            .or_default()
+            .insert((Symbol::intern(path_str), ns), None);
+    }
+
     fn resolve_and_cache_rustdoc_path(
         &mut self,
-        path_str: &str,
         path: &[PathSegment],
         ns: Namespace,
     ) -> Option<Res> {
@@ -5778,10 +5785,11 @@ impl<'a, 'ast, 'ra, 'tcx> LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
         // items with the same name in the same module.
         // Also hygiene is not considered.
         let mut doc_link_resolutions = std::mem::take(&mut self.r.doc_link_resolutions);
+        let key = join_path_syms(path.iter().map(|s| s.ident.name));
         let res = *doc_link_resolutions
             .entry(self.parent_scope.module.nearest_parent_mod().expect_local())
             .or_default()
-            .entry((Symbol::intern(path_str), ns))
+            .entry((Symbol::intern(&key), ns))
             .or_insert_with_key(|(_, ns)| {
                 let res = self.r.resolve_rustdoc_path(path, *ns, self.parent_scope);
                 if let Some(res) = res
@@ -5834,13 +5842,20 @@ impl<'a, 'ast, 'ra, 'tcx> LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
 
         let mut need_traits_in_scope = false;
         for path_str in rustdoc::attrs_to_preprocessed_links(attrs) {
-            let path = rustdoc::parse_intra_doc_path(&self.psess, &path_str)
-                .unwrap_or_else(|_| rustdoc::parse_old_intra_doc_as_fake_path(&path_str));
+            let Ok(path) = rustdoc::parse_intra_doc_path(&self.psess, &path_str)
+                .map(Ok)
+                .unwrap_or_else(|_| rustdoc::parse_old_intra_doc_as_fake_path(&path_str))
+            else {
+                for ns in [TypeNS, ValueNS, MacroNS] {
+                    self.cache_failed_rustdoc_path(&path_str, ns)
+                }
+                continue;
+            };
             // Resolve all namespaces due to no disambiguator or for diagnostics.
             let mut any_resolved = false;
             let mut need_assoc = false;
             for ns in [TypeNS, ValueNS, MacroNS] {
-                if let Some(res) = self.resolve_and_cache_rustdoc_path(&path_str, &path, ns) {
+                if let Some(res) = self.resolve_and_cache_rustdoc_path(&path, ns) {
                     // Rustdoc ignores tool attribute resolutions and attempts
                     // to resolve their prefixes for diagnostics.
                     any_resolved = !matches!(res, Res::NonMacroAttr(NonMacroAttrKind::Tool));
@@ -5851,14 +5866,10 @@ impl<'a, 'ast, 'ra, 'tcx> LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
 
             // Resolve all prefixes for type-relative resolution or for diagnostics.
             if need_assoc || !any_resolved {
-                let mut subpath_str = &path_str[..];
-                let mut subpath = path;
-                while let Some(idx) = subpath_str.rfind("::") {
-                    subpath_str = &subpath_str[..idx];
-                    subpath.pop().unwrap();
+                for i in 1..path.len() {
                     need_traits_in_scope = true;
                     for ns in [TypeNS, ValueNS, MacroNS] {
-                        self.resolve_and_cache_rustdoc_path(subpath_str, subpath.as_ref(), ns);
+                        self.resolve_and_cache_rustdoc_path(&path[..i], ns);
                     }
                 }
             }

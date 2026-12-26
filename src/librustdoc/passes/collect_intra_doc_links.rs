@@ -22,9 +22,9 @@ use rustc_lint::Lint;
 use rustc_middle::ty::{self, Ty, TyCtxt};
 use rustc_resolve::rustdoc::pulldown_cmark::LinkType;
 use rustc_resolve::rustdoc::{
-    DocStrings, MalformedGenerics, has_primitive_or_keyword_or_attribute_docs_hir,
-    parse_intra_doc_path, parse_old_intra_doc_as_fake_path, prepare_to_doc_link_resolution,
-    source_span_for_markdown_range, strip_generics_from_path,
+    DocStrings, has_primitive_or_keyword_or_attribute_docs_hir, parse_intra_doc_path,
+    parse_old_intra_doc_as_fake_path, prepare_to_doc_link_resolution,
+    source_span_for_markdown_range,
 };
 use rustc_session::parse::ParseSess;
 use rustc_span::def_id::ModId;
@@ -329,7 +329,6 @@ impl<'a, 'tcx> LinkCollector<'a, 'tcx> {
             return res;
         }
 
-        // FIXME: what about generic args on path segments?
         let path_str = join_path_syms(segments.iter().map(|s| s.ident.name));
         // Resolver doesn't know about true, false, and types that aren't paths (e.g. `()`).
         let result = self
@@ -963,18 +962,31 @@ impl DocVisitor<'_> for LinkCollector<'_, '_> {
 
 #[derive(Debug)]
 enum PreprocessingError {
+    InvalidPathSeparator,
     Disambiguator(MarkdownLinkRange, String),
-    MalformedGenerics(MalformedGenerics, String),
 }
 
 impl PreprocessingError {
     fn report(&self, cx: &DocContext<'_>, diag_info: DiagnosticInfo<'_>) {
         match self {
+            PreprocessingError::InvalidPathSeparator => {
+                report_diagnostic(
+                    cx.tcx,
+                    BROKEN_INTRA_DOC_LINKS,
+                    "failed to parse intra-doc path",
+                    &diag_info,
+                    |diag, span, _link_range| {
+                        let msg = "invalid path separator";
+                        if let Some(sp) = span {
+                            diag.span_label(sp, msg);
+                        } else {
+                            diag.note(msg);
+                        }
+                    },
+                );
+            }
             PreprocessingError::Disambiguator(range, msg) => {
                 disambiguator_error(cx, diag_info, range.clone(), msg.clone())
-            }
-            PreprocessingError::MalformedGenerics(err, path_str) => {
-                report_malformed_generics(cx, diag_info, *err, path_str)
             }
         }
     }
@@ -1127,30 +1139,21 @@ fn preprocess_link(
         return None;
     }
 
-    // Strip generics from the path.
-    let path_str = match strip_generics_from_path(path_str) {
-        Ok(path) => path,
-        Err(err) => {
-            debug!("link has malformed generics: {path_str}");
-            return Some(PreprocessingResult::Failure(PreprocessingError::MalformedGenerics(
-                err,
-                path_str.to_owned(),
-            )));
-        }
-    };
-
-    // Sanity check to make sure we don't have any angle brackets after stripping generics.
-    assert!(!path_str.contains(['<', '>'].as_slice()));
-
-    // The link is not an intra-doc link if it still contains spaces after stripping generics.
-    if path_str.contains(' ') {
-        return None;
-    }
-
     let (path_parsed, old_syntax) = match parse_intra_doc_path(psess, &*path_str) {
         Ok(path) => (path, None),
         Err(msgs) => {
-            let fake_parsed = parse_old_intra_doc_as_fake_path(&path_str);
+            let Ok(fake_parsed) = parse_old_intra_doc_as_fake_path(&path_str) else {
+                return Some(PreprocessingResult::Failure(
+                    PreprocessingError::InvalidPathSeparator,
+                ));
+            };
+
+            // FIXME: do we actually need this check?
+            // The link is not an intra-doc link if the segments contain spaces.
+            if fake_parsed.iter().any(|s| s.ident.as_str().contains(' ')) {
+                return None;
+            }
+
             let old_syntax = if resolve_primitive(&path_str, TypeNS).is_some() {
                 None
             } else {
@@ -1160,7 +1163,7 @@ fn preprocess_link(
         }
     };
 
-    let path = IntraDocPath { raw: path_str, parsed: path_parsed };
+    let path = IntraDocPath { raw: path_str.into(), parsed: path_parsed };
     let extra_fragment = extra_fragment.map(|frag| frag.to_owned());
     let link_text = Box::<str>::from(link_text);
     let info = PreprocessingInfo { path, disambiguator, extra_fragment, link_text };
@@ -2425,7 +2428,7 @@ fn resolution_failure(
                             if let Ok(v_res) = collector.resolve(
                                 &IntraDocPath {
                                     raw: start.into(),
-                                    parsed: parse_old_intra_doc_as_fake_path(start),
+                                    parsed: parse_old_intra_doc_as_fake_path(start).unwrap(),
                                 },
                                 ns,
                                 None,
@@ -2705,40 +2708,6 @@ fn disambiguator_error(
         );
         diag.note(msg);
     });
-}
-
-fn report_malformed_generics(
-    cx: &DocContext<'_>,
-    diag_info: DiagnosticInfo<'_>,
-    err: MalformedGenerics,
-    path_str: &str,
-) {
-    report_diagnostic(
-        cx.tcx,
-        BROKEN_INTRA_DOC_LINKS,
-        format!("unresolved link to `{path_str}`"),
-        &diag_info,
-        |diag, sp, _link_range| {
-            let note = match err {
-                MalformedGenerics::UnbalancedAngleBrackets => "unbalanced angle brackets",
-                MalformedGenerics::MissingType => "missing type for generic parameters",
-                MalformedGenerics::HasFullyQualifiedSyntax => {
-                    diag.note(
-                        "see https://github.com/rust-lang/rust/issues/74563 for more information",
-                    );
-                    "fully-qualified syntax is unsupported"
-                }
-                MalformedGenerics::InvalidPathSeparator => "invalid path separator",
-                MalformedGenerics::TooManyAngleBrackets => "too many angle brackets",
-                MalformedGenerics::EmptyAngleBrackets => "empty angle brackets",
-            };
-            if let Some(span) = sp {
-                diag.span_label(span, note);
-            } else {
-                diag.note(note);
-            }
-        },
-    );
 }
 
 /// Report an ambiguity error, where there were multiple possible resolutions.
