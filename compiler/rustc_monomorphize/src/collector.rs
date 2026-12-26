@@ -700,12 +700,15 @@ struct MirUsedCollector<'a, 'tcx> {
     /// Note that this contains *not-monomorphized* items!
     used_mentioned_items: &'a mut UnordSet<MentionedItem<'tcx>>,
     instance: Instance<'tcx>,
-    /// Note that body is still generic and gets monomorphized lazily, so only use this with
-    /// values that went through monomorphize.
-    typing_env: ty::TypingEnv<'tcx>,
 }
 
 impl<'a, 'tcx> MirUsedCollector<'a, 'tcx> {
+    /// This is not the typing env of body. The body is still generic and has its own param env
+    /// while this one is empty so only use it with values that went through monomorphize.
+    fn typing_env() -> ty::TypingEnv<'tcx> {
+        ty::TypingEnv::fully_monomorphized()
+    }
+
     fn monomorphize<T>(&self, value: T) -> T
     where
         T: TypeFoldable<TyCtxt<'tcx>>,
@@ -713,7 +716,7 @@ impl<'a, 'tcx> MirUsedCollector<'a, 'tcx> {
         trace!("monomorphize: self.instance={:?}", self.instance);
         self.instance.instantiate_mir_and_normalize_erasing_regions(
             self.tcx,
-            self.typing_env,
+            Self::typing_env(),
             ty::EarlyBinder::bind(self.tcx, value),
         )
     }
@@ -725,7 +728,7 @@ impl<'a, 'tcx> MirUsedCollector<'a, 'tcx> {
         // a codegen-time error). rustc stops after collection if there was an error, so this
         // ensures codegen never has to worry about failing consts.
         // (codegen relies on this and ICEs will happen if this is violated.)
-        match const_.eval(self.tcx, self.typing_env, constant.span) {
+        match const_.eval(self.tcx, Self::typing_env(), constant.span) {
             Ok(v) => Some(v),
             Err(ErrorHandled::TooGeneric(..)) => span_bug!(
                 constant.span,
@@ -858,7 +861,7 @@ impl<'a, 'tcx> MirVisitor<'tcx> for MirUsedCollector<'a, 'tcx> {
                         && let ty::FnDef(def_id, args) = callee_ty.kind()
                         && let instance = ty::Instance::expect_resolve(
                             self.tcx,
-                            self.typing_env,
+                            Self::typing_env(),
                             def_id,
                             args.no_bound_vars().unwrap(),
                             source,
@@ -1361,7 +1364,6 @@ fn collect_items_of_instance<'tcx>(
         used_items: &mut used_items,
         used_mentioned_items: &mut used_mentioned_items,
         instance,
-        typing_env: ty::TypingEnv::fully_monomorphized(),
     };
 
     if mode == CollectionMode::UsedItems {
