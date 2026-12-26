@@ -1,0 +1,75 @@
+error[E0121]: the placeholder `_` is not allowed within types on item signatures for return types
+  --> $DIR/placeholder-suggestion-dyn-behind-pointer.rs:6:45
+   |
+LL | fn shared(f: &(dyn Fn(u8) -> u8 + Send)) -> _ {
+   |                                             ^ not allowed in type signatures
+   |
+help: replace with the correct return type
+   |
+LL - fn shared(f: &(dyn Fn(u8) -> u8 + Send)) -> _ {
+LL + fn shared(f: &(dyn Fn(u8) -> u8 + Send)) -> &(dyn Fn(u8) -> u8 + Send) {
+   |
+
+error[E0121]: the placeholder `_` is not allowed within types on item signatures for return types
+  --> $DIR/placeholder-suggestion-dyn-behind-pointer.rs:11:49
+   |
+LL | fn unique(f: &mut (dyn Fn(u8) -> u8 + Send)) -> _ {
+   |                                                 ^ not allowed in type signatures
+   |
+help: replace with the correct return type
+   |
+LL - fn unique(f: &mut (dyn Fn(u8) -> u8 + Send)) -> _ {
+LL + fn unique(f: &mut (dyn Fn(u8) -> u8 + Send)) -> &mut (dyn Fn(u8) -> u8 + Send) {
+   |
+
+error[E0121]: the placeholder `_` is not allowed within types on item signatures for return types
+  --> $DIR/placeholder-suggestion-dyn-behind-pointer.rs:16:48
+   |
+LL | fn raw(p: *const (dyn Fn(u8) -> u8 + Send)) -> _ {
+   |                                                ^ not allowed in type signatures
+   |
+help: replace with the correct return type
+   |
+LL - fn raw(p: *const (dyn Fn(u8) -> u8 + Send)) -> _ {
+LL + fn raw(p: *const (dyn Fn(u8) -> u8 + Send)) -> *const (dyn Fn(u8) -> u8 + Send + 'static) {
+   |
+
+error[E0121]: the placeholder `_` is not allowed within types on item signatures for return types
+  --> $DIR/placeholder-suggestion-dyn-behind-pointer.rs:21:47
+   |
+LL | fn auto_traits_only(x: &(dyn Send + Sync)) -> _ {
+   |                                               ^ not allowed in type signatures
+   |
+help: replace with the correct return type
+   |
+LL - fn auto_traits_only(x: &(dyn Send + Sync)) -> _ {
+LL + fn auto_traits_only(x: &(dyn Send + Sync)) -> &(dyn Send + Sync) {
+   |
+
+error[E0121]: the placeholder `_` is not allowed within types on item signatures for return types
+  --> $DIR/placeholder-suggestion-dyn-behind-pointer.rs:27:34
+   |
+LL | fn single_bound(x: &dyn Send) -> _ {
+   |                                  ^ not allowed in type signatures
+   |
+help: replace with the correct return type
+   |
+LL - fn single_bound(x: &dyn Send) -> _ {
+LL + fn single_bound(x: &dyn Send) -> &dyn Send {
+   |
+
+error[E0121]: the placeholder `_` is not allowed within types on item signatures for static variables
+  --> $DIR/placeholder-suggestion-dyn-behind-pointer.rs:36:11
+   |
+LL | static F: _ = &id as &(dyn Fn(u8) -> u8 + Sync);
+   |           ^ not allowed in type signatures
+   |
+help: replace this with a fully-specified type
+   |
+LL - static F: _ = &id as &(dyn Fn(u8) -> u8 + Sync);
+LL + static F: &(dyn Fn(u8) -> u8 + Sync) = &id as &(dyn Fn(u8) -> u8 + Sync);
+   |
+
+error: aborting due to 6 previous errors
+
+For more information about this error, try `rustc --explain E0121`.
