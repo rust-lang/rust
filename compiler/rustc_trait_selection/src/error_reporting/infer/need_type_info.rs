@@ -296,7 +296,7 @@ fn fmt_printer<'a, 'tcx>(infcx: &'a InferCtxt<'tcx>, ns: Namespace) -> FmtPrinte
     };
     p.ty_infer_name_resolver = Some(Box::new(ty_getter));
     let const_getter =
-        move |ct_vid| Some(infcx.tcx.item_name(infcx.const_var_origin(ct_vid)?.param_def_id?));
+        move |ct_vid| Some(infcx.tcx.item_name(infcx.const_var_origin(ct_vid).param_def_id?));
     p.const_infer_name_resolver = Some(Box::new(const_getter));
     p
 }
@@ -400,7 +400,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
             }
             TermKind::Const(ct) => {
                 if let ty::ConstKind::Infer(InferConst::Var(vid)) = ct.kind() {
-                    let origin = self.const_var_origin(vid).expect("expected unresolved const var");
+                    let origin = self.const_var_origin(vid);
                     if let Some(def_id) = origin.param_def_id {
                         return InferenceDiagnosticsData {
                             name: self.tcx.item_name(def_id).to_string(),

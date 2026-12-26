@@ -10,11 +10,9 @@ use tracing::instrument;
 use ut::UnifyKey;
 
 use super::VariableLengths;
+use crate::infer::const_variable::ConstVariableOrigin;
 use crate::infer::type_variable::{FloatVariableOrigin, TypeVariableOrigin};
-use crate::infer::unify_key::{ConstVariableValue, ConstVidKey};
-use crate::infer::{
-    ConstVariableOrigin, InferCtxt, InferCtxtInner, RegionVariableOrigin, UnificationTable,
-};
+use crate::infer::{InferCtxt, InferCtxtInner, RegionVariableOrigin, UnificationTable};
 
 fn vars_since_snapshot<'tcx, T>(
     table: &UnificationTable<'_, 'tcx, T>,
@@ -33,26 +31,6 @@ fn float_vars_since_snapshot(
 ) -> (Range<FloatVid>, Vec<FloatVariableOrigin>) {
     let range = vars_since_snapshot(&inner.float_unification_table(), snapshot_var_len);
     (range.clone(), range.map(|index| inner.float_origin_storage[index]).collect())
-}
-
-fn const_vars_since_snapshot<'tcx>(
-    table: &mut UnificationTable<'_, 'tcx, ConstVidKey<'tcx>>,
-    snapshot_var_len: usize,
-) -> (Range<ConstVid>, Vec<ConstVariableOrigin>) {
-    let range = vars_since_snapshot(table, snapshot_var_len);
-    let range = range.start.vid..range.end.vid;
-
-    (
-        range.clone(),
-        range
-            .map(|index| match table.probe_value(index) {
-                ConstVariableValue::Known { value: _ } => {
-                    ConstVariableOrigin { param_def_id: None, span: rustc_span::DUMMY_SP }
-                }
-                ConstVariableValue::Unknown { origin, universe: _ } => origin,
-            })
-            .collect(),
-    )
 }
 
 impl<'tcx> InferCtxt<'tcx> {
@@ -155,10 +133,8 @@ impl<'tcx> SnapshotVarData<'tcx> {
             vars_since_snapshot(&inner.int_unification_table(), vars_pre_snapshot.int_var_len);
         let float_vars = float_vars_since_snapshot(&mut inner, vars_pre_snapshot.float_var_len);
 
-        let const_vars = const_vars_since_snapshot(
-            &mut inner.const_unification_table(),
-            vars_pre_snapshot.const_var_len,
-        );
+        let const_vars =
+            inner.const_variables().vars_since_snapshot(vars_pre_snapshot.const_var_len);
         SnapshotVarData { region_vars, type_vars, int_vars, float_vars, const_vars }
     }
 
