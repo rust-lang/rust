@@ -3265,13 +3265,13 @@ pub(crate) mod dep_tracking {
 
     use super::{
         AnnotateMoves, AssumptionsOnBinders, AutoDiff, BranchProtection, CFGuard, CFProtection,
-        CodegenRetagOptions, CoverageOptions, CrateType, DebugInfo, DebugInfoCompression,
-        ErrorOutputType, FmtDebug, FunctionReturn, InliningThreshold, InstrumentCoverage,
-        InstrumentMcount, InstrumentMcountOpts, InstrumentXRay, LinkerPluginLto, LlvmTpde,
-        LocationDetail, LtoCli, MirStripDebugInfo, NextSolverConfig, Offload, OptLevel,
-        OutFileName, OutputType, OutputTypes, PatchableFunctionEntry, PointerAuthOption, Polonius,
-        ResolveDocLinks, SourceFileHashAlgorithm, SplitDwarfKind, SwitchWithOptPath,
-        SymbolManglingVersion, WasiExecModel,
+        CodegenRetagOptions, CoherenceMode, CoverageOptions, CrateType, DebugInfo,
+        DebugInfoCompression, ErrorOutputType, FmtDebug, FunctionReturn, InliningThreshold,
+        InstrumentCoverage, InstrumentMcount, InstrumentMcountOpts, InstrumentXRay,
+        LinkerPluginLto, LlvmTpde, LocationDetail, LtoCli, MirStripDebugInfo, NextSolverConfig,
+        Offload, OptLevel, OutFileName, OutputType, OutputTypes, PatchableFunctionEntry,
+        PointerAuthOption, Polonius, ResolveDocLinks, SourceFileHashAlgorithm, SplitDwarfKind,
+        SwitchWithOptPath, SymbolManglingVersion, WasiExecModel,
     };
     use crate::lint;
     use crate::utils::NativeLib;
@@ -3324,6 +3324,7 @@ pub(crate) mod dep_tracking {
         CFProtection,
         CodeModel,
         CodegenRetagOptions,
+        CoherenceMode,
         CollapseMacroDebuginfo,
         CoverageOptions,
         CrateType,
@@ -3608,6 +3609,28 @@ impl Polonius {
     /// Returns whether the "next" version of polonius is enabled
     pub fn is_next_enabled(&self) -> bool {
         matches!(self, Polonius::Next)
+    }
+}
+
+/// Selects the coherence domain requested by `-Zcoherence-mode`.
+#[derive(Clone, PartialEq, Hash, Debug, Default)]
+pub enum CoherenceMode {
+    /// The coherence domain is only the current crate.
+    #[default]
+    Crate,
+
+    /// Crates that opt in with the same name share a coherence domain.
+    Domain(String),
+}
+
+impl CoherenceMode {
+    pub const GLOBAL_DOMAIN: &'static str = "global";
+
+    pub fn domain(&self) -> Option<&str> {
+        match self {
+            CoherenceMode::Crate => None,
+            CoherenceMode::Domain(name) => Some(name),
+        }
     }
 }
 

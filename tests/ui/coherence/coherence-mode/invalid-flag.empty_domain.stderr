@@ -1,0 +1,2 @@
+error: incorrect value `domain=` for unstable option `coherence-mode` - one of `crate` (the default), `domain=<name>` (any nonempty name but `global`), or `global` was expected
+

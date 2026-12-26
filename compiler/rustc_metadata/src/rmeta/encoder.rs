@@ -832,6 +832,7 @@ impl<'tcx> EncodeContext<'tcx> {
                 expn_hashes,
                 def_path_hash_map,
                 specialization_enabled_in: tcx.specialization_enabled_in(LOCAL_CRATE),
+                coherence_domain: tcx.coherence_domain(LOCAL_CRATE),
             })
         });
 

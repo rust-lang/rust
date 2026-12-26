@@ -332,6 +332,7 @@ pub(crate) struct CrateRoot {
     symbol_mangling_version: SymbolManglingVersion,
 
     specialization_enabled_in: bool,
+    coherence_domain: Option<Symbol>,
 }
 
 /// A separate struct for extra metadata that must be encoded *after*

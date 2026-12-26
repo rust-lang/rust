@@ -986,6 +986,7 @@ mod desc {
         "a list of enabled (`+` prefix) and disabled (`-` prefix) features: `lld`";
     pub(crate) const parse_polonius: &str =
         "either no value or one of `legacy` (the default), `off`, or `next`";
+    pub(crate) const parse_coherence_mode: &str = "one of `crate` (the default), `domain=<name>` (any nonempty name but `global`), or `global`";
     pub(crate) const parse_annotate_moves: &str =
         "either a boolean (`yes`, `no`, `on`, `off`, etc.), or a size limit in bytes";
     pub(crate) const parse_stack_protector: &str = "one of (`none` (default), `strong`, or `all`)";
@@ -1098,6 +1099,23 @@ pub mod parse {
             }
             _ => false,
         }
+    }
+
+    /// Parses which crates coherence should treat as a single crate.
+    pub(crate) fn parse_coherence_mode(slot: &mut CoherenceMode, v: Option<&str>) -> bool {
+        let Some(v) = v else { return false };
+        *slot = match v.split_once('=') {
+            None => match v {
+                "crate" => CoherenceMode::Crate,
+                "global" => CoherenceMode::Domain(CoherenceMode::GLOBAL_DOMAIN.to_owned()),
+                _ => return false,
+            },
+            Some(("domain", name)) if !name.is_empty() && name != CoherenceMode::GLOBAL_DOMAIN => {
+                CoherenceMode::Domain(name.to_owned())
+            }
+            Some(_) => return false,
+        };
+        true
     }
 
     pub(crate) fn parse_annotate_moves(slot: &mut AnnotateMoves, v: Option<&str>) -> bool {
@@ -2564,6 +2582,9 @@ options! {
         "emit retag function calls in generated code"),
     codegen_source_order: bool = (false, parse_bool, [TRACKED_NO_CRATE_HASH],
         "emit mono items in the order of spans in source files (default: no)"),
+    coherence_mode: CoherenceMode = (CoherenceMode::default(), parse_coherence_mode, [TRACKED],
+        "define which crates coherence treats as a single coherence domain (default: `crate`). \
+        NOTE: `domain=<name>` and `global` are experimental and unsound"),
     contract_checks: Option<bool> = (None, parse_opt_bool, [TRACKED],
         "emit runtime checks for contract pre- and post-conditions (default: no)"),
     coverage_options: CoverageOptions = (CoverageOptions::default(), parse_coverage_options, [TRACKED],
