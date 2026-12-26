@@ -84,8 +84,7 @@ impl<'tcx> RegionConstraintCollector<'_, 'tcx> {
             return Ok(());
         }
 
-        let mini_graph =
-            MiniGraph::new(&self, only_consider_snapshot, tcx.assumptions_on_binders_any());
+        let mini_graph = MiniGraph::new(&self, only_consider_snapshot);
 
         let mut leak_check = LeakCheck::new(tcx, outer_universe, max_universe, mini_graph, self);
         leak_check.assign_placeholder_values()?;
@@ -363,7 +362,6 @@ impl<'tcx> MiniGraph<'tcx> {
     fn new(
         region_constraints: &RegionConstraintCollector<'_, 'tcx>,
         only_consider_snapshot: Option<&CombinedSnapshot<'tcx>>,
-        assumptions_on_binders: bool,
     ) -> Self {
         let mut nodes = FxIndexMap::default();
         let mut edges = Vec::new();
@@ -375,14 +373,17 @@ impl<'tcx> MiniGraph<'tcx> {
             edges.push((source_node, target_node));
         };
 
-        if assumptions_on_binders {
-            Self::iterate_solver_region_constraints(
+        match region_constraints.storage.data {
+            RegionConstraintData::Solver(_) => Self::iterate_region_constraints_solver(
                 region_constraints,
                 only_consider_snapshot,
                 each_edge,
-            );
-        } else {
-            Self::iterate_region_constraints(region_constraints, only_consider_snapshot, each_edge);
+            ),
+            RegionConstraintData::Legacy(_) => Self::iterate_region_constraints_legacy(
+                region_constraints,
+                only_consider_snapshot,
+                each_edge,
+            ),
         }
         let graph = VecGraph::<_, false>::new(nodes.len(), edges);
         let sccs = Sccs::new(&graph);
@@ -390,7 +391,7 @@ impl<'tcx> MiniGraph<'tcx> {
     }
 
     /// Invokes `each_edge(R1, R2)` for each edge where `R2: R1`
-    fn iterate_region_constraints(
+    fn iterate_region_constraints_legacy(
         region_constraints: &RegionConstraintCollector<'_, 'tcx>,
         only_consider_snapshot: Option<&CombinedSnapshot<'tcx>>,
         mut each_edge: impl FnMut(ty::Region<'tcx>, ty::Region<'tcx>),
@@ -401,7 +402,6 @@ impl<'tcx> MiniGraph<'tcx> {
             {
                 match undo_entry {
                     &AddConstraint(i) => {
-                        // FIXME(-Zassumptions-on-binders): Handle solver_data here and elsewhere in this fn
                         region_constraints.legacy_data().constraints[i].0.iter_outlives().for_each(
                             |Constraint { kind: _, sub, sup, visible_for_leak_check }| {
                                 match visible_for_leak_check {
@@ -439,8 +439,8 @@ impl<'tcx> MiniGraph<'tcx> {
         }
     }
 
-    /// Same as the [`Self::iterate_region_constraints`] but use the new-style constraint.
-    fn iterate_solver_region_constraints(
+    /// Invokes `each_edge(R1, R2)` for each edge where `R2: R1`
+    fn iterate_region_constraints_solver(
         region_constraints: &RegionConstraintCollector<'_, 'tcx>,
         only_consider_snapshot: Option<&CombinedSnapshot<'tcx>>,
         mut each_edge: impl FnMut(ty::Region<'tcx>, ty::Region<'tcx>),

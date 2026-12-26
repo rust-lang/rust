@@ -1,5 +1,5 @@
 error[E0658]: use of unstable library feature `test_binder_constraints`
-  --> $DIR/feature-gate-test-binder-constraints.rs:1:1
+  --> $DIR/feature-gate-test-binder-constraints.rs:3:1
    |
 LL | core::test_binder_constraints! {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
