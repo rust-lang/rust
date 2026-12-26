@@ -603,16 +603,18 @@ impl<'tcx> EncodeContext<'tcx> {
             // the remapped version -- as is necessary for reproducible builds.
             let mut adapted_source_file = (**source_file).clone();
 
-            match source_file.name {
-                FileName::Real(ref original_file_name) => {
-                    let mut adapted_file_name = original_file_name.clone();
-                    adapted_file_name.update_for_crate_metadata();
-                    adapted_source_file.name = FileName::Real(adapted_file_name);
-                }
-                _ => {
-                    // expanded code, not from a file
-                }
-            };
+            match &mut adapted_source_file.name {
+                FileName::Real(name)
+                | FileName::CliCrateAttr(Some(name), _)
+                | FileName::DocTest(name, _) => name.update_for_crate_metadata(),
+                FileName::Anon(_)
+                | FileName::MacroExpansion(_)
+                | FileName::ProcMacroSourceCode(_)
+                | FileName::CliCrateAttr(None, _)
+                | FileName::Custom(_)
+                | FileName::CfgSpec(_)
+                | FileName::InlineAsm(_) => {}
+            }
 
             // We're serializing this `SourceFile` into our crate metadata,
             // so mark it as coming from this crate.
