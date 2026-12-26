@@ -1,6 +1,8 @@
+use rustc_abi::Signedness;
+
 use crate::spec::{
-    Arch, LinkSelfContainedDefault, LinkerFlavor, MergeFunctions, Os, PanicStrategy, StdCrate,
-    StdSupport, Target, TargetMetadata, TargetOptions, cvs,
+    Arch, CTypes, LinkSelfContainedDefault, LinkerFlavor, MergeFunctions, Os, PanicStrategy,
+    StdCrate, StdSupport, Target, TargetMetadata, TargetOptions, cvs,
 };
 
 pub(crate) fn target() -> Target {
@@ -20,6 +22,7 @@ pub(crate) fn target() -> Target {
         options: TargetOptions {
             os: Os::Cuda,
             vendor: "nvidia".into(),
+            c_types: CTypes::lp64(Signedness::Signed),
             linker_flavor: LinkerFlavor::Llbc,
 
             cpu: "sm_70".into(),

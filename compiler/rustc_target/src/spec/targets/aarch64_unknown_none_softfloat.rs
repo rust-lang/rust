@@ -1,3 +1,5 @@
+use rustc_abi::Signedness;
+
 // Generic AArch64 target for bare-metal code - Floating point disabled
 //
 // Can be used in conjunction with the `target-feature` and
@@ -5,9 +7,8 @@
 // features.
 //
 // For example, `-C target-cpu=cortex-a53`.
-
 use crate::spec::{
-    Arch, Cc, CfgAbi, LinkerFlavor, Lld, PanicStrategy, RelocModel, RustcAbi, SanitizerSet,
+    Arch, CTypes, Cc, CfgAbi, LinkerFlavor, Lld, PanicStrategy, RelocModel, RustcAbi, SanitizerSet,
     StackProbeType, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions,
 };
 
@@ -15,6 +16,7 @@ pub(crate) fn target() -> Target {
     let opts = TargetOptions {
         cfg_abi: CfgAbi::SoftFloat,
         rustc_abi: Some(RustcAbi::Softfloat),
+        c_types: CTypes::lp64(Signedness::Unsigned),
         linker_flavor: LinkerFlavor::Gnu(Cc::No, Lld::Yes),
         linker: Some("rust-lld".into()),
         features: "+v8a,+strict-align,-neon".into(),

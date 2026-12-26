@@ -1,10 +1,13 @@
+use rustc_abi::Signedness;
+
 use crate::spec::{
-    Arch, Cc, LinkerFlavor, Lld, PanicStrategy, RelocModel, SanitizerSet, StackProbeType, StdCrate,
-    StdSupport, Target, TargetMetadata, TargetOptions,
+    Arch, CTypes, Cc, LinkerFlavor, Lld, PanicStrategy, RelocModel, SanitizerSet, StackProbeType,
+    StdCrate, StdSupport, Target, TargetMetadata, TargetOptions,
 };
 
 pub(crate) fn target() -> Target {
     let opts = TargetOptions {
+        c_types: CTypes::lp64(Signedness::Unsigned),
         // based off the aarch64-unknown-none target at time of addition
         linker_flavor: LinkerFlavor::Gnu(Cc::No, Lld::Yes),
         linker: Some("rust-lld".into()),

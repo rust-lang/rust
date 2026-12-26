@@ -1,10 +1,13 @@
+use rustc_abi::Signedness;
+
 use crate::spec::{
-    Arch, SanitizerSet, StackProbeType, StdCrate, StdSupport, Target, TargetMetadata, base,
+    Arch, CTypes, SanitizerSet, StackProbeType, StdCrate, StdSupport, Target, TargetMetadata, base,
 };
 
 pub(crate) fn target() -> Target {
     let mut base = base::fuchsia::opts();
     base.cpu = "x86-64".into();
+    base.c_types = CTypes::lp64(Signedness::Signed);
     base.plt_by_default = false;
     // See https://fuchsia.dev/fuchsia-src/contribute/governance/rfcs/0073_x86_64_platform_requirement,
     // which corresponds to x86-64-v2.

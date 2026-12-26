@@ -1,6 +1,8 @@
+use rustc_abi::Signedness;
+
 use crate::spec::{
-    Arch, Cc, CodeModel, LinkerFlavor, Lld, LlvmAbi, Os, PanicStrategy, RelocModel, SanitizerSet,
-    StdCrate, StdSupport, Target, TargetMetadata, TargetOptions, cvs,
+    Arch, CTypes, Cc, CodeModel, LinkerFlavor, Lld, LlvmAbi, Os, PanicStrategy, RelocModel,
+    SanitizerSet, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions, cvs,
 };
 
 pub(crate) fn target() -> Target {
@@ -18,6 +20,7 @@ pub(crate) fn target() -> Target {
         arch: Arch::RiscV64,
 
         options: TargetOptions {
+            c_types: CTypes::lp64(Signedness::Unsigned),
             families: cvs!["unix"],
             os: Os::NuttX,
             linker_flavor: LinkerFlavor::Gnu(Cc::No, Lld::Yes),

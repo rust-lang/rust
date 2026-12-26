@@ -1,4 +1,8 @@
-use crate::spec::{Arch, Cc, LinkerFlavor, StdCrate, StdSupport, Target, TargetOptions, base};
+use rustc_abi::Signedness;
+
+use crate::spec::{
+    Arch, CTypes, Cc, LinkerFlavor, StdCrate, StdSupport, Target, TargetOptions, base,
+};
 
 pub(crate) fn target() -> Target {
     let mut base = base::l4re::opts();
@@ -20,6 +24,7 @@ pub(crate) fn target() -> Target {
         data_layout: "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32".into(),
         arch: Arch::AArch64,
         options: TargetOptions {
+            c_types: CTypes::lp64(Signedness::Unsigned),
             features: "+v8a".into(),
             mcount: "__mcount".into(),
             max_atomic_width: Some(128),
