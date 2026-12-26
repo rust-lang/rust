@@ -679,10 +679,17 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                 }
 
                 if self.tcx.features().staged_api() {
-                    self.dcx().struct_span_err(
+                    let mut err = self.dcx().struct_span_err(
                         span,
-                        format!("unstable feature `{sym}` is used without being enabled."),
-                    ).with_help(format!("The feature can be enabled by marking the current item with `#[unstable_feature_bound({sym})]`"))
+                        format!("unstable feature `{sym}` is used without being enabled"),
+                    );
+                    if self.tcx.sess.is_nightly_build() {
+                        err.help(format!(
+                            "the feature can be enabled by marking the current item with \
+                             `#[unstable_feature_bound({sym})]`"
+                        ));
+                    }
+                    err
                 } else {
                     feature_err_unstable_feature_bound(
                         &self.tcx.sess,
