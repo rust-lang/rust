@@ -119,9 +119,10 @@ impl Buffer {
             unsafe { buf.set_init() };
         }
 
-        reader.read_buf(buf.unfilled())?;
+        let result = reader.read_buf(buf.unfilled());
         self.filled += buf.len();
         self.initialized = buf.is_init();
+        result?;
         Ok(buf.len())
     }
 
