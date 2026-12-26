@@ -532,7 +532,7 @@ impl<'tcx> AsmCodegenMethods<'tcx> for CodegenCx<'_, 'tcx> {
         let function_features: Vec<_> = extra_rust_target_features
             .iter()
             .flat_map(|feat| llvm_util::to_llvm_features(&self.tcx.sess.target, feat))
-            .flat_map(|feat| feat.into_iter().map(|f| format!("+{f}")))
+            .flat_map(|feat| feat.into_iter().map(|f| f.enabled()))
             .collect();
 
         let function_features = function_features.iter().map(String::as_str);

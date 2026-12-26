@@ -39,37 +39,37 @@ fn f() {
         //~^ ERROR invalid register `zero`: the zero register cannot be used as an operand for inline asm
 
         asm!("", in("x16") x);
-        //[riscv32e]~^ ERROR register can't be used with the `e` target feature
+        //[riscv32e]~^ ERROR register requires the `i` target feature
         asm!("", in("x17") x);
-        //[riscv32e]~^ ERROR register can't be used with the `e` target feature
+        //[riscv32e]~^ ERROR register requires the `i` target feature
         asm!("", in("x18") x);
-        //[riscv32e]~^ ERROR register can't be used with the `e` target feature
+        //[riscv32e]~^ ERROR register requires the `i` target feature
         asm!("", in("x19") x);
-        //[riscv32e]~^ ERROR register can't be used with the `e` target feature
+        //[riscv32e]~^ ERROR register requires the `i` target feature
         asm!("", in("x20") x);
-        //[riscv32e]~^ ERROR register can't be used with the `e` target feature
+        //[riscv32e]~^ ERROR register requires the `i` target feature
         asm!("", in("x21") x);
-        //[riscv32e]~^ ERROR register can't be used with the `e` target feature
+        //[riscv32e]~^ ERROR register requires the `i` target feature
         asm!("", in("x22") x);
-        //[riscv32e]~^ ERROR register can't be used with the `e` target feature
+        //[riscv32e]~^ ERROR register requires the `i` target feature
         asm!("", in("x23") x);
-        //[riscv32e]~^ ERROR register can't be used with the `e` target feature
+        //[riscv32e]~^ ERROR register requires the `i` target feature
         asm!("", in("x24") x);
-        //[riscv32e]~^ ERROR register can't be used with the `e` target feature
+        //[riscv32e]~^ ERROR register requires the `i` target feature
         asm!("", in("x25") x);
-        //[riscv32e]~^ ERROR register can't be used with the `e` target feature
+        //[riscv32e]~^ ERROR register requires the `i` target feature
         asm!("", in("x26") x);
-        //[riscv32e]~^ ERROR register can't be used with the `e` target feature
+        //[riscv32e]~^ ERROR register requires the `i` target feature
         asm!("", in("x27") x);
-        //[riscv32e]~^ ERROR register can't be used with the `e` target feature
+        //[riscv32e]~^ ERROR register requires the `i` target feature
         asm!("", in("x28") x);
-        //[riscv32e]~^ ERROR register can't be used with the `e` target feature
+        //[riscv32e]~^ ERROR register requires the `i` target feature
         asm!("", in("x29") x);
-        //[riscv32e]~^ ERROR register can't be used with the `e` target feature
+        //[riscv32e]~^ ERROR register requires the `i` target feature
         asm!("", in("x30") x);
-        //[riscv32e]~^ ERROR register can't be used with the `e` target feature
+        //[riscv32e]~^ ERROR register requires the `i` target feature
         asm!("", in("x31") x);
-        //[riscv32e]~^ ERROR register can't be used with the `e` target feature
+        //[riscv32e]~^ ERROR register requires the `i` target feature
 
         asm!("", out("f0") _); // ok
         asm!("/* {} */", in(freg) f);

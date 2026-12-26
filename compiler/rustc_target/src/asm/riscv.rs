@@ -54,21 +54,21 @@ impl RiscVInlineAsmRegClass {
     }
 }
 
-fn is_e(target_features: &FxIndexSet<Symbol>) -> bool {
-    target_features.contains(&sym::character('e'))
+fn is_i(target_features: &FxIndexSet<Symbol>) -> bool {
+    target_features.contains(&sym::character('i'))
 }
 
-fn not_e(
+fn requires_i(
     _arch: InlineAsmArch,
     _reloc_model: RelocModel,
     target_features: &FxIndexSet<Symbol>,
     _target: &Target,
     is_clobber: bool,
 ) -> Result<(), &'static str> {
-    if is_e(target_features) && !is_clobber {
-        Err("register can't be used with the `e` target feature")
-    } else {
+    if is_i(target_features) || is_clobber {
         Ok(())
+    } else {
+        Err("register requires the `i` target feature")
     }
 }
 
@@ -84,22 +84,22 @@ def_regs! {
         x13: reg = ["x13", "a3"],
         x14: reg = ["x14", "a4"],
         x15: reg = ["x15", "a5"],
-        x16: reg = ["x16", "a6"] % not_e,
-        x17: reg = ["x17", "a7"] % not_e,
-        x18: reg = ["x18", "s2"] % not_e,
-        x19: reg = ["x19", "s3"] % not_e,
-        x20: reg = ["x20", "s4"] % not_e,
-        x21: reg = ["x21", "s5"] % not_e,
-        x22: reg = ["x22", "s6"] % not_e,
-        x23: reg = ["x23", "s7"] % not_e,
-        x24: reg = ["x24", "s8"] % not_e,
-        x25: reg = ["x25", "s9"] % not_e,
-        x26: reg = ["x26", "s10"] % not_e,
-        x27: reg = ["x27", "s11"] % not_e,
-        x28: reg = ["x28", "t3"] % not_e,
-        x29: reg = ["x29", "t4"] % not_e,
-        x30: reg = ["x30", "t5"] % not_e,
-        x31: reg = ["x31", "t6"] % not_e,
+        x16: reg = ["x16", "a6"] % requires_i,
+        x17: reg = ["x17", "a7"] % requires_i,
+        x18: reg = ["x18", "s2"] % requires_i,
+        x19: reg = ["x19", "s3"] % requires_i,
+        x20: reg = ["x20", "s4"] % requires_i,
+        x21: reg = ["x21", "s5"] % requires_i,
+        x22: reg = ["x22", "s6"] % requires_i,
+        x23: reg = ["x23", "s7"] % requires_i,
+        x24: reg = ["x24", "s8"] % requires_i,
+        x25: reg = ["x25", "s9"] % requires_i,
+        x26: reg = ["x26", "s10"] % requires_i,
+        x27: reg = ["x27", "s11"] % requires_i,
+        x28: reg = ["x28", "t3"] % requires_i,
+        x29: reg = ["x29", "t4"] % requires_i,
+        x30: reg = ["x30", "t5"] % requires_i,
+        x31: reg = ["x31", "t6"] % requires_i,
         f0: freg = ["f0", "ft0"],
         f1: freg = ["f1", "ft1"],
         f2: freg = ["f2", "ft2"],

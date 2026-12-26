@@ -1207,8 +1207,8 @@ pub(crate) struct UnknownCTargetFeaturePrefix<'a> {
 
 #[derive(Subdiagnostic)]
 pub(crate) enum PossibleFeature<'a> {
-    #[help("you might have meant: `{$rust_feature}`")]
-    Some { rust_feature: &'a str },
+    #[help("you might have meant: `{$enable_disable}{$rust_feature}`")]
+    Some { enable_disable: &'a str, rust_feature: &'a str },
     #[help("consider filing a feature request")]
     None,
 }
