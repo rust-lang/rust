@@ -9,6 +9,10 @@ macro_rules! old_macro {
     ($a:expr) => {$a}
 }
 
+macro_rules! r#crate {
+    ($r#crate:ident) => { $r#crate }
+}
+
 macro r#decl_macro($r#fn:expr) {
     $r#fn
 }
@@ -30,6 +34,9 @@ pub fn main() {
 
     let r#match = 5;
     assert_eq!(5, passthrough!(r#match));
+
+    let r#crate = 42;
+    assert_eq!(42, r#crate!(r#crate));
 
     assert_eq!("r#struct", stringify!(r#struct));
 
