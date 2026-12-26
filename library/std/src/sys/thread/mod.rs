@@ -27,6 +27,13 @@ cfg_select! {
         mod unsupported;
         pub use unsupported::{available_parallelism, set_name};
     }
+    target_os = "qtee" => {
+        mod qtee;
+        pub use qtee::{available_parallelism, sleep};
+        #[expect(dead_code)]
+        mod unsupported;
+        pub use unsupported::{DEFAULT_MIN_STACK_SIZE, Thread, current_os_id, set_name, yield_now};
+    }
     target_os = "solid_asp3" => {
         mod solid;
         pub use solid::{DEFAULT_MIN_STACK_SIZE, Thread, sleep, yield_now};
