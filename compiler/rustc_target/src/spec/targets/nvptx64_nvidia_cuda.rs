@@ -1,6 +1,6 @@
 use crate::spec::{
-    Arch, LinkSelfContainedDefault, LinkerFlavor, MergeFunctions, Os, PanicStrategy, StdCrate,
-    StdSupport, Target, TargetMetadata, TargetOptions, cvs,
+    Arch, LinkSelfContainedDefault, LinkerFlavor, Os, PanicStrategy, StdCrate, StdSupport, Target,
+    TargetMetadata, TargetOptions, cvs,
 };
 
 pub(crate) fn target() -> Target {
@@ -56,11 +56,6 @@ pub(crate) fn target() -> Target {
             dll_prefix: "".into(),
             dll_suffix: ".ptx".into(),
             exe_suffix: ".ptx".into(),
-
-            // Disable MergeFunctions LLVM optimisation pass because it can
-            // produce kernel functions that call other kernel functions.
-            // This behavior is not supported by PTX ISA.
-            merge_functions: MergeFunctions::Disabled,
 
             // The LLVM backend does not support stack canaries for this target
             supports_stack_protector: false,
