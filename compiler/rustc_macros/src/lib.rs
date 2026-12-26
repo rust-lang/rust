@@ -21,6 +21,7 @@ mod lift;
 mod print_attribute;
 mod query;
 mod serialize;
+mod setters;
 mod stable_hash;
 mod symbols;
 mod type_foldable;
@@ -229,4 +230,9 @@ decl_derive! {
     /// other places. It's deriving something close to `Debug` without printing some extraneous
     /// things like spans.
     print_attribute::print_attribute
+}
+
+#[proc_macro_derive(Setters, attributes(setters))]
+pub fn derive_setters(input: TokenStream) -> TokenStream {
+    setters::setters_derive(input)
 }
