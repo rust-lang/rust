@@ -65,6 +65,7 @@
       bb6: {
 +         _7 = const false;
           StorageDead(_3);
+          StorageDead(_2);
           drop(_1) -> [return: bb7, unwind: bb12];
       }
   
