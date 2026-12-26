@@ -81,3 +81,14 @@ fn bench_iter_mut_rev(b: &mut Bencher) {
         black_box(&mut m).iter_mut().rev().for_each(|x| *x += 1);
     })
 }
+
+#[bench]
+fn bench_clone_from(b: &mut Bencher) {
+    let src: LinkedList<u32> = (0..1_000).collect();
+    let mut dst: LinkedList<u32> = (0..1_000).collect();
+
+    b.iter(|| {
+        dst.clone_from(black_box(&src));
+        black_box(&mut dst);
+    })
+}

@@ -126,11 +126,18 @@ impl<T: Clone, A: Allocator + Clone> Clone for VecDeque<T, A> {
 
     /// Overwrites the contents of `self` with a clone of the contents of `source`.
     ///
-    /// This method is preferred over simply assigning `source.clone()` to `self`,
-    /// as it avoids reallocation if possible.
+    /// This is equivalent to `*self = source.clone()`: `self` uses a clone of
+    /// `source`'s allocator. For zero-sized allocators such as [`Global`],
+    /// `self`'s existing allocation is reused where possible.
     fn clone_from(&mut self, source: &Self) {
-        self.clear();
-        self.extend(source.iter().cloned());
+        if size_of::<A>() == 0 {
+            // All instances of a ZST allocator are equivalent, so reusing
+            // `self`'s allocation gives the same result as assigning a clone.
+            self.clear();
+            self.extend(source.iter().cloned());
+        } else {
+            *self = source.clone();
+        }
     }
 }
 
