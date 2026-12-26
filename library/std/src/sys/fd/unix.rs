@@ -604,10 +604,16 @@ impl FileDesc {
 
     pub fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
         cfg_select! {
-            target_os = "linux" => unsafe {
+            any(
+                target_os = "linux",
+                target_os = "android",
+                target_vendor = "apple",
+                target_os = "freebsd",
+                target_os = "netbsd",
+                target_os = "openbsd",
+                target_os = "dragonfly",
+            ) => unsafe {
                 // Where possible we prefer a single atomic syscall.
-                // FIXME: in `Socket::set_nonblocking`, we use the ioctl basically everywhere.
-                // Why do we have separate logic for `FileDesc`?
                 let v = nonblocking as libc::c_int;
                 cvt(libc::ioctl(self.as_raw_fd(), libc::FIONBIO, &v))?;
                 Ok(())
