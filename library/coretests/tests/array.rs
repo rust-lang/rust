@@ -436,13 +436,11 @@ fn array_try_from_fn_drops_inserted_elements_on_err() {
         }
     }
 
-    let _ = std::panic::catch_unwind(move || {
-        let _: Result<[CountDrop; 4], ()> = core::array::try_from_fn(|idx| {
-            if idx == 2 {
-                return Err(());
-            }
-            Ok(CountDrop)
-        });
+    let _: Result<[CountDrop; 4], ()> = core::array::try_from_fn(|idx| {
+        if idx == 2 {
+            return Err(());
+        }
+        Ok(CountDrop)
     });
 
     assert_eq!(DROP_COUNTER.load(Ordering::SeqCst), 2);
