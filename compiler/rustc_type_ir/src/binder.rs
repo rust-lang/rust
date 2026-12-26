@@ -24,7 +24,7 @@ use crate::{
 /// compiler's representation for things like `for<'a> Fn(&'a isize)`
 /// (which would be represented by the type `PolyTraitRef == Binder<I, TraitRef>`).
 ///
-/// See <https://rustc-dev-guide.rust-lang.org/ty_module/instantiating_binders.html>
+/// See <https://rustc-dev-guide.rust-lang.org/ty-module/instantiating-binders.html>
 /// for more details.
 #[derive_where(Clone, Copy, Hash, PartialEq, Debug; I: Interner, T)]
 #[derive(GenericTypeVisitable, Lift_Generic)]
@@ -101,7 +101,7 @@ impl<I: Interner, T> Binder<I, T> {
     /// Returns the value contained inside of this `for<'a>`. Accessing generic args
     /// in the returned value is generally incorrect.
     ///
-    /// Please read <https://rustc-dev-guide.rust-lang.org/ty_module/instantiating_binders.html>
+    /// Please read <https://rustc-dev-guide.rust-lang.org/ty-module/instantiating-binders.html>
     /// before using this function. It is usually better to discharge the binder using
     /// `no_bound_vars` or `instantiate_bound_regions` or something like that.
     ///
@@ -322,7 +322,7 @@ impl<I: Interner> TypeVisitor<I> for ValidateBoundVars<I> {
 /// needs `T` instantiated immediately. This type primarily exists to avoid forgetting to call
 /// `instantiate`.
 ///
-/// See <https://rustc-dev-guide.rust-lang.org/ty_module/early_binder.html> for more details.
+/// See <https://rustc-dev-guide.rust-lang.org/ty-module/early-binder.html> for more details.
 #[derive_where(Clone, Copy, PartialOrd, Ord, PartialEq, Hash, Debug; I: Interner, T)]
 #[derive(GenericTypeVisitable)]
 #[cfg_attr(
@@ -418,7 +418,7 @@ impl<I: Interner, T> EarlyBinder<I, T> {
     /// Skips the binder and returns the "bound" value. Accessing generic args
     /// in the returned value is generally incorrect.
     ///
-    /// Please read <https://rustc-dev-guide.rust-lang.org/ty_module/early_binder.html>
+    /// Please read <https://rustc-dev-guide.rust-lang.org/ty-module/early-binder.html>
     /// before using this function.
     ///
     /// Only use this to extract data that does not depend on generic parameters, e.g.
