@@ -10,6 +10,7 @@ pub mod diy_float;
 #[cfg(not(no_fp_fmt_parse))]
 pub mod flt2dec;
 pub mod fmt;
+pub mod int_sqrt;
 
 // Public for core_arch.
 pub mod ppcf128;
@@ -17,7 +18,6 @@ pub mod x87_f80;
 
 pub(crate) mod int_bits;
 pub(crate) mod int_log10;
-pub(crate) mod int_sqrt;
 pub(crate) mod libm;
 pub(crate) mod overflow_panic;
 mod traits;

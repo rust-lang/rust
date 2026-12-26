@@ -168,6 +168,56 @@ macro_rules! tests {
                         n -= sqrt_n;
                     }
                 }
+
+                // Check edge cases of the inverse newton implementation for u64 and u128:
+                // * k^2 - 1, k^2 and (k + 1)^2 - 1 for k near 2^16, 2^24, ..., 2^56
+                // * the boundaries of the seed table, for each input width
+                // * 4^j - 1, 4^j and 4^j + 1
+                // * values just above `u32::MAX` and `u64::MAX`
+                #[test]
+                // Skip this test on Miri, as it takes too long to run.
+                #[cfg(not(miri))]
+                fn isqrt_edge_cases() {
+                    let near_squares = [16, 24, 32, 40, 48, 56].into_iter().flat_map(
+                        |bits| { let base = 1_u128 << bits;
+                        (base - 2..=base + 2).flat_map(|k| [k * k - 1, k * k, (k + 1) * (k + 1) - 1])
+                    });
+                    let table_boundaries = [16, 32, 64, 128].into_iter().flat_map(|width| {
+                        (width - 10..=width - 9).flat_map(|shift| {
+                            (128_u128..512).flat_map(move |k| {
+                                let boundary = k << shift;
+                                [boundary - 1, boundary, boundary + 1]
+                            })
+                        })
+                    });
+                    let powers_of_four = (0..64).flat_map(|j| {
+                        let power = 1_u128 << (2 * j);
+                        [power - 1, power, power + 1]
+                    });
+                    let above_max = [u32::MAX as u128, u64::MAX as u128]
+                        .into_iter()
+                        .flat_map(|max| max + 1..=max + 128);
+
+                    let candidates =
+                        near_squares.chain(table_boundaries).chain(powers_of_four).chain(above_max);
+
+                    // Skip values that don't fit in `$T`.
+                    for n in candidates.filter_map(|n| <$T>::try_from(n).ok()) {
+                        isqrt_consistency_check(n);
+
+                        let isqrt_n = n.isqrt();
+                        assert!(
+                            isqrt_n.checked_mul(isqrt_n).is_some_and(|isqrt_n_squared| isqrt_n_squared <= n),
+                            "`{n}.isqrt()` should be lower than {isqrt_n}."
+                        );
+                        assert!(
+                            (isqrt_n + 1)
+                                .checked_mul(isqrt_n + 1)
+                                .is_none_or(|isqrt_n_plus_1_squared| n < isqrt_n_plus_1_squared),
+                            "`{n}.isqrt()` should be higher than {isqrt_n}."
+                        );
+                    }
+                }
             }
         )*
     };
@@ -247,3 +297,55 @@ macro_rules! unsigned_check {
 
 tests!(signed_check: i8 i16 i32 i64 i128);
 tests!(unsigned_check: u8 u16 u32 u64 u128);
+
+mod internals {
+    use core::num::imp::int_sqrt::{
+        TABLE_BITS, TABLE_OFFSET, U64_STEPS, newton_step_u32, rsqrt_q62, rsqrt_seed,
+    };
+
+    /// |y * sqrt(a) - 1| for y in Q`y_frac` and a in Q`a_frac`.
+    fn rel_err(y: u64, y_frac: i32, a: u64, a_frac: i32) -> f64 {
+        let y = y as f64 * 2f64.powi(-y_frac);
+        let a = a as f64 * 2f64.powi(-a_frac);
+        (y * a.sqrt() - 1.0).abs()
+    }
+
+    /// The y < 2 lemma and the u128 row of the precision table: `rsqrt_q62`
+    /// at both ends of every seed-table interval, where the seed error peaks.
+    #[test]
+    fn rsqrt_q62_seed_interval_ends() {
+        let shift = 64 - TABLE_BITS;
+        let mut worst = 0f64;
+        for k in TABLE_OFFSET as u64..1 << TABLE_BITS {
+            let lo = k << shift;
+            let hi = (((k as u128 + 1) << shift) - 1) as u64;
+            for a in [lo, hi] {
+                let y = rsqrt_q62(a);
+                assert!(y < 2 << 62, "y >= 2 for a = {a:#x}");
+                worst = worst.max(rel_err(y, 62, a, 64));
+            }
+        }
+        // Add the truncation of a to get E, as in the precision table.
+        let bits = -(worst + 2f64.powi(-62)).log2();
+        assert!(bits >= 34.2, "u128 row claims 34.2 bits, got {bits:.3}");
+    }
+
+    /// The y < 2 lemma for u32 steps and the u64 row of the precision table:
+    /// every a in [2^30, 2^32) in Q32.
+    #[test]
+    #[ignore = "exhaustive over 3 * 2^30 values; run with --ignored in a release build"]
+    fn newton_u32_exhaustive() {
+        let mut worst = 0f64;
+        for a in 1u32 << 30..=u32::MAX {
+            let mut y = rsqrt_seed(a) << (30 - 15);
+            for step in 0..U64_STEPS {
+                y = newton_step_u32(y, a);
+                assert!(y < 2 << 30, "step {step}: y >= 2 for a = {a:#x}");
+            }
+            worst = worst.max(rel_err(y as u64, 30, a as u64, 32));
+        }
+        // Add the truncation of a to get E, as in the precision table.
+        let bits = -(worst + 2f64.powi(-30)).log2();
+        assert!(bits >= 17.4, "u64 row claims 17.4 bits, got {bits:.3}");
+    }
+}
