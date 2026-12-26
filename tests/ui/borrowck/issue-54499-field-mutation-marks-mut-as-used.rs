@@ -11,6 +11,7 @@ fn main() {
         let mut t: Tuple;
         t.0 = S(1);
         //~^ ERROR E0381
+        //~| ERROR E0658
         t.1 = 2;
         println!("{:?} {:?}", t.0, t.1);
     }
@@ -19,6 +20,7 @@ fn main() {
         let mut u: Tpair;
         u.0 = S(1);
         //~^ ERROR E0381
+        //~| ERROR E0658
         u.1 = 2;
         println!("{:?} {:?}", u.0, u.1);
     }
@@ -27,6 +29,7 @@ fn main() {
         let mut v: Spair;
         v.x = S(1);
         //~^ ERROR E0381
+        //~| ERROR E0658
         v.y = 2;
         println!("{:?} {:?}", v.x, v.y);
     }
