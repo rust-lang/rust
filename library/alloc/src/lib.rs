@@ -91,6 +91,7 @@
 // tidy-alphabetical-start
 #![feature(allocator_ext)]
 #![feature(array_into_iter_constructors)]
+#![feature(unwrap_infallible)]
 #![feature(ascii_char)]
 #![feature(ascii_char_variants)]
 #![feature(async_fn_traits)]

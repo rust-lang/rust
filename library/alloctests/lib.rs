@@ -14,6 +14,7 @@
 // Library features:
 // tidy-alphabetical-start
 #![feature(allocator_ext)]
+#![feature(unwrap_infallible)]
 #![feature(array_into_iter_constructors)]
 #![feature(char_internals)]
 #![feature(const_alloc_error)]
