@@ -5,6 +5,6 @@
 // close. There should not be a "missing `main` function" error as the rest
 // are properly parsed.
 
-#![feature(frontmatter)]
+#![allow(dead_code)]
 
 fn main() {}
