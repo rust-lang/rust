@@ -389,6 +389,19 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
     /// will always be printed.)
     fn should_print_optional_region(&self, region: ty::Region<'tcx>) -> bool;
 
+    /// Returns `true` if `ty` must be wrapped in parentheses after `&` or `*const`,
+    /// e.g., `&(dyn Tr + Send)`, since `&dyn Tr + Send` does not parse.
+    fn needs_parens_after_pointer(&self, ty: Ty<'tcx>) -> bool {
+        match ty.kind() {
+            // When the region is printed, `dyn` already prints its own parentheses.
+            ty::Dynamic(data, r) => {
+                !self.should_print_optional_region(r)
+                    && usize::from(data.principal().is_some()) + data.auto_traits().count() > 1
+            }
+            _ => false,
+        }
+    }
+
     fn reset_type_limit(&mut self) {}
 
     // Defaults (should not be overridden):
@@ -794,7 +807,8 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
             }
             ty::RawPtr(ty, mutbl) => {
                 write!(self, "*{} ", mutbl.ptr_str())?;
-                ty.print(self)?;
+                let parenthesized = self.needs_parens_after_pointer(ty);
+                self.maybe_parenthesized(|p| ty.print(p), parenthesized)?;
             }
             ty::Ref(r, ty, mutbl) => {
                 write!(self, "&")?;
@@ -802,7 +816,9 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
                     r.print(self)?;
                     write!(self, " ")?;
                 }
-                ty::TypeAndMut { ty, mutbl }.print(self)?;
+                write!(self, "{}", mutbl.prefix_str())?;
+                let parenthesized = self.needs_parens_after_pointer(ty);
+                self.maybe_parenthesized(|p| ty.print(p), parenthesized)?;
             }
             ty::Never => write!(self, "!")?,
             ty::Tuple(tys) => {
