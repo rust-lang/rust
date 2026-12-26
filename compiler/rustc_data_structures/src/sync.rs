@@ -197,6 +197,14 @@ impl<T> RwLock<T> {
         }
     }
 
+    pub fn read_recusive(&self) -> ReadGuard<'_, T> {
+        if ERROR_CHECKING {
+            self.0.try_read_recursive().expect("lock was already held")
+        } else {
+            self.0.read_recursive()
+        }
+    }
+
     #[inline(always)]
     pub fn try_write(&self) -> Result<WriteGuard<'_, T>, ()> {
         self.0.try_write().ok_or(())
