@@ -213,6 +213,7 @@ impl<'sess> AttributeParser<'sess> {
                 }
                 _ => None,
             },
+            [sym::macro_export] if cx.target == Target::Mod => Some(InvalidTargetHelp::UseMacroUse),
             _ => None,
         }
     }

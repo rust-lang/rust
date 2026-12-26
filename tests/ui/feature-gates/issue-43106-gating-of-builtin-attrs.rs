@@ -219,12 +219,14 @@ mod macro_use {
 //~| WARN previously accepted
 //~| HELP can only be applied to
 //~| HELP remove the attribute
+//~| HELP you might have meant to use `#[macro_use]`
 mod macro_export {
     mod inner { #![macro_export] }
     //~^ WARN the `macro_export` attribute cannot be used on modules
     //~| WARN previously accepted
     //~| HELP can only be applied to
     //~| HELP remove the attribute
+    //~| HELP you might have meant to use `#[macro_use]`
 
     #[macro_export] fn f() { }
     //~^ WARN the `macro_export` attribute cannot be used on function
