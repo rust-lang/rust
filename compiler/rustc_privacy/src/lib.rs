@@ -924,8 +924,10 @@ impl<'a, 'tcx> TestReachabilityVisitor<'a, 'tcx> {
 /// This pass performs remaining checks for fields in struct expressions and patterns.
 struct NamePrivacyVisitor<'tcx> {
     tcx: TyCtxt<'tcx>,
-    mod_id: LocalModId,
+    /// If none, means public
+    mod_id: Option<LocalModId>,
     maybe_typeck_results: Option<&'tcx ty::TypeckResults<'tcx>>,
+    problem: Option<bool>,
 }
 
 impl<'tcx> NamePrivacyVisitor<'tcx> {
@@ -951,13 +953,18 @@ impl<'tcx> NamePrivacyVisitor<'tcx> {
 
         // definition of the field
         let ident = Ident::new(sym::dummy, use_ctxt);
-        let (_, def_id) = self.tcx.adjust_ident_and_get_scope(ident, def.did(), self.mod_id);
-        !field.vis.is_accessible_from(def_id, self.tcx)
+        match self.mod_id {
+            Some(m) => {
+                let (_, def_id) = self.tcx.adjust_ident_and_get_scope(ident, def.did(), m);
+                !field.vis.is_accessible_from(def_id, self.tcx)
+            }
+            None => pdef_id(self.tcx, field.did),
+        }
     }
 
     // Checks that a field in a struct constructor (expression or pattern) is accessible.
     fn emit_unreachable_field_error(
-        &self,
+        &mut self,
         fields: Vec<(Symbol, Span, bool /* field is present */)>,
         def: ty::AdtDef<'tcx>, // definition of the struct or enum
         update_syntax: Option<Span>,
@@ -967,6 +974,10 @@ impl<'tcx> NamePrivacyVisitor<'tcx> {
             return;
         }
 
+        if let Some(ref mut x) = self.problem {
+            *x = true;
+            return;
+        }
         //   error[E0451]: fields `beta` and `gamma` of struct `Alpha` are private
         //   --> $DIR/visibility.rs:18:13
         //    |
@@ -1020,7 +1031,7 @@ impl<'tcx> NamePrivacyVisitor<'tcx> {
     }
 
     fn check_expanded_fields(
-        &self,
+        &mut self,
         adt: ty::AdtDef<'tcx>,
         variant: &'tcx ty::VariantDef,
         fields: &[hir::ExprField<'tcx>],
@@ -1092,6 +1103,16 @@ impl<'tcx> Visitor<'tcx> for NamePrivacyVisitor<'tcx> {
                     self.emit_unreachable_field_error(failed_fields, adt, None, qpath.span());
                 }
             }
+        } else if let hir::ExprKind::Field(base, _) = expr.kind
+            // check union & struct private field accesses when used by `mentions_privacy`
+            && self.problem.is_some()
+            && let ty::Adt(adt, _) = self.typeck_results().expr_ty_adjusted(base).kind()
+            && !adt.is_enum()
+            && let index = self.typeck_results().field_index(expr.hir_id)
+            && pdef_id(self.tcx, adt.non_enum_variant().fields[index].did)
+        {
+            self.problem = Some(true);
+            return;
         }
 
         intravisit::walk_expr(self, expr);
@@ -1122,7 +1143,8 @@ impl<'tcx> Visitor<'tcx> for NamePrivacyVisitor<'tcx> {
 /// Checks are performed on "semantic" types regardless of names and their hygiene.
 struct TypePrivacyVisitor<'tcx> {
     tcx: TyCtxt<'tcx>,
-    mod_id: LocalModId,
+    /// If none, means public
+    mod_id: Option<LocalModId>,
     maybe_typeck_results: Option<&'tcx ty::TypeckResults<'tcx>>,
     span: Span,
     /// Types already walked clean (no privacy error). A walk's result depends only on the
@@ -1130,11 +1152,16 @@ struct TypePrivacyVisitor<'tcx> {
     /// clean once walks clean everywhere and we can skip it. Errored walks are never cached,
     /// so their error still fires at every span.
     accessible_tys: FxHashSet<Ty<'tcx>>,
+    /// If some, this will be ticked instead of emitting an error.
+    problem: Option<bool>,
 }
 
 impl<'tcx> TypePrivacyVisitor<'tcx> {
     fn item_is_accessible(&self, did: DefId) -> bool {
-        self.tcx.visibility(did).is_accessible_from(self.mod_id, self.tcx)
+        match self.mod_id {
+            Some(m) => self.tcx.visibility(did).is_accessible_from(m, self.tcx),
+            None => !pdef_id(self.tcx, did),
+        }
     }
 
     fn check_ty(&mut self, ty: Ty<'tcx>) -> ControlFlow<()> {
@@ -1162,10 +1189,17 @@ impl<'tcx> TypePrivacyVisitor<'tcx> {
         .is_break()
     }
 
-    fn check_def_id(&self, def_id: DefId, kind: &str, descr: &dyn fmt::Display) -> bool {
+    fn check_def_id(&mut self, def_id: DefId, kind: &str, descr: &dyn fmt::Display) -> bool {
         let is_error = !self.item_is_accessible(def_id);
         if is_error {
-            self.tcx.dcx().emit_err(ItemIsPrivate { span: self.span, kind, descr: descr.into() });
+            match self.problem {
+                Some(ref mut x) => *x = true,
+                None => drop(self.tcx.dcx().emit_err(ItemIsPrivate {
+                    span: self.span,
+                    kind,
+                    descr: descr.into(),
+                })),
+            }
         }
         is_error
     }
@@ -1290,18 +1324,28 @@ impl<'tcx> Visitor<'tcx> for TypePrivacyVisitor<'tcx> {
             let is_local_static =
                 if let DefKind::Static { .. } = kind { def_id.is_local() } else { false };
             if !self.item_is_accessible(def_id) && !is_local_static {
-                let name = match *qpath {
-                    hir::QPath::Resolved(_, path) => Some(self.tcx.def_path_str(path.res.def_id())),
-                    hir::QPath::TypeRelative(_, segment) => Some(segment.ident.to_string()),
-                };
-                let kind = self.tcx.def_descr(def_id);
-                let sess = self.tcx.sess;
-                let _ = match name {
-                    Some(name) => {
-                        sess.dcx().emit_err(ItemIsPrivate { span, kind, descr: (&name).into() })
+                match self.problem {
+                    Some(ref mut x) => *x = true,
+                    None => {
+                        let name = match *qpath {
+                            hir::QPath::Resolved(_, path) => {
+                                Some(self.tcx.def_path_str(path.res.def_id()))
+                            }
+                            hir::QPath::TypeRelative(_, segment) => Some(segment.ident.to_string()),
+                        };
+                        let kind = self.tcx.def_descr(def_id);
+                        let sess = self.tcx.sess;
+                        let _ = match name {
+                            Some(name) => sess.dcx().emit_err(ItemIsPrivate {
+                                span,
+                                kind,
+                                descr: (&name).into(),
+                            }),
+                            None => sess.dcx().emit_err(UnnamedItemIsPrivate { span, kind }),
+                        };
                     }
-                    None => sess.dcx().emit_err(UnnamedItemIsPrivate { span, kind }),
-                };
+                }
+
                 return;
             }
         }
@@ -1744,7 +1788,8 @@ pub fn provide(providers: &mut Providers) {
 
 fn check_mod_privacy(tcx: TyCtxt<'_>, mod_id: LocalModId) {
     // Check privacy of names not checked in previous compilation stages.
-    let mut visitor = NamePrivacyVisitor { tcx, mod_id, maybe_typeck_results: None };
+    let mut visitor =
+        NamePrivacyVisitor { tcx, mod_id: Some(mod_id), maybe_typeck_results: None, problem: None };
     tcx.hir_visit_item_likes_in_module(mod_id, &mut visitor);
 
     // Check privacy of explicitly written types and traits as well as
@@ -1752,10 +1797,11 @@ fn check_mod_privacy(tcx: TyCtxt<'_>, mod_id: LocalModId) {
     let span = tcx.def_span(mod_id);
     let mut visitor = TypePrivacyVisitor {
         tcx,
-        mod_id,
+        mod_id: Some(mod_id),
         maybe_typeck_results: None,
         span,
         accessible_tys: Default::default(),
+        problem: None,
     };
 
     let module = tcx.hir_module_items(mod_id);
@@ -1888,4 +1934,44 @@ fn check_private_in_public(tcx: TyCtxt<'_>, mod_id: LocalModId) {
     let crate_items = tcx.hir_module_items(mod_id);
     let _ = crate_items.par_items(|id| Ok(checker.check_item(id)));
     let _ = crate_items.par_foreign_items(|id| Ok(checker.check_foreign_item(id)));
+}
+
+pub fn mentions_private<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    typeck: &'tcx ty::TypeckResults<'tcx>,
+    expr: &'tcx hir::Expr<'tcx>,
+) -> bool {
+    ({
+        let mut v = TypePrivacyVisitor {
+            tcx,
+            mod_id: None,
+            maybe_typeck_results: Some(typeck),
+            span: expr.span,
+            accessible_tys: Default::default(),
+            problem: Some(false),
+        };
+        v.visit_expr(expr);
+        v.problem == Some(true)
+    }) || {
+        let mut v = NamePrivacyVisitor {
+            tcx,
+            mod_id: None,
+            maybe_typeck_results: Some(typeck),
+            problem: Some(false),
+        };
+        v.visit_expr(expr);
+        v.problem == Some(true)
+    }
+}
+/// adapted from [`SearchInterfaceForPrivateItemsVisitor::check_def_id`]
+fn pdef_id(tcx: TyCtxt<'_>, did: DefId) -> bool {
+    tcx.is_private_dep(did.krate)
+        || did.as_local().is_some_and(|ldid| {
+            let vis = tcx.local_visibility(ldid);
+            !vis.is_public()
+                || tcx
+                    .effective_visibilities(())
+                    .effective_vis(ldid)
+                    .is_none_or(|ef| ef.at_level(Level::Reachable).greater_than(vis, tcx))
+        })
 }
