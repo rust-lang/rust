@@ -122,10 +122,13 @@ where
 pub trait PredicateDiagFormatter: Interner {
     fn predicate_diag_string(
         predicate: Predicate<Self>,
-        path: &mut Option<std::path::PathBuf>,
+        path: &mut rustc_error_messages::LongTypes,
     ) -> String;
 
-    fn clause_diag_string(clause: Clause<Self>, path: &mut Option<std::path::PathBuf>) -> String;
+    fn clause_diag_string(
+        clause: Clause<Self>,
+        path: &mut rustc_error_messages::LongTypes,
+    ) -> String;
 }
 
 #[cfg(feature = "nightly")]
@@ -135,7 +138,7 @@ mod into_diag_arg_impls {
     use super::*;
 
     impl<I: PredicateDiagFormatter + IrPrint<Predicate<I>>> IntoDiagArg for Predicate<I> {
-        fn into_diag_arg(self, path: &mut Option<std::path::PathBuf>) -> DiagArgValue {
+        fn into_diag_arg(self, path: &mut rustc_error_messages::LongTypes) -> DiagArgValue {
             I::predicate_diag_string(self, path).full_string()
         }
 
@@ -145,7 +148,7 @@ mod into_diag_arg_impls {
     }
 
     impl<I: PredicateDiagFormatter + IrPrint<Clause<I>>> IntoDiagArg for Clause<I> {
-        fn into_diag_arg(self, path: &mut Option<std::path::PathBuf>) -> DiagArgValue {
+        fn into_diag_arg(self, path: &mut rustc_error_messages::LongTypes) -> DiagArgValue {
             I::clause_diag_string(self, path).full_string()
         }
 

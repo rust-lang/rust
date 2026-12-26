@@ -39,14 +39,14 @@ pub type Clause<'tcx> = ir::predicates::Clause<TyCtxt<'tcx>>;
 impl<'tcx> ir::ir_print::PredicateDiagFormatter for TyCtxt<'tcx> {
     fn predicate_diag_string(
         predicate: ir::predicates::Predicate<Self>,
-        path: &mut Option<std::path::PathBuf>,
+        path: &mut rustc_errors::LongTypes,
     ) -> String {
         ty::tls::with(|tcx| tcx.short_string(tcx.lift(predicate), path))
     }
 
     fn clause_diag_string(
         clause: ir::predicates::Clause<Self>,
-        path: &mut Option<std::path::PathBuf>,
+        path: &mut rustc_errors::LongTypes,
     ) -> String {
         ty::tls::with(|tcx| tcx.short_string(tcx.lift(clause), path))
     }
