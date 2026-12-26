@@ -1,4 +1,4 @@
-use rand::{RngCore, SeedableRng};
+use rand::{Rng, SeedableRng};
 
 use crate::hash::{BuildHasher, Hash, Hasher, RandomState};
 use crate::panic::Location;

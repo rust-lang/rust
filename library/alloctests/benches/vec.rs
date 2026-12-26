@@ -1,6 +1,6 @@
 use std::iter::repeat;
 
-use rand::RngCore;
+use rand::Rng;
 use test::{Bencher, black_box};
 
 #[bench]
