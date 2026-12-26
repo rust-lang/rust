@@ -745,9 +745,16 @@ impl<'tcx> HirTyLowerer<'tcx> for ItemCtxt<'tcx> {
         }
     }
 
-    fn probe_adt(&self, _span: Span, ty: Ty<'tcx>) -> Option<ty::AdtDef<'tcx>> {
+    fn probe_adt(
+        &self,
+        _span: Span,
+        ty: Ty<'tcx>,
+    ) -> Option<(ty::AdtDef<'tcx>, ty::GenericArgs<'tcx>)> {
         // FIXME(#103640): Should we handle the case where `ty` is a projection?
-        ty.ty_adt_def()
+        match ty.kind() {
+            ty::Adt(adt_def, args) => Some((adt_def, args)),
+            _ => None,
+        }
     }
 
     fn record_ty(&self, _hir_id: hir::HirId, _ty: Ty<'tcx>, _span: Span) {

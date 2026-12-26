@@ -217,13 +217,17 @@ pub trait HirTyLowerer<'tcx> {
         hir_ty: Option<&hir::Ty<'_>>,
     ) -> (Vec<Ty<'tcx>>, Ty<'tcx>);
 
-    /// Returns `AdtDef` if `ty` is an ADT.
+    /// Returns the `AdtDef` and the generic args of `ty` if it is an ADT.
     ///
     /// Note that `ty` might be a alias type that needs normalization.
     /// This used to get the enum variants in scope of the type.
     /// For example, `Self::A` could refer to an associated type
     /// or to an enum variant depending on the result of this function.
-    fn probe_adt(&self, span: Span, ty: Ty<'tcx>) -> Option<ty::AdtDef<'tcx>>;
+    fn probe_adt(
+        &self,
+        span: Span,
+        ty: Ty<'tcx>,
+    ) -> Option<(ty::AdtDef<'tcx>, ty::GenericArgs<'tcx>)>;
 
     /// Record the lowered type of a HIR node in this context.
     fn record_ty(&self, hir_id: HirId, ty: Ty<'tcx>, span: Span);
@@ -1527,7 +1531,7 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
 
         // Check if we have an enum variant or an inherent associated type.
         let mut variant_def_id = None;
-        if let Some(adt_def) = self.probe_adt(span, self_ty) {
+        if let Some((adt_def, adt_args)) = self.probe_adt(span, self_ty) {
             if adt_def.is_enum() {
                 let variant_def = adt_def
                     .variants()
@@ -1548,8 +1552,7 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
                                 adt_def,
                             },
                         );
-                        let ty::Adt(_, enum_args) = self_ty.kind() else { unreachable!() };
-                        return Ok(TypeRelativePath::Ctor { ctor_def_id, args: enum_args });
+                        return Ok(TypeRelativePath::Ctor { ctor_def_id, args: adt_args });
                     }
                     if let PermitVariants::Yes = mode.permit_variants() {
                         tcx.check_stability(variant_def.def_id, Some(qpath_hir_id), span, None);
@@ -2115,7 +2118,7 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
                 let (generics_def_id, index) = if let Some(self_ty) = self_ty {
                     // We have something like `<module::Enum>::Variant`.
 
-                    let adt_def = self.probe_adt(span, self_ty).unwrap();
+                    let (adt_def, _) = self.probe_adt(span, self_ty).unwrap();
                     debug_assert!(adt_def.is_enum());
 
                     // FIXME: Stating that the last segment (here: `Variant`) is allowed to have
@@ -2780,7 +2783,7 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
             }
         };
 
-        let ty::Adt(adt_def, adt_args) = ty.kind() else { unreachable!() };
+        let Some((adt_def, adt_args)) = self.probe_adt(span, ty) else { unreachable!() };
 
         let variant_def = adt_def.variant_with_id(variant_did);
         let variant_idx = adt_def.variant_index_with_id(variant_did).as_u32();
@@ -2871,7 +2874,7 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
         };
 
         let valtree = ty::ValTree::from_branches(tcx, opt_discr_const.into_iter().chain(fields));
-        ty::Const::new_value(tcx, valtree, ty)
+        ty::Const::new_value(tcx, valtree, Ty::new_adt(tcx, adt_def, adt_args))
     }
 
     pub fn lower_path_for_struct_expr(
