@@ -8,8 +8,5 @@
 use run_make_support::parallel::check_reproducibility;
 
 fn main() {
-    check_reproducibility(
-        "main",
-        &["-Zthreads=30", "--crate-type=lib", "-Ccodegen-units=1", "--edition=2024"],
-    );
+    check_reproducibility("main", 30, &["--crate-type=lib", "-Ccodegen-units=1", "--edition=2024"]);
 }
