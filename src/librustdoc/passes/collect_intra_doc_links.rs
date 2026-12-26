@@ -8,10 +8,11 @@ use std::mem;
 use std::ops::Range;
 
 use rustc_ast::comments::may_have_doc_links;
-use rustc_ast::{Path, PathSegment, join_path_syms};
+use rustc_ast::{PathSegment, join_path_syms};
 use rustc_attr_ir::{Attribute, AttributeKind, find_attr};
 use rustc_data_structures::fx::{FxHashMap, FxHashSet, FxIndexMap, FxIndexSet};
 use rustc_data_structures::intern::Interned;
+use rustc_data_structures::thin_vec::ThinVec;
 use rustc_errors::{Applicability, Diag, DiagMessage};
 use rustc_hir::def::Namespace::*;
 use rustc_hir::def::{DefKind, MacroKinds, Namespace, PerNS};
@@ -22,14 +23,14 @@ use rustc_middle::ty::{self, Ty, TyCtxt};
 use rustc_resolve::rustdoc::pulldown_cmark::LinkType;
 use rustc_resolve::rustdoc::{
     DocStrings, MalformedGenerics, has_primitive_or_keyword_or_attribute_docs_hir,
-    parse_intra_doc_path, prepare_to_doc_link_resolution, source_span_for_markdown_range,
-    strip_generics_from_path,
+    parse_intra_doc_path, parse_old_intra_doc_as_fake_path, prepare_to_doc_link_resolution,
+    source_span_for_markdown_range, strip_generics_from_path,
 };
 use rustc_session::parse::ParseSess;
 use rustc_span::def_id::ModId;
 use rustc_span::edit_distance::find_best_match_for_name;
 use rustc_span::symbol::{Ident, Symbol, sym};
-use rustc_span::{BytePos, bug, span_bug};
+use rustc_span::{BytePos, bug, kw, span_bug};
 use rustc_structures::CrateType;
 use smallvec::{SmallVec, smallvec};
 use tracing::{debug, info, instrument, trace};
@@ -237,7 +238,7 @@ struct ResolutionKey {
 #[derive(Clone, Debug)]
 struct IntraDocPath {
     raw: Box<str>,
-    parsed: Option<Path>,
+    parsed: ThinVec<PathSegment>,
 }
 
 #[derive(Debug, Clone)]
@@ -319,21 +320,24 @@ impl<'a, 'tcx> LinkCollector<'a, 'tcx> {
     /// Associated items will never be resolved by this function.
     fn resolve_path(
         &self,
-        path_str: &str,
+        segments: &[PathSegment],
         ns: Namespace,
         item_id: DefId,
         module_id: ModId,
     ) -> Option<Res> {
-        if let res @ Some(..) = resolve_self_ty(self.cx.tcx, path_str, ns, item_id) {
+        if let res @ Some(..) = resolve_self_ty(self.cx.tcx, segments, ns, item_id) {
             return res;
         }
 
+        // FIXME: what about generic args on path segments?
+        let path_str = join_path_syms(segments.iter().map(|s| s.ident.name));
         // Resolver doesn't know about true, false, and types that aren't paths (e.g. `()`).
         let result = self
             .cx
             .tcx
             .doc_link_resolutions(module_id)
-            .get(&(Symbol::intern(path_str), ns))
+            // FIXME: key by the parsed paths instead somehow?
+            .get(&(Symbol::intern(&path_str), ns))
             .copied()
             // NOTE: do not remove this panic! Missing links should be recorded as `Res::Err`; if
             // `doc_link_resolutions` is missing a `path_str`, that means that there are valid links
@@ -346,7 +350,7 @@ impl<'a, 'tcx> LinkCollector<'a, 'tcx> {
                 )
             })
             .and_then(|res| res.try_into().ok())
-            .or_else(|| resolve_primitive(path_str, ns));
+            .or_else(|| resolve_primitive(&path_str, ns));
         debug!("{path_str} resolved to {result:?} in namespace {ns:?}");
         result
     }
@@ -364,7 +368,7 @@ impl<'a, 'tcx> LinkCollector<'a, 'tcx> {
     ) -> Result<Vec<(Res, Option<DefId>)>, UnresolvedPath<'path>> {
         let tcx = self.cx.tcx;
 
-        if let Some(res) = self.resolve_path(&path.raw, ns, item_id, module_id) {
+        if let Some(res) = self.resolve_path(&path.parsed, ns, item_id, module_id) {
             return Ok(match res {
                 Res::Def(
                     DefKind::AssocFn | DefKind::AssocConst | DefKind::AssocTy | DefKind::Variant,
@@ -383,12 +387,13 @@ impl<'a, 'tcx> LinkCollector<'a, 'tcx> {
             });
         }
 
-        if let Some(p) = &path.parsed {
-            let candidates =
-                self.resolve_type_relative_path(p, ns, disambiguator, item_id, module_id);
-            if !candidates.is_empty() {
-                return Ok(candidates.into_iter().map(|(res, did)| (res, Some(did))).collect());
-            }
+        let type_rel_candidates =
+            self.resolve_type_relative_path(&path.parsed, ns, disambiguator, item_id, module_id);
+        if !type_rel_candidates.is_empty() {
+            return Ok(type_rel_candidates
+                .into_iter()
+                .map(|(res, did)| (res, Some(did)))
+                .collect());
         }
 
         // Try to resolve a primitive's associated item.
@@ -435,7 +440,7 @@ impl<'a, 'tcx> LinkCollector<'a, 'tcx> {
 
     fn resolve_type_relative_path(
         &self,
-        path: &Path,
+        path: &[PathSegment],
         ns: Namespace,
         disambiguator: Option<Disambiguator>,
         item_id: DefId,
@@ -483,17 +488,15 @@ impl<'a, 'tcx> LinkCollector<'a, 'tcx> {
 
     fn split_type_relative_path<'path>(
         &self,
-        path: &'path Path,
+        path: &'path [PathSegment],
         item_id: DefId,
         module_id: ModId,
     ) -> Option<(Res, &'path [PathSegment])> {
-        for first_assoc_index in (1..path.segments.len()).rev() {
-            // FIXME(perf): maybe could use span BytePos's to index the original path_str
-            // if this code here is a perf issue
-            let root_path_str =
-                join_path_syms(path.segments[..first_assoc_index].iter().map(|s| s.ident.name));
-            if let Some(root_res) = self.resolve_path(&root_path_str, TypeNS, item_id, module_id) {
-                return Some((root_res, &path.segments[first_assoc_index..]));
+        for first_assoc_index in (1..path.len()).rev() {
+            if let Some(root_res) =
+                self.resolve_path(&path[..first_assoc_index], TypeNS, item_id, module_id)
+            {
+                return Some((root_res, &path[first_assoc_index..]));
             }
         }
         None
@@ -502,17 +505,6 @@ impl<'a, 'tcx> LinkCollector<'a, 'tcx> {
 
 fn full_res(tcx: TyCtxt<'_>, (base, assoc_item): (Res, Option<DefId>)) -> Res {
     assoc_item.map_or(base, |def_id| Res::from_def_id(tcx, def_id))
-}
-
-fn path_to_string(path: &Path) -> String {
-    path.segments
-        .iter()
-        .map(|s| {
-            assert!(s.args.is_none());
-            s.ident.as_str()
-        })
-        .intersperse("::")
-        .collect()
 }
 
 /// Given a primitive type, try to resolve an associated item.
@@ -533,11 +525,12 @@ fn resolve_primitive_inherent_assoc_item<'tcx>(
 
 fn resolve_self_ty<'tcx>(
     tcx: TyCtxt<'tcx>,
-    path_str: &str,
+    segments: &[PathSegment],
     ns: Namespace,
     item_id: DefId,
 ) -> Option<Res> {
-    if ns != TypeNS || path_str != "Self" {
+    if ns != TypeNS || segments.len() != 1 || segments.first().unwrap().ident.name != kw::SelfUpper
+    {
         return None;
     }
 
@@ -1154,36 +1147,28 @@ fn preprocess_link(
         return None;
     }
 
-    let extra_fragment = extra_fragment.map(|frag| frag.to_owned());
-    let link_text = Box::<str>::from(link_text);
-    let path_parsed = match parse_intra_doc_path(psess, &*path_str) {
-        Ok(path) => Some(path),
+    let (path_parsed, old_syntax) = match parse_intra_doc_path(psess, &*path_str) {
+        Ok(path) => (path, None),
         Err(msgs) => {
-            if let Some(_res) = resolve_primitive(&*path_str, TypeNS) {
+            let fake_parsed = parse_old_intra_doc_as_fake_path(&path_str);
+            let old_syntax = if resolve_primitive(&path_str, TypeNS).is_some() {
                 None
             } else {
-                let path = IntraDocPath { raw: path_str, parsed: None };
-                let info = PreprocessingInfo {
-                    path,
-                    disambiguator,
-                    extra_fragment: extra_fragment.map(|frag| frag.to_owned()),
-                    link_text: Box::<str>::from(link_text),
-                };
-                return Some(PreprocessingResult::OldSyntax(
-                    info,
-                    OldSyntaxError::ParseError(msgs.join(", ")),
-                ));
-            }
+                Some(OldSyntaxError::ParseError(msgs.join(", ")))
+            };
+            (fake_parsed, old_syntax)
         }
     };
-    let path = IntraDocPath { raw: path_str, parsed: path_parsed };
 
-    Some(PreprocessingResult::Success(PreprocessingInfo {
-        path,
-        disambiguator,
-        extra_fragment,
-        link_text,
-    }))
+    let path = IntraDocPath { raw: path_str, parsed: path_parsed };
+    let extra_fragment = extra_fragment.map(|frag| frag.to_owned());
+    let link_text = Box::<str>::from(link_text);
+    let info = PreprocessingInfo { path, disambiguator, extra_fragment, link_text };
+    if let Some(err) = old_syntax {
+        Some(PreprocessingResult::OldSyntax(info, err))
+    } else {
+        Some(PreprocessingResult::Success(info))
+    }
 }
 
 fn preprocessed_markdown_links(
@@ -2436,9 +2421,12 @@ fn resolution_failure(
                             break;
                         }
                         for ns in [TypeNS, ValueNS, MacroNS] {
-                            // FIXME: ideally `parsed`` would not always be None here
+                            // FIXME: ideally we wouldn't re-parse and make a fake path here
                             if let Ok(v_res) = collector.resolve(
-                                &IntraDocPath { raw: start.into(), parsed: None },
+                                &IntraDocPath {
+                                    raw: start.into(),
+                                    parsed: parse_old_intra_doc_as_fake_path(start),
+                                },
                                 ns,
                                 None,
                                 item_id,

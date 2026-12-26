@@ -5771,7 +5771,7 @@ impl<'a, 'ast, 'ra, 'tcx> LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
     fn resolve_and_cache_rustdoc_path(
         &mut self,
         path_str: &str,
-        path: Option<&Path>,
+        path: &[PathSegment],
         ns: Namespace,
     ) -> Option<Res> {
         // FIXME: This caching may be incorrect in case of multiple `macro_rules`
@@ -5782,9 +5782,8 @@ impl<'a, 'ast, 'ra, 'tcx> LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
             .entry(self.parent_scope.module.nearest_parent_mod().expect_local())
             .or_default()
             .entry((Symbol::intern(path_str), ns))
-            .or_insert_with_key(|(path_sym, ns)| {
-                let res =
-                    self.r.resolve_rustdoc_path(path_sym.as_str(), path, *ns, self.parent_scope);
+            .or_insert_with_key(|(_, ns)| {
+                let res = self.r.resolve_rustdoc_path(path, *ns, self.parent_scope);
                 if let Some(res) = res
                     && let Some(def_id) = res.opt_def_id()
                     && self.is_invalid_proc_macro_item_for_doc(def_id)
@@ -5835,13 +5834,13 @@ impl<'a, 'ast, 'ra, 'tcx> LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
 
         let mut need_traits_in_scope = false;
         for path_str in rustdoc::attrs_to_preprocessed_links(attrs) {
-            let path = rustdoc::parse_intra_doc_path(&self.psess, &path_str).ok();
+            let path = rustdoc::parse_intra_doc_path(&self.psess, &path_str)
+                .unwrap_or_else(|_| rustdoc::parse_old_intra_doc_as_fake_path(&path_str));
             // Resolve all namespaces due to no disambiguator or for diagnostics.
             let mut any_resolved = false;
             let mut need_assoc = false;
             for ns in [TypeNS, ValueNS, MacroNS] {
-                if let Some(res) = self.resolve_and_cache_rustdoc_path(&path_str, path.as_ref(), ns)
-                {
+                if let Some(res) = self.resolve_and_cache_rustdoc_path(&path_str, &path, ns) {
                     // Rustdoc ignores tool attribute resolutions and attempts
                     // to resolve their prefixes for diagnostics.
                     any_resolved = !matches!(res, Res::NonMacroAttr(NonMacroAttrKind::Tool));
@@ -5853,12 +5852,10 @@ impl<'a, 'ast, 'ra, 'tcx> LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
             // Resolve all prefixes for type-relative resolution or for diagnostics.
             if need_assoc || !any_resolved {
                 let mut subpath_str = &path_str[..];
-                let mut subpath = path.map(|p| Path { span: DUMMY_SP, ..p });
+                let mut subpath = path;
                 while let Some(idx) = subpath_str.rfind("::") {
                     subpath_str = &subpath_str[..idx];
-                    if let Some(p) = &mut subpath {
-                        p.segments.pop().unwrap();
-                    }
+                    subpath.pop().unwrap();
                     need_traits_in_scope = true;
                     for ns in [TypeNS, ValueNS, MacroNS] {
                         self.resolve_and_cache_rustdoc_path(subpath_str, subpath.as_ref(), ns);

@@ -10,7 +10,7 @@ use pulldown_cmark::{
 use rustc_ast::attr::AttributeExt;
 use rustc_ast::comments::beautify_doc_string;
 use rustc_ast::token::DocFragmentKind;
-use rustc_ast::{self as ast, AttrKind, AttrStyle, Path, join_path_syms};
+use rustc_ast::{self as ast, AttrKind, AttrStyle, PathSegment, join_path_syms};
 use rustc_attr_ir::{Attribute, AttributeKind, DocAttribute};
 use rustc_data_structures::fx::FxIndexMap;
 use rustc_data_structures::unord::UnordSet;
@@ -21,7 +21,7 @@ use rustc_parse::parser::PathStyle;
 use rustc_session::parse::ParseSess;
 use rustc_span::def_id::DefId;
 use rustc_span::source_map::SourceMap;
-use rustc_span::{DUMMY_SP, FileName, InnerSpan, Span, Symbol, sym};
+use rustc_span::{DUMMY_SP, FileName, Ident, InnerSpan, Span, Symbol, kw, sym};
 use thin_vec::ThinVec;
 use tracing::{debug, trace};
 
@@ -553,7 +553,32 @@ fn collect_link_data<'input, F: BrokenLinkCallback<'input>>(
     display_text.map(String::into_boxed_str)
 }
 
-pub fn parse_intra_doc_path(psess: &ParseSess, path_str: &str) -> Result<Path, Vec<String>> {
+pub fn parse_old_intra_doc_as_fake_path(path_str: &str) -> ThinVec<PathSegment> {
+    path_str
+        .split("::")
+        .enumerate()
+        .map(|(i, s)| {
+            // FIXME: should we also return err if s contains `:`?
+            let sym = if s.is_empty() {
+                if i == 0 {
+                    // For a path like `::a::b`, use `kw::PathRoot` as the leading segment.
+                    kw::PathRoot
+                } else {
+                    // FIXME: should we return actual Result::Err instead?
+                    sym::dummy // occurs in cases like `String::`
+                }
+            } else {
+                Symbol::intern(s)
+            };
+            PathSegment::from_ident(Ident::with_dummy_span(sym))
+        })
+        .collect()
+}
+
+pub fn parse_intra_doc_path(
+    psess: &ParseSess,
+    path_str: &str,
+) -> Result<ThinVec<PathSegment>, Vec<String>> {
     psess.dcx().make_silent();
     let file_name = FileName::intra_doc_link_source_code(path_str);
     let mut parser = match rustc_parse::new_parser_from_source_str(
@@ -585,7 +610,7 @@ pub fn parse_intra_doc_path(psess: &ParseSess, path_str: &str) -> Result<Path, V
             return Err(vec![format!("segment `{}` has generic args", s.ident)]);
         }
     }
-    Ok(path)
+    Ok(path.segments)
 }
 
 /// Returns a span encompassing all the document fragments.
