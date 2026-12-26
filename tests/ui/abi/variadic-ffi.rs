@@ -95,3 +95,5 @@ pub fn main() {
         test_ref(2, 4, 8);
     }
 }
+
+//@ reference: items.extern.variadic.conventions

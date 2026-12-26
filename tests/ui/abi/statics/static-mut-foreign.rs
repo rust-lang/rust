@@ -38,3 +38,5 @@ unsafe fn run() {
 pub fn main() {
     unsafe { run() }
 }
+
+//@ reference: items.extern.static.mut

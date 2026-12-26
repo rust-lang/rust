@@ -13,3 +13,6 @@ fn main() {
     let xb = XB; //~ ERROR use of mutable static is unsafe
     let xrb = &XB; //~ ERROR use of mutable static is unsafe
 }
+
+//@ reference: items.extern.static.mut
+//@ reference: items.extern.static.safety

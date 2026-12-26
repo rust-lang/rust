@@ -15,3 +15,6 @@ fn test2() {
 }
 
 fn main() {}
+
+//@ reference: items.extern.edition2024
+//@ reference: items.extern.unsafe-required

@@ -22,3 +22,5 @@ fn main() {
         let _x = rust_dbg_static_mut;
     }
 }
+
+//@ reference: items.extern.allowed-kinds

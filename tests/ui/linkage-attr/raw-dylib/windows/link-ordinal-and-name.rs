@@ -11,3 +11,6 @@ extern "C" {
 }
 
 fn main() {}
+
+//@ reference: items.extern.attributes.link_name.link_ordinal
+//@ reference: items.extern.attributes.link_ordinal.exclusive

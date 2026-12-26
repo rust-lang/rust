@@ -138,3 +138,5 @@ trait T {
     default macro_rules! foo {} //~ ERROR a macro definition cannot be `default`
     //~^ ERROR macro definition is not supported in `trait`s or `impl`s
 }
+
+//@ reference: items.extern.allowed-kinds

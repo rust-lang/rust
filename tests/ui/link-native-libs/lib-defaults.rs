@@ -15,3 +15,5 @@ fn main() {
         rust_dbg_extern_identity_u32(42);
     }
 }
+
+//@ reference: items.extern.attributes.link.static

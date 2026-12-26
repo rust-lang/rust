@@ -53,3 +53,5 @@ fn main() {
         //~| ERROR items in `extern` blocks without an `unsafe` qualifier cannot have
     }
 }
+
+//@ reference: items.extern.fn.qualifiers

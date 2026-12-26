@@ -4,3 +4,5 @@ extern "C" {
 }
 
 fn main() {}
+
+//@ reference: items.extern.fn.param-patterns

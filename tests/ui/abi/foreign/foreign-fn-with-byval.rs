@@ -26,3 +26,5 @@ fn main() {
     assert_eq!(s.y, indirect_call(get_y, s));
     assert_eq!(s.z, indirect_call(get_z, s));
 }
+
+//@ reference: items.extern.fn.fn-ptr

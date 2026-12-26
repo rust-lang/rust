@@ -22,3 +22,5 @@ pub fn main() {
         assert_eq!(x, y);
     }
 }
+
+//@ reference: items.extern.fn.foreign-abi

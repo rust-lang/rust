@@ -19,3 +19,6 @@ extern "C" {
 }
 
 fn main() {}
+
+//@ reference: items.extern.allowed-kinds
+//@ reference: items.extern.syntax

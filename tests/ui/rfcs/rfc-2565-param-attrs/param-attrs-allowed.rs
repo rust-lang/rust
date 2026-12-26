@@ -99,3 +99,5 @@ fn main() {
     | {};
     c(1, 2);
 }
+
+//@ reference: items.extern.attributes.fn-parameters
