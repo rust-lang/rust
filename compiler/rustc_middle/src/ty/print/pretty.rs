@@ -1559,7 +1559,8 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
     fn print_type_with_dyn_trait_parens(&mut self, ty: Ty<'tcx>) -> Result<(), PrintError> {
         let needs_parens = match ty.kind() {
             ty::Dynamic(predicates, region) => {
-                !self.should_print_optional_region(region)
+                RTN_MODE.with(|mode| mode.get() != RtnMode::ForDiagnostic)
+                    && !self.should_print_optional_region(region)
                     && predicates.principal().is_some() as usize + predicates.auto_traits().count()
                         > 1
             }
