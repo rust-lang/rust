@@ -9,6 +9,7 @@ use rustc_type_ir::CallerBoundsIterator;
 use tracing::instrument;
 
 use self::env::OutlivesEnvironment;
+use self::obligations::is_decomposed_type_outlives;
 use super::region_constraints::{RegionConstraintData, UndoLog};
 use super::{InferCtxt, RegionResolutionError};
 use crate::infer::free_regions::RegionRelations;
@@ -46,6 +47,18 @@ impl<'tcx> InferCtxt<'tcx> {
         &self,
         outlives_env: &OutlivesEnvironment<'tcx>,
     ) -> Vec<RegionResolutionError<'tcx>> {
+        // With the new solver all type outlives should already be decomposed when registering them.
+        // The only exception is `AutoTraitFinder`, which still uses the old solver. It directly
+        // calls `process_registered_type_outlives_constraints` instead.
+        if self.tcx.next_trait_solver_globally() {
+            for constraint in self.inner.borrow().type_outlives_constraints() {
+                assert!(
+                    is_decomposed_type_outlives(constraint.sup_type),
+                    "should have been decomposed: {constraint:?}",
+                );
+            }
+        }
+
         self.process_registered_type_outlives_constraints(outlives_env);
 
         let mut storage = {

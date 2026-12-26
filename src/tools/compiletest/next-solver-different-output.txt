@@ -111,6 +111,7 @@ async-await/witness-auto-trait/higher-ranked-auto-trait-6.rs#assumptions
 async-await/witness-auto-trait/higher-ranked-auto-trait-6.rs#no_assumptions
 async-await/witness-auto-trait/higher-ranked-auto-trait-7.rs#assumptions
 async-await/witness-auto-trait/higher-ranked-auto-trait-8.rs#assumptions
+async-await/witness-auto-trait/higher-ranked-auto-trait-8.rs#no_assumptions
 async-await/witness-auto-trait/higher-ranked-auto-trait-9.rs#assumptions
 async-await/witness-auto-trait/higher-ranked-auto-trait-9.rs#no_assumptions
 auto-traits/issue-83857-ub.rs
@@ -676,9 +677,11 @@ impl-trait/type-alias-impl-trait-in-fn-body.rs
 impl-trait/type_parameters_captured.rs
 impl-trait/where-allowed-2.rs
 impl-trait/where-allowed.rs
+implied-bounds/from-trait-impl.rs
 implied-bounds/impl-header-unnormalized-types.rs
 implied-bounds/impl-implied-bounds-compatibility-unnormalized.rs
 implied-bounds/impl-implied-bounds-compatibility.rs
+implied-bounds/normalization-placeholder-leak.rs#fail
 indexing/indexing-requires-a-uint.rs
 indexing/point-at-index-for-obligation-failure.rs
 inference/ambiguous_type_parameter.rs
@@ -861,6 +864,7 @@ specialization/issue-39448.rs
 specialization/issue-39618.rs
 specialization/issue-51892.rs
 specialization/min_specialization/issue-79224.rs
+specialization/min_specialization/specialize_with_generalize_lifetimes.rs
 splat/splat-cannot-resolve.rs
 static/extern-static-normalization-failure-issue-148161.rs
 static/static-lifetime.rs

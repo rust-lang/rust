@@ -18,6 +18,7 @@ use rustc_infer::traits::solve::{
 use rustc_lint_defs::builtin::RECURSION_DEPTH_EXCEEDING_LIMIT;
 use rustc_middle::traits::query::NoSolution;
 use rustc_middle::traits::solve::MaybeInfo;
+use rustc_middle::ty::outlives::decompose_type_outlives;
 use rustc_middle::ty::transmute::Answer;
 use rustc_middle::ty::{
     self, CanonicalizerState, MayBeErased, Region, Ty, TyCtxt, TypeFlags, TypeFoldable,
@@ -269,12 +270,23 @@ impl<'tcx> rustc_next_trait_solver::delegate::SolverDelegate for SolverDelegate<
                     );
                 }
 
-                self.0.register_type_outlives_constraint(
-                    outlives.0,
-                    outlives.1,
-                    &ObligationCause::dummy_with_span(span),
-                );
-
+                // Same as `compute_type_outlives_goal`, but without the cost of entering the solver.
+                for component in decompose_type_outlives(self.tcx, ty) {
+                    match component.kind() {
+                        ty::GenericArgKind::Lifetime(r) => self.0.sub_regions(
+                            SubregionOrigin::RelateRegionParamBound(span, None),
+                            outlives.1,
+                            r,
+                            ty::VisibleForLeakCheck::No,
+                        ),
+                        ty::GenericArgKind::Type(ty) => self.0.register_type_outlives_constraint(
+                            ty,
+                            outlives.1,
+                            &ObligationCause::dummy_with_span(span),
+                        ),
+                        ty::GenericArgKind::Const(_) => unreachable!(),
+                    }
+                }
                 Outcome::TriviallyHolds
             }
             ty::PredicateKind::Subtype(ty::SubtypePredicate { a, b, .. })

@@ -229,10 +229,6 @@ impl<'tcx> InferCtxt<'tcx> {
         self.inner.borrow().type_outlives_constraints.iter().skip(prev).cloned().collect()
     }
 
-    pub fn clone_registered_type_outlives_constraints(&self) -> Vec<TypeOutlivesConstraint<'tcx>> {
-        self.inner.borrow().type_outlives_constraints.clone()
-    }
-
     pub fn register_region_assumption(&self, assumption: ty::ArgOutlivesClause<'tcx>) {
         let mut inner = self.inner.borrow_mut();
         inner.undo_log.push(UndoLog::PushRegionAssumption);
@@ -460,6 +456,12 @@ impl<'tcx> InferCtxt<'tcx> {
             }
         }
     }
+}
+
+/// Whether `ty: 'r` cannot be decomposed any further. See
+/// [`decompose_type_outlives`](rustc_type_ir::outlives::decompose_type_outlives).
+pub(crate) fn is_decomposed_type_outlives(ty: Ty<'_>) -> bool {
+    matches!(ty.kind(), ty::Param(_) | ty::Placeholder(_) | ty::Alias(..))
 }
 
 /// The type outlives assumptions available in the root context, as clauses for
