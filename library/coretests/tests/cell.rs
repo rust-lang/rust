@@ -2,6 +2,8 @@
 #![feature(const_destruct)]
 #![feature(const_ref_cell)]
 #![feature(const_trait_impl)]
+#![feature(once_cell_try)]
+#![feature(once_cell_try_insert)]
 
 use core::cell::*;
 use core::mem::forget;
@@ -553,4 +555,24 @@ fn refcell_swap() {
         c.swap(&d);
         forget((c, d));
     };
+}
+
+#[test]
+fn oncecell_get_or_init_cell() {
+    // Check that get_or_init/get_or_try_init/try_insert aren't UB with Miri's aliasing checks.
+    // See https://github.com/rust-lang/rust/issues/168257
+    let c: OnceCell<Cell<u32>> = OnceCell::new();
+    let r: &Cell<u32> = c.get_or_init(|| Cell::new(1));
+    c.get().unwrap().set(2);
+    assert!(r.get() == 2); // used to UB
+
+    let c: OnceCell<Cell<u32>> = OnceCell::new();
+    let r: &Cell<u32> = c.get_or_try_init(|| Ok::<_, !>(Cell::new(1))).unwrap();
+    c.get().unwrap().set(2);
+    assert!(r.get() == 2); // used to UB
+
+    let c: OnceCell<Cell<u32>> = OnceCell::new();
+    let r: &Cell<u32> = c.try_insert(Cell::new(1)).unwrap();
+    c.get().unwrap().set(2);
+    assert!(r.get() == 2); // used to UB
 }
