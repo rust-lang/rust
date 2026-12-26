@@ -422,14 +422,39 @@ cfg_select! {
 #[unstable(feature = "c_variadic_va_arg_safe", issue = "162911", implied_by = "c_variadic")]
 unsafe impl VaArgSafe for f64 {}
 
-#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-#[unstable_feature_bound(complex_numbers)]
-#[unstable(feature = "complex_numbers", issue = "154023")]
-unsafe impl VaArgSafe for Complex<f32> {}
-#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-#[unstable_feature_bound(complex_numbers)]
-#[unstable(feature = "complex_numbers", issue = "154023")]
-unsafe impl VaArgSafe for Complex<f64> {}
+cfg_select! {
+    any(
+        target_arch = "x86",
+        target_arch = "x86_64",
+        target_arch = "aarch64",
+        target_arch = "arm64ec",
+        target_arch = "s390x",
+        target_arch = "powerpc64",
+        target_arch = "sparc",
+        target_arch = "sparc64",
+        target_arch = "powerpc",
+        target_arch = "mips",
+        target_arch = "mips32r6",
+        target_arch = "mips64",
+        target_arch = "mips64r6",
+        target_arch = "riscv32",
+        target_arch = "riscv64",
+        target_arch = "loongarch32",
+        target_arch = "loongarch64",
+        target_arch = "arm",
+        target_arch = "wasm32",
+        target_arch = "wasm64"
+    ) => {
+        #[unstable_feature_bound(complex_numbers)]
+        #[unstable(feature = "complex_numbers", issue = "154023")]
+        unsafe impl VaArgSafe for Complex<f32> {}
+
+        #[unstable_feature_bound(complex_numbers)]
+        #[unstable(feature = "complex_numbers", issue = "154023")]
+        unsafe impl VaArgSafe for Complex<f64> {}
+    }
+    _ => { /* not supported yet */ }
+}
 
 // Implement `VaArgSafe` for f128 on targets where either:
 //
@@ -477,7 +502,7 @@ cfg_select! {
         #[unstable(feature = "f128", issue = "116909")]
         unsafe impl VaArgSafe for f128 {}
 
-        #[cfg(target_arch = "x86_64")]
+        // Clang is not GCC-compatible, see https://github.com/llvm/llvm-project/pull/251634.
         #[unstable_feature_bound(complex_numbers)]
         #[unstable(feature = "complex_numbers", issue = "154023")]
         unsafe impl VaArgSafe for Complex<f128> {}

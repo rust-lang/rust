@@ -10,7 +10,8 @@ use crate::mir::IntrinsicResult;
 use crate::mir::operand::{OperandRef, OperandValue};
 use crate::mir::place::{PlaceRef, PlaceValue};
 use crate::traits::{
-    BaseTypeCodegenMethods, BuilderMethods, ConstCodegenMethods, MiscCodegenMethods,
+    BaseTypeCodegenMethods, BuilderMethods, ConstCodegenMethods, LayoutTypeCodegenMethods,
+    MiscCodegenMethods,
 };
 
 fn round_up_to_alignment<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
@@ -94,8 +95,18 @@ fn get_param_type_alignment<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
         return layout.align;
     }
 
-    if layout.complex_float(bx).is_some() {
-        return layout.align;
+    if let Some(float) = layout.complex_float(bx) {
+        return match bx.sess().target.arch {
+            Arch::PowerPC => match layout.size.bytes() {
+                8 => Align::EIGHT,
+                _ => Align::FOUR,
+            },
+            Arch::PowerPC64 => match float {
+                Float::PpcF128 => Align::EIGHT,
+                _ => layout.align,
+            },
+            _ => layout.align,
+        };
     }
 
     let BackendRepr::Scalar(scalar) = layout.backend_repr else {
@@ -111,7 +122,8 @@ fn get_param_type_alignment<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
                 Integer::I128 => return Align::EIGHT,
             },
             Primitive::Float(float) => match float {
-                Float::F16 | Float::F16B | Float::F32 | Float::X87F80 => unreachable!(),
+                Float::F16B | Float::X87F80 => unreachable!(),
+                Float::F16 | Float::F32 => { /* reachable via Complex, fall through */ }
                 Float::F64 | Float::F128 => { /* fall through */ }
                 Float::PpcF128 => {
                     return if is_powerpc_softfloat_abi(&bx.sess().target) {
@@ -247,7 +259,11 @@ fn emit_aapcs_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
         let nreg = layout.size.bytes().div_ceil(8);
         (gr_offs, gr_top, nreg * 8)
     } else {
-        let nreg = layout.size.bytes().div_ceil(16);
+        // Complex<{float}> always uses two registers.
+        let nreg = match layout.complex_float(bx) {
+            Some(_) => 2,
+            None => layout.size.bytes().div_ceil(16),
+        };
         (vr_offs, vr_top, nreg * 16)
     };
 
@@ -262,8 +278,7 @@ fn emit_aapcs_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
 
     bx.switch_to_block(maybe_reg);
     if gr_type && layout.align.bytes() > 8 {
-        reg_off_v = bx.add(reg_off_v, bx.const_i32(15));
-        reg_off_v = bx.and(reg_off_v, bx.const_i32(-16));
+        reg_off_v = round_up_to_alignment(bx, reg_off_v, Align::SIXTEEN);
     }
     let new_reg_off_v = bx.add(reg_off_v, bx.const_i32(slot_size as i32));
 
@@ -278,15 +293,38 @@ fn emit_aapcs_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
     let top_type = bx.type_ptr();
     let top = bx.load(top_type, reg_top, dl.pointer_align());
 
+    let mut phi = bx.new_phi();
+
     // reg_value = *(@top + reg_off_v);
     let mut reg_addr = bx.ptradd(top, reg_off_v);
-    if bx.sess().target.endian == Endian::Big && layout.size.bytes() != slot_size {
-        // On big-endian systems the value is right-aligned in its slot.
-        let offset = bx.const_i32((slot_size - layout.size.bytes()) as i32);
-        reg_addr = bx.ptradd(reg_addr, offset);
+
+    if let Some(float) = layout.complex_float(bx) {
+        let component = layout.field(bx, 0);
+        let component_ty = bx.backend_type(component);
+
+        // On big-endian systems the value is right-aligned in its 16-byte slot.
+        let offset = match bx.sess().target.endian {
+            Endian::Big => 16 - float.size().bytes(),
+            Endian::Little => 0,
+        };
+
+        let lo_addr = bx.ptradd(reg_addr, bx.const_usize(offset));
+        let hi_addr = bx.ptradd(reg_addr, bx.const_usize(16 + offset));
+        let reg_lo = bx.load(component_ty, lo_addr, component.align);
+        let reg_hi = bx.load(component_ty, hi_addr, component.align);
+
+        let tmp = PlaceRef::alloca(bx, layout);
+        OperandValue::Pair(reg_lo, reg_hi).store(bx, tmp);
+
+        bx.br_with_phi(end, [(&mut phi, tmp.val.llval)]);
+    } else {
+        if bx.sess().target.endian == Endian::Big && layout.size.bytes() != slot_size {
+            // On big-endian systems the value is right-aligned in its slot.
+            let offset = bx.const_i32((slot_size - layout.size.bytes()) as i32);
+            reg_addr = bx.ptradd(reg_addr, offset);
+        }
+        bx.br_with_phi(end, [(&mut phi, reg_addr)]);
     }
-    let mut phi = bx.new_phi();
-    bx.br_with_phi(end, [(&mut phi, reg_addr)]);
 
     // On Stack block
     bx.switch_to_block(on_stack);
@@ -298,8 +336,8 @@ fn emit_aapcs_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
         SlotSize::Bytes8,
         AllowHigherAlign::Yes,
         match bx.sess().target.endian {
-            Endian::Big => ForceRightAdjust::Yes,
-            Endian::Little => ForceRightAdjust::No,
+            Endian::Big if !layout.is_complex_number(bx) => ForceRightAdjust::Yes,
+            _ => ForceRightAdjust::No,
         },
     );
     bx.br_with_phi(end, [(&mut phi, stack_place.llval)]);
@@ -348,10 +386,12 @@ fn emit_powerpc_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
             Primitive::Bool | Primitive::Int(_, _) | Primitive::Pointer(_) => true,
             Primitive::Float(_) => false,
         },
-        _ => unreachable!("all instances of VaArgSafe are represented as scalars"),
+        _ if layout.complex_float(bx).is_some() => false,
+        _ => unreachable!("all instances of VaArgSafe are represented as scalars or complex"),
     };
 
-    let is_passed_in_fprs = !(is_int || is_powerpc_softfloat_abi(&bx.sess().target));
+    let is_passed_in_fprs =
+        !(is_int || layout.is_complex_number(bx) || is_powerpc_softfloat_abi(&bx.sess().target));
 
     let num_regs_addr = if !is_passed_in_fprs {
         va_list_addr // gpr
@@ -481,7 +521,8 @@ fn emit_s390x_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
 
     // FIXME: vector ABI not yet supported.
     let target_ty_size = layout.size.bytes();
-    let indirect: bool = target_ty_size > 8 || !target_ty_size.is_power_of_two();
+    let indirect: bool =
+        target_ty_size > 8 || !target_ty_size.is_power_of_two() || layout.is_complex_number(bx);
     let unpadded_size = if indirect { 8 } else { target_ty_size };
     let padded_size = 8;
     let padding = padded_size - unpadded_size;
@@ -706,7 +747,7 @@ fn emit_x86_64_sysv64_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
         PlaceValue::new_sized(bx.inbounds_ptradd(reg_save_area_v, gp_offset_v), gp_align);
 
     // FPRs are saved in 16-byte slots.
-    let fp_align = Align::from_bytes(16).unwrap();
+    let fp_align = Align::SIXTEEN;
     let fp_place =
         PlaceValue::new_sized(bx.inbounds_ptradd(reg_save_area_v, fp_offset_v), fp_align);
 
@@ -1101,16 +1142,43 @@ fn next_va_arg_place_value<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
         }
         Arch::S390x => emit_s390x_va_arg(bx, addr, layout),
         Arch::PowerPC => emit_powerpc_va_arg(bx, addr, layout),
-        Arch::PowerPC64 => emit_ptr_va_arg(
-            bx,
-            addr,
-            layout,
-            PassMode::Direct,
-            SlotSize::Bytes8,
-            AllowHigherAlign::Yes,
-            // ForceRightAdjust only takes effect on big-endian architectures.
-            ForceRightAdjust::Yes,
-        ),
+        Arch::PowerPC64 => {
+            fn emit_ppc64_ptr_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
+                bx: &mut Bx,
+                va_list: OperandRef<'tcx, Bx::Value>,
+                layout: TyAndLayout<'tcx>,
+            ) -> PlaceValue<Bx::Value> {
+                emit_ptr_va_arg(
+                    bx,
+                    va_list,
+                    layout,
+                    PassMode::Direct,
+                    SlotSize::Bytes8,
+                    AllowHigherAlign::Yes,
+                    // ForceRightAdjust only takes effect on big-endian architectures.
+                    ForceRightAdjust::Yes,
+                )
+            }
+
+            if let Some(Float::F16 | Float::F32) = layout.complex_float(bx) {
+                let component = layout.field(bx, 0);
+
+                // Recursively read two float fields (each in their own slot).
+                let re = emit_ppc64_ptr_va_arg(bx, addr, component);
+                let im = emit_ppc64_ptr_va_arg(bx, addr, component);
+
+                let component_ty = bx.backend_type(component);
+                let re = bx.load_from_place(component_ty, re);
+                let im = bx.load_from_place(component_ty, im);
+
+                let tmp = PlaceRef::alloca(bx, layout);
+                OperandValue::Pair(re, im).store(bx, tmp);
+
+                tmp.val
+            } else {
+                emit_ppc64_ptr_va_arg(bx, addr, layout)
+            }
+        }
         Arch::RiscV32 if target.llvm_abiname == LlvmAbi::Ilp32e => {
             std::assert_matches!(stability, CVariadicStatus::Unstable { .. });
             // FIXME: clang manually adjusts the alignment for this ABI. It notes:
@@ -1227,6 +1295,7 @@ fn next_va_arg_place_value<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
                     Primitive::Float(Float::F128) => PassMode::Indirect,
                     _ => PassMode::Direct,
                 },
+                _ if layout.complex_float(bx).is_some() => PassMode::Indirect,
                 _ => PassMode::Direct,
             };
 

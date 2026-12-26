@@ -8,11 +8,10 @@
     const_raw_ptr_comparison,
     f128
 )]
+#![cfg_attr(target_arch = "sparc", feature(c_variadic_experimental_arch))]
 #![allow(unused_features)] // c_variadic_int128 is only used on 64-bit targets.
 
 use std::ffi::*;
-#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-use std::num::Complex;
 
 // In rustc we implement `va_arg` for the callee reading from a VaList, but still rely on LLVM
 // for exactly how to pass c-variadic arguments and for constructing the VaList. Here we test
@@ -103,8 +102,31 @@ fn main() {
         roundtrip!(f64, 3.14, 6.28);
         roundtrip!(c_double, 3.14, 6.28);
 
-        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        #[cfg(any(
+            target_arch = "x86",
+            target_arch = "x86_64",
+            target_arch = "s390x",
+            target_arch = "powerpc",
+            target_arch = "powerpc64",
+            target_arch = "aarch64",
+            target_arch = "arm64ec",
+            target_arch = "sparc",
+            target_arch = "sparc64",
+            target_arch = "mips",
+            target_arch = "mips32r6",
+            target_arch = "mips64",
+            target_arch = "mips64r6",
+            target_arch = "riscv32",
+            target_arch = "riscv64",
+            target_arch = "loongarch32",
+            target_arch = "loongarch64",
+            target_arch = "arm",
+            target_arch = "wasm32",
+            target_arch = "wasm64",
+        ))]
         {
+            use std::num::Complex;
+
             roundtrip_complex!(
                 Complex<f32>,
                 Complex::new(3.14, 6.28),
@@ -172,6 +194,7 @@ fn main() {
                         target_arch = "loongarch64",
                         target_arch = "mips64",
                         target_arch = "mips64r6",
+                        target_arch = "riscv32",
                         target_arch = "riscv64",
                         target_arch = "s390x",
                         target_arch = "sparc",
@@ -181,9 +204,10 @@ fn main() {
                     ),
                 ),
             ) => {
+                use std::num::Complex;
+
                 roundtrip!(f128, -1.0, f128::MAX);
 
-                #[cfg(target_arch = "x86_64")]
                 roundtrip_complex!(
                     Complex<f128>,
                     Complex::new(3.14, 6.28),
