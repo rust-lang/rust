@@ -1,6 +1,9 @@
 error[E0434]: can't capture dynamic environment in a fn item
   --> $DIR/issue-6642.rs:5:13
    |
+LL |     fn m(&self) {
+   |           ---- captured value declared here
+LL |         fn x() {
 LL |             self.m()
    |             ^^^^
    |

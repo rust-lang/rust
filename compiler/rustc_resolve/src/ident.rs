@@ -23,10 +23,10 @@ use crate::late::{
 use crate::macros::{MacroRulesScope, sub_namespace_match};
 use crate::{
     AmbiguityError, AmbiguityKind, AmbiguityWarning, BindingKey, CmResolver, Decl, DeclKind,
-    Determinacy, ExternModule, Finalize, IdentKey, ImportKind, ImportSummary, LateDecl,
-    LocalModule, Module, ModuleKind, ModuleOrUniformRoot, ParentScope, PathResult, PrivacyError,
-    PrivacySource, Res, ResolutionError, Resolver, Scope, ScopeSet, Segment, Stage, Symbol, Used,
-    diagnostics, module_to_string,
+    Determinacy, ExternModule, Finalize, IdentKey, ImportKind, ImportSummary,
+    LateDecl, LocalModule, Module, ModuleKind, ModuleOrUniformRoot, ParentScope, PathResult,
+    PrivacyError, PrivacySource, Res, ResolutionError, Resolver, Scope, ScopeSet, Segment, Stage,
+    Symbol, Used, diagnostics, module_to_string,
 };
 
 #[derive(Copy, Clone)]
@@ -1506,7 +1506,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 use ResolutionError::*;
                 let mut res_err = None;
 
-                let suggest_closure =
+                let mut suggest_closure =
                     !ribs.iter().any(|rib| matches!(rib.kind, RibKind::AssocItem));
 
                 for rib in ribs {
@@ -1547,9 +1547,24 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                                 // we want certain other resolution errors (namely those
                                 // emitted for `ConstantItemRibKind` below) to take
                                 // precedence.
+                                let mut context = span;
+                                if let Some(diag_metadata) = diag_metadata
+                                    && let Some((kind, span)) = diag_metadata.current_function
+                                {
+                                    if let ast::visit::FnKind::Fn(_, _, fn_) = kind {
+                                        context = fn_.ident.span;
+                                        suggest_closure &= fn_.generics.params.is_empty();
+                                    } else {
+                                        context = span;
+                                    }
+                                }
                                 res_err = Some((
                                     span,
-                                    CannotCaptureDynamicEnvironmentInFnItem { suggest_closure },
+                                    CannotCaptureDynamicEnvironmentInFnItem {
+                                        suggest_closure,
+                                        outer_ident: original_rib_ident_def.span,
+                                        context,
+                                    },
                                 ));
                             }
                         }

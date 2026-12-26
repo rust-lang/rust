@@ -1,6 +1,9 @@
 error[E0434]: can't capture dynamic environment in a fn item
   --> $DIR/E0434.rs:4:9
    |
+LL |     let y = 5;
+   |         - captured value declared here
+LL |     fn bar() -> u32 {
 LL |         y
    |         ^
    |

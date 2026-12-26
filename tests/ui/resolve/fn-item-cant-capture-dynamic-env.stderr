@@ -1,11 +1,22 @@
 error[E0434]: can't capture dynamic environment in a fn item
   --> $DIR/fn-item-cant-capture-dynamic-env.rs:3:32
    |
+LL |     let bar: isize = 5;
+   |         --- captured value declared here
 LL |     fn foo() -> isize { return bar; }
    |                                ^^^
    |
    = help: use the `|| { ... }` closure form instead
 
-error: aborting due to 1 previous error
+error[E0434]: can't capture dynamic environment in a fn item
+  --> $DIR/fn-item-cant-capture-dynamic-env.rs:4:48
+   |
+LL |     let bar: isize = 5;
+   |         --- captured value declared here
+LL |     fn foo() -> isize { return bar; }
+LL |     fn bar<const N: isize>() -> isize { return bar + N; }
+   |                                                ^^^
+
+error: aborting due to 2 previous errors
 
 For more information about this error, try `rustc --explain E0434`.

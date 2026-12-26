@@ -1,12 +1,21 @@
 error[E0434]: can't capture dynamic environment in a fn item
   --> $DIR/closure-suggestion-in-impl.rs:10:25
    |
+LL | fn f(x: String) {
+   |      - captured value declared here
+...
+LL |         fn t() -> impl FnOnce() -> () {
+LL |             move || {
 LL |                 let _ = x;
    |                         ^
 
 error[E0434]: can't capture dynamic environment in a fn item
   --> $DIR/closure-suggestion-in-impl.rs:20:25
    |
+LL |             let bar = 42;
+   |                 --- captured value declared here
+LL |
+LL |             fn inner() {
 LL |                 let _ = bar;
    |                         ^^^
    |
@@ -15,6 +24,11 @@ LL |                 let _ = bar;
 error[E0434]: can't capture dynamic environment in a fn item
   --> $DIR/closure-suggestion-in-impl.rs:22:25
    |
+LL | fn f(x: String) {
+   |      - captured value declared here
+...
+LL |             fn inner() {
+...
 LL |                 let _ = x;
    |                         ^
 
