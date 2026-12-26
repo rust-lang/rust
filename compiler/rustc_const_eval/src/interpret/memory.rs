@@ -123,8 +123,10 @@ pub struct Memory<'tcx, M: Machine<'tcx>> {
     // FIXME: this should not be public, but interning currently needs access to it
     pub(super) alloc_map: M::MemoryMap,
 
-    /// Map for "extra" function pointers.
-    extra_fn_ptr_map: RefCell<FxIndexMap<AllocId, M::ExtraFnVal>>,
+    /// Map for "extra" function pointers, and backwards map serving as cache so that each value
+    /// has at most one AllocId.
+    extra_fn_ptr_map:
+        RefCell<(FxIndexMap<AllocId, M::ExtraFnVal>, FxIndexMap<M::ExtraFnVal, AllocId>)>,
 
     /// Map storing variable argument lists.
     va_list_map: FxIndexMap<AllocId, VecDeque<MPlaceTy<'tcx, M::Provenance>>>,
@@ -163,7 +165,7 @@ impl<'tcx, M: Machine<'tcx>> Memory<'tcx, M> {
     pub fn new() -> Self {
         Memory {
             alloc_map: M::MemoryMap::default(),
-            extra_fn_ptr_map: RefCell::new(FxIndexMap::default()),
+            extra_fn_ptr_map: RefCell::new((FxIndexMap::default(), FxIndexMap::default())),
             va_list_map: FxIndexMap::default(),
             dead_alloc_map: FxIndexMap::default(),
             ghost_mode: Cell::new(false),
@@ -202,9 +204,14 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
             Some(GlobalAlloc::Static(def_id)) if self.tcx.is_foreign_item(def_id) => {
                 return M::extern_static_pointer(self, def_id);
             }
+            Some(GlobalAlloc::Function { instance })
+                if self.tcx.is_foreign_item(instance.def_id()) =>
+            {
+                return M::extern_static_pointer(self, instance.def_id());
+            }
             None => {
                 if cfg!(debug_assertions) {
-                    let is_fn_ptr = self.memory.extra_fn_ptr_map.borrow().contains_key(&alloc_id);
+                    let is_fn_ptr = self.memory.extra_fn_ptr_map.borrow().0.contains_key(&alloc_id);
                     let is_va_list = self.memory.va_list_map.contains_key(&alloc_id);
                     assert!(
                         is_fn_ptr || is_va_list,
@@ -226,11 +233,19 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 self.tcx.reserve_and_set_fn_alloc(instance, salt)
             }
             FnVal::Other(extra) => {
-                // FIXME(RalfJung): Should we have a cache here?
-                let id = self.tcx.reserve_alloc_id();
-                let old = self.memory.extra_fn_ptr_map.borrow_mut().insert(id, extra);
-                assert!(old.is_none());
-                id
+                let mut extra_fn_ptrs = self.memory.extra_fn_ptr_map.borrow_mut();
+                if let Some(alloc_id) = extra_fn_ptrs.1.get(&extra) {
+                    // We already picked an ID for this function value.
+                    *alloc_id
+                } else {
+                    // Allocate a new ID and insert it into the maps.
+                    let id = self.tcx.reserve_alloc_id();
+                    let old = extra_fn_ptrs.0.insert(id, extra);
+                    assert!(old.is_none());
+                    let old = extra_fn_ptrs.1.insert(extra, id);
+                    assert!(old.is_none());
+                    id
+                }
             }
         };
         // Functions are global allocations, so make sure we get the right root pointer.
@@ -893,7 +908,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
     /// [`AllocKind::Dead`] because it doesn't have to look up the type and layout of statics.
     pub fn is_alloc_live(&self, id: AllocId) -> bool {
         self.memory.alloc_map.contains_key_ref(&id)
-            || self.memory.extra_fn_ptr_map.borrow().contains_key(&id)
+            || self.memory.extra_fn_ptr_map.borrow().0.contains_key(&id)
             || self.memory.va_list_map.contains_key(&id)
             // We check `tcx` last as that has to acquire a lock in `many-seeds` mode.
             // This also matches the order in `get_alloc_info`.
@@ -982,7 +997,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
     }
 
     fn get_fn_alloc(&self, id: AllocId) -> Option<FnVal<'tcx, M::ExtraFnVal>> {
-        if let Some(extra) = self.memory.extra_fn_ptr_map.borrow().get(&id) {
+        if let Some(extra) = self.memory.extra_fn_ptr_map.borrow().0.get(&id) {
             Some(FnVal::Other(*extra))
         } else {
             match self.tcx.try_get_global_alloc(id) {

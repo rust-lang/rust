@@ -619,6 +619,9 @@ pub(crate) struct LinkageType {
     #[help(
         "change the type to `core::ops::Weak<T>` and replace all uses of `STATIC` with `&raw mut/const STATIC`"
     )]
+    #[help(
+        "also remember to change this to a `static mut` if the memory at that symbol may me mutated"
+    )]
     pub ptr_sized: bool,
 }
 

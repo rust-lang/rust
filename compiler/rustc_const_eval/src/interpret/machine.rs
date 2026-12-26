@@ -126,7 +126,7 @@ pub trait Machine<'tcx>: Sized {
     /// Machines can define extra (non-instance) things that represent values of function pointers.
     /// For example, Miri uses this to return a function pointer from `dlsym`
     /// that can later be called to execute the right thing.
-    type ExtraFnVal: Debug + Copy;
+    type ExtraFnVal: Debug + Copy + Eq + Hash;
 
     /// Extra data stored in every call frame.
     type FrameExtra;
