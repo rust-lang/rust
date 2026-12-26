@@ -40,7 +40,7 @@ fn retry_codegen_mode_with_postanalysis<'tcx, K: TypeVisitable<TyCtxt<'tcx>>, V>
                 Err(ErrorHandled::TooGeneric(_)) => {}
             }
         }
-        ty::TypingMode::Coherence
+        ty::TypingMode::Coherence(_)
         | ty::TypingMode::Typeck { .. }
         | ty::TypingMode::PostTypeckThroughBorrowck { .. }
         | ty::TypingMode::PostBorrowck { .. }

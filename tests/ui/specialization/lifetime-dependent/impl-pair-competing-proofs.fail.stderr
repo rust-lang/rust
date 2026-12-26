@@ -1,0 +1,49 @@
+error: lifetime may not live long enough
+  --> $DIR/impl-pair-competing-proofs.rs:37:12
+   |
+LL | fn projection<'a: 'c, 'b, 'c: 'a>()
+   |               --      -- lifetime `'b` defined here
+   |               |
+   |               lifetime `'a` defined here
+...
+LL |     let _: <&'a u8 as Read<'b>>::Item = 0u8;
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^ requires that `'a` must outlive `'b`
+   |
+   = help: consider adding the following bound: `'a: 'b`
+
+error: lifetime may not live long enough
+  --> $DIR/impl-pair-competing-proofs.rs:47:5
+   |
+LL | fn independent<'a: 'b, 'b, 'c: 'b>(x: &'a u8, token: &'b ()) -> u8
+   |                --          -- lifetime `'c` defined here
+   |                |
+   |                lifetime `'a` defined here
+...
+LL |     <&'a u8 as Read<'b>>::read(x, token)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^ requires that `'a` must outlive `'c`
+   |
+   = help: consider adding the following bound: `'a: 'c`
+
+error: lifetime may not live long enough
+  --> $DIR/impl-pair-competing-proofs.rs:47:5
+   |
+LL | fn independent<'a: 'b, 'b, 'c: 'b>(x: &'a u8, token: &'b ()) -> u8
+   |                --          -- lifetime `'c` defined here
+   |                |
+   |                lifetime `'a` defined here
+...
+LL |     <&'a u8 as Read<'b>>::read(x, token)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^ requires that `'c` must outlive `'a`
+   |
+   = help: consider adding the following bound: `'c: 'a`
+
+error: one or more lifetime errors were found in this item
+  --> $DIR/impl-pair-competing-proofs.rs:42:4
+   |
+LL | fn independent<'a: 'b, 'b, 'c: 'b>(x: &'a u8, token: &'b ()) -> u8
+   |    ^^^^^^^^^^^
+   |
+   = help: `'a` and `'c` must be the same: replace one with the other
+
+error: aborting due to 4 previous errors
+

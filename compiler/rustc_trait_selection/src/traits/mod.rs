@@ -980,7 +980,7 @@ fn is_impossible_associated_item(
         .ignoring_regions()
         .with_next_trait_solver(true)
         .enable_next_solver_overflow_fcw(false)
-        .build(TypingMode::Coherence);
+        .build(TypingMode::Coherence(ty::ConsiderNewUpstreamImpls::Yes));
     let param_env = ty::ParamEnv::empty();
     let fresh_args = infcx.fresh_args_for_item(tcx.def_span(impl_def_id), impl_def_id);
 
@@ -1012,7 +1012,7 @@ pub fn provide(providers: &mut Providers) {
     *providers = Providers {
         specialization_graph_of: specialize::specialization_graph_provider,
         specializes: specialize::specializes,
-        specialization_enabled_in: specialize::specialization_enabled_in,
+        specialization_kind_in: specialize::specialization_kind_in,
         instantiate_and_check_impossible_clauses,
         is_impossible_associated_item,
         live_args_for_alias_from_outlives_bounds:

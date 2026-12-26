@@ -1,0 +1,47 @@
+error: the `rustc_may_spec` attribute cannot be used on functions
+  --> $DIR/attribute.rs:9:3
+   |
+LL | #[rustc_may_spec]
+   |   ^^^^^^^^^^^^^^
+LL |
+LL | fn wrong_target() {}
+   |
+   = help: the `rustc_may_spec` attribute can only be applied to where predicates
+
+error[E0565]: malformed `rustc_may_spec` attribute input
+  --> $DIR/attribute.rs:15:7
+   |
+LL |     #[rustc_may_spec(arg)] T: Copy,
+   |       ^^^^^^^^^^^^^^-----
+   |                     |
+   |                     didn't expect any arguments here
+   |
+help: must be of the form
+   |
+LL -     #[rustc_may_spec(arg)] T: Copy,
+LL +     #[rustc_may_spec] T: Copy,
+   |
+
+error: duplicate `rustc_may_spec` attributes
+  --> $DIR/attribute.rs:24:13
+   |
+LL | macro_rules! duplicate {
+...
+LL |             #[rustc_may_spec] T: Copy,
+   |             ^^^^^^^^^^^^^^^^^ help: remove this attribute
+...
+LL | duplicate!();
+   | ------------ in this macro invocation
+   |
+note: attribute also specified here
+  --> $DIR/attribute.rs:23:13
+   |
+LL |             #[rustc_may_spec]
+   |             ^^^^^^^^^^^^^^^^^
+...
+LL | duplicate!();
+   | ------------ in this macro invocation
+
+error: aborting due to 3 previous errors
+
+For more information about this error, try `rustc --explain E0565`.

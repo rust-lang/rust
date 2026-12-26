@@ -921,9 +921,9 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
     /// Lower a trait reference as found in an impl header as the implementee.
     ///
     /// The self type `self_ty` is the implementer of the trait.
-    pub fn lower_impl_trait_ref(
+    pub(crate) fn lower_impl_trait_ref(
         &self,
-        trait_ref: &hir::TraitRef<'tcx>,
+        trait_ref: &hir::TraitRef<'_>,
         self_ty: Ty<'tcx>,
     ) -> ty::TraitRef<'tcx> {
         let [leading_segments @ .., segment] = trait_ref.path.segments else { bug!() };

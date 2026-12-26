@@ -3,6 +3,7 @@ use std::assert_matches;
 use hir::Node;
 use rustc_attr_ir::find_attr;
 use rustc_data_structures::fx::FxIndexSet;
+use rustc_errors::FatalError;
 use rustc_hir as hir;
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, LocalDefId};
@@ -23,25 +24,35 @@ use crate::hir_ty_lowering::{
 };
 
 /// Returns a list of all type clauses (explicit and implicit) for the definition with
-/// ID `def_id`. This includes all clauses returned by `explicit_clauses_of`, plus
-/// inferred constraints concerning which regions outlive other regions.
+/// ID `def_id`. This includes all clauses by `explicit_clausese_of`, inferred
+/// constraints concerning which regions outlive other regions, `MaySpec` clauses,
+/// and the implicit `Self: Trait` clause for traits.
 #[instrument(level = "debug", skip(tcx))]
 pub(super) fn clauses_of(tcx: TyCtxt<'_>, def_id: DefId) -> ty::GenericClauses<'_> {
     let mut result = tcx.explicit_clauses_of(def_id);
     debug!("clauses_of: explicit_clauses_of({:?}) = {:?}", def_id, result);
 
     let inferred_outlives = tcx.inferred_outlives_of(def_id);
-    if !inferred_outlives.is_empty() {
-        debug!("clauses_of: inferred_outlives_of({:?}) = {:?}", def_id, inferred_outlives,);
+    debug!("clauses_of: inferred_outlives_of({:?}) = {:?}", def_id, inferred_outlives,);
+
+    let inferred_mayspec = match tcx.def_kind(def_id) {
+        DefKind::Impl { of_trait: true } => tcx.impl_may_spec_clauses(def_id),
+        _ => ty::List::empty(),
+    };
+
+    if !inferred_outlives.is_empty() || !inferred_mayspec.is_empty() {
         let inferred_outlives_iter =
             inferred_outlives.iter().map(|(clause, span)| ((*clause).upcast(tcx), *span));
-        if result.clauses.is_empty() {
-            result.clauses = tcx.arena.alloc_from_iter(inferred_outlives_iter);
-        } else {
-            result.clauses = tcx
-                .arena
-                .alloc_from_iter(result.clauses.into_iter().copied().chain(inferred_outlives_iter));
-        }
+        let inferred_mayspec_iter =
+            inferred_mayspec.iter().map(|(clause, span)| ((*clause).upcast(tcx), *span));
+        result.clauses = tcx.arena.alloc_from_iter(
+            result
+                .clauses
+                .into_iter()
+                .copied()
+                .chain(inferred_outlives_iter)
+                .chain(inferred_mayspec_iter),
+        );
     }
 
     if tcx.is_trait(def_id) {
@@ -364,6 +375,36 @@ pub(super) fn where_predicate_clauses<'tcx>(
                 let clause = ty::ClauseKind::RegionOutlives(ty::OutlivesClause(r1, r2)).upcast(tcx);
                 (clause, span)
             }))
+        }
+        hir::WherePredicateKind::MaySpec(pred) => {
+            // Return type notation on the left can introduce a binder during bound var resolution.
+            if !tcx.late_bound_vars(predicate.hir_id).is_empty() {
+                tcx.dcx().span_err(
+                    predicate.span,
+                    "binders are not allowed in lifetime-dependent specialization bounds",
+                );
+                return;
+            }
+            let [hir::GenericBound::Trait(bound)] = pred.bounds else {
+                span_bug!(predicate.span, "invalid lifetime-dependent specialization bound in HIR");
+            };
+            let lowerer = icx.lowerer();
+            let self_ty = lowerer.lower_ty_maybe_return_type_notation(pred.bounded_ty);
+            let [.., trait_segment] = bound.trait_ref.path.segments else { bug!() };
+            let span = bound.trait_ref.path.span;
+            let trait_def_id = bound.trait_ref.trait_def_id().unwrap_or_else(|| FatalError.raise());
+            lowerer.report_internal_fn_trait(span, trait_def_id, trait_segment, false);
+            let (generic_args, _) = lowerer.lower_generic_args_of_path(
+                span,
+                trait_def_id,
+                &[],
+                trait_segment,
+                Some(self_ty),
+            );
+            let trait_ref = ty::TraitRef::new_from_args(lowerer.tcx(), trait_def_id, generic_args);
+            let bound_vars = tcx.late_bound_vars(bound.trait_ref.hir_ref_id);
+            let clause = ty::Binder::bind_with_vars(ty::ClauseKind::MaySpec(trait_ref), bound_vars);
+            clauses.insert((clause.upcast(tcx), predicate.span));
         }
     }
 }
@@ -785,6 +826,7 @@ pub(super) fn assert_only_contains_clauses_from<'tcx>(
                     ty::ClauseKind::RegionOutlives(_)
                     | ty::ClauseKind::ConstArgHasType(_, _)
                     | ty::ClauseKind::WellFormed(_)
+                    | ty::ClauseKind::MaySpec(_)
                     | ty::ClauseKind::UnstableFeature(_)
                     | ty::ClauseKind::ConstEvaluatable(_) => {
                         bug!(
@@ -814,6 +856,7 @@ pub(super) fn assert_only_contains_clauses_from<'tcx>(
                     | ty::ClauseKind::ConstArgHasType(_, _)
                     | ty::ClauseKind::WellFormed(_)
                     | ty::ClauseKind::ConstEvaluatable(_)
+                    | ty::ClauseKind::MaySpec(_)
                     | ty::ClauseKind::UnstableFeature(_)
                     | ty::ClauseKind::HostEffect(..) => {
                         bug!(

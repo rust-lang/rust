@@ -1,0 +1,13 @@
+error[E0658]: attributes in `where` clause are unstable
+  --> $DIR/feature-gate.rs:19:5
+   |
+LL |     #[rustc_may_spec] T: Copy,
+   |     ^^^^^^^^^^^^^^^^^
+   |
+   = note: see issue #115590 <https://github.com/rust-lang/rust/issues/115590> for more information
+   = help: add `#![feature(where_clause_attrs)]` to the crate attributes to enable
+   = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0658`.

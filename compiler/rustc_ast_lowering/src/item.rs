@@ -1979,8 +1979,8 @@ impl<'hir> LoweringContext<'_, 'hir> {
     ) -> hir::WherePredicate<'hir> {
         let hir_id = self.lower_node_id(pred.id);
         let span = self.lower_span(pred.span);
-        self.lower_attrs(hir_id, &pred.attrs, span, AstTarget::WherePredicate(pred));
-        let kind = self.arena.alloc(match &pred.kind {
+        let attrs = self.lower_attrs(hir_id, &pred.attrs, span, AstTarget::WherePredicate(pred));
+        let kind = match &pred.kind {
             WherePredicateKind::BoundPredicate(WhereBoundPredicate {
                 bound_generic_params,
                 bounded_ty,
@@ -2035,8 +2035,41 @@ impl<'hir> LoweringContext<'_, 'hir> {
                     in_where_clause: true,
                 })
             }
-        });
-        hir::WherePredicate { hir_id, span, kind }
+        };
+        let kind = if find_attr!(attrs, RustcMaySpec) {
+            self.lower_may_spec_predicate(kind, pred)
+        } else {
+            kind
+        };
+        hir::WherePredicate { hir_id, span, kind: self.arena.alloc(kind) }
+    }
+
+    fn lower_may_spec_predicate(
+        &self,
+        kind: hir::WherePredicateKind<'hir>,
+        pred: &WherePredicate,
+    ) -> hir::WherePredicateKind<'hir> {
+        let owner = self.curr_owner.owner_id().def_id;
+        if self.tcx.def_kind(owner) != DefKind::Fn || self.tcx.is_foreign_item(owner) {
+            self.dcx()
+                .span_err(pred.span, "`#[rustc_may_spec]` is only supported on free functions");
+            return kind;
+        }
+
+        // AST validation covers most errors
+        if !matches!(
+            &pred.kind,
+            WherePredicateKind::BoundPredicate(p)
+                if matches!(&p.bounds[..], [GenericBound::Trait(bound)]
+                    if bound.modifiers == TraitBoundModifiers::NONE)
+        ) {
+            return kind;
+        }
+
+        match kind {
+            hir::WherePredicateKind::BoundPredicate(p) => hir::WherePredicateKind::MaySpec(p),
+            _ => kind,
+        }
     }
 
     fn lower_test_binder_body(&mut self, body: &TestBinderBody) -> hir::TestBinderBody<'hir> {

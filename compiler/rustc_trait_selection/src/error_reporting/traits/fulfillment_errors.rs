@@ -797,6 +797,13 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                         }
                     }
 
+                    ty::PredicateKind::Clause(ty::ClauseKind::MaySpec(trait_ref)) => {
+                        self.dcx().struct_span_err(span, format!(
+                            "cannot decide the lifetime-dependent specialization bound `{}: {}`",
+                            trait_ref.self_ty(), trait_ref.print_trait_sugared()
+                        ))
+                    }
+
                     // Errors for `ConstEvaluatable`, `ConstEquate` predicates show up as
                     // `SelectionError::ConstEvalFailure`, not `Unimplemented`.
                     // Ambiguous predicates should never error.

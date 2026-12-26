@@ -994,13 +994,9 @@ impl<'a, 'tcx> Visitor<'tcx> for BoundVarContext<'a, 'tcx> {
     fn visit_where_predicate(&mut self, predicate: &'tcx hir::WherePredicate<'tcx>) {
         let hir_id = predicate.hir_id;
         match predicate.kind {
-            &hir::WherePredicateKind::BoundPredicate(hir::WhereBoundPredicate {
-                bounded_ty,
-                bounds,
-                bound_generic_params,
-                origin,
-                ..
-            }) => {
+            &hir::WherePredicateKind::BoundPredicate(p) | &hir::WherePredicateKind::MaySpec(p) => {
+                let hir::WhereBoundPredicate { bounded_ty, bounds, bound_generic_params, origin } =
+                    p;
                 let (bound_vars, binders): (FxIndexMap<LocalDefId, ResolvedArg>, Vec<_>) =
                     bound_generic_params
                         .iter()

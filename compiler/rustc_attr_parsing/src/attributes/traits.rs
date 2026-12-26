@@ -86,6 +86,15 @@ impl NoArgsAttributeParser for RustcDynIncompatibleTraitParser {
 
 // Specialization
 
+pub(crate) struct RustcMaySpecParser;
+impl NoArgsAttributeParser for RustcMaySpecParser {
+    const PATH: &[Symbol] = &[sym::rustc_may_spec];
+    const ALLOWED_TARGETS: AllowedTargets<'_> =
+        AllowedTargets::AllowList(&[Allow(Target::WherePredicate)]);
+    const STABILITY: AttributeStability = unstable!(lifetime_dependent_specialization);
+    const CREATE: fn(Span) -> AttributeKind = |_| AttributeKind::RustcMaySpec;
+}
+
 pub(crate) struct RustcSpecializationTraitParser;
 impl NoArgsAttributeParser for RustcSpecializationTraitParser {
     const PATH: &[Symbol] = &[sym::rustc_specialization_trait];
