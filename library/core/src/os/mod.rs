@@ -25,3 +25,21 @@ pub mod darwin;
 
 #[cfg(any(target_family = "windows", doc))]
 pub mod windows;
+
+#[cfg(all(unix, target_arch = "x86_64"))]
+#[lang = "crash_impl"]
+#[rustc_nounwind]
+#[inline(always)]
+fn crash_impl() {
+    // SAFETY: only for perf run
+    unsafe { crate::arch::asm!("ud2", options(noreturn, nostack)) }
+}
+
+#[cfg(all(unix, target_arch = "aarch64"))]
+#[lang = "crash_impl"]
+#[rustc_nounwind]
+#[inline(always)]
+fn crash_impl() {
+    // SAFETY: only for perf run
+    unsafe { crate::arch::asm!("brk 0x1", options(noreturn, nostack)) }
+}
