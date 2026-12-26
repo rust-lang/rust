@@ -1,6 +1,6 @@
-// Verify that `&const { expr }` where `expr` has interior mutability
-// gets E0492 instead of E0716.
-// https://github.com/rust-lang/rust/issues/154382
+//! Regression test for <https://github.com/rust-lang/rust/issues/154382>.
+//!
+//! Expect E0492 when interior mutability prevents promotion of `&const { expr }`.
 
 use std::cell::Cell;
 use std::sync::atomic::AtomicUsize;
@@ -61,4 +61,12 @@ fn main() {
 
     let _: &'static _ = &const { AtomicUsize::new(0) };
     //~^ ERROR interior mutable shared borrows of temporaries
+}
+
+// The `String` prevents promotion in both cases.
+fn needs_drop() {
+    let _: &'static _ = &const { (None::<Cell<u32>>, String::new()) };
+    //~^ ERROR temporary value dropped while borrowed
+    let _: &'static _ = &const { (Cell::new(0), String::new()) };
+    //~^ ERROR temporary value dropped while borrowed
 }

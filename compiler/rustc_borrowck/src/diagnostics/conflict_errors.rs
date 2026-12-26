@@ -3395,28 +3395,16 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
         proper_span: Span,
         explanation: BorrowExplanation<'tcx>,
     ) -> Diag<'diag> {
-        // Emit E0492 for a shared `&const { expr }` borrow when `expr` has
-        // interior mutability, since that's what actually prevents promotion.
-        let interior_mut_const_span = if let Some(expr) = self.find_expr(proper_span)
+        // Emit E0492 when interior mutability prevents promotion of `&const { expr }`.
+        let tcx = self.infcx.tcx;
+        let interior_mut_const_span = if matches!(borrow.kind(), BorrowKind::Shared)
+            && let Some(expr) = self.find_expr(proper_span)
             && let hir::ExprKind::ConstBlock(const_block) = expr.kind
-            && matches!(borrow.kind(), BorrowKind::Shared)
+            // If the value needs dropping, that alone prevents promotion.
+            && let mir::ConstQualifs { has_mut_interior: true, needs_drop: false, .. } =
+                tcx.mir_const_qualif(const_block.def_id)
         {
-            let borrowed_ty = self.body.local_decls[borrow.borrowed_place.local].ty;
-            let typing_env = self.infcx.typing_env(self.infcx.param_env);
-            let tcx = self.infcx.tcx;
-            if !borrowed_ty.is_freeze(tcx, typing_env) {
-                let body_expr = tcx.hir_body(const_block.body).value;
-                let inner_span = if let hir::ExprKind::Block(block, _) = body_expr.kind
-                    && let Some(tail_expr) = block.expr
-                {
-                    tail_expr.span
-                } else {
-                    body_expr.span
-                };
-                Some(inner_span)
-            } else {
-                None
-            }
+            Some(tcx.hir_body(const_block.body).value.peel_blocks().span)
         } else {
             None
         };

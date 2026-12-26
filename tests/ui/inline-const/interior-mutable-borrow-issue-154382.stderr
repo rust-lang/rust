@@ -114,7 +114,29 @@ LL |     let _: &'static _ = &const { AtomicUsize::new(0) };
    = note: to avoid accidentally creating global mutable state, such temporaries must be immutable
    = help: if you really want global mutable state, try replacing the temporary by an interior mutable `static` or a `static mut`
 
-error: aborting due to 9 previous errors
+error[E0716]: temporary value dropped while borrowed
+  --> $DIR/interior-mutable-borrow-issue-154382.rs:68:26
+   |
+LL |     let _: &'static _ = &const { (None::<Cell<u32>>, String::new()) };
+   |            ----------    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ creates a temporary value which is freed while still in use
+   |            |
+   |            type annotation requires that borrow lasts for `'static`
+...
+LL | }
+   | - temporary value is freed at the end of this statement
+
+error[E0716]: temporary value dropped while borrowed
+  --> $DIR/interior-mutable-borrow-issue-154382.rs:70:26
+   |
+LL |     let _: &'static _ = &const { (Cell::new(0), String::new()) };
+   |            ----------    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ creates a temporary value which is freed while still in use
+   |            |
+   |            type annotation requires that borrow lasts for `'static`
+LL |
+LL | }
+   | - temporary value is freed at the end of this statement
+
+error: aborting due to 11 previous errors
 
 Some errors have detailed explanations: E0492, E0716.
 For more information about an error, try `rustc --explain E0492`.
