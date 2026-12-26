@@ -601,7 +601,7 @@ pub(super) fn collect_return_position_impl_trait_in_trait_tys<'tcx>(
         })
         .collect();
     let mut type_mapper = BottomUpFolder {
-        tcx,
+        cx: tcx,
         ty_op: |ty| *mapping.get(&ty).unwrap_or(&ty),
         lt_op: |lt| lt,
         ct_op: |ct| ct,

@@ -75,11 +75,26 @@ where
                 ));
             }
         };
+        let goal = result.goal;
         let normalized = infcx.deeply_resolve_ignoring_regions(infer_term);
         let normalization_was_ambiguous = match result.certainty {
-            Certainty::Yes => NormalizationWasAmbiguous::No,
+            Certainty::Yes => {
+                // Whenever we prove a goal which contains an infer var, we register it
+                // as a potentially region dependent goal in fulfillment, but since we
+                // directly evaluate projection goals here we have to register it manually.
+                // We could use `FulfillmentCtxt` instead but that's bad for the perf.
+                if infcx.in_hir_typeck {
+                    infcx.push_hir_typeck_potentially_region_dependent_goal(Obligation::new(
+                        infcx.tcx,
+                        at.cause.clone(),
+                        goal.param_env,
+                        goal.predicate,
+                    ));
+                }
+                NormalizationWasAmbiguous::No
+            }
             Certainty::Maybe { .. } => {
-                stalled_goals.push(result.goal);
+                stalled_goals.push(goal);
                 NormalizationWasAmbiguous::Yes
             }
         };

@@ -285,7 +285,7 @@ impl<'tcx> AutoTraitFinder<'tcx> {
             let mut regions = FxHashMap::default();
             let mut consts = FxHashMap::default();
             ty.fold_with(&mut ty::BottomUpFolder {
-                tcx,
+                cx: tcx,
                 ty_op: |ty| {
                     let ty::Param(_) = ty.kind() else {
                         return ty;
