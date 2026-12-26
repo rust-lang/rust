@@ -2,8 +2,8 @@ use ast::HasAttrs;
 use rustc_ast::mut_visit::MutVisitor;
 use rustc_ast::visit::{BoundKind, Visitor};
 use rustc_ast::{
-    self as ast, GenericArg, GenericBound, GenericParamKind, ItemKind, TraitBoundModifiers,
-    VariantData, WherePredicate,
+    self as ast, GenericArg, GenericBound, GenericBoundKind, GenericParamKind, ItemKind,
+    TraitBoundModifiers, VariantData, WherePredicate,
 };
 use rustc_data_structures::flat_map_in_place::FlatMapInPlace;
 use rustc_errors::E0802;
@@ -287,7 +287,7 @@ fn contains_maybe_sized_bound_on_pointee(predicates: &[WherePredicate], pointee:
 }
 
 fn is_maybe_sized_bound(bound: &GenericBound) -> bool {
-    if let GenericBound::Trait(trait_ref, _) = bound
+    if let GenericBoundKind::Trait(trait_ref) = &bound.kind
         && let TraitBoundModifiers { polarity: ast::BoundPolarity::Maybe(_), .. } =
             trait_ref.modifiers
         && is_sized_marker(&trait_ref.trait_ref.path)

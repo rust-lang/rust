@@ -1908,8 +1908,8 @@ impl<'a> Parser<'a> {
         if let [.., ast::GenericParam { bounds, .. }] = params
             && let Some(poly) = bounds
                 .iter()
-                .filter_map(|bound| match bound {
-                    ast::GenericBound::Trait(poly, _) => Some(poly),
+                .filter_map(|bound| match &bound.kind {
+                    ast::GenericBoundKind::Trait(poly) => Some(poly),
                     _ => None,
                 })
                 .next_back()

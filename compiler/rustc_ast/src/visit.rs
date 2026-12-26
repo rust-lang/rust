@@ -529,6 +529,7 @@ macro_rules! common_visitor_and_walkers {
             FormatArgumentKind,
             FormatArguments,
             FormatPlaceholder,
+            GenericBoundKind,
             GenericParamKind,
             Guard,
             Impl,

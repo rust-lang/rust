@@ -258,17 +258,11 @@ impl HasAttrs for GenericBound {
     const SUPPORTS_CUSTOM_INNER_ATTRS: bool = false;
 
     fn attrs(&self) -> &[Attribute] {
-        match self {
-            GenericBound::Trait(_, attrs) => attrs,
-            GenericBound::Outlives(..) | GenericBound::Use(..) => &[],
-        }
+        &self.attrs
     }
 
     fn visit_attrs(&mut self, f: impl FnOnce(&mut AttrVec)) {
-        match self {
-            GenericBound::Trait(_, attrs) => f(attrs),
-            GenericBound::Outlives(..) | GenericBound::Use(..) => (),
-        }
+        f(&mut self.attrs)
     }
 }
 

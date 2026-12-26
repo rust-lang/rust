@@ -249,13 +249,10 @@ impl<'a> AstValidator<'a> {
                 // FIXME(precise_capturing): If we were to allow `use` in other positions
                 // (e.g. GATs), then we must validate those as well. However, we don't have
                 // a good way of doing this with the current `Visitor` structure.
-                let mut use_bounds = bounds
-                    .iter()
-                    .filter_map(|bound| match bound {
-                        GenericBound::Use(_, span) => Some(span),
-                        _ => None,
-                    })
-                    .copied();
+                let mut use_bounds = bounds.iter().filter_map(|bound| match bound.kind {
+                    GenericBoundKind::Use(_, span) => Some(span),
+                    _ => None,
+                });
                 if let Some(bound1) = use_bounds.next()
                     && let Some(bound2) = use_bounds.next()
                 {
@@ -1236,7 +1233,7 @@ impl<'a> AstValidator<'a> {
             TyKind::TraitObject(bounds, ..) => {
                 let mut any_lifetime_bounds = false;
                 for bound in bounds {
-                    if let GenericBound::Outlives(lifetime) = bound {
+                    if let GenericBoundKind::Outlives(lifetime) = bound.kind {
                         if any_lifetime_bounds {
                             self.dcx().emit_err(diagnostics::TraitObjectBound {
                                 span: lifetime.ident.span,
@@ -1256,7 +1253,7 @@ impl<'a> AstValidator<'a> {
                     });
                 }
 
-                if !bounds.iter().any(|b| matches!(b, GenericBound::Trait(..))) {
+                if !bounds.iter().any(|b| matches!(b.kind, GenericBoundKind::Trait(..))) {
                     self.dcx().emit_err(diagnostics::AtLeastOneTrait { span: ty.span });
                 }
             }
@@ -1856,16 +1853,16 @@ impl Visitor<'_> for AstValidator<'_> {
                     // defined, then error.
                     if !bound_pred.bound_generic_params.is_empty() {
                         for bound in &bound_pred.bounds {
-                            match bound {
-                                GenericBound::Trait(t, _ ) => {
+                            match &bound.kind {
+                                GenericBoundKind::Trait(t) => {
                                     if !t.bound_generic_params.is_empty() {
                                         self.dcx().emit_err(diagnostics::NestedLifetimes {
                                             span: t.span,
                                         });
                                     }
                                 }
-                                GenericBound::Outlives(_) => {}
-                                GenericBound::Use(..) => {}
+                                GenericBoundKind::Outlives(_) => {}
+                                GenericBoundKind::Use(..) => {}
                             }
                         }
                     }
@@ -1877,8 +1874,8 @@ impl Visitor<'_> for AstValidator<'_> {
     }
 
     fn visit_param_bound(&mut self, bound: &GenericBound, ctxt: BoundKind) {
-        match bound {
-            GenericBound::Trait(trait_ref, _) => {
+        match &bound.kind {
+            GenericBoundKind::Trait(trait_ref) => {
                 match (ctxt, trait_ref.modifiers.constness, trait_ref.modifiers.polarity) {
                     (
                         BoundKind::TraitObject,
@@ -1922,13 +1919,13 @@ impl Visitor<'_> for AstValidator<'_> {
                     }
                 }
             }
-            GenericBound::Outlives(_) => {}
-            GenericBound::Use(_, span) => match ctxt {
+            GenericBoundKind::Outlives(_) => {}
+            &GenericBoundKind::Use(_, span) => match ctxt {
                 BoundKind::Impl => {}
                 BoundKind::Bound | BoundKind::TraitObject | BoundKind::SuperTraits => {
                     self.dcx().emit_err(diagnostics::PreciseCapturingNotAllowedHere {
                         loc: ctxt.descr(),
-                        span: *span,
+                        span,
                     });
                 }
             },

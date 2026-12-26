@@ -1,9 +1,9 @@
 use rustc_ast::token::{self, Case, IdentKind, MetaVarKind, Token, TokenKind};
 use rustc_ast::{
     self as ast, AttrVec, BoundAsyncness, BoundConstness, BoundPolarity, DUMMY_NODE_ID, FnPtrTy,
-    FnRetTy, GenericBound, GenericBounds, GenericParam, Generics, Lifetime, MacCall, Mutability,
-    Path, Pinnedness, PolyTraitRef, PreciseCapturingArg, TraitBoundModifiers, TraitObjectSyntax,
-    Ty, TyKind, TyPatKind, UnsafeBinderTy,
+    FnRetTy, GenericBound, GenericBoundKind, GenericBounds, GenericParam, Generics, Lifetime,
+    MacCall, Mutability, Path, Pinnedness, PolyTraitRef, PreciseCapturingArg, TraitBoundModifiers,
+    TraitObjectSyntax, Ty, TyKind, TyPatKind, UnsafeBinderTy,
 };
 use rustc_errors::{Applicability, Diag, E0516, PResult};
 use rustc_span::{ErrorGuaranteed, Ident, Span, kw, sym};
@@ -352,7 +352,7 @@ impl<'a> Parser<'a> {
                     let (kw, _) = self.prev_token.ident().unwrap();
                     let removal_span = kw.span.with_hi(self.token.span.lo());
                     let path = self.parse_path(PathStyle::Type)?;
-                    let mut bounds = thin_vec![GenericBound::Trait(
+                    let mut bounds = thin_vec![GenericBound::new_trait(
                         PolyTraitRef::new(
                             bound_vars,
                             path,
@@ -521,9 +521,9 @@ impl<'a> Parser<'a> {
                 TyKind::TraitObject(mut bounds, TraitObjectSyntax::None)
                     if outside_has_eligible_trailing_plus
                         && !inside_has_trailing_plus
-                        && let [
-                            ast::GenericBound::Trait(_, _) | ast::GenericBound::Outlives(_),
-                        ] = bounds.as_slice() =>
+                        && let [bound] = bounds.as_slice()
+                        && let ast::GenericBoundKind::Trait(_)
+                        | ast::GenericBoundKind::Outlives(_) = bound.kind =>
                 {
                     self.eat_plus();
                     bounds.append(&mut self.parse_generic_bounds()?);
@@ -614,7 +614,7 @@ impl<'a> Parser<'a> {
         parse_plus: bool,
         parens: ast::Parens,
     ) -> PResult<'a, TyKind> {
-        let mut bounds = thin_vec![GenericBound::Trait(
+        let mut bounds = thin_vec![GenericBound::new_trait(
             PolyTraitRef::new(
                 generic_params,
                 path,
@@ -1031,6 +1031,7 @@ impl<'a> Parser<'a> {
     /// PreciseCapture = "Self" | Ident | Lifetime
     /// ```
     fn parse_use_bound(&mut self, lo: Span, parens: ast::Parens) -> PResult<'a, GenericBound> {
+        // TODO(waffle): parse attributes
         self.expect_lt()?;
         let (args, _, _) = self.parse_seq_to_before_tokens(
             &[exp!(Gt)],
@@ -1062,7 +1063,7 @@ impl<'a> Parser<'a> {
             self.report_parenthesized_bound(lo, self.prev_token.span, "precise capturing lists");
         }
 
-        Ok(GenericBound::Use(args, lo.to(self.prev_token.span)))
+        Ok(GenericBound::new_use(args, lo.to(self.prev_token.span), AttrVec::new()))
     }
 
     /// Can the current token begin a `dyn`-prefixed trait object type?
@@ -1210,6 +1211,7 @@ impl<'a> Parser<'a> {
     /// LifetimeBound = Lifetime
     /// ```
     fn parse_lifetime_bound(&mut self, lo: Span, parens: ast::Parens) -> PResult<'a, GenericBound> {
+        // TODO(waffle): parse attributes here
         let lt = self.expect_lifetime();
 
         if let ast::Parens::Yes = parens {
@@ -1217,7 +1219,7 @@ impl<'a> Parser<'a> {
             self.report_parenthesized_bound(lo, self.prev_token.span, "lifetime bounds");
         }
 
-        Ok(GenericBound::Outlives(lt))
+        Ok(GenericBound::new_outlives(lt, AttrVec::new()))
     }
 
     fn report_parenthesized_bound(&self, lo: Span, hi: Span, kind: &str) -> ErrorGuaranteed {
@@ -1459,7 +1461,8 @@ impl<'a> Parser<'a> {
                             )
                         }
                         TyKind::ImplTrait(_, bounds)
-                            if let [GenericBound::Trait(tr, ..), ..] = bounds.as_slice() =>
+                            if let [first_bound, ..] = bounds.as_slice()
+                                && let GenericBoundKind::Trait(tr, ..) = &first_bound.kind =>
                         {
                             (
                                 ty.span.until(tr.span),
@@ -1518,7 +1521,7 @@ impl<'a> Parser<'a> {
                 this.psess.gated_spans.gate(sym::trait_bound_attributes, poly_trait.span);
             }
 
-            Ok(((GenericBound::Trait(poly_trait, attrs)), Trailing::No, UsePreAttrPos::No))
+            Ok(((GenericBound::new_trait(poly_trait, attrs)), Trailing::No, UsePreAttrPos::No))
         })
     }
 

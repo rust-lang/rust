@@ -284,7 +284,9 @@ impl<'ast, 'ra, 'tcx> LateResolutionVisitor<'_, 'ast, 'ra, 'tcx> {
             for param in &generics.params {
                 let ast::GenericParamKind::Type { .. } = param.kind else { continue };
                 for bound in &param.bounds {
-                    let ast::GenericBound::Trait(poly_trait_ref, _) = bound else { continue };
+                    let ast::GenericBoundKind::Trait(poly_trait_ref) = &bound.kind else {
+                        continue;
+                    };
                     record_bound(this, param.ident.name, poly_trait_ref);
                 }
             }
@@ -312,7 +314,9 @@ impl<'ast, 'ra, 'tcx> LateResolutionVisitor<'_, 'ast, 'ra, 'tcx> {
                 }
 
                 for bound in &where_bound.bounds {
-                    let ast::GenericBound::Trait(poly_trait_ref, _) = bound else { continue };
+                    let ast::GenericBoundKind::Trait(poly_trait_ref) = &bound.kind else {
+                        continue;
+                    };
                     record_bound(this, ident.name, poly_trait_ref);
                 }
             }
@@ -958,7 +962,7 @@ impl<'ast, 'ra, 'tcx> LateResolutionVisitor<'_, 'ast, 'ra, 'tcx> {
                     continue;
                 };
                 for bound in bounds {
-                    let ast::GenericBound::Trait(trait_ref, _) = bound else {
+                    let ast::GenericBoundKind::Trait(trait_ref) = &bound.kind else {
                         continue;
                     };
                     if trait_ref.modifiers == ast::TraitBoundModifiers::NONE
@@ -1446,9 +1450,9 @@ impl<'ast, 'ra, 'tcx> LateResolutionVisitor<'_, 'ast, 'ra, 'tcx> {
                 "`+` is used to constrain a \"trait object\" type with lifetimes or \
                         auto-traits; structs and enums can't be bound in that way",
             );
-            if bounds.iter().all(|bound| match bound {
-                ast::GenericBound::Outlives(_) | ast::GenericBound::Use(..) => true,
-                ast::GenericBound::Trait(tr, _) => tr.span == base_error.span,
+            if bounds.iter().all(|bound| match &bound.kind {
+                ast::GenericBoundKind::Outlives(_) | ast::GenericBoundKind::Use(..) => true,
+                ast::GenericBoundKind::Trait(tr) => tr.span == base_error.span,
             }) {
                 let mut sugg = vec![];
                 if base_error.span != start_span {
@@ -2216,7 +2220,7 @@ impl<'ast, 'ra, 'tcx> LateResolutionVisitor<'_, 'ast, 'ra, 'tcx> {
         let param = generics.params.iter().find_map(|param| {
             // Only consider type params with exactly one trait bound.
             if let [bound] = &*param.bounds
-                && let ast::GenericBound::Trait(tref, _) = bound
+                && let ast::GenericBoundKind::Trait(tref) = &bound.kind
                 && tref.modifiers == ast::TraitBoundModifiers::NONE
                 && tref.span == span
                 && param.ident.span.ctxt() == span.ctxt()
@@ -2332,8 +2336,10 @@ impl<'ast, 'ra, 'tcx> LateResolutionVisitor<'_, 'ast, 'ra, 'tcx> {
         if !matches!(partial_res.full_res(), Some(Res::Def(DefKind::TyParam, _))) {
             return false;
         }
-        let ([ast::PathSegment { args: None, .. }], [ast::GenericBound::Trait(poly_trait_ref, _)]) =
-            (&type_param_path.segments[..], &bounds[..])
+        let (
+            [ast::PathSegment { args: None, .. }],
+            [ast::GenericBound { kind: ast::GenericBoundKind::Trait(poly_trait_ref), .. }],
+        ) = (&type_param_path.segments[..], &bounds[..])
         else {
             return false;
         };
@@ -4385,7 +4391,7 @@ impl<'ast, 'ra, 'tcx> LateResolutionVisitor<'_, 'ast, 'ra, 'tcx> {
                             && bounded_ty.id == binder
                         {
                             for bound in bounds {
-                                if let ast::GenericBound::Trait(poly_trait_ref, _) = bound
+                                if let ast::GenericBoundKind::Trait(poly_trait_ref) = &bound.kind
                                     && let span = poly_trait_ref
                                         .span
                                         .with_hi(poly_trait_ref.trait_ref.path.span.lo())
@@ -4798,7 +4804,7 @@ impl<'ast, 'ra, 'tcx> LateResolutionVisitor<'_, 'ast, 'ra, 'tcx> {
                             let mut lt_finder =
                                 LifetimeFinder { lifetime: lt.span, found: None, seen: vec![] };
                             for bound in arg_refs {
-                                if let ast::GenericBound::Trait(trait_ref, _) = bound {
+                                if let ast::GenericBoundKind::Trait(trait_ref) = &bound.kind {
                                     lt_finder.visit_trait_ref(&trait_ref.trait_ref);
                                 }
                             }
@@ -5040,7 +5046,7 @@ fn mk_where_bound_predicate(
     let new_where_bound_predicate = ast::WhereBoundPredicate {
         bound_generic_params: ThinVec::new(),
         bounded_ty: Box::new(ty.clone()),
-        bounds: thin_vec![ast::GenericBound::Trait(
+        bounds: thin_vec![ast::GenericBound::new_trait(
             ast::PolyTraitRef {
                 bound_generic_params: ThinVec::new(),
                 modifiers: ast::TraitBoundModifiers::NONE,

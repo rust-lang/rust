@@ -1651,12 +1651,12 @@ impl<'hir> LoweringContext<'_, 'hir> {
             TyKind::TraitObject(bounds, kind) => {
                 let (bounds, lifetime_bound) = self.with_dyn_type_scope(true, |this| {
                     let mut lifetime_bound = None;
-                    let bounds =
-                        this.arena.alloc_from_iter(bounds.iter().filter_map(|bound| match bound {
+                    let bounds = this.arena.alloc_from_iter(bounds.iter().filter_map(|bound| {
+                        match &bound.kind {
                             // We can safely ignore constness here since AST validation
                             // takes care of rejecting invalid modifier combinations and
                             // const trait bounds in trait object types.
-                            GenericBound::Trait(ty, _) => {
+                            GenericBoundKind::Trait(ty) => {
                                 let trait_ref = this.lower_poly_trait_ref(
                                     ty,
                                     RelaxedBoundPolicy::forbidden(
@@ -1667,7 +1667,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
                                 );
                                 Some(trait_ref)
                             }
-                            GenericBound::Outlives(lifetime) => {
+                            GenericBoundKind::Outlives(lifetime) => {
                                 if lifetime_bound.is_none() {
                                     lifetime_bound = Some(this.lower_lifetime(
                                         lifetime,
@@ -1678,12 +1678,13 @@ impl<'hir> LoweringContext<'_, 'hir> {
                                 None
                             }
                             // Ignore `use` syntax since that is not valid in objects.
-                            GenericBound::Use(_, span) => {
+                            GenericBoundKind::Use(_, span) => {
                                 this.dcx()
                                     .span_delayed_bug(*span, "use<> not allowed in dyn types");
                                 None
                             }
-                        }));
+                        }
+                    }));
                     (bounds, lifetime_bound.unwrap_or_else(|| this.elided_dyn_bound(t.span)))
                 });
                 hir::TyKind::TraitObject(bounds, TaggedRef::new(lifetime_bound, *kind))
@@ -1695,8 +1696,8 @@ impl<'hir> LoweringContext<'_, 'hir> {
                         self.lower_opaque_impl_trait(span, origin, *def_node_id, bounds, itctx)
                     }
                     ImplTraitContext::Universal => {
-                        if let Some(span) = bounds.iter().find_map(|bound| match *bound {
-                            ast::GenericBound::Use(_, span) => Some(span),
+                        if let Some(span) = bounds.iter().find_map(|bound| match bound.kind {
+                            ast::GenericBoundKind::Use(_, span) => Some(span),
                             _ => None,
                         }) {
                             self.tcx.dcx().emit_err(diagnostics::NoPreciseCapturesOnApit { span });
@@ -2278,20 +2279,18 @@ impl<'hir> LoweringContext<'_, 'hir> {
         rbp: RelaxedBoundPolicy<'_>,
         itctx: ImplTraitContext,
     ) -> hir::GenericBound<'hir> {
-        match tpb {
-            GenericBound::Trait(p, attrs) => {
-                if !attrs.is_empty() {
-                    self.dcx().span_err(p.span, "no attributes on bounds are supported yet");
-                }
+        if !tpb.attrs.is_empty() {
+            self.dcx().span_err(tpb.span(), "no attributes on bounds are supported yet");
+        }
 
+        match &tpb.kind {
+            GenericBoundKind::Trait(p) => {
                 hir::GenericBound::Trait(self.lower_poly_trait_ref(p, rbp, itctx))
             }
-            GenericBound::Outlives(lifetime) => hir::GenericBound::Outlives(self.lower_lifetime(
-                lifetime,
-                LifetimeSource::OutlivesBound,
-                lifetime.ident.into(),
-            )),
-            GenericBound::Use(args, span) => hir::GenericBound::Use(
+            GenericBoundKind::Outlives(lifetime) => hir::GenericBound::Outlives(
+                self.lower_lifetime(lifetime, LifetimeSource::OutlivesBound, lifetime.ident.into()),
+            ),
+            GenericBoundKind::Use(args, span) => hir::GenericBound::Use(
                 self.lower_precise_capturing_args(args),
                 self.lower_span(*span),
             ),
