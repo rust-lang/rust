@@ -13,8 +13,8 @@ use rustc_span::bug;
 use super::*;
 
 fn render_outlives_constraint(constraint: &OutlivesConstraint<'_>) -> String {
-    if let ConstraintCategory::OutlivesUnnameablePlaceholder(unnameable) = constraint.category {
-        format!("{unnameable:?} unnameable")
+    if let ConstraintCategory::OutlivesUnnameablePlaceholder = constraint.category {
+        format!("placeholder unnameable")
     } else {
         match constraint.locations {
             Locations::All(_) => "All(...)".to_string(),

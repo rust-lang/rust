@@ -539,7 +539,7 @@ impl<'tcx> RegionInferenceContextInner<'tcx> {
                 // This loop can be hot.
                 for constraint in edges {
                     match constraint.category {
-                        ConstraintCategory::OutlivesUnnameablePlaceholder(_)
+                        ConstraintCategory::OutlivesUnnameablePlaceholder
                             if !include_placeholder_static =>
                         {
                             debug!("Ignoring illegal placeholder constraint: {constraint:?}");
@@ -587,6 +587,37 @@ impl<'tcx> RegionInferenceContextInner<'tcx> {
         &self.universal_region_relations.universal_regions
     }
 
+    /// For a path in the constraint graph, intercept and redirect upon a
+    /// constraint `existential -- unnameable placeholder --> 'static` to find a
+    /// path between `'existential` and a placeholder it cannot name, if any.
+    fn intercept_outlives_static_on_path(
+        &self,
+        path: Vec<OutlivesConstraint<'tcx>>,
+    ) -> Vec<OutlivesConstraint<'tcx>> {
+        for c in path.iter() {
+            // This constraint` 'sup: 'static` was added because `'sup` (potentially
+            // transitively) outlives some placeholder it cannot name.
+            if matches!(c.category, ConstraintCategory::OutlivesUnnameablePlaceholder) {
+                let existential = c.sup;
+                let scc = self.constraint_sccs.scc(existential);
+                let computed_universe = self.scc_annotations[scc].max_nameable_universe();
+                let placeholder_that_existential_cannot_name = |r: RegionVid| {
+                    let definition = self.region_definition(r);
+                    matches!(definition.origin, NllRegionVariableOrigin::Placeholder(_))
+                        && computed_universe.cannot_name(definition.universe)
+                };
+                if let Some((new_path, _)) = self.constraint_path_to(
+                    existential,
+                    placeholder_that_existential_cannot_name,
+                    false, // Should have been present before rewriting since it caused it.
+                ) {
+                    return new_path;
+                }
+            }
+        }
+        path
+    }
+
     /// Tries to find the best constraint to blame for the fact that
     /// `R: from_region`, where `R` is some region that meets
     /// `target_test`. This works by following the constraint graph,
@@ -602,28 +633,9 @@ impl<'tcx> RegionInferenceContextInner<'tcx> {
     ) -> BestBlame<'tcx> {
         assert!(from_region != to_region, "Trying to blame a region for itself!");
 
-        let path = self.constraint_path_between_regions(from_region, to_region).unwrap();
-
-        // If we are passing through a constraint added because we reached an unnameable placeholder `'unnameable`,
-        // redirect search towards `'unnameable`.
-        let due_to_placeholder_outlives = path.iter().find_map(|c| {
-            if let ConstraintCategory::OutlivesUnnameablePlaceholder(unnameable) = c.category {
-                Some(unnameable)
-            } else {
-                None
-            }
-        });
-
-        // Edge case: it's possible that `'from_region` is an unnameable placeholder.
-        let mut path = if let Some(unnameable) = due_to_placeholder_outlives
-            && unnameable != from_region
-        {
-            // We ignore the extra edges due to unnameable placeholders to get
-            // an explanation that was present in the original constraint graph.
-            self.constraint_path_to(from_region, |r| r == unnameable, false).unwrap().0
-        } else {
-            path
-        };
+        let mut path = self.intercept_outlives_static_on_path(
+            self.constraint_path_between_regions(from_region, to_region).unwrap(),
+        );
 
         debug!(
             "path={:#?}",
@@ -755,7 +767,7 @@ impl<'tcx> RegionInferenceContextInner<'tcx> {
                 // Do not blame internal constraints if we can avoid it. Never blame
                 // the `'region: 'static` constraints introduced by placeholder outlives.
                 ConstraintCategory::Internal => 7,
-                ConstraintCategory::OutlivesUnnameablePlaceholder(_) => 8,
+                ConstraintCategory::OutlivesUnnameablePlaceholder => 8,
                 ConstraintCategory::SolverRegionConstraint(_) => 9,
             };
 
@@ -794,7 +806,7 @@ impl<'tcx> RegionInferenceContextInner<'tcx> {
         assert!(
             !matches!(
                 path[best_blame_idx].category,
-                ConstraintCategory::OutlivesUnnameablePlaceholder(_)
+                ConstraintCategory::OutlivesUnnameablePlaceholder
             ),
             "Illegal placeholder constraint blamed; should have redirected to other region relation"
         );
@@ -1585,6 +1597,7 @@ impl<'tcx> UnsolvedRegionInferenceContext<'tcx> {
         if self.universal_region_relations.outlives(longer_fr, shorter_fr) {
             RegionRelationCheckResult::Ok
         } else {
+            debug!("Relation {longer_fr:?}: {shorter_fr:?} not known to hold!");
             // If we are not in a context where we can't propagate errors, or we
             // could not shrink `fr` to something smaller, then just report an
             // error.
@@ -1720,9 +1733,41 @@ impl<'tcx> UnsolvedRegionInferenceContext<'tcx> {
                 longer_fr,
                 illegally_outlived_r,
             });
-        } else {
-            debug!("check_bound_universal_region: all bounds satisfied");
+            return;
         }
+
+        // Check for placeholder leaks
+        let longer_fr_declared_universe = self.definitions[longer_fr].universe;
+        let scc_computed_universe = self.scc_annotations[longer_fr_scc].max_nameable_universe();
+
+        // Our bound region cannot be named by its own SCC; figure out why! The
+        // most probable reason is that it outlived an existential that cannot
+        // name it. It may also have been another placeholder for a bound region
+        // or a free region, but they were handled by the loop above since they
+        // have elements. Not all existentials do.
+        if scc_computed_universe.cannot_name(longer_fr_declared_universe)
+            && let Some((_, illegally_outlived_r)) = self.constraint_path_to(
+                longer_fr,
+                |r| {
+                    let is_existential = matches!(
+                        self.definitions[r].origin,
+                        NllRegionVariableOrigin::Existential { name: _ }
+                    );
+                    let their_universe = self.definitions[r].universe;
+                    // There may be multiple existentials that can't name us,
+                    // pick the one we reach first as a heuristic.
+                    their_universe.cannot_name(longer_fr_declared_universe) && is_existential
+                },
+                false,
+            )
+        {
+            errors_buffer.push(RegionErrorKind::PlaceholderOutlivesIllegalRegion {
+                longer_fr,
+                illegally_outlived_r,
+            });
+            return;
+        }
+        debug!("check_bound_universal_region: all bounds satisfied");
     }
 
     /// Get the region outlived by `longer_fr` and live at `element`.
