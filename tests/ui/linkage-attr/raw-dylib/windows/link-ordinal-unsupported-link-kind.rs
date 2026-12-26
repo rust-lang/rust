@@ -1,3 +1,5 @@
+//@ compile-flags: --emit=link
+
 #[link(name = "foo")]
 extern "C" {
     #[link_ordinal(3)]
