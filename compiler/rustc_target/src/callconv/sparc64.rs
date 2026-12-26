@@ -229,16 +229,13 @@ where
     }
 
     fn compute_ret_abi(&mut self, cx: &C, ret: &mut ArgAbi<'a, Ty>) {
-        if !ret.is_ignore() && ret.layout.is_sized() {
+        if !ret.is_ignore() {
             // A return value of 32 bytes or smaller is passed via registers.
             classify_arg(cx, ret, Size::from_bytes(32), &mut 0, false);
         }
     }
 
     fn compute_arg_abi(&mut self, cx: &C, arg: &mut ArgAbi<'a, Ty>, is_vararg: bool) {
-        if !arg.layout.is_sized() {
-            return;
-        }
         if arg.is_ignore() {
             arg.make_indirect_from_ignore();
             self.double_word_count += 1;

@@ -690,7 +690,23 @@ impl<'a, Ty: fmt::Display> fmt::Debug for FnAbi<'a, Ty> {
     }
 }
 
-fn compute_abi<'a, CC, Ty, C>(cx: &C, fn_abi: &mut FnAbi<'a, Ty>)
+#[derive(Copy, Clone, Debug, StableHash)]
+pub enum FnAbiError<Ty> {
+    UnsizedTypeInCAbi(Ty),
+}
+
+impl<Ty> fmt::Display for FnAbiError<Ty> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            FnAbiError::UnsizedTypeInCAbi(_) => write!(f, "encountered unsized type in C ABI"),
+        }
+    }
+}
+
+fn compute_abi<'a, CC, Ty, C>(
+    cx: &C,
+    mut fn_abi: FnAbi<'a, Ty>,
+) -> Result<FnAbi<'a, Ty>, FnAbiError<Ty>>
 where
     CC: ComputeCallConv<'a, Ty, C>,
     Ty: TyAbiInterface<'a, C> + Copy,
@@ -719,6 +735,7 @@ where
         arg.layout.has_trivial_abi()
     }
 
+    assert!(fn_abi.ret.layout.is_sized());
     if !ignore_zst(&cc, &fn_abi.ret) {
         cc.compute_ret_abi(cx, &mut fn_abi.ret);
     }
@@ -726,12 +743,18 @@ where
     let c_variadic = fn_abi.c_variadic;
     let fixed_count = fn_abi.fixed_count as usize;
     for (idx, arg) in fn_abi.args.iter_mut().enumerate() {
+        if arg.layout.is_unsized() {
+            return Err(FnAbiError::UnsizedTypeInCAbi(arg.layout.ty));
+        }
+
         if ignore_zst(&cc, arg) {
             continue;
         }
 
         cc.compute_arg_abi(cx, arg, c_variadic && idx >= fixed_count);
     }
+
+    Ok(fn_abi)
 }
 
 trait ComputeCallConv<'a, Ty, C>
@@ -749,16 +772,17 @@ where
 }
 
 impl<'a, Ty> FnAbi<'a, Ty> {
-    pub fn adjust_for_foreign_abi<C>(&mut self, cx: &C)
+    pub fn adjust_for_foreign_abi<C>(self, cx: &C) -> Result<Self, FnAbiError<Ty>>
     where
         Ty: TyAbiInterface<'a, C> + Copy,
         C: HasDataLayout + HasTargetSpec + HasX86AbiOpt,
     {
         if self.conv == CanonAbi::Interrupt(InterruptKind::X86) {
-            if let Some(arg) = self.args.first_mut() {
+            let mut this = self;
+            if let Some(arg) = this.args.first_mut() {
                 arg.pass_by_stack_offset(None);
             }
-            return;
+            return Ok(this);
         }
 
         let spec = cx.target_spec();
@@ -822,18 +846,20 @@ impl<'a, Ty> FnAbi<'a, Ty> {
         }
     }
 
-    pub fn adjust_for_rust_abi<C>(&mut self, cx: &C)
+    pub fn adjust_for_rust_abi<C>(mut self, cx: &C) -> Self
     where
         Ty: TyAbiInterface<'a, C> + Copy,
         C: HasDataLayout + HasTargetSpec,
     {
         let spec = cx.target_spec();
         match &spec.arch {
-            Arch::X86 => x86::compute_rust_abi_info(cx, self),
-            Arch::RiscV32 | Arch::RiscV64 => riscv::compute_rust_abi_info(cx, self),
-            Arch::LoongArch32 | Arch::LoongArch64 => loongarch::compute_rust_abi_info(cx, self),
-            Arch::AArch64 => aarch64::compute_rust_abi_info(cx, self),
-            Arch::Bpf => bpf::compute_rust_abi_info(self),
+            Arch::X86 => x86::compute_rust_abi_info(cx, &mut self),
+            Arch::RiscV32 | Arch::RiscV64 => riscv::compute_rust_abi_info(cx, &mut self),
+            Arch::LoongArch32 | Arch::LoongArch64 => {
+                loongarch::compute_rust_abi_info(cx, &mut self)
+            }
+            Arch::AArch64 => aarch64::compute_rust_abi_info(cx, &mut self),
+            Arch::Bpf => bpf::compute_rust_abi_info(&mut self),
             _ => {}
         };
 
@@ -993,6 +1019,8 @@ impl<'a, Ty> FnAbi<'a, Ty> {
                 _ => {}
             }
         }
+
+        self
     }
 }
 
