@@ -10,7 +10,6 @@ mod own { // the trait object lifetime default comes from the own generics
     impl Outer for () {
         type Ty<'a, T: 'a + super::AbideBy<'a> + ?Sized> = ();
     }
-    trait Inner {}
 
     // We deduce `dyn Inner + 'r` from bound `'a` on ty param `T` of assoc ty `Ty`.
     fn check<'r>(_: <() as Outer>::Ty<'r, dyn super::Inner>) {}

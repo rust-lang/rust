@@ -1933,6 +1933,16 @@ impl<'a, 'tcx> BoundVarContext<'a, 'tcx> {
     /// Such a container induces lifetime defaults for trait object types contained
     /// in any of the type arguments passed to it (any inner containers will of course
     /// end up shadowing that default).
+    ///
+    /// ### Example
+    ///
+    /// ```ignore (illustrative)
+    /// type Type<'r> = std::cell::Ref<'r, dyn std::fmt::Debug>;
+    /// // gets elaborated to
+    /// type Type<'r> = std::cell::Ref<'r, dyn std::fmt::Debug + 'r>;
+    /// // since `Ref` (a `Struct`) is an *eligible container* making the path
+    /// // induce lifetime default `'r` for its type arguments.
+    /// ```
     fn eligible_container<'b>(
         &self,
         path: &'b hir::Path<'tcx>,
@@ -1944,7 +1954,6 @@ impl<'a, 'tcx> BoundVarContext<'a, 'tcx> {
         // NOTE: We don't need to care about definition kinds that may have generics if they
         // can only ever appear in positions where we can perform type inference (i.e., bodies).
 
-        // FIXME(mgca, #151649): Type-level free/assoc consts, const&fn ctors should also qualify.
         // FIXME(return_type_notation, #151662): Assoc fns should also qualify.
 
         let (kind, def_id) = match path.res {
@@ -1961,6 +1970,22 @@ impl<'a, 'tcx> BoundVarContext<'a, 'tcx> {
         };
 
         match kind {
+            // FIXME(gca_const_items): (At least partially) thanks to this, `gca_const_items` can't
+            //     be stabilized (in any currently stable edition) without breaking stable code.
+            //     That's because we employ object lifetime defaulting in bodies but that defaulting
+            //     is more restrictive than inference. Ceasing to use OLD'ing in bodies would
+            //     resolve this (needs FCP) (WIP PR #155020).
+            DefKind::AssocConst
+                if self.tcx.features().gca_const_items() || self.tcx.is_direct_const(def_id) =>
+            {
+                match rev_seg_idx {
+                    0 => Some((def_id, path.segments)),
+                    // We're looking at the trait ref of an assoc const projection.
+                    // E.g., the `TraitRef<…>` in `<… as path::to::TraitRef<…>>::ASSOC_CONST`.
+                    1 => Some((self.tcx.parent(def_id), &path.segments[..=seg_idx])),
+                    _ => None,
+                }
+            }
             DefKind::AssocTy => match rev_seg_idx {
                 0 => Some((def_id, path.segments)),
                 // We're looking at the trait ref of an assoc type projection.
@@ -1986,6 +2011,19 @@ impl<'a, 'tcx> BoundVarContext<'a, 'tcx> {
                 0 => Some((def_id, path.segments)),
                 _ => None,
             },
+            // FIXME(gca_const_items): (At least partially) thanks to this, `gca_const_items` can't
+            //     be stabilized (in any currently stable edition) without breaking stable code.
+            //     That's because we employ object lifetime defaulting in bodies but that defaulting
+            //     is more restrictive than inference. Ceasing to use OLD'ing in bodies would
+            //     resolve this (needs FCP) (WIP PR #155020).
+            DefKind::Const
+                if self.tcx.features().gca_const_items() || self.tcx.is_direct_const(def_id) =>
+            {
+                match rev_seg_idx {
+                    0 => Some((def_id, path.segments)),
+                    _ => None,
+                }
+            }
             DefKind::AnonConst
             | DefKind::AssocConst
             | DefKind::AssocFn
