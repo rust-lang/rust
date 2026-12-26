@@ -1,0 +1,20 @@
+error[E0222]: ambiguous associated type `X` in bounds of `C`
+  --> $DIR/ambiguous-associated-type-in-nested-params.rs:3:40
+   |
+LL | fn f<Q: Iterator<Item = ()>>(_: impl C<X = ()>) {}
+   |                                        ^^^^^^ ambiguous associated type `X`
+...
+LL | trait A { type X; } trait B { type X; }
+   |           ------              ------ ambiguous `X` from `B`
+   |           |
+   |           ambiguous `X` from `A`
+   |
+help: consider being explicit about the bounds
+   |
+LL - fn f<Q: Iterator<Item = ()>>(_: impl C<X = ()>) {}
+LL + fn f<Q: Iterator<Item = ()>>(_: impl C + B<X = ()> + A<X = ()>) {}
+   |
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0222`.
