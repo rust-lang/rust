@@ -179,13 +179,18 @@ macro_rules! declare_features {
                         // This could be accepted/removed, or a libs feature.
                         // Accepted/removed features aren't in this file but are never internal
                         // (a removed feature might have been internal, but that's now irrelevant).
-                        // Libs features are internal if they end in `_internal` or `_internals`.
-                        // As a special exception we also consider `core_intrinsics` internal;
-                        // renaming that age-old feature is just not worth the hassle.
+                        // Libs features are internal if they start with `internal_` or end in
+                        // `_internal` or `_internals`.
+                        // As special exceptions we also consider `core_intrinsics` and
+                        // `pattern_types` internal; renaming those features is not worth the
+                        // hassle.
                         // We just always test the name; it's not a big deal if we accidentally hit
                         // an accepted/removed lang feature that way.
                         let name = feature.as_str();
-                        name == "core_intrinsics" || name.ends_with("_internal") || name.ends_with("_internals")
+                        matches!(name, "core_intrinsics" | "pattern_types")
+                            || name.starts_with("internal_")
+                            || name.ends_with("_internal")
+                            || name.ends_with("_internals")
                     }
                     _ => panic!("`{}` was not listed in `declare_features`", feature),
                 }
