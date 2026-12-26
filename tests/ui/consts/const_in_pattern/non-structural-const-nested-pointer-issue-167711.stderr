@@ -1,0 +1,171 @@
+error: constant of non-structural type `TypeId` in a pattern
+  --> $DIR/non-structural-const-nested-pointer-issue-167711.rs:58:9
+   |
+LL | const OPTION: Option<TypeId> = Some(TypeId::of::<i32>());
+   | ---------------------------- constant defined here
+...
+LL |         OPTION => {}
+   |         ^^^^^^ constant of non-structural type
+   |
+  --> $SRC_DIR/core/src/any.rs:LL:COL
+   |
+   = note: `TypeId` is not usable in patterns
+   |
+   = note: see https://doc.rust-lang.org/stable/std/marker/trait.StructuralPartialEq.html for details
+help: add a condition to the match arm checking for equality
+   |
+LL -         OPTION => {}
+LL +         binding if binding == OPTION => {}
+   |
+
+error: constant of non-structural type `ManualFnPtr` in a pattern
+  --> $DIR/non-structural-const-nested-pointer-issue-167711.rs:62:9
+   |
+LL | struct ManualFnPtr(fn());
+   | ------------------ `ManualFnPtr` must be annotated with `#[derive(PartialEq)]` to be usable in patterns
+...
+LL | const FIELD: Wrapper = Wrapper { inner: ManualFnPtr(f) };
+   | -------------------- constant defined here
+...
+LL |         FIELD => {}
+   |         ^^^^^ constant of non-structural type
+   |
+note: the `PartialEq` trait must be derived, manual `impl`s are not sufficient; see https://doc.rust-lang.org/stable/std/marker/trait.StructuralPartialEq.html for details
+  --> $DIR/non-structural-const-nested-pointer-issue-167711.rs:9:1
+   |
+LL | impl PartialEq for ManualFnPtr {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: add a condition to the match arm checking for equality
+   |
+LL -         FIELD => {}
+LL +         binding if binding == FIELD => {}
+   |
+
+error: constant of non-structural type `ManualFnPtr` in a pattern
+  --> $DIR/non-structural-const-nested-pointer-issue-167711.rs:66:9
+   |
+LL | struct ManualFnPtr(fn());
+   | ------------------ `ManualFnPtr` must be annotated with `#[derive(PartialEq)]` to be usable in patterns
+...
+LL | const TUPLE: (u8, ManualFnPtr) = (0, ManualFnPtr(f));
+   | ------------------------------ constant defined here
+...
+LL |         TUPLE => {}
+   |         ^^^^^ constant of non-structural type
+   |
+note: the `PartialEq` trait must be derived, manual `impl`s are not sufficient; see https://doc.rust-lang.org/stable/std/marker/trait.StructuralPartialEq.html for details
+  --> $DIR/non-structural-const-nested-pointer-issue-167711.rs:9:1
+   |
+LL | impl PartialEq for ManualFnPtr {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: add a condition to the match arm checking for equality
+   |
+LL -         TUPLE => {}
+LL +         binding if binding == TUPLE => {}
+   |
+
+error: constant of non-structural type `ManualFnPtr` in a pattern
+  --> $DIR/non-structural-const-nested-pointer-issue-167711.rs:70:9
+   |
+LL | struct ManualFnPtr(fn());
+   | ------------------ `ManualFnPtr` must be annotated with `#[derive(PartialEq)]` to be usable in patterns
+...
+LL | const ARRAY: [ManualFnPtr; 1] = [ManualFnPtr(f)];
+   | ----------------------------- constant defined here
+...
+LL |         ARRAY => {}
+   |         ^^^^^ constant of non-structural type
+   |
+note: the `PartialEq` trait must be derived, manual `impl`s are not sufficient; see https://doc.rust-lang.org/stable/std/marker/trait.StructuralPartialEq.html for details
+  --> $DIR/non-structural-const-nested-pointer-issue-167711.rs:9:1
+   |
+LL | impl PartialEq for ManualFnPtr {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: add a condition to the match arm checking for equality
+   |
+LL -         ARRAY => {}
+LL +         binding if binding == ARRAY => {}
+   |
+
+error: constant of non-structural type `ManualFnPtr` in a pattern
+  --> $DIR/non-structural-const-nested-pointer-issue-167711.rs:74:9
+   |
+LL | struct ManualFnPtr(fn());
+   | ------------------ `ManualFnPtr` must be annotated with `#[derive(PartialEq)]` to be usable in patterns
+...
+LL | const REFERENCE: &ManualFnPtr = &ManualFnPtr(f);
+   | ----------------------------- constant defined here
+...
+LL |         REFERENCE => {}
+   |         ^^^^^^^^^ constant of non-structural type
+   |
+note: the `PartialEq` trait must be derived, manual `impl`s are not sufficient; see https://doc.rust-lang.org/stable/std/marker/trait.StructuralPartialEq.html for details
+  --> $DIR/non-structural-const-nested-pointer-issue-167711.rs:9:1
+   |
+LL | impl PartialEq for ManualFnPtr {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: add a condition to the match arm checking for equality
+   |
+LL -         REFERENCE => {}
+LL +         binding if binding == REFERENCE => {}
+   |
+
+error: function pointers and raw pointers not derived from integers in patterns behave unpredictably and should not be relied upon
+  --> $DIR/non-structural-const-nested-pointer-issue-167711.rs:78:9
+   |
+LL | const UNRELATED_POINTER: (Option<ManualFnPtr>, DerivedFnPtr) = (None, DerivedFnPtr(f));
+   | ------------------------------------------------------------ constant defined here
+...
+LL |         UNRELATED_POINTER => {}
+   |         ^^^^^^^^^^^^^^^^^ can't be used in patterns
+   |
+   = note: see https://github.com/rust-lang/rust/issues/70861 for details
+
+error: constant of non-structural type `ManualOuter` in a pattern
+  --> $DIR/non-structural-const-nested-pointer-issue-167711.rs:82:9
+   |
+LL | struct ManualOuter(ManualFnPtr);
+   | ------------------ `ManualOuter` must be annotated with `#[derive(PartialEq)]` to be usable in patterns
+...
+LL | const OUTERMOST: Option<ManualOuter> = Some(ManualOuter(ManualFnPtr(f)));
+   | ------------------------------------ constant defined here
+...
+LL |         OUTERMOST => {}
+   |         ^^^^^^^^^ constant of non-structural type
+   |
+note: the `PartialEq` trait must be derived, manual `impl`s are not sufficient; see https://doc.rust-lang.org/stable/std/marker/trait.StructuralPartialEq.html for details
+  --> $DIR/non-structural-const-nested-pointer-issue-167711.rs:25:1
+   |
+LL | impl PartialEq for ManualOuter {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: add a condition to the match arm checking for equality
+   |
+LL -         OUTERMOST => {}
+LL +         binding if binding == OUTERMOST => {}
+   |
+
+error: constant of non-structural type `ManualUnion` in a pattern
+  --> $DIR/non-structural-const-nested-pointer-issue-167711.rs:86:9
+   |
+LL | struct ManualUnion(Union);
+   | ------------------ `ManualUnion` must be annotated with `#[derive(PartialEq)]` to be usable in patterns
+...
+LL | const UNION: Option<ManualUnion> = Some(ManualUnion(Union { field: 0 }));
+   | -------------------------------- constant defined here
+...
+LL |         UNION => {}
+   |         ^^^^^ constant of non-structural type
+   |
+note: the `PartialEq` trait must be derived, manual `impl`s are not sufficient; see https://doc.rust-lang.org/stable/std/marker/trait.StructuralPartialEq.html for details
+  --> $DIR/non-structural-const-nested-pointer-issue-167711.rs:37:1
+   |
+LL | impl PartialEq for ManualUnion {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: add a condition to the match arm checking for equality
+   |
+LL -         UNION => {}
+LL +         binding if binding == UNION => {}
+   |
+
+error: aborting due to 8 previous errors
+

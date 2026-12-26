@@ -105,6 +105,8 @@ pub enum ValTreeCreationError<'tcx> {
     /// The constant references mutable or external memory, so it cannot be valtree'd.
     InvalidConst,
     /// Values of this type, or this particular value, are not supported as valtrees.
+    /// If the unsupported value is inside a non-structural type this is the outermost
+    /// such type instead.
     NonSupportedType(Ty<'tcx>),
     /// Trying to valtree this constant would cause the valtree to have cycles.
     CyclicConst,

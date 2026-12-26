@@ -186,6 +186,16 @@ fn const_to_valtree_inner<'tcx>(
                     visited,
                     settled,
                 )
+                .map_err(|err| match err {
+                    // Blame the enclosing non-structural type, not the value inside it
+                    // that has no valtree.
+                    ValTreeCreationError::NonSupportedType(_)
+                        if !ty.is_structural_eq_shallow(tcx) =>
+                    {
+                        ValTreeCreationError::NonSupportedType(ty)
+                    }
+                    err => err,
+                })
             }
         }
 
