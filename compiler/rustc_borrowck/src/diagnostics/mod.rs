@@ -1102,6 +1102,10 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
             _ => return normal_ret,
         };
 
+        if self.body.local_decls[target_temp].is_user_variable() {
+            return normal_ret;
+        }
+
         debug!("move_spans: target_temp = {:?}", target_temp);
 
         if let Terminator { kind: TerminatorKind::Call { fn_span, call_source, .. }, .. } =
