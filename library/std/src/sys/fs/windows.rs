@@ -1678,7 +1678,13 @@ fn get_path_fallback(handle: c::HANDLE) -> Option<PathBuf> {
                 let device_name = [letter as u16, b':' as u16, 0];
                 // SAFETY: `device_name` is a null terminated u16 string
                 if let Some(drive_path) = unsafe { api::query_dos_device(&device_name, &mut buf) } {
-                    if let Some(nt_path) = nt_path.strip_prefix(drive_path) {
+                    const SLASH: u16 = b'\\' as u16;
+                    // Normalize the drive_path to not have a trailing slash (which it shouldn't).
+                    // This means a matching subpath will always start with a slash.
+                    let drive_path = drive_path.trim_suffix(&[SLASH]);
+                    if let Some(nt_path) = nt_path.strip_prefix(drive_path)
+                        && nt_path.starts_with(&[SLASH])
+                    {
                         // Reserve approximately enough space for the drive + path.
                         let mut path = Vec::with_capacity(r"\\?\C:".len() + nt_path.len());
                         // Create a verbatim drive root (e.g. \\?\D:)
