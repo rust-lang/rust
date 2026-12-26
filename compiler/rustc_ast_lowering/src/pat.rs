@@ -418,12 +418,18 @@ impl<'hir> LoweringContext<'_, 'hir> {
                         expr.peel_parens().kind,
                         ExprKind::Binary(Spanned { node: BinOpKind::BitOr, .. }, ..)
                     );
+                // Lower the expression to trigger any side effects like the lowering of child items
+                let expr = self.lower_expr(expr);
                 let guar = self.dcx().emit_err(ArbitraryExpressionInPattern {
                     span,
                     pattern_from_macro_note: pattern_from_macro,
                     const_block_in_pattern_help: is_const_block,
                 });
-                err(guar)
+                return self.arena.alloc(hir::PatExpr {
+                    hir_id: expr.hir_id,
+                    kind: err(guar),
+                    span,
+                });
             }
         };
         self.arena.alloc(hir::PatExpr { hir_id: self.lower_node_id(expr.id), span, kind })
