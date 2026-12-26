@@ -1,0 +1,4 @@
+warning: `-Z pack-coroutine-layout=captures-only` is incomplete and futures may malfunction
+
+warning: 1 warning emitted
+
