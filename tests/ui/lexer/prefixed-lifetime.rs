@@ -8,3 +8,5 @@ w!('foo#lifetime);
 //~^ ERROR prefix `'foo` is unknown
 
 fn main() {}
+
+//@ reference: lex.token.reserved-prefix.life

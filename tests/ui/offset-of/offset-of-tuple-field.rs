@@ -12,3 +12,5 @@ fn main() {
     offset_of!(((u8, u16), (u32, u16, u8)), 1.2);
     offset_of!(((u8, u16), (u32, u16, u8)), 1.2.0); //~ ERROR no field `0`
 }
+
+//@ reference: lex.token.literal.int.tuple-field.eq

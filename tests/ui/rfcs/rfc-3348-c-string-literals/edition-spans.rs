@@ -14,3 +14,5 @@ const _: () = {
 };
 
 fn main() {}
+
+//@ reference: lex.token.str-c.edition2021

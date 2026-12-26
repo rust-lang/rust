@@ -24,3 +24,6 @@ fn main() {
     // the following string literal has a bare CR in it
     let _s = "foo\bar"; //~ ERROR: unknown character escape: `\r`
 }
+
+//@ reference: lex.token.literal.str-raw.body
+//@ reference: lex.token.literal.str.linefeed

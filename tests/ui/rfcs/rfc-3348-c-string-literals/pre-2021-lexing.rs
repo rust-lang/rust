@@ -36,3 +36,5 @@ fn main() {
     //~^ WARNING parsed as a C string literal in Rust 2021 and onward
     //~| WARNING this changes meaning in Rust 2021
 }
+
+//@ reference: lex.token.str-c.edition2021

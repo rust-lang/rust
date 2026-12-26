@@ -11,3 +11,5 @@ fn gen_lt<'gen>() {}
 //[e2024]~^ ERROR lifetimes cannot use keyword names
 
 fn main() {}
+
+//@ reference: lex.token.life.raw.allowed
