@@ -1,0 +1,63 @@
+error[E0121]: the placeholder `_` is not allowed within types on item signatures for return types
+  --> $DIR/parenthesize-multi-bound-dyn-trait-issue-168157.rs:1:68
+   |
+LL | pub fn dyn_trait_with_auto_trait(f: &(dyn Fn(u8) -> u8 + Send)) -> _ {
+   |                                                                    ^ not allowed in type signatures
+   |
+help: replace with the correct return type
+   |
+LL - pub fn dyn_trait_with_auto_trait(f: &(dyn Fn(u8) -> u8 + Send)) -> _ {
+LL + pub fn dyn_trait_with_auto_trait(f: &(dyn Fn(u8) -> u8 + Send)) -> &(dyn Fn(u8) -> u8 + Send) {
+   |
+
+error[E0121]: the placeholder `_` is not allowed within types on item signatures for return types
+  --> $DIR/parenthesize-multi-bound-dyn-trait-issue-168157.rs:6:51
+   |
+LL | pub fn auto_traits_only(f: &(dyn Send + Sync)) -> _ {
+   |                                                   ^ not allowed in type signatures
+   |
+help: replace with the correct return type
+   |
+LL - pub fn auto_traits_only(f: &(dyn Send + Sync)) -> _ {
+LL + pub fn auto_traits_only(f: &(dyn Send + Sync)) -> &(dyn Send + Sync) {
+   |
+
+error[E0121]: the placeholder `_` is not allowed within types on item signatures for return types
+  --> $DIR/parenthesize-multi-bound-dyn-trait-issue-168157.rs:11:59
+   |
+LL | pub fn mutable_reference(f: &mut (dyn FnMut() + Send)) -> _ {
+   |                                                           ^ not allowed in type signatures
+   |
+help: replace with the correct return type
+   |
+LL - pub fn mutable_reference(f: &mut (dyn FnMut() + Send)) -> _ {
+LL + pub fn mutable_reference(f: &mut (dyn FnMut() + Send)) -> &mut (dyn FnMut() + Send) {
+   |
+
+error[E0121]: the placeholder `_` is not allowed within types on item signatures for return types
+  --> $DIR/parenthesize-multi-bound-dyn-trait-issue-168157.rs:16:38
+   |
+LL | pub fn single_bound(f: &dyn Send) -> _ {
+   |                                      ^ not allowed in type signatures
+   |
+help: replace with the correct return type
+   |
+LL - pub fn single_bound(f: &dyn Send) -> _ {
+LL + pub fn single_bound(f: &dyn Send) -> &dyn Send {
+   |
+
+error[E0121]: the placeholder `_` is not allowed within types on item signatures for return types
+  --> $DIR/parenthesize-multi-bound-dyn-trait-issue-168157.rs:21:60
+   |
+LL | pub fn raw_pointer(f: *const (dyn Fn(u8) -> u8 + Send)) -> _ {
+   |                                                            ^ not allowed in type signatures
+   |
+help: replace with the correct return type
+   |
+LL - pub fn raw_pointer(f: *const (dyn Fn(u8) -> u8 + Send)) -> _ {
+LL + pub fn raw_pointer(f: *const (dyn Fn(u8) -> u8 + Send)) -> *const (dyn Fn(u8) -> u8 + Send + 'static) {
+   |
+
+error: aborting due to 5 previous errors
+
+For more information about this error, try `rustc --explain E0121`.
