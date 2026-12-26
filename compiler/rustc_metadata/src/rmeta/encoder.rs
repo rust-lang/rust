@@ -1328,7 +1328,11 @@ fn should_encode_type(tcx: TyCtxt<'_>, def_id: LocalDefId, def_kind: DefKind) ->
             }
         }
         DefKind::TyParam => {
-            let hir::Node::GenericParam(param) = tcx.hir_node_by_def_id(def_id) else { bug!() };
+            let param = match tcx.hir_node_by_def_id(def_id) {
+                hir::Node::GenericParam(param) => param,
+                hir::Node::Synthetic => return false,
+                _ => bug!(),
+            };
             let hir::GenericParamKind::Type { default, .. } = param.kind else { bug!() };
             default.is_some()
         }
@@ -2352,50 +2356,41 @@ impl<'tcx> EncodeContext<'tcx> {
         let mut trait_impls: FxIndexMap<DefId, Vec<(LocalDefId, Option<SimplifiedType>)>> =
             FxIndexMap::default();
 
-        for id in tcx.hir_free_items() {
-            let DefKind::Impl { of_trait } = tcx.def_kind(id.owner_id) else {
-                continue;
-            };
-            let local_id = id.owner_id.def_id;
+        for &id in tcx.trait_impls_in_crate(LOCAL_CRATE) {
+            let local_id = id.expect_local();
+            let header = tcx.impl_trait_header(local_id);
+            self.table_writer().impl_trait_header(local_id, header);
 
-            if of_trait {
-                let header = tcx.impl_trait_header(local_id);
-                self.table_writer().impl_trait_header(local_id, header);
+            let impl_is_fully_generic_for_reflection =
+                tcx.impl_is_fully_generic_for_reflection(local_id);
 
-                let impl_is_fully_generic_for_reflection =
-                    tcx.impl_is_fully_generic_for_reflection(local_id);
+            self.table_writer().impl_is_fully_generic_for_reflection(
+                local_id,
+                impl_is_fully_generic_for_reflection,
+            );
+            self.table_writer().defaultness(local_id, tcx.defaultness(local_id));
 
-                self.table_writer().impl_is_fully_generic_for_reflection(
-                    local_id,
-                    impl_is_fully_generic_for_reflection,
-                );
-                self.table_writer().defaultness(local_id, tcx.defaultness(local_id));
+            let trait_ref = header.trait_ref.instantiate_identity().skip_norm_wip();
+            let simplified_self_ty = fast_reject::simplify_type(
+                tcx,
+                trait_ref.self_ty(),
+                TreatParams::InstantiateWithInfer,
+            );
+            trait_impls.entry(trait_ref.def_id).or_default().push((local_id, simplified_self_ty));
 
-                let trait_ref = header.trait_ref.instantiate_identity().skip_norm_wip();
-                let simplified_self_ty = fast_reject::simplify_type(
-                    tcx,
-                    trait_ref.self_ty(),
-                    TreatParams::InstantiateWithInfer,
-                );
-                trait_impls
-                    .entry(trait_ref.def_id)
-                    .or_default()
-                    .push((local_id, simplified_self_ty));
+            let trait_def = tcx.trait_def(trait_ref.def_id);
+            if let Ok(mut an) = trait_def.ancestors(tcx, local_id.to_def_id())
+                && let Some(specialization_graph::Node::Impl(parent)) = an.nth(1)
+            {
+                let parent = RemappedRawDefId::create(parent, &self.local_defs_remapping);
+                self.table_writer().impl_parent(local_id, parent);
+            }
 
-                let trait_def = tcx.trait_def(trait_ref.def_id);
-                if let Ok(mut an) = trait_def.ancestors(tcx, local_id.to_def_id())
-                    && let Some(specialization_graph::Node::Impl(parent)) = an.nth(1)
-                {
-                    let parent = RemappedRawDefId::create(parent, &self.local_defs_remapping);
-                    self.table_writer().impl_parent(local_id, parent);
-                }
-
-                // if this is an impl of `CoerceUnsized`, create its
-                // "unsized info", else just store None
-                if tcx.is_lang_item(trait_ref.def_id, LangItem::CoerceUnsized) {
-                    let coerce_unsized_info = tcx.coerce_unsized_info(local_id).unwrap();
-                    self.table_writer().coerce_unsized_info(local_id, coerce_unsized_info);
-                }
+            // if this is an impl of `CoerceUnsized`, create its
+            // "unsized info", else just store None
+            if tcx.is_lang_item(trait_ref.def_id, LangItem::CoerceUnsized) {
+                let coerce_unsized_info = tcx.coerce_unsized_info(local_id).unwrap();
+                self.table_writer().coerce_unsized_info(local_id, coerce_unsized_info);
             }
         }
 

@@ -50,4 +50,12 @@ pub(crate) fn variances(tcx: TyCtxt<'_>) {
             }
         }
     }
+
+    for (_, data) in tcx.local_fake_derive_impls_data() {
+        if let Some(method) = data.method
+            && find_attr!(tcx, data.adt, RustcDumpVariances)
+        {
+            tcx.dcx().span_err(tcx.def_span(method), format_variances(tcx, method.expect_local()));
+        }
+    }
 }

@@ -4,11 +4,19 @@ use rustc_hir::{
     Constness, ExprKind, ForeignItemKind, ImplItem, ImplItemImplKind, ImplItemKind, Item, ItemKind,
     Node, TraitItem, TraitItemKind, VariantData,
 };
+use rustc_middle::middle::resolve::FakeDerive;
 use rustc_middle::query::Providers;
 use rustc_middle::ty::TyCtxt;
 
 /// Checks whether a function-like definition is considered to be `const`. Also stores constness of inherent impls.
 fn constness(tcx: TyCtxt<'_>, def_id: LocalDefId) -> Constness {
+    if let Some(derive) = tcx.fake_derive(def_id) {
+        return match derive {
+            FakeDerive::Method(method) => tcx.constness(method.impl_id),
+            FakeDerive::Impl(data) if data.is_const => Constness::Const { always: false },
+            FakeDerive::Impl(_) => Constness::NotConst,
+        };
+    }
     let node = tcx.hir_node_by_def_id(def_id);
 
     match node {

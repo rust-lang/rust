@@ -507,11 +507,11 @@ pub(crate) fn build_impl(
     }
 
     let impl_item = match did.as_local() {
-        Some(did) => match &tcx.hir_expect_item(did).kind {
+        Some(did) if tcx.fake_derive(did).is_none() => match &tcx.hir_expect_item(did).kind {
             hir::ItemKind::Impl(impl_) => Some(impl_),
             _ => panic!("`DefID` passed to `build_impl` is not an `impl"),
         },
-        None => None,
+        _ => None,
     };
 
     let for_ = match &impl_item {

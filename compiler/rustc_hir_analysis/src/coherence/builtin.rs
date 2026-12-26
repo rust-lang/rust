@@ -96,10 +96,17 @@ fn visit_implementation_of_copy(checker: &Checker<'_>) -> Result<(), ErrorGuaran
     }
 
     let cause = traits::ObligationCause::misc(DUMMY_SP, impl_did);
+    let self_span = || {
+        if tcx.fake_derive_impl(impl_did).is_some() {
+            tcx.def_span(impl_did)
+        } else {
+            tcx.hir_expect_item(impl_did).expect_impl().self_ty.span
+        }
+    };
     match type_allowed_to_implement_copy(tcx, param_env, self_type, cause, impl_header.safety) {
         Ok(()) => Ok(()),
         Err(CopyImplementationError::InfringingFields(fields)) => {
-            let span = tcx.hir_expect_item(impl_did).expect_impl().self_ty.span;
+            let span = self_span();
             Err(infringing_fields_error(
                 tcx,
                 fields.into_iter().map(|(field, ty, reason)| (tcx.def_span(field.did), ty, reason)),
@@ -109,11 +116,11 @@ fn visit_implementation_of_copy(checker: &Checker<'_>) -> Result<(), ErrorGuaran
             ))
         }
         Err(CopyImplementationError::NotAnAdt) => {
-            let span = tcx.hir_expect_item(impl_did).expect_impl().self_ty.span;
+            let span = self_span();
             Err(tcx.dcx().emit_err(diagnostics::CopyImplOnNonAdt { span }))
         }
         Err(CopyImplementationError::HasDestructor(did)) => {
-            let span = tcx.hir_expect_item(impl_did).expect_impl().self_ty.span;
+            let span = self_span();
             let impl_ = tcx.def_span(did);
             Err(tcx.dcx().emit_err(diagnostics::TraitImplOnTypeWithDtor {
                 span,
@@ -122,7 +129,7 @@ fn visit_implementation_of_copy(checker: &Checker<'_>) -> Result<(), ErrorGuaran
             }))
         }
         Err(CopyImplementationError::HasUnsafeFields) => {
-            let span = tcx.hir_expect_item(impl_did).expect_impl().self_ty.span;
+            let span = self_span();
             Err(tcx
                 .dcx()
                 .span_delayed_bug(span, format!("cannot implement `Copy` for `{}`", self_type)))
@@ -1020,7 +1027,8 @@ fn infringing_fields_error<'tcx>(
 
     suggest_constraining_type_params(
         tcx,
-        tcx.hir_get_generics(impl_did).expect("impls always have generics"),
+        tcx.hir_get_generics(tcx.fake_derive_impl(impl_did).map_or(impl_did, |data| data.adt))
+            .expect("impls always have generics"),
         &mut err,
         bounds
             .iter()

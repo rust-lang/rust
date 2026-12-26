@@ -22,6 +22,7 @@ use rustc_hir::{
 };
 use rustc_macros::extension;
 use rustc_middle::hir::nested_filter;
+use rustc_middle::middle::resolve::FakeDerive;
 use rustc_middle::middle::resolve_bound_vars::*;
 use rustc_middle::query::Providers;
 use rustc_middle::ty::{self, TyCtxt, TypeSuperVisitable, TypeVisitor, Unnormalized};
@@ -279,7 +280,15 @@ fn resolve_bound_vars(tcx: TyCtxt<'_>, local_def_id: hir::OwnerId) -> ResolveBou
             visitor.visit_impl_item(item)
         }
         hir::OwnerNode::Crate(_) => {}
-        hir::OwnerNode::Synthetic => unreachable!(),
+        hir::OwnerNode::Synthetic => match tcx.fake_derive(local_def_id.def_id) {
+            Some(FakeDerive::Method(_)) => {
+                // Synthetic methods have a signature binder but no HIR lifetime parameters.
+                let sig = tcx.fn_sig(local_def_id.def_id).skip_binder();
+                visitor.record_late_bound_vars(local_def_id.into(), sig.bound_vars().to_vec());
+            }
+            Some(FakeDerive::Impl(_)) => {}
+            None => unreachable!(),
+        },
     }
 
     debug!(?rbv.defs);
@@ -1120,6 +1129,22 @@ fn object_lifetime_default(tcx: TyCtxt<'_>, param_def_id: LocalDefId) -> ObjectL
     // so as to determine the `ObjectLifetimeDefault` for each type parameter.
 
     let Ok((generics, bounds)) = (match tcx.hir_node_by_def_id(param_def_id) {
+        hir::Node::Synthetic => {
+            let owner = tcx.local_parent(param_def_id);
+            let Some(data) = tcx.fake_derive_impl(owner) else {
+                return ObjectLifetimeDefault::Empty;
+            };
+            let generics = tcx.generics_of(owner);
+            let source = tcx.generics_of(data.adt);
+            let index = generics.param_def_id_to_index[&param_def_id.to_def_id()];
+            return match tcx.object_lifetime_default(source.param_at(index as usize, tcx).def_id) {
+                ObjectLifetimeDefault::Param(region) => {
+                    let index = source.param_def_id_to_index[&region];
+                    ObjectLifetimeDefault::Param(generics.param_at(index as usize, tcx).def_id)
+                }
+                default => default,
+            };
+        }
         hir::Node::GenericParam(param) => match param.source {
             hir::GenericParamSource::Generics => match param.kind {
                 GenericParamKind::Type { .. } => {

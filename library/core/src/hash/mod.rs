@@ -181,6 +181,7 @@ mod sip;
 /// [`hash`]: Hash::hash
 /// [impl]: ../../std/primitive.str.html#impl-Hash-for-str
 #[stable(feature = "rust1", since = "1.0.0")]
+#[lang = "hash"]
 #[rustc_diagnostic_item = "Hash"]
 pub trait Hash: marker::PointeeSized {
     /// Feeds this value into the given [`Hasher`].
@@ -309,6 +310,7 @@ pub use macros::Hash;
 /// [`write_u8`]: Hasher::write_u8
 /// [`write_u32`]: Hasher::write_u32
 #[stable(feature = "rust1", since = "1.0.0")]
+#[lang = "hasher"]
 pub trait Hasher {
     /// Returns the hash value for the values written so far.
     ///

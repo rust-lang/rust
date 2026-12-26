@@ -229,7 +229,11 @@ impl<'tcx> TyCtxt<'tcx> {
     }
 
     pub fn hir_get_if_local(self, id: DefId) -> Option<Node<'tcx>> {
-        id.as_local().map(|id| self.hir_node_by_def_id(id))
+        let id = id.as_local()?;
+        if self.fake_derive(id).is_some() {
+            return None;
+        }
+        Some(self.hir_node_by_def_id(id))
     }
 
     pub fn hir_get_generics(self, id: LocalDefId) -> Option<&'tcx Generics<'tcx>> {
@@ -1054,6 +1058,10 @@ impl<'tcx> TyCtxt<'tcx> {
     /// Like `hir_span()`, but includes the body of items
     /// (instead of just the item header)
     pub fn hir_span_with_body(self, hir_id: HirId) -> Span {
+        if self.fake_derive(hir_id.owner.def_id).is_some() {
+            return self.def_span(hir_id.owner.def_id);
+        }
+
         match self.hir_node(hir_id) {
             Node::Param(param) => param.span,
             Node::Item(item) => item.span,

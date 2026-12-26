@@ -552,13 +552,6 @@ pub(crate) struct DeriveMacroCall {
 }
 
 #[derive(Diagnostic)]
-#[diag("this trait cannot be derived for unions")]
-pub(crate) struct DeriveUnion {
-    #[primary_span]
-    pub(crate) span: Span,
-}
-
-#[derive(Diagnostic)]
 #[diag("`env!()` takes 1 or 2 arguments")]
 pub(crate) struct EnvTakesArgs {
     #[primary_span]

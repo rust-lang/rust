@@ -5,6 +5,7 @@ use rustc_errors::{Applicability, StashKey, Suggestions};
 use rustc_hir::def_id::{DefId, LocalDefId};
 use rustc_hir::intravisit::Visitor;
 use rustc_hir::{self as hir, AmbigArg, HirId};
+use rustc_middle::middle::resolve::FakeDerive;
 use rustc_middle::ty::print::{with_forced_trimmed_paths, with_types_for_suggestion};
 use rustc_middle::ty::util::IntTypeExt;
 use rustc_middle::ty::{self, DefiningScopeKind, IsSuggestable, Ty, TyCtxt, TypeVisitableExt};
@@ -21,6 +22,33 @@ mod opaque;
 pub(super) fn type_of(tcx: TyCtxt<'_>, def_id: LocalDefId) -> ty::EarlyBinder<'_, Ty<'_>> {
     use rustc_hir::*;
     use rustc_middle::ty::Ty;
+
+    let new_bound_fn_def = |hir: HirId, did| {
+        let args = ty::GenericArgs::identity_for_item(tcx, def_id);
+        Ty::new_fn_def(
+            tcx,
+            did,
+            match &tcx
+                .late_bound_vars_map(hir.owner)
+                .get(&hir.local_id)
+                .cloned()
+                .map(|x| tcx.mk_bound_variable_kinds(&x))
+            {
+                Some(late_bound) => ty::Binder::bind_with_vars(args, late_bound),
+                None => ty::Binder::dummy(args),
+            },
+        )
+    };
+
+    if let Some(fake_derive) = tcx.fake_derive(def_id) {
+        return match fake_derive {
+            FakeDerive::Impl(data) => tcx.type_of(data.adt),
+            FakeDerive::Method(_) => ty::EarlyBinder::bind(
+                tcx,
+                new_bound_fn_def(HirId::make_owner(def_id), def_id.to_def_id()),
+            ),
+        };
+    }
 
     // If we are computing `type_of` the synthesized associated type for an RPITIT in the impl
     // side, use `collect_return_position_impl_trait_in_trait_tys` to infer the value of the
@@ -58,23 +86,6 @@ pub(super) fn type_of(tcx: TyCtxt<'_>, def_id: LocalDefId) -> ty::EarlyBinder<'_
         }
         None => {}
     }
-
-    let new_bound_fn_def = |hir: HirId, did| {
-        let args = ty::GenericArgs::identity_for_item(tcx, def_id);
-        Ty::new_fn_def(
-            tcx,
-            did,
-            match &tcx
-                .late_bound_vars_map(hir.owner)
-                .get(&hir.local_id)
-                .cloned()
-                .map(|x| tcx.mk_bound_variable_kinds(&x))
-            {
-                Some(late_bound) => ty::Binder::bind_with_vars(args, late_bound),
-                None => ty::Binder::dummy(args),
-            },
-        )
-    };
 
     let hir_id = tcx.local_def_id_to_hir_id(def_id);
     let hir_node = tcx.hir_node(hir_id);

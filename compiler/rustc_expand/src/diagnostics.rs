@@ -6,6 +6,13 @@ use rustc_span::{Ident, MacroRulesNormalizedIdent, Span, Symbol};
 use rustc_structures::Limit;
 
 #[derive(Diagnostic)]
+#[diag("this trait cannot be derived for unions")]
+pub struct DeriveUnion {
+    #[primary_span]
+    pub span: Span,
+}
+
+#[derive(Diagnostic)]
 #[diag("`#[cfg_attr]` does not expand to any attributes")]
 pub(crate) struct CfgAttrNoAttributes;
 

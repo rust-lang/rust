@@ -24,6 +24,7 @@ use rustc_lint_defs::builtin::{
     LEGACY_DERIVE_HELPERS, OUT_OF_SCOPE_MACRO_CALLS, UNUSED_MACRO_RULES, UNUSED_MACROS,
 };
 use rustc_lint_defs::{Reflectiveness, ToolOptions};
+use rustc_middle::middle::resolve::FakeDeriveTrait;
 use rustc_middle::middle::stability;
 use rustc_middle::ty::{RegisteredTools, TyCtxt};
 use rustc_session::Session;
@@ -42,8 +43,8 @@ use crate::diagnostics::{
 use crate::hygiene::Macros20NormalizedSyntaxContext;
 use crate::imports::Import;
 use crate::{
-    BindingKey, CmResolver, Decl, DeclKind, DeriveData, Determinacy, Finalize, IdentKey,
-    InvocationParent, ModuleKind, ModuleOrUniformRoot, ParentScope, PathResult, Res,
+    BindingKey, CmResolver, Decl, DeclKind, DeriveData, DeriveTarget, Determinacy, Finalize,
+    IdentKey, InvocationParent, ModuleKind, ModuleOrUniformRoot, ParentScope, PathResult, Res,
     ResolutionError, Resolver, ScopeSet, Segment, Used,
 };
 
@@ -209,6 +210,12 @@ impl<'ra, 'tcx> ResolverExpand for Resolver<'ra, 'tcx> {
         let output_macro_rules_scope = collect_definitions(self, fragment, parent_scope);
         self.output_macro_rules_scopes.insert(expansion, output_macro_rules_scope);
 
+        if self.helper_attrs.contains_key(&expansion)
+            && let Some(target) = self.derive_target(expansion, fragment)
+        {
+            self.derive_targets.insert(expansion, target);
+        }
+
         let module = parent_scope.module.expect_local();
         module.unexpanded_invocations.borrow_mut(self).remove(&expansion);
         if let Some(unexpanded_invocations) =
@@ -360,6 +367,14 @@ impl<'ra, 'tcx> ResolverExpand for Resolver<'ra, 'tcx> {
                 hcx,
             )
         });
+
+        if let InvocationKind::Derive { is_const, .. } = invoc.kind
+            && let Some(&target) = self.derive_targets.get(&parent_scope.expansion)
+            && let Some(name) = ext.builtin_name
+            && self.create_fake_derive_defs(invoc_id, target, name, is_const)
+        {
+            return Ok(Arc::clone(self.dummy_ext(MacroKind::Derive)));
+        }
 
         Ok(Arc::clone(ext))
     }
@@ -618,6 +633,109 @@ impl<'ra, 'tcx> ResolverExpand for Resolver<'ra, 'tcx> {
 }
 
 impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
+    fn derive_target(
+        &self,
+        expansion: LocalExpnId,
+        fragment: &AstFragment,
+    ) -> Option<DeriveTarget> {
+        // A subsequent attribute macro leaves a placeholder in place of the ADT.
+        let item = match fragment {
+            AstFragment::Items(items) => items.first()?,
+            AstFragment::Stmts(stmts) => match &stmts.first()?.kind {
+                ast::StmtKind::Item(item) => item,
+                _ => return None,
+            },
+            _ => return None,
+        };
+        let (trivial_clone, use_ord) = match &item.kind {
+            ast::ItemKind::Struct(_, generics, _) | ast::ItemKind::Enum(_, generics, _) => {
+                let no_type_params = !generics
+                    .params
+                    .iter()
+                    .any(|p| matches!(p.kind, ast::GenericParamKind::Type { .. }));
+                (
+                    no_type_params && self.has_derive_copy(expansion),
+                    no_type_params && self.has_derive_ord(expansion),
+                )
+            }
+            ast::ItemKind::Union(..) => (true, false),
+            _ => return None,
+        };
+        let default_variant = if let ast::ItemKind::Enum(_, _, def) = &item.kind {
+            let mut defaults =
+                def.variants.iter().filter(|v| ast::attr::contains_name(&v.attrs, kw::Default));
+            defaults.next().and_then(|v| {
+                let valid = match &v.data {
+                    ast::VariantData::Unit(..) => true,
+                    ast::VariantData::Struct { fields, .. } => {
+                        !fields.is_empty() && fields.iter().all(|f| f.default_value().is_some())
+                    }
+                    _ => false,
+                };
+                (valid
+                    && defaults.next().is_none()
+                    && !ast::attr::contains_name(&v.attrs, sym::non_exhaustive))
+                .then(|| self.child_def_id(item.id, v.id))
+            })
+        } else {
+            None
+        };
+        Some(DeriveTarget {
+            adt: self.owner_def_id(item.id),
+            trivial_clone,
+            use_ord,
+            default_variant,
+        })
+    }
+
+    fn create_fake_derive_defs(
+        &mut self,
+        invoc_id: LocalExpnId,
+        target: DeriveTarget,
+        name: Symbol,
+        is_const: bool,
+    ) -> bool {
+        let trait_kind = match name {
+            sym::Copy => FakeDeriveTrait::Copy,
+            sym::Clone => FakeDeriveTrait::Clone,
+            sym::Default => FakeDeriveTrait::Default,
+            sym::Debug => FakeDeriveTrait::Debug,
+            sym::Hash => FakeDeriveTrait::Hash,
+            sym::Ord => FakeDeriveTrait::Ord,
+            sym::PartialOrd => FakeDeriveTrait::PartialOrd,
+            sym::Eq => FakeDeriveTrait::Eq,
+            sym::PartialEq => FakeDeriveTrait::PartialEq,
+            _ => return false,
+        };
+        match self.tcx.def_kind(target.adt) {
+            DefKind::Union
+                if !matches!(trait_kind, FakeDeriveTrait::Copy | FakeDeriveTrait::Clone) =>
+            {
+                let span = invoc_id.expn_data().call_site;
+                self.dcx().emit_err(rustc_expand::DeriveUnion { span });
+                return true;
+            }
+            DefKind::Enum
+                if trait_kind == FakeDeriveTrait::Default && target.default_variant.is_none() =>
+            {
+                return false;
+            }
+            _ => {}
+        }
+        if trait_kind == FakeDeriveTrait::PartialEq {
+            self.create_fake_derive_impl(
+                invoc_id,
+                target,
+                FakeDeriveTrait::StructuralPartialEq,
+                false,
+            );
+        } else if trait_kind == FakeDeriveTrait::Clone && target.trivial_clone {
+            self.create_fake_derive_impl(invoc_id, target, FakeDeriveTrait::TrivialClone, is_const);
+        }
+        self.create_fake_derive_impl(invoc_id, target, trait_kind, is_const);
+        true
+    }
+
     /// Resolve macro path with error reporting and recovery.
     /// Uses dummy syntax extensions for unresolved macros or macros with unexpected resolutions
     /// for better error recovery.

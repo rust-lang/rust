@@ -51,7 +51,7 @@ use rustc_data_structures::steal::Steal;
 use rustc_data_structures::sync::{FreezeReadGuard, FreezeWriteGuard, Lock, RwLock, WorkerLocal};
 use rustc_data_structures::unord::{UnordItems, UnordMap, UnordSet};
 use rustc_errors::{Applicability, Diag, ErrCode, ErrorGuaranteed, LintBuffer};
-use rustc_expand::base::{DeriveResolution, SyntaxExtension, SyntaxExtensionKind};
+use rustc_expand::base::{DeriveResolution, ResolverExpand, SyntaxExtension, SyntaxExtensionKind};
 use rustc_feature::{BUILTIN_ATTRIBUTES, Features};
 use rustc_hir::def::Namespace::{self, *};
 use rustc_hir::def::{self, CtorOf, DefKind, MacroKinds, NonMacroAttrKind, PerNS};
@@ -63,8 +63,9 @@ use rustc_lint_defs::builtin::PRIVATE_MACRO_USE;
 use rustc_metadata::creader::CStore;
 use rustc_middle::middle::privacy::EffectiveVisibilities;
 use rustc_middle::middle::resolve::{
-    AmbigModChild, DelegationInfo, DelegationInherentFnKind, DocLinkResMap, MainDefinition,
-    ModChild, PartialRes, PerOwnerResolverData, Reexport, ResolverAstLowering, ResolverGlobalCtxt,
+    AmbigModChild, DelegationInfo, DelegationInherentFnKind, DocLinkResMap, FakeDerive,
+    FakeDeriveImpl, FakeDeriveMethod, FakeDeriveTrait, MainDefinition, ModChild, PartialRes,
+    PerOwnerResolverData, Reexport, ResolverAstLowering, ResolverGlobalCtxt,
 };
 use rustc_middle::query::Providers;
 use rustc_middle::ty::{self, RegisteredTools, TyCtxt, TyCtxtFeed, Visibility};
@@ -1361,6 +1362,22 @@ impl ExternPreludeEntry<'_> {
     }
 }
 
+#[derive(Clone, Copy)]
+struct DeriveTarget {
+    adt: LocalDefId,
+    trivial_clone: bool,
+    use_ord: bool,
+    default_variant: Option<LocalDefId>,
+}
+
+struct PendingDeriveImpl<'tcx> {
+    impl_feed: TyCtxtFeed<'tcx, LocalDefId>,
+    method: Option<TyCtxtFeed<'tcx, LocalDefId>>,
+    target: DeriveTarget,
+    trait_kind: FakeDeriveTrait,
+    is_const: bool,
+}
+
 struct DeriveData {
     resolutions: Vec<DeriveResolution>,
     helper_attrs: Vec<(usize, IdentKey, Span)>,
@@ -1516,6 +1533,9 @@ pub struct Resolver<'ra, 'tcx> {
     /// Ready or in-progress results of resolving paths inside the `#[derive(...)]` attribute
     /// with the given `ExpnId`.
     derive_data: FxHashMap<LocalExpnId, DeriveData> = default::fx_hash_map(),
+    derive_targets: FxHashMap<LocalExpnId, DeriveTarget> = default::fx_hash_map(),
+    fake_derive_impls: Vec<LocalDefId> = Vec::new(),
+    pending_derive_impls: Vec<PendingDeriveImpl<'tcx>> = Vec::new(),
 
     /// Avoid duplicated errors for "name already defined".
     name_already_seen: FxHashMap<Symbol, Span> = default::fx_hash_map(),
@@ -2030,6 +2050,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             maybe_unused_trait_imports,
             main_def,
             trait_impls: self.trait_impls,
+            fake_derive_impls: self.fake_derive_impls,
             proc_macros,
             confused_type_with_std_module,
             paths_matching_assoc_types,
@@ -2135,6 +2156,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 .time("resolve_postprocess", || self.cstore_mut().postprocess(self.tcx, krate));
 
             self.tcx.sess.time("finalize_lang_items", || self.finalize_lang_items());
+            self.tcx.sess.time("feed_fake_derives", || self.feed_fake_derives());
         });
 
         // Don't mutate the cstore or stable crate id map from here on.
@@ -2726,6 +2748,136 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         }
         late::weak_lang_items::check_crate(self.tcx, &mut self.lang_items);
     }
+
+    fn create_fake_derive_impl(
+        &mut self,
+        invoc_id: LocalExpnId,
+        target: DeriveTarget,
+        trait_kind: FakeDeriveTrait,
+        is_const: bool,
+    ) {
+        // Allocating before late resolution creates elided lifetimes without source_span entries.
+        let parent = self.invocation_parent(invoc_id);
+        let span = invoc_id.expn_data().call_site;
+        let mut create_def = |parent, name, kind| {
+            let feed = self.create_def(
+                parent,
+                ast::DUMMY_NODE_ID,
+                name,
+                kind,
+                invoc_id.to_expn_id(),
+                span,
+                true,
+            );
+            feed.feed_hir();
+            feed.def_span(span);
+            feed.visibility(Visibility::Public);
+            feed
+        };
+        let impl_feed = create_def(parent, None, DefKind::Impl { of_trait: true });
+        let method = trait_kind
+            .method_name()
+            .map(|name| create_def(impl_feed.def_id(), Some(name), DefKind::AssocFn));
+        self.pending_derive_impls.push(PendingDeriveImpl {
+            impl_feed,
+            method,
+            target,
+            trait_kind,
+            is_const,
+        });
+    }
+
+    fn derive_trait_method(&self, trait_id: DefId, name: Symbol) -> DefId {
+        match trait_id.as_local() {
+            Some(trait_id) => self.module_children[&trait_id]
+                .iter()
+                .find_map(|child| {
+                    if child.ident.name != name {
+                        None
+                    } else {
+                        match child.res {
+                            def::Res::Def(DefKind::AssocFn, def_id) => Some(def_id),
+                            _ => None,
+                        }
+                    }
+                })
+                .unwrap_or_else(|| panic!("invalid lang item trait, should have method `{name}`")),
+            None => {
+                self.tcx
+                    .associated_items(trait_id)
+                    .filter_by_name_unhygienic_and_kind(name, ty::AssocTag::Fn)
+                    .next()
+                    .unwrap_or_else(|| {
+                        panic!("invalid lang item trait, should have method `{name}`")
+                    })
+                    .def_id
+            }
+        }
+    }
+
+    // A derive can precede the trait definition, including when compiling core.
+    fn feed_fake_derives(&mut self) {
+        let trait_data = FakeDeriveTrait::ALL
+            .iter()
+            .map(|&trait_kind| {
+                let trait_item = trait_kind.lang_item();
+                let Some(trait_id) = self.lang_items.get(trait_item) else {
+                    self.tcx
+                        .dcx()
+                        .emit_err(diagnostics::MissingLangItem { name: trait_item.name() });
+                    return None;
+                };
+                let trait_method = trait_kind
+                    .method_name()
+                    .map(|method| self.derive_trait_method(trait_id, method));
+
+                Some((trait_id, trait_method))
+            })
+            .collect::<Box<_>>();
+
+        let pending = std::mem::take(&mut self.pending_derive_impls);
+        let mut ord_methods = LocalDefIdMap::default();
+        for derive in &pending {
+            if derive.trait_kind == FakeDeriveTrait::Ord
+                && let Some(method) = derive.method
+            {
+                ord_methods.insert(derive.target.adt, method.def_id().to_def_id());
+            }
+        }
+
+        self.fake_derive_impls = pending
+            .into_iter()
+            .filter_map(|PendingDeriveImpl { impl_feed, method, target, trait_kind, is_const }| {
+                let (trait_id, trait_method) = trait_data[trait_kind as usize]?;
+                let ord_cmp = if trait_kind == FakeDeriveTrait::PartialOrd && target.use_ord {
+                    ord_methods.get(&target.adt).copied()
+                } else {
+                    None
+                };
+                let method = method.zip(trait_method).map(|(feed, trait_method_id)| {
+                    feed.fake_derive(Some(FakeDerive::Method(FakeDeriveMethod {
+                        impl_id: impl_feed.def_id(),
+                        trait_method_id,
+                        ord_cmp,
+                        trait_kind,
+                    })));
+                    feed.def_id().to_def_id()
+                });
+                self.trait_impls.entry(trait_id).or_default().push(impl_feed.def_id());
+                impl_feed.fake_derive(Some(FakeDerive::Impl(FakeDeriveImpl {
+                    adt: target.adt,
+                    trait_kind,
+                    trait_id,
+                    method,
+                    is_const,
+                    default_variant: target.default_variant,
+                    trivial_clone: trait_kind == FakeDeriveTrait::Clone && target.trivial_clone,
+                })));
+
+                Some(impl_feed.def_id())
+            })
+            .collect();
+    }
 }
 
 fn with_owner<'ra, 'tcx, R: AsMut<Resolver<'ra, 'tcx>>, T>(
@@ -2895,6 +3047,8 @@ impl Finalize {
 }
 
 pub fn provide(providers: &mut Providers) {
+    providers.fake_derive = |_, _| None;
+    providers.local_fake_derive_impls = |tcx, ()| &tcx.resolutions(()).fake_derive_impls;
     providers.registered_attr_tools = macros::registered_attr_tools;
     providers.registered_lint_tools = macros::registered_lint_tools;
 }

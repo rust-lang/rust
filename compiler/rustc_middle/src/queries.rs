@@ -1461,6 +1461,16 @@ rustc_queries! {
         cache_on_disk
     }
 
+    query local_fake_derive_impls(_: ()) -> &'tcx [LocalDefId] {
+        desc { "finding local builtin derive impls" }
+    }
+
+    query fake_derive(def_id: DefId) -> Option<&'tcx crate::middle::resolve::FakeDerive> {
+        arena_cache
+        desc { "looking up builtin derive data for `{}`", tcx.def_path_str(def_id) }
+        feedable
+    }
+
     query def_kind(def_id: DefId) -> DefKind {
         desc { "looking up definition kind of `{}`", tcx.def_path_str(def_id) }
         separate_provide_extern

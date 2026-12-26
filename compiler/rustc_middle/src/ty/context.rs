@@ -62,7 +62,7 @@ use crate::ich::StableHashState;
 use crate::infer::canonical::{CanonicalParamEnvCache, CanonicalVarKind};
 use crate::lint::emit_lint_base;
 use crate::middle::codegen_fn_attrs::{CodegenFnAttrs, TargetFeature};
-use crate::middle::resolve::{ModChild, ResolverAstLowering};
+use crate::middle::resolve::{FakeDeriveImpl, ModChild, ResolverAstLowering};
 use crate::middle::resolve_bound_vars;
 use crate::mir::interpret::{self, Allocation, ConstAllocation};
 use crate::mir::{Body, Local, Place, PlaceElem, ProjectionKind, Promoted};
@@ -1292,6 +1292,7 @@ impl<'tcx> TyCtxt<'tcx> {
         let def_id = def_id.into();
         match self.def_kind(def_id) {
             DefKind::SyntheticCoroutineBody => true,
+            DefKind::AssocFn => self.fake_derive_method(def_id).is_some(),
             DefKind::Const | DefKind::AssocConst => self.const_of_item(def_id).is_some(),
             _ => false,
         }
@@ -1851,6 +1852,15 @@ impl<'tcx> TyCtxt<'tcx> {
     #[inline]
     pub fn local_visibility(self, def_id: LocalDefId) -> Visibility {
         self.visibility(def_id).expect_local()
+    }
+
+    #[inline]
+    pub fn local_fake_derive_impls_data(
+        self,
+    ) -> impl Iterator<Item = (LocalDefId, &'tcx FakeDeriveImpl)> {
+        self.local_fake_derive_impls(())
+            .iter()
+            .map(move |&id| (id, self.fake_derive_impl(id).unwrap()))
     }
 
     /// Returns the origin of the opaque type `def_id`.

@@ -8,6 +8,7 @@ use rustc_arena::DroplessArena;
 use rustc_hir as hir;
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, LocalDefId};
+use rustc_middle::middle::resolve::FakeDeriveTrait;
 use rustc_middle::ty::{
     self, CrateVariancesMap, GenericArgs, Ty, TyCtxt, TypeSuperVisitable, TypeVisitable,
     Unnormalized,
@@ -36,8 +37,30 @@ pub(super) fn crate_variances(tcx: TyCtxt<'_>, (): ()) -> CrateVariancesMap<'_> 
 
 pub(super) fn variances_of(tcx: TyCtxt<'_>, item_def_id: LocalDefId) -> &[ty::Variance] {
     // Skip items with no generics - there's nothing to infer in them.
-    if tcx.generics_of(item_def_id).is_empty() {
+    let generics = tcx.generics_of(item_def_id);
+    if generics.is_empty() {
         return &[];
+    }
+
+    if let Some(method) = tcx.fake_derive_method(item_def_id) {
+        use FakeDeriveTrait::*;
+
+        // clone takes and returns Self. The hasher in hash(&self, &mut H) is also invariant.
+        let variances =
+            tcx.arena.alloc_from_iter(std::iter::repeat_n(ty::Invariant, generics.count()));
+        let self_variance = match method.trait_kind {
+            Clone => return variances,
+            Default => ty::Covariant,
+            Debug | Hash | Ord | PartialOrd | PartialEq => ty::Contravariant,
+            Copy | TrivialClone | Eq | StructuralPartialEq => unreachable!(),
+        };
+        let adt = method.impl_data(tcx).adt;
+        for (slot, &v) in
+            variances[..generics.parent_count].iter_mut().zip_eq(tcx.variances_of(adt))
+        {
+            *slot = self_variance.xform(v);
+        }
+        return variances;
     }
 
     let kind = tcx.def_kind(item_def_id);

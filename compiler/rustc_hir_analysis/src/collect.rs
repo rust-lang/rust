@@ -57,6 +57,7 @@ use crate::hir_ty_lowering::{HirTyLowerer, InherentAssocCandidate, RegionInferRe
 
 mod clauses_of;
 pub(crate) mod dump;
+pub(crate) mod fake_derives;
 mod generics_of;
 mod item_bounds;
 mod resolve_bound_vars;
@@ -1184,6 +1185,10 @@ fn fn_sig(tcx: TyCtxt<'_>, def_id: LocalDefId) -> ty::EarlyBinder<'_, ty::PolyFn
     use rustc_hir::Node::*;
     use rustc_hir::*;
 
+    if let Some(method) = tcx.fake_derive_method(def_id) {
+        return fake_derives::method_sig(tcx, def_id, method);
+    }
+
     let hir_id = tcx.local_def_id_to_hir_id(def_id);
 
     let icx = ItemCtxt::new(tcx, def_id);
@@ -1579,6 +1584,12 @@ fn impl_is_fully_generic_for_reflection(tcx: TyCtxt<'_>, def_id: LocalDefId) -> 
 }
 
 fn impl_trait_header(tcx: TyCtxt<'_>, def_id: LocalDefId) -> ty::ImplTraitHeader<'_> {
+    if let Some(data) = tcx.fake_derive_impl(def_id) {
+        let header = fake_derives::impl_trait_header(tcx, data);
+        check_impl_constness(tcx, header.constness, data.trait_id, tcx.def_span(def_id));
+        return header;
+    }
+
     let icx = ItemCtxt::new(tcx, def_id);
     let item = tcx.hir_expect_item(def_id);
     let impl_ = item.expect_impl();
@@ -1587,7 +1598,9 @@ fn impl_trait_header(tcx: TyCtxt<'_>, def_id: LocalDefId) -> ty::ImplTraitHeader
         .unwrap_or_else(|| panic!("expected impl trait, found inherent impl on {def_id:?}"));
     let selfty = tcx.type_of(def_id).instantiate_identity().skip_norm_wip();
 
-    check_impl_constness(tcx, impl_.constness, &of_trait.trait_ref);
+    if let Some(trait_id) = of_trait.trait_ref.trait_def_id() {
+        check_impl_constness(tcx, impl_.constness, trait_id, of_trait.trait_ref.path.span);
+    }
 
     let trait_ref = icx.lowerer().lower_impl_trait_ref(&of_trait.trait_ref, selfty);
 
@@ -1602,13 +1615,13 @@ fn impl_trait_header(tcx: TyCtxt<'_>, def_id: LocalDefId) -> ty::ImplTraitHeader
 fn check_impl_constness(
     tcx: TyCtxt<'_>,
     constness: hir::Constness,
-    hir_trait_ref: &hir::TraitRef<'_>,
+    trait_def_id: DefId,
+    trait_ref_span: Span,
 ) {
     if let hir::Constness::NotConst = constness {
         return;
     }
 
-    let Some(trait_def_id) = hir_trait_ref.trait_def_id() else { return };
     if tcx.is_const_trait(trait_def_id) {
         return;
     }
@@ -1632,7 +1645,7 @@ fn check_impl_constness(
         (None, _) | (_, false) => (None, ""),
     };
     tcx.dcx().emit_err(diagnostics::ConstImplForNonConstTrait {
-        trait_ref_span: hir_trait_ref.path.span,
+        trait_ref_span,
         trait_name,
         suggestion,
         suggestion_pre,

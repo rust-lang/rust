@@ -20,6 +20,9 @@ pub(crate) fn provide(providers: &mut Providers) {
 }
 
 fn associated_item_def_ids(tcx: TyCtxt<'_>, def_id: LocalDefId) -> &[DefId] {
+    if let Some(data) = tcx.fake_derive_impl(def_id) {
+        return data.method.as_slice();
+    }
     let item = tcx.hir_expect_item(def_id);
     match item.kind {
         hir::ItemKind::Trait { items: trait_item_refs, .. } => {
@@ -67,6 +70,13 @@ fn impl_item_implementor_ids(tcx: TyCtxt<'_>, impl_id: DefId) -> DefIdMap<DefId>
 }
 
 fn associated_item(tcx: TyCtxt<'_>, def_id: LocalDefId) -> ty::AssocItem {
+    if let Some(method) = tcx.fake_derive_method(def_id) {
+        return ty::AssocItem {
+            kind: method.assoc_kind(),
+            def_id: def_id.to_def_id(),
+            container: ty::AssocContainer::TraitImpl(Ok(method.trait_method_id)),
+        };
+    }
     let assoc_item = match tcx.hir_node_by_def_id(def_id) {
         hir::Node::TraitItem(ti) => associated_item_from_trait_item(tcx, ti),
         hir::Node::ImplItem(ii) => associated_item_from_impl_item(tcx, ii),
@@ -160,6 +170,9 @@ fn associated_types_for_impl_traits_in_trait_or_impl<'tcx>(
     tcx: TyCtxt<'tcx>,
     def_id: LocalDefId,
 ) -> DefIdMap<Vec<DefId>> {
+    if tcx.fake_derive(def_id).is_some() {
+        return Default::default();
+    }
     let item = tcx.hir_expect_item(def_id);
     let disambiguator = &mut PerParentDisambiguatorState::new(def_id);
     match item.kind {

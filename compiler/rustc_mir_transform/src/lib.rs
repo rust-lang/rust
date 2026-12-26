@@ -342,6 +342,11 @@ fn mir_keys(tcx: TyCtxt<'_>, (): ()) -> FxIndexSet<LocalDefId> {
         !matches!(def_kind, DefKind::GlobalAsm) && !tcx.is_intrinsic_that_must_be_overridden(def_id)
     });
 
+    set.extend(
+        tcx.local_fake_derive_impls_data()
+            .filter_map(|(_, data)| data.method.map(|id| id.expect_local())),
+    );
+
     // Coroutine-closures (e.g. async closures) have an additional by-move MIR
     // body that isn't in the HIR.
     for body_owner in tcx.hir_body_owners() {
@@ -425,6 +430,10 @@ fn mir_const_qualif(tcx: TyCtxt<'_>, def: LocalDefId) -> ConstQualifs {
 
 /// Implementation of the `mir_built` query.
 fn mir_built(tcx: TyCtxt<'_>, def: LocalDefId) -> &Steal<Body<'_>> {
+    if let Some(method) = tcx.fake_derive_method(def) {
+        return tcx.alloc_steal_mir(shim::derive::build(tcx, def.to_def_id(), method));
+    }
+
     if tcx.is_intrinsic_that_must_be_overridden(def) {
         span_bug!(
             tcx.def_span(def),
@@ -470,6 +479,10 @@ fn mir_promoted(
     tcx: TyCtxt<'_>,
     def: LocalDefId,
 ) -> (&Steal<Body<'_>>, &Steal<IndexVec<Promoted, Body<'_>>>) {
+    if tcx.fake_derive_method(def).is_some() {
+        return (tcx.mir_built(def), tcx.alloc_steal_promoted(IndexVec::new()));
+    }
+
     debug_assert!(!tcx.is_trivial_const(def), "Tried to get mir_promoted of a trivial const");
     debug_assert!(!tcx.is_constructor(def.to_def_id()));
 
@@ -604,6 +617,20 @@ fn mir_drops_elaborated_and_const_checked(tcx: TyCtxt<'_>, def: LocalDefId) -> &
 
     let (body, _) = tcx.mir_promoted(def);
     let mut body = body.steal();
+
+    if tcx.fake_derive_method(def).is_some() {
+        pm::run_passes(
+            tcx,
+            &mut body,
+            &[
+                &impossible_clauses::ImpossibleClauses,
+                &abort_unwinding_calls::AbortUnwindingCalls,
+                &simplify::SimplifyCfg::PreOptimizations,
+            ],
+            Some(MirPhase::Runtime(RuntimePhase::PostCleanup)),
+        );
+        return tcx.alloc_steal_mir(body);
+    }
 
     if let Some(error_reported) = tainted_by_errors {
         body.tainted_by_errors = Some(error_reported);
