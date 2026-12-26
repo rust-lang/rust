@@ -3,7 +3,8 @@ error[E0599]: no method named `foo` found for struct `A` in the current scope
    |
 LL | struct A;
    | -------- method `foo` not found for this struct
-...
+LL |
+LL | impl A {
 LL |     fn foo(self: Box<Self>) {}
    |        --- the method is available for `Box<A>` here
 ...

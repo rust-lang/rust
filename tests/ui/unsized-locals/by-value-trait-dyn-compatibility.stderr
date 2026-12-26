@@ -1,11 +1,17 @@
 error: the `foo` method cannot be invoked on a trait object
   --> $DIR/by-value-trait-dyn-compatibility.rs:17:7
    |
-LL |         Self: Sized;
-   |               ----- this has a `Sized` requirement
-...
 LL |     x.foo();
    |       ^^^
+   |
+note: this has a `Sized` requirement
+  --> $DIR/by-value-trait-dyn-compatibility.rs:4:15
+   |
+LL | pub trait Foo {
+LL |     fn foo(self) -> String
+LL |     where
+LL |         Self: Sized;
+   |               ^^^^^
 
 error[E0277]: the size for values of type `dyn Foo` cannot be known at compilation time
   --> $DIR/by-value-trait-dyn-compatibility.rs:16:9

@@ -90,10 +90,13 @@ error[E0624]: method `pub_crate` is private
 LL |     r.pub_crate();
    |       ^^^^^^^^^ private method
    |
-  ::: $DIR/auxiliary/pub-and-stability.rs:114:9
+note: private method defined here
+  --> $DIR/auxiliary/pub-and-stability.rs:114:23
    |
+LL |     impl Record {
+...
 LL |         pub(crate) fn pub_crate(&self) -> i32 { self.d_priv }
-   |         ------------------------------------- private method defined here
+   |                       ^^^^^^^^^
 
 error[E0624]: method `pub_mod` is private
   --> $DIR/stability-privacy-interaction.rs:62:7
@@ -101,10 +104,13 @@ error[E0624]: method `pub_mod` is private
 LL |     r.pub_mod();
    |       ^^^^^^^ private method
    |
-  ::: $DIR/auxiliary/pub-and-stability.rs:116:9
+note: private method defined here
+  --> $DIR/auxiliary/pub-and-stability.rs:116:29
    |
+LL |     impl Record {
+...
 LL |         pub(in crate::m) fn pub_mod(&self) -> i32 { self.d_priv }
-   |         ----------------------------------------- private method defined here
+   |                             ^^^^^^^
 
 error[E0624]: method `private` is private
   --> $DIR/stability-privacy-interaction.rs:63:7
@@ -112,10 +118,13 @@ error[E0624]: method `private` is private
 LL |     r.private();
    |       ^^^^^^^ private method
    |
-  ::: $DIR/auxiliary/pub-and-stability.rs:118:9
+note: private method defined here
+  --> $DIR/auxiliary/pub-and-stability.rs:118:12
    |
+LL |     impl Record {
+...
 LL |         fn private(&self) -> i32 { self.d_priv }
-   |         ------------------------ private method defined here
+   |            ^^^^^^^
 
 error[E0658]: use of unstable library feature `unstable_undeclared`
   --> $DIR/stability-privacy-interaction.rs:69:7
@@ -143,10 +152,13 @@ error[E0624]: method `pub_crate` is private
 LL |     t.pub_crate();
    |       ^^^^^^^^^ private method
    |
-  ::: $DIR/auxiliary/pub-and-stability.rs:129:9
+note: private method defined here
+  --> $DIR/auxiliary/pub-and-stability.rs:129:23
    |
+LL |     impl Tuple {
+...
 LL |         pub(crate) fn pub_crate(&self) -> i32 { self.0 }
-   |         ------------------------------------- private method defined here
+   |                       ^^^^^^^^^
 
 error[E0624]: method `pub_mod` is private
   --> $DIR/stability-privacy-interaction.rs:76:7
@@ -154,10 +166,13 @@ error[E0624]: method `pub_mod` is private
 LL |     t.pub_mod();
    |       ^^^^^^^ private method
    |
-  ::: $DIR/auxiliary/pub-and-stability.rs:130:9
+note: private method defined here
+  --> $DIR/auxiliary/pub-and-stability.rs:130:29
    |
+LL |     impl Tuple {
+...
 LL |         pub(in crate::m) fn pub_mod(&self) -> i32 { self.0 }
-   |         ----------------------------------------- private method defined here
+   |                             ^^^^^^^
 
 error[E0624]: method `private` is private
   --> $DIR/stability-privacy-interaction.rs:77:7
@@ -165,10 +180,13 @@ error[E0624]: method `private` is private
 LL |     t.private();
    |       ^^^^^^^ private method
    |
-  ::: $DIR/auxiliary/pub-and-stability.rs:131:9
+note: private method defined here
+  --> $DIR/auxiliary/pub-and-stability.rs:131:12
    |
+LL |     impl Tuple {
+...
 LL |         fn private(&self) -> i32 { self.0 }
-   |         ------------------------ private method defined here
+   |            ^^^^^^^
 
 error: aborting due to 19 previous errors
 

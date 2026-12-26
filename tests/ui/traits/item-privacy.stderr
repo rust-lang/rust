@@ -51,11 +51,15 @@ LL +     S.c();
 error[E0624]: method `a` is private
   --> $DIR/item-privacy.rs:73:7
    |
-LL |         fn a(&self) { }
-   |         ----------- private method defined here
-...
 LL |     c.a();
    |       ^ private method
+   |
+note: private method defined here
+  --> $DIR/item-privacy.rs:8:12
+   |
+LL |     trait A {
+LL |         fn a(&self) { }
+   |            ^
 
 error[E0599]: no associated function or constant named `a` found for struct `S` in the current scope
   --> $DIR/item-privacy.rs:79:8
@@ -73,11 +77,11 @@ help: trait `crate::method::A` which provides `a` is implemented but not reachab
 LL |     trait A {
    |     ^^^^^^^
 help: there is an associated constant `B` with a similar name
-  --> $DIR/item-privacy.rs:30:9
+  --> $DIR/item-privacy.rs:30:15
    |
 LL |     pub trait B {
 LL |         const B: u8 = 0;
-   |         ^^^^^^^^^^^
+   |               ^
 
 error[E0599]: no associated function or constant named `b` found for struct `S` in the current scope
   --> $DIR/item-privacy.rs:81:8
@@ -90,11 +94,11 @@ LL |     S::b(&S);
    |
    = help: items from traits can only be used if the trait is in scope
 help: there is an associated constant `B` with a similar name
-  --> $DIR/item-privacy.rs:30:9
+  --> $DIR/item-privacy.rs:30:15
    |
 LL |     pub trait B {
 LL |         const B: u8 = 0;
-   |         ^^^^^^^^^^^
+   |               ^
 help: trait `B` which provides `b` is implemented but not in scope; perhaps you want to import it
    |
 LL + use crate::method::B;
@@ -103,11 +107,15 @@ LL + use crate::method::B;
 error[E0624]: method `a` is private
   --> $DIR/item-privacy.rs:85:14
    |
-LL |         fn a(&self) { }
-   |         ----------- private method defined here
-...
 LL |     <dyn C>::a(&S);
    |              ^ private method
+   |
+note: private method defined here
+  --> $DIR/item-privacy.rs:8:12
+   |
+LL |     trait A {
+LL |         fn a(&self) { }
+   |            ^
 
 error[E0599]: no associated function or constant named `A` found for struct `S` in the current scope
   --> $DIR/item-privacy.rs:98:8
@@ -141,11 +149,11 @@ LL |     S::B;
    |
    = help: items from traits can only be used if the trait is in scope
 help: there is a method `b` with a similar name
-  --> $DIR/item-privacy.rs:12:9
+  --> $DIR/item-privacy.rs:12:12
    |
 LL |     pub trait B {
 LL |         fn b(&self) { }
-   |         ^^^^^^^^^^^
+   |            ^
 help: trait `B` which provides `B` is implemented but not in scope; perhaps you want to import it
    |
 LL + use crate::assoc_const::B;
