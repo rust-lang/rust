@@ -114,8 +114,8 @@ pub type FxHashMap<K, V> = HashMap<K, V>; // re-export for use in src/librustdoc
 // will instead cause conflicts. See #94591 for more. (This paragraph and the "Latest feature" line
 // are deliberately not in a doc comment, because they need not be in public docs.)
 //
-// Latest feature: Make `Stability` work with non-self-describing formats
-pub const FORMAT_VERSION: u32 = 61;
+// Latest feature: Structured `Attribute::PreludeImport` representation.
+pub const FORMAT_VERSION: u32 = 62;
 
 /// The root of the emitted JSON blob.
 ///
@@ -424,6 +424,9 @@ pub enum Attribute {
 
     /// #[target_feature(enable = "feature1", enable = "feature2")]
     TargetFeature { enable: Vec<String> },
+
+    /// `#[prelude_import]`
+    PreludeImport,
 
     /// Something else.
     ///
