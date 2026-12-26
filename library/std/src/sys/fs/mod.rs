@@ -40,6 +40,10 @@ cfg_select! {
         mod uefi;
         use uefi as imp;
     }
+    target_os = "ps3" => {
+        mod ps3;
+        use ps3 as imp;
+    }
     target_os = "vexos" => {
         mod vexos;
         use vexos as imp;

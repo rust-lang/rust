@@ -3,6 +3,7 @@ cfg_select! {
         target_family = "unix",
         target_os = "windows",
         target_os = "hermit",
+        target_os = "ps3",
         all(target_os = "wasi", any(target_env = "p2", target_env = "p3")),
         target_os = "web",
         target_os = "solid_asp3",

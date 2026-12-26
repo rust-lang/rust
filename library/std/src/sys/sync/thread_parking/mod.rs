@@ -31,6 +31,10 @@ cfg_select! {
         mod darwin;
         pub use darwin::Parker;
     }
+    target_os = "ps3" => {
+        mod ps3;
+        pub use ps3::Parker;
+    }
     target_os = "xous" => {
         mod xous;
         pub use xous::Parker;
