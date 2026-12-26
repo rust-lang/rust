@@ -13,7 +13,7 @@ pub fn params<'a, T, const N: usize>() -> impl Sized + use<'a, T, N> {}
 //@ has foo/fn.none.html '//section[@id="main-content"]//pre' "-> impl Sized + use<>"
 pub fn none() -> impl Sized + use<> {}
 
-//@ has foo/fn.first.html '//section[@id="main-content"]//pre' "-> impl use<> + Sized"
+//@ has foo/fn.first.html '//section[@id="main-content"]//pre' "-> impl Sized + use<>"
 pub fn first() -> impl use<> + Sized {}
 
 //@ has foo/fn.cross_crate_empty.html '//section[@id="main-content"]//pre' "-> impl Sized + use<>"

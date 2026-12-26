@@ -49,7 +49,7 @@ pub trait TraitWhere {
     fn merge<T>(self, a: T)
     where
         Self: Sized,
-        T: Sized,
+        T: Sized, // (redundant as it coincides with the default; dropped from the generated docs)
     { todo!() }
 }
 

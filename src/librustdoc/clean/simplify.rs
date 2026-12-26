@@ -11,16 +11,13 @@
 //! This module attempts to reconstruct the original where and/or parameter
 //! bounds by special casing scenarios such as these. Fun!
 
-use rustc_attr_ir::lang_items::LangItem;
 use rustc_data_structures::fx::FxIndexMap;
 use rustc_data_structures::thin_vec::ThinVec;
-use rustc_hir as hir;
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{TyCtxt, Unnormalized};
 
 use crate::clean;
 use crate::clean::{GenericArgs as PP, WherePredicate as WP};
-use crate::core::DocContext;
 
 pub(crate) fn where_clauses(tcx: TyCtxt<'_>, clauses: ThinVec<WP>) -> ThinVec<WP> {
     // First, partition the where clause into its separate components.
@@ -120,75 +117,6 @@ fn trait_is_same_or_supertrait(tcx: TyCtxt<'_>, child: DefId, trait_: DefId) -> 
         .map(Unnormalized::skip_norm_wip)
         .filter_map(|(clause, _)| Some(clause.as_trait_clause()?.def_id()))
         .any(|did| trait_is_same_or_supertrait(tcx, did, trait_))
-}
-
-/// Reconstruct all sizedness bounds on non-`Self` type parameters as they appear in the surface
-/// language given generics that were cleaned from the middle::ty IR.
-///
-/// For example, assuming `T` is a type parameter of the owner of `generics`,
-/// `T: Sized` gets dropped and `T: MetaSized` gets rewritten to `T: ?Sized`.
-pub(crate) fn sizedness_bounds(cx: &mut DocContext<'_>, generics: &mut clean::Generics) {
-    #[derive(PartialEq, Eq, PartialOrd, Ord)]
-    enum Sizedness {
-        PointeeSized,
-        MetaSized,
-        Sized,
-    }
-
-    let mut type_params: FxIndexMap<_, _> = generics
-        .params
-        .iter()
-        .filter(|param| matches!(param.kind, clean::GenericParamDefKind::Type { .. }))
-        .map(|param| (param.name, Sizedness::PointeeSized))
-        .collect();
-
-    generics.where_predicates.retain(|pred| {
-        let WP::BoundPredicate { ty: clean::Generic(param), bounds, .. } = pred else {
-            return true;
-        };
-
-        // We require the caller to pass generics that were cleaned from the middle::ty IR.
-        // We know that that cleaning process never generates more than one bound per predicate.
-        let [bound] = &*bounds else { unreachable!() };
-
-        let clean::GenericBound::TraitBound(trait_ref, hir::TraitBoundModifiers::NONE) = bound
-        else {
-            return true;
-        };
-
-        // This transformation is only valid on type parameters defined on the closest item.
-        // If the parameter was defined by the parent item we know that the sizedness bound
-        // *has* to be user-written in which case we have to preserve it as is.
-        let Some(param_sizedness) = type_params.get_mut(param) else { return true };
-
-        let sizedness = match cx.tcx.as_lang_item(trait_ref.trait_.def_id()) {
-            Some(LangItem::Sized) => Sizedness::Sized,
-            Some(LangItem::MetaSized) => Sizedness::MetaSized,
-            _ => return true,
-        };
-
-        if sizedness > *param_sizedness {
-            *param_sizedness = sizedness;
-        }
-
-        false
-    });
-
-    for (param, sizedness) in type_params {
-        generics.where_predicates.push(WP::BoundPredicate {
-            ty: clean::Type::Generic(param),
-            bounds: vec![match sizedness {
-                // FIXME(sized-hierarchy, #157247): Actually render `MetaSized` as `MetaSized` and
-                // `PointeeSized` as `PointeeSized` instead of `?Sized` if the crate enables
-                // `sized_hierarchy` and doesn't set `#![doc(dont_leak…)]`.
-                Sizedness::MetaSized | Sizedness::PointeeSized => {
-                    clean::GenericBound::maybe_sized(cx)
-                }
-                Sizedness::Sized => continue,
-            }],
-            bound_params: Vec::new(),
-        });
-    }
 }
 
 /// Move bounds that are (likely) directly attached to generic parameters from the where-clause to
