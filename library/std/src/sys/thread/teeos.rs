@@ -86,6 +86,10 @@ impl Thread {
         }
     }
 
+    pub fn is_finished(&self) -> Option<bool> {
+        None
+    }
+
     /// must join, because no pthread_detach supported
     pub fn join(self) {
         let id = self.into_id();

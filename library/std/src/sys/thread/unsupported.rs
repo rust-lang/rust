@@ -20,6 +20,10 @@ impl Thread {
         Err(io::Error::UNSUPPORTED_PLATFORM)
     }
 
+    pub fn is_finished(&self) -> Option<bool> {
+        None
+    }
+
     pub fn join(self) {
         self.0
     }
