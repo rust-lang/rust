@@ -5,7 +5,7 @@
 
 use std::ops::Coroutine;
 
-pub type CoroOnce<Y, R> = impl Coroutine<Yield = Y, Return = R>;
+pub type CoroOnce<Y, R> = impl for<'a> Coroutine<'a, Yield = Y, Return = R>;
 
 #[define_opaque(CoroOnce)]
 pub const fn const_coroutine<Y, R>(yielding: Y, returning: R) -> CoroOnce<Y, R> {

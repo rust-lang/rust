@@ -2,7 +2,7 @@
 
 use std::ops::Coroutine;
 
-fn foo() -> impl Coroutine<Return = i32> {
+fn foo() -> impl for<'a> Coroutine<'a, Return = i32> {
     //~^ ERROR type mismatch
     #[coroutine]
     || {

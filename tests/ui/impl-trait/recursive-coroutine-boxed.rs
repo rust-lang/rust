@@ -6,7 +6,7 @@
 
 use std::ops::{Coroutine, CoroutineState};
 
-fn foo() -> impl Coroutine<Yield = (), Return = ()> {
+fn foo() -> impl for<'a> Coroutine<'a, Yield = (), Return = ()> {
     #[coroutine] || {
         let mut gen = Box::pin(foo());
         let mut r = gen.as_mut().resume(());

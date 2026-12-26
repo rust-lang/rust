@@ -999,6 +999,7 @@ where
             panic!("unexpected associated item `{:?}` for `{self_ty:?}`", def_id)
         };
 
+        let region = goal.predicate.alias.args.region_at(1); // 'a in Coroutine<'a, R>
         Self::probe_and_consider_implied_clause(
             ecx,
             CandidateSource::BuiltinImpl(BuiltinImplSource::Misc),
@@ -1007,7 +1008,11 @@ where
                 projection_term: ty::AliasTerm::new(
                     ecx.cx(),
                     goal.predicate.alias.kind,
-                    [self_ty, coroutine.resume_ty()],
+                    [
+                        self_ty.into(),
+                        Into::<I::GenericArg>::into(region),
+                        coroutine.resume_ty().into(),
+                    ],
                 ),
                 term,
             }

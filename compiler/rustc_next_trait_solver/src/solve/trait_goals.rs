@@ -668,12 +668,17 @@ where
         }
 
         let coroutine = args.as_coroutine();
+        let region = goal.predicate.trait_ref.args.region_at(1); // 'a in Coroutine<'a, R>
         Self::probe_and_consider_implied_clause(
             ecx,
             CandidateSource::BuiltinImpl(BuiltinImplSource::Misc),
             goal,
-            ty::TraitRef::new(cx, goal.predicate.def_id(), [self_ty, coroutine.resume_ty()])
-                .upcast(cx),
+            ty::TraitRef::new(
+                cx,
+                goal.predicate.def_id(),
+                [self_ty.into(), Into::<I::GenericArg>::into(region), coroutine.resume_ty().into()],
+            )
+            .upcast(cx),
             // Technically, we need to check that the coroutine types are Sized,
             // but that's already proven by the coroutine being WF.
             [],

@@ -310,15 +310,15 @@ where
 }
 
 #[unstable(feature = "coroutine_trait", issue = "43122")] // also #98407
-impl<R, G> Coroutine<R> for SyncView<G>
+impl<'a, R, G> Coroutine<'a, R> for SyncView<G>
 where
-    G: Coroutine<R> + ?Sized,
+    G: Coroutine<'a, R> + ?Sized,
 {
     type Yield = G::Yield;
     type Return = G::Return;
 
     #[inline]
-    fn resume(self: Pin<&mut Self>, arg: R) -> CoroutineState<Self::Yield, Self::Return> {
+    fn resume(self: Pin<&'a mut Self>, arg: R) -> CoroutineState<Self::Yield, Self::Return> {
         G::resume(self.as_pin_mut(), arg)
     }
 }

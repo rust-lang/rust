@@ -5,7 +5,7 @@
 #![feature(coroutines,coroutine_trait)]
 use std::ops::Coroutine;
 
-fn with<F>(f: F) -> impl Coroutine<Yield=(), Return=()>
+fn with<'a, F>(f: F) -> impl Coroutine<'a, Yield=(), Return=()>
 where F: Fn() -> ()
 {
     #[coroutine] move || {

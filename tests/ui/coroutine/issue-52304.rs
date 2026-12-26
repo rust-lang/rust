@@ -6,7 +6,7 @@
 
 use std::ops::Coroutine;
 
-pub fn example() -> impl Coroutine {
+pub fn example() -> impl for<'a> Coroutine<'a> {
     #[coroutine]
     || yield &1
 }

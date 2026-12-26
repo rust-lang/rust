@@ -70,7 +70,7 @@ pub enum CoroutineState<Y, R> {
 #[unstable(feature = "coroutine_trait", issue = "43122")]
 #[fundamental]
 #[must_use = "coroutines are lazy and do nothing unless resumed"]
-pub trait Coroutine<R = ()> {
+pub trait Coroutine<'a, R = ()> {
     /// The type of value this coroutine yields.
     ///
     /// This associated type corresponds to the `yield` expression and the
@@ -78,7 +78,7 @@ pub trait Coroutine<R = ()> {
     /// For example an iterator-as-a-coroutine would likely have this type as
     /// `T`, the type being iterated over.
     #[lang = "coroutine_yield"]
-    type Yield;
+    type Yield: 'a;
 
     /// The type of value this coroutine returns.
     ///
@@ -87,7 +87,7 @@ pub trait Coroutine<R = ()> {
     /// literal. For example futures would use this as `Result<T, E>` as it
     /// represents a completed future.
     #[lang = "coroutine_return"]
-    type Return;
+    type Return: 'a;
 
     /// Resumes the execution of this coroutine.
     ///
@@ -116,25 +116,25 @@ pub trait Coroutine<R = ()> {
     /// guaranteed to panic on resuming after `Complete`, this is not guaranteed
     /// for all implementations of the `Coroutine` trait.
     #[lang = "coroutine_resume"]
-    fn resume(self: Pin<&mut Self>, arg: R) -> CoroutineState<Self::Yield, Self::Return>;
+    fn resume(self: Pin<&'a mut Self>, arg: R) -> CoroutineState<Self::Yield, Self::Return>;
 }
 
 #[unstable(feature = "coroutine_trait", issue = "43122")]
-impl<G: ?Sized + Coroutine<R>, R> Coroutine<R> for Pin<&mut G> {
+impl<'a, 'b: 'a, G: ?Sized + Coroutine<'a, R>, R> Coroutine<'a, R> for Pin<&'b mut G> {
     type Yield = G::Yield;
     type Return = G::Return;
 
-    fn resume(mut self: Pin<&mut Self>, arg: R) -> CoroutineState<Self::Yield, Self::Return> {
-        G::resume((*self).as_mut(), arg)
+    fn resume(self: Pin<&'a mut Self>, arg: R) -> CoroutineState<Self::Yield, Self::Return> {
+        G::resume(self.get_mut().as_mut(), arg)
     }
 }
 
 #[unstable(feature = "coroutine_trait", issue = "43122")]
-impl<G: ?Sized + Coroutine<R> + Unpin, R> Coroutine<R> for &mut G {
+impl<'a, 'b: 'a, G: ?Sized + Coroutine<'a, R> + Unpin, R> Coroutine<'a, R> for &'b mut G {
     type Yield = G::Yield;
     type Return = G::Return;
 
-    fn resume(mut self: Pin<&mut Self>, arg: R) -> CoroutineState<Self::Yield, Self::Return> {
-        G::resume(Pin::new(&mut *self), arg)
+    fn resume(self: Pin<&'a mut Self>, arg: R) -> CoroutineState<Self::Yield, Self::Return> {
+        <G as Coroutine<'a, R>>::resume(Pin::new(&mut **self.get_mut()), arg)
     }
 }

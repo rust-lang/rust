@@ -9,7 +9,7 @@
 
 use std::ops::Coroutine;
 
-fn gen() -> impl Coroutine<usize> {
+fn gen<'a>() -> impl Coroutine<'a, usize> {
     #[coroutine]
     |_: usize| {
         println!("-> {}", yield);

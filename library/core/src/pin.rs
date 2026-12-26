@@ -2057,7 +2057,7 @@ unsafe impl<P: PinSafePointer> PinSafePointer for Pin<P> {}
 ///     pin::pin,
 /// };
 ///
-/// fn coroutine_fn() -> impl Coroutine<Yield = usize, Return = ()> /* not Unpin */ {
+/// fn coroutine_fn() -> impl for<'a> Coroutine<'a, Yield = usize, Return = ()> /* not Unpin */ {
 ///  // Allow coroutine to be self-referential (not `Unpin`)
 ///  // vvvvvv        so that locals can cross yield points.
 ///     #[coroutine] static || {

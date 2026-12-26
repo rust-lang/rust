@@ -24,7 +24,9 @@ use crate::pin::Pin;
 /// ```
 #[inline]
 #[unstable(feature = "iter_from_coroutine", issue = "43122", reason = "coroutines are unstable")]
-pub fn from_coroutine<G: Coroutine<Return = ()> + Unpin>(coroutine: G) -> FromCoroutine<G> {
+pub fn from_coroutine<G: for<'a> Coroutine<'a, Return = ()> + Unpin>(
+    coroutine: G,
+) -> FromCoroutine<G> {
     FromCoroutine(coroutine)
 }
 
@@ -39,8 +41,11 @@ pub fn from_coroutine<G: Coroutine<Return = ()> + Unpin>(coroutine: G) -> FromCo
 pub struct FromCoroutine<G>(G);
 
 #[unstable(feature = "iter_from_coroutine", issue = "43122", reason = "coroutines are unstable")]
-impl<G: Coroutine<Return = ()> + Unpin> Iterator for FromCoroutine<G> {
-    type Item = G::Yield;
+impl<G, Y> Iterator for FromCoroutine<G>
+where
+    G: for<'a> Coroutine<'a, Return = (), Yield = Y> + Unpin,
+{
+    type Item = Y;
 
     fn next(&mut self) -> Option<Self::Item> {
         match Pin::new(&mut self.0).resume(()) {

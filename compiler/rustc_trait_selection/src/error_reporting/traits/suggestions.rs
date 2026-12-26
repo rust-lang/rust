@@ -2976,7 +2976,8 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
             infcx: &InferCtxt<'tcx>,
             trait_ref: ty::TraitRef<'tcx>,
         ) -> Ty<'tcx> {
-            let inputs = trait_ref.args.type_at(1);
+            // We take the last type because coroutines have a region as an arg before the input.
+            let inputs = trait_ref.args.types().last().unwrap();
             let sig = match inputs.kind() {
                 ty::Tuple(inputs) if infcx.tcx.is_callable_trait(trait_ref.def_id) => {
                     infcx.tcx.mk_fn_sig_safe_rust_abi(inputs, infcx.next_ty_var(DUMMY_SP))

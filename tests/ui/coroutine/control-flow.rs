@@ -8,8 +8,8 @@
 use std::ops::{CoroutineState, Coroutine};
 use std::pin::Pin;
 
-fn finish<T>(mut amt: usize, mut t: T) -> T::Return
-    where T: Coroutine<(), Yield = ()> + Unpin,
+fn finish<T, R>(mut amt: usize, mut t: T) -> R
+    where T: for<'a> Coroutine<'a, (), Yield = (), Return = R> + Unpin,
 {
     loop {
         match Pin::new(&mut t).resume(()) {
