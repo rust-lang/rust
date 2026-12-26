@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::str::FromStr;
 
-use rustc_abi::{Align, AlignFromBytesError, Integer, Size};
+use rustc_abi::{Align, AlignFromBytesError, CanonAbi, Endian, Integer, Size};
 
 use super::crt_objects::CrtObjects;
 use super::{
@@ -11,7 +11,7 @@ use super::{
     SmallDataThresholdSupport, SplitDebuginfo, StackProbeType, StaticCow, SymbolVisibility, Target,
     TargetKind, TargetOptions, TargetWarnings, TlsModel,
 };
-use crate::json::{Json, ToJson};
+use crate::json::Json;
 use crate::spec::{AbiMap, LlvmAbi, StdSupport};
 
 impl Target {
@@ -247,8 +247,8 @@ impl Target {
     }
 }
 
-impl ToJson for Target {
-    fn to_json(&self) -> Json {
+impl Target {
+    pub fn to_json(&self) -> Json {
         let mut d = serde_json::Map::new();
         let default = TargetOptions { .. };
         let mut target = self.clone();
@@ -260,7 +260,7 @@ impl ToJson for Target {
             };
             ($attr:ident, $json_name:expr) => {{
                 let name = $json_name;
-                d.insert(name.to_string(), target.$attr.to_json());
+                d.insert(name.to_string(), serde_json::to_value(&target.$attr).unwrap());
             }};
         }
 
@@ -270,7 +270,13 @@ impl ToJson for Target {
                 let name = $json_name;
                 #[allow(rustc::bad_opt_access)]
                 if default.$attr != target.$attr {
-                    d.insert(name.to_string(), target.$attr.to_json());
+                    d.insert(name.to_string(), serde_json::to_value(&target.$attr).unwrap());
+                }
+            }};
+            ($attr:ident, $json_name:expr, $map:expr) => {{
+                if default.$attr != target.$attr {
+                    let value = ($map)(&target.$attr);
+                    d.insert($json_name.to_string(), serde_json::to_value(value).unwrap());
                 }
             }};
             (link_args - $attr:ident, $json_name:expr) => {{
@@ -281,7 +287,7 @@ impl ToJson for Target {
                         .iter()
                         .map(|(k, v)| (k.desc().to_string(), v.clone()))
                         .collect::<BTreeMap<_, _>>();
-                    d.insert(name.to_string(), obj.to_json());
+                    d.insert(name.to_string(), serde_json::to_value(obj).unwrap());
                 }
             }};
             (env - $attr:ident) => {{
@@ -292,7 +298,7 @@ impl ToJson for Target {
                         .iter()
                         .map(|&(ref k, ref v)| format!("{k}={v}"))
                         .collect::<Vec<_>>();
-                    d.insert(name, obj.to_json());
+                    d.insert(name, serde_json::to_value(obj).unwrap());
                 }
             }};
         }
@@ -303,9 +309,9 @@ impl ToJson for Target {
         target_val!(arch);
         target_val!(data_layout);
 
-        target_option_val!(endian, "target-endian");
+        target_option_val!(endian, "target-endian", Endian::as_str);
         if default.c_int != target.c_int {
-            d.insert("target-c-int-width".into(), target.c_int.size().bits().to_json());
+            d.insert("target-c-int-width".into(), target.c_int.size().bits().into());
         }
         target_option_val!(os);
         target_option_val!(env);
@@ -383,7 +389,9 @@ impl ToJson for Target {
         target_option_val!(crt_static_default);
         target_option_val!(crt_static_respected);
         target_option_val!(stack_probes);
-        target_option_val!(min_global_align);
+        target_option_val!(min_global_align, "min-global-align", |a: &Option<Align>| {
+            a.map(|a| a.bits())
+        });
         target_option_val!(default_codegen_units);
         target_option_val!(default_codegen_backend);
         target_option_val!(trap_unreachable);
@@ -411,23 +419,30 @@ impl ToJson for Target {
         target_option_val!(debuginfo_kind);
         target_option_val!(split_debuginfo);
         target_option_val!(supported_split_debuginfo);
-        target_option_val!(supported_sanitizers);
-        target_option_val!(default_sanitizers);
+        target_option_val!(supported_sanitizers, "supported-sanitizers", sanitizers_to_json);
+        target_option_val!(default_sanitizers, "default-sanitizers", sanitizers_to_json);
         target_option_val!(c_enum_min_bits);
         target_option_val!(generate_arange_section);
         target_option_val!(supports_stack_protector);
         target_option_val!(small_data_threshold_support);
         target_option_val!(entry_name);
-        target_option_val!(entry_abi);
+        target_option_val!(entry_abi, "entry-abi", CanonAbi::to_string);
         target_option_val!(supports_fentry);
         target_option_val!(supports_xray);
 
         // Serializing `-Clink-self-contained` needs a dynamic key to support the
         // backwards-compatible variants.
-        d.insert(self.link_self_contained.json_key().into(), self.link_self_contained.to_json());
+        d.insert(
+            self.link_self_contained.json_key().into(),
+            serde_json::to_value(self.link_self_contained).unwrap(),
+        );
 
         Json::Object(d)
     }
+}
+
+fn sanitizers_to_json(set: &SanitizerSet) -> Vec<&'static str> {
+    set.into_iter().map(|v| v.as_str()).collect::<Option<Vec<_>>>().unwrap_or_default()
 }
 
 #[derive(serde_derive::Deserialize, schemars::JsonSchema)]

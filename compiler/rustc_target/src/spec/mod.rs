@@ -54,10 +54,8 @@ use rustc_data_structures::fx::FxIndexSet;
 use rustc_error_messages::{DiagArgValue, IntoDiagArg, into_diag_arg_using_display};
 use rustc_macros::{BlobDecodable, Decodable, Encodable, StableHash};
 use rustc_span::{Symbol, kw, sym};
-use serde_json::Value;
 use tracing::debug;
 
-use crate::json::{Json, ToJson};
 use crate::spec::crt_objects::CrtObjects;
 
 pub mod crt_objects;
@@ -527,9 +525,9 @@ impl schemars::JsonSchema for LinkerFlavorCli {
     }
 }
 
-impl ToJson for LinkerFlavorCli {
-    fn to_json(&self) -> Json {
-        self.desc().to_json()
+impl serde::Serialize for LinkerFlavorCli {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.desc())
     }
 }
 
@@ -591,23 +589,21 @@ impl schemars::JsonSchema for LinkSelfContainedDefault {
     }
 }
 
-impl ToJson for LinkSelfContainedDefault {
-    fn to_json(&self) -> Json {
+impl serde::Serialize for LinkSelfContainedDefault {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         match *self {
             LinkSelfContainedDefault::WithComponents(components) => {
                 // Serialize the components in a json object's `components` field, to prepare for a
                 // future where `crt-objects-fallback` is removed from the json specs and
                 // incorporated as a field here.
-                let mut map = BTreeMap::new();
-                map.insert("components", components);
-                map.to_json()
+                BTreeMap::from([("components", components)]).serialize(s)
             }
 
             // Stable backwards-compatible values
-            LinkSelfContainedDefault::True => "true".to_json(),
-            LinkSelfContainedDefault::False => "false".to_json(),
-            LinkSelfContainedDefault::InferredForMusl => "musl".to_json(),
-            LinkSelfContainedDefault::InferredForMingw => "mingw".to_json(),
+            LinkSelfContainedDefault::True => s.serialize_str("true"),
+            LinkSelfContainedDefault::False => s.serialize_str("false"),
+            LinkSelfContainedDefault::InferredForMusl => s.serialize_str("musl"),
+            LinkSelfContainedDefault::InferredForMingw => s.serialize_str("mingw"),
         }
     }
 }
@@ -736,19 +732,13 @@ impl schemars::JsonSchema for LinkSelfContainedComponents {
     }
 }
 
-impl ToJson for LinkSelfContainedComponents {
-    fn to_json(&self) -> Json {
-        let components: Vec<_> = Self::all_components()
-            .into_iter()
-            .filter(|c| self.contains(*c))
-            .map(|c| {
-                // We can unwrap because we're iterating over all the known singular components,
-                // not an actual set of flags where `as_str` can fail.
-                c.as_str().unwrap().to_owned()
-            })
-            .collect();
-
-        components.to_json()
+impl serde::Serialize for LinkSelfContainedComponents {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_seq(Self::all_components().into_iter().filter(|c| self.contains(*c)).map(|c| {
+            // We can unwrap because we're iterating over all the known singular components,
+            // not an actual set of flags where `as_str` can fail.
+            c.as_str().unwrap()
+        }))
     }
 }
 
@@ -914,13 +904,13 @@ impl schemars::JsonSchema for SmallDataThresholdSupport {
     }
 }
 
-impl ToJson for SmallDataThresholdSupport {
-    fn to_json(&self) -> Value {
+impl serde::Serialize for SmallDataThresholdSupport {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         match self {
-            Self::None => "none".to_json(),
-            Self::DefaultForArch => "default-for-arch".to_json(),
-            Self::LlvmModuleFlag(flag) => format!("llvm-module-flag={flag}").to_json(),
-            Self::LlvmArg(arg) => format!("llvm-arg={arg}").to_json(),
+            Self::None => s.serialize_str("none"),
+            Self::DefaultForArch => s.serialize_str("default-for-arch"),
+            Self::LlvmModuleFlag(flag) => s.collect_str(&format_args!("llvm-module-flag={flag}")),
+            Self::LlvmArg(arg) => s.collect_str(&format_args!("llvm-arg={arg}")),
         }
     }
 }
@@ -1112,7 +1102,15 @@ crate::target_spec_enum! {
 
 into_diag_arg_using_display!(SplitDebuginfo);
 
-#[derive(Clone, Debug, PartialEq, Eq, serde_derive::Deserialize, schemars::JsonSchema)]
+#[derive(
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde_derive::Serialize,
+    serde_derive::Deserialize,
+    schemars::JsonSchema
+)]
 #[serde(tag = "kind")]
 #[serde(rename_all = "kebab-case")]
 pub enum StackProbeType {
@@ -1130,41 +1128,6 @@ pub enum StackProbeType {
         #[serde(rename = "min-llvm-version-for-inline")]
         min_llvm_version_for_inline: (u32, u32, u32),
     },
-}
-
-impl ToJson for StackProbeType {
-    fn to_json(&self) -> Json {
-        Json::Object(match self {
-            StackProbeType::None => {
-                [(String::from("kind"), "none".to_json())].into_iter().collect()
-            }
-            StackProbeType::Inline => {
-                [(String::from("kind"), "inline".to_json())].into_iter().collect()
-            }
-            StackProbeType::Call => {
-                [(String::from("kind"), "call".to_json())].into_iter().collect()
-            }
-            StackProbeType::InlineOrCall { min_llvm_version_for_inline: (maj, min, patch) } => [
-                (String::from("kind"), "inline-or-call".to_json()),
-                (
-                    String::from("min-llvm-version-for-inline"),
-                    Json::Array(vec![maj.to_json(), min.to_json(), patch.to_json()]),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        })
-    }
-}
-
-impl ToJson for SanitizerSet {
-    fn to_json(&self) -> Json {
-        self.into_iter()
-            .map(|v| Some(v.as_str()?.to_json()))
-            .collect::<Option<Vec<_>>>()
-            .unwrap_or_default()
-            .to_json()
-    }
 }
 
 crate::target_spec_enum! {
@@ -1251,12 +1214,6 @@ impl BinaryFormat {
             Self::Wasm => sym::wasm,
             Self::Xcoff => sym::xcoff,
         }
-    }
-}
-
-impl ToJson for Align {
-    fn to_json(&self) -> Json {
-        self.bits().to_json()
     }
 }
 
@@ -2046,7 +2003,7 @@ pub struct Target {
 /// Metadata about a target like the description or tier.
 /// Part of #120745.
 /// All fields are optional for now, but intended to be required in the future.
-#[derive(Default, PartialEq, Clone, Debug)]
+#[derive(Default, PartialEq, Clone, Debug, serde_derive::Serialize)]
 pub struct TargetMetadata {
     /// A short description of the target including platform requirements,
     /// for example "64-bit Linux (kernel 3.2+, glibc 2.17+)".
@@ -2064,7 +2021,14 @@ pub struct TargetMetadata {
 }
 
 /// Information about standard library support. Was introduced in RFC 3874 (`build-std=always`).
-#[derive(PartialEq, Clone, Debug, schemars::JsonSchema, serde_derive::Deserialize)]
+#[derive(
+    PartialEq,
+    Clone,
+    Debug,
+    schemars::JsonSchema,
+    serde_derive::Serialize,
+    serde_derive::Deserialize
+)]
 pub struct StdSupport {
     /// The standard library crates that can be built for this target
     /// on a stable toolchain.
