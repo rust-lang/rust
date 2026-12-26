@@ -385,12 +385,12 @@ fn generate_thin_lto_work<B: WriteBackendMethods>(
         .collect()
 }
 
-enum MaybeLtoModules<B: WriteBackendMethods> {
+enum MaybePendingLto<B: WriteBackendMethods> {
     NoLto(CompiledModules),
-    Lto(LtoModules<B>),
+    Lto(PendingLto<B>),
 }
 
-enum LtoModules<B: WriteBackendMethods> {
+pub enum PendingLto<B: WriteBackendMethods> {
     FatLto {
         cgcx: CodegenContext,
         needs_fat_lto: Vec<FatLtoInput<B>>,
@@ -445,8 +445,6 @@ pub(crate) fn start_async_codegen<B: WriteBackendMethods>(
     );
 
     OngoingCodegen {
-        backend,
-
         codegen_worker_receive,
         shared_emitter_main,
         coordinator: Coordinator {
@@ -1218,7 +1216,7 @@ fn start_executing_work<B: WriteBackendMethods>(
     allocator_config: Arc<ModuleConfig>,
     mut allocator_module: Option<ModuleCodegen<B::Module>>,
     coordinator_send: Sender<Message<B>>,
-) -> thread::JoinHandle<Result<MaybeLtoModules<B>, ()>> {
+) -> thread::JoinHandle<Result<MaybePendingLto<B>, ()>> {
     let sess = tcx.sess;
     let prof = sess.prof.clone();
     let incr_comp_session =
@@ -1735,7 +1733,7 @@ fn start_executing_work<B: WriteBackendMethods>(
                 needs_fat_lto.push(FatLtoInput::Serialized { name, bitcode_path })
             }
 
-            return Ok(MaybeLtoModules::Lto(LtoModules::FatLto { cgcx, needs_fat_lto }));
+            return Ok(MaybePendingLto::Lto(PendingLto::FatLto { cgcx, needs_fat_lto }));
         } else if !needs_thin_lto.is_empty() || !lto_import_only_modules.is_empty() {
             assert!(compiled_modules.is_empty());
             assert!(needs_fat_lto.is_empty());
@@ -1767,14 +1765,14 @@ fn start_executing_work<B: WriteBackendMethods>(
                 None
             };
 
-            return Ok(MaybeLtoModules::Lto(LtoModules::ThinLto {
+            return Ok(MaybePendingLto::Lto(PendingLto::ThinLto {
                 cgcx,
                 needs_thin_lto,
                 allocator_module,
             }));
         }
 
-        Ok(MaybeLtoModules::NoLto(CompiledModules {
+        Ok(MaybePendingLto::NoLto(CompiledModules {
             modules: compiled_modules,
             allocator_module: allocator_module.map(|allocator_module| {
                 B::codegen(&cgcx, &prof, &shared_emitter, allocator_module, &allocator_config)
@@ -2072,13 +2070,13 @@ impl SharedEmitterMain {
 
 pub struct Coordinator<B: WriteBackendMethods> {
     sender: Sender<Message<B>>,
-    future: Option<thread::JoinHandle<Result<MaybeLtoModules<B>, ()>>>,
+    future: Option<thread::JoinHandle<Result<MaybePendingLto<B>, ()>>>,
     // Only used for the Message type.
     phantom: PhantomData<B>,
 }
 
 impl<B: WriteBackendMethods> Coordinator<B> {
-    fn join(mut self) -> std::thread::Result<Result<MaybeLtoModules<B>, ()>> {
+    fn join(mut self) -> std::thread::Result<Result<MaybePendingLto<B>, ()>> {
         self.future.take().unwrap().join()
     }
 }
@@ -2095,7 +2093,6 @@ impl<B: WriteBackendMethods> Drop for Coordinator<B> {
 }
 
 pub struct OngoingCodegen<B: WriteBackendMethods> {
-    backend: B,
     output_filenames: Arc<OutputFilenames>,
     // Field order below is intended to terminate the coordinator thread before two fields below
     // drop and prematurely close channels used by coordinator thread. See `Coordinator`'s
@@ -2113,8 +2110,8 @@ impl<B: WriteBackendMethods> OngoingCodegen<B> {
     ) -> Box<dyn Any> {
         self.shared_emitter_main.check(sess, true);
 
-        let maybe_lto_modules = sess.time("join_worker_thread", || match self.coordinator.join() {
-            Ok(Ok(maybe_lto_modules)) => maybe_lto_modules,
+        let maybe_pending_lto = sess.time("join_worker_thread", || match self.coordinator.join() {
+            Ok(Ok(maybe_pending_lto)) => maybe_pending_lto,
             Ok(Err(())) => {
                 sess.dcx().abort_if_errors();
                 panic!("expected abort due to worker thread errors")
@@ -2127,8 +2124,8 @@ impl<B: WriteBackendMethods> OngoingCodegen<B> {
         sess.dcx().abort_if_errors();
 
         // Catch fatal errors to ensure shared_emitter_main.check() can emit the actual diagnostics
-        match maybe_lto_modules {
-            MaybeLtoModules::NoLto(mut compiled_modules) => {
+        match maybe_pending_lto {
+            MaybePendingLto::NoLto(mut compiled_modules) => {
                 if let Some(incr_comp_session) = incr_comp_session {
                     copy_all_cgu_workproducts_to_incr_comp_cache_dir(
                         sess,
@@ -2146,12 +2143,12 @@ impl<B: WriteBackendMethods> OngoingCodegen<B> {
 
                 Box::new(compiled_modules) as Box<dyn Any>
             }
-            MaybeLtoModules::Lto(lto_modules) => {
-                match &lto_modules {
-                    LtoModules::FatLto { cgcx: _, needs_fat_lto: _ } => {
+            MaybePendingLto::Lto(pending_lto) => {
+                match &pending_lto {
+                    PendingLto::FatLto { cgcx: _, needs_fat_lto: _ } => {
                         // FIXME cache local pre-LTO bitcode
                     }
-                    LtoModules::ThinLto { cgcx: _, needs_thin_lto, allocator_module: _ } => {
+                    PendingLto::ThinLto { cgcx: _, needs_thin_lto, allocator_module: _ } => {
                         if let Some(incr_comp_session) = incr_comp_session {
                             for module in needs_thin_lto {
                                 match module {
@@ -2175,11 +2172,7 @@ impl<B: WriteBackendMethods> OngoingCodegen<B> {
                     }
                 }
 
-                Box::new(PendingLto {
-                    backend: self.backend,
-                    output_filenames: self.output_filenames,
-                    lto_modules,
-                })
+                Box::new(pending_lto)
             }
         }
     }
@@ -2207,25 +2200,21 @@ impl<B: WriteBackendMethods> OngoingCodegen<B> {
     }
 }
 
-pub struct PendingLto<B: WriteBackendMethods> {
-    backend: B,
-    output_filenames: Arc<OutputFilenames>,
-    lto_modules: LtoModules<B>,
-}
-
 impl<B: WriteBackendMethods> PendingLto<B> {
     pub fn perform_lto(
         self,
+        backend: B,
         sess: &Session,
         incr_comp_session: Option<&mut IncrCompSession>,
         crate_info: &CrateInfo,
+        output_filenames: &OutputFilenames,
     ) -> CompiledModules {
         let (shared_emitter, shared_emitter_main) = SharedEmitter::new();
 
         // Catch fatal errors to ensure shared_emitter_main.check() can emit the actual diagnostics
-        let compiled_modules = catch_fatal_errors(|| match self.lto_modules {
-            LtoModules::FatLto { cgcx, needs_fat_lto } => {
-                let tm_factory = self.backend.target_machine_factory(sess);
+        let compiled_modules = catch_fatal_errors(|| match self {
+            PendingLto::FatLto { cgcx, needs_fat_lto } => {
+                let tm_factory = backend.target_machine_factory(sess);
 
                 CompiledModules {
                     modules: vec![do_fat_lto(
@@ -2240,8 +2229,8 @@ impl<B: WriteBackendMethods> PendingLto<B> {
                     allocator_module: None,
                 }
             }
-            LtoModules::ThinLto { cgcx, needs_thin_lto, allocator_module } => {
-                let tm_factory = self.backend.target_machine_factory(sess);
+            PendingLto::ThinLto { cgcx, needs_thin_lto, allocator_module } => {
+                let tm_factory = backend.target_machine_factory(sess);
 
                 let compiled_modules = CompiledModules {
                     modules: do_thin_lto::<B>(
@@ -2282,7 +2271,7 @@ impl<B: WriteBackendMethods> PendingLto<B> {
         // out deterministic results.
         compiled_modules.modules.sort_by(|a, b| a.name.cmp(&b.name));
 
-        produce_final_output_artifacts(sess, &compiled_modules, &self.output_filenames);
+        produce_final_output_artifacts(sess, &compiled_modules, output_filenames);
 
         compiled_modules
     }

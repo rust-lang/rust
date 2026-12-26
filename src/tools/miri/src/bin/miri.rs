@@ -270,8 +270,9 @@ impl CodegenBackend for MiriCodegenBackend {
         sess: &Session,
         incr_comp_session: Option<&mut rustc_middle::dep_graph::IncrCompSession>,
         crate_info: &CrateInfo,
+        output_filenames: &rustc_session::config::OutputFilenames,
     ) -> CompiledModules {
-        self.dummy.perform_lto(pending_lto, sess, incr_comp_session, crate_info)
+        self.dummy.perform_lto(pending_lto, sess, incr_comp_session, crate_info, output_filenames)
     }
 
     fn link(
