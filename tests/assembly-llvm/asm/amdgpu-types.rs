@@ -21,6 +21,12 @@ macro_rules! check {
     ($func:ident $ty:ident $class:ident $mov:literal) => {
         #[no_mangle]
         pub unsafe extern "gpu-kernel" fn $func(x: $ty) {
+            let _uninit: MaybeUninit<$ty>;
+            asm!(
+                concat!($mov, " {}, {}"),
+                out($class) _uninit,
+                in($class) MaybeUninit::<$ty>::uninit()
+            );
             let y: $ty;
             asm!(concat!($mov, " {}, {}"), out($class) y, in($class) x);
         }
@@ -30,6 +36,12 @@ macro_rules! check {
         $mov:literal) => {
         #[no_mangle]
         pub unsafe extern "gpu-kernel" fn $func($($arg_name: $arg_ty,)*) {
+            let _uninit: MaybeUninit<$ret_ty>;
+            asm!(
+                concat!($mov, " {}", $(", {", stringify!($arg_name), "}",)*),
+                out($ret_class) _uninit,
+                $($arg_name = in($arg_class) MaybeUninit::<$arg_ty>::uninit(),)*
+            );
             let result: $ret_ty;
             asm!(concat!($mov, " {}", $(", {", stringify!($arg_name), "}",)*),
                 out($ret_class) result, $($arg_name = in($arg_class) $arg_name,)*);
@@ -41,6 +53,12 @@ macro_rules! check_reg {
     ($func:ident $ty:ident $reg:tt $mov:literal) => {
         #[no_mangle]
         pub unsafe extern "gpu-kernel" fn $func(x: $ty) {
+            let _uninit: MaybeUninit<$ty>;
+            asm!(
+                concat!($mov, " ", $reg, ", ", $reg),
+                lateout($reg) _uninit,
+                in($reg) MaybeUninit::<$ty>::uninit()
+            );
             let y: $ty;
             asm!(concat!($mov, " ", $reg, ", ", $reg), lateout($reg) y, in($reg) x);
         }
@@ -50,6 +68,12 @@ macro_rules! check_reg {
         $mov:literal) => {
         #[no_mangle]
         pub unsafe extern "gpu-kernel" fn $func($($arg_name: $arg_ty,)*) {
+            let _uninit: MaybeUninit<$ret_ty>;
+            asm!(
+                concat!($mov, " ", $ret_reg, $(", ", $arg_reg,)*),
+                lateout($ret_reg) _uninit,
+                $(in($arg_reg) MaybeUninit::<$arg_ty>::uninit(),)*
+            );
             let result: $ret_ty;
             asm!(concat!($mov, " ", $ret_reg, $(", ", $arg_reg,)*), lateout($ret_reg) result,
                 $(in($arg_reg) $arg_name,)*);
@@ -114,11 +138,23 @@ check!(vgpr_f32 f32 vgpr32 "v_mov_b32");
 // CHECK: #ASMEND
 check!(sgpr_i64 i64 sgpr64 "s_mov_b64");
 
+// CHECK-LABEL: sgpr_ptr:
+// CHECK: #ASMSTART
+// CHECK: s_mov_b64 s{{\[[0-9]+:[0-9]+\]}}, s{{\[[0-9]+:[0-9]+\]}}
+// CHECK: #ASMEND
+check!(sgpr_ptr ptr sgpr64 "s_mov_b64");
+
 // CHECK-LABEL: vgpr_i64:
 // CHECK: #ASMSTART
 // CHECK: v_lshlrev_b64 v{{\[[0-9]+:[0-9]+\]}}, v{{[0-9]+}}, v{{\[[0-9]+:[0-9]+\]}}
 // CHECK: #ASMEND
 check!(vgpr_i64 i64 vgpr64 x: i32 vgpr32, y: i64 vgpr64, "v_lshlrev_b64");
+
+// CHECK-LABEL: vgpr_ptr:
+// CHECK: #ASMSTART
+// CHECK: v_lshlrev_b64 v{{\[[0-9]+:[0-9]+\]}}, v{{[0-9]+}}, v{{\[[0-9]+:[0-9]+\]}}
+// CHECK: #ASMEND
+check!(vgpr_ptr ptr vgpr64 x: i32 vgpr32, y: ptr vgpr64, "v_lshlrev_b64");
 
 // CHECK-LABEL: sgpr_f64:
 // CHECK: #ASMSTART
@@ -183,6 +219,18 @@ check_reg!(s0_i32 i32 "s0" "s_mov_b32");
 // CHECK: #ASMEND
 check_reg!(v0_i32 i32 "v0" "v_mov_b32");
 
+// CHECK-LABEL: v0_full_i16:
+// CHECK: #ASMSTART
+// CHECK: v_mov_b32 v0, v0
+// CHECK: #ASMEND
+check_reg!(v0_full_i16 i16 "v0" "v_mov_b32");
+
+// CHECK-LABEL: v0_full_f16:
+// CHECK: #ASMSTART
+// CHECK: v_mov_b32 v0, v0
+// CHECK: #ASMEND
+check_reg!(v0_full_f16 f16 "v0" "v_mov_b32");
+
 // CHECK-LABEL: s0_f32:
 // CHECK: #ASMSTART
 // CHECK: s_mov_b32 s{{[0-9]+}}, s{{[0-9]+}}
@@ -201,11 +249,23 @@ check_reg!(v0_f32 f32 "v0" "v_mov_b32");
 // CHECK: #ASMEND
 check_reg!(s0_i64 i64 "s[0:1]" "s_mov_b64");
 
+// CHECK-LABEL: s0_ptr:
+// CHECK: #ASMSTART
+// CHECK: s_mov_b64 s{{\[[0-9]+:[0-9]+\]}}, s{{\[[0-9]+:[0-9]+\]}}
+// CHECK: #ASMEND
+check_reg!(s0_ptr ptr "s[0:1]" "s_mov_b64");
+
 // CHECK-LABEL: v0_i64:
 // CHECK: #ASMSTART
 // CHECK: v_lshlrev_b64 v{{\[[0-9]+:[0-9]+\]}}, v{{[0-9]+}}, v{{\[[0-9]+:[0-9]+\]}}
 // CHECK: #ASMEND
 check_reg!(v0_i64 i64 "v[0:1]" x: i32 "v2", y: i64 "v[0:1]", "v_lshlrev_b64");
+
+// CHECK-LABEL: v0_ptr:
+// CHECK: #ASMSTART
+// CHECK: v_lshlrev_b64 v{{\[[0-9]+:[0-9]+\]}}, v{{[0-9]+}}, v{{\[[0-9]+:[0-9]+\]}}
+// CHECK: #ASMEND
+check_reg!(v0_ptr ptr "v[0:1]" x: i32 "v2", y: ptr "v[0:1]", "v_lshlrev_b64");
 
 // CHECK-LABEL: s0_f64:
 // CHECK: #ASMSTART
@@ -230,3 +290,17 @@ check_reg!(s0_i128 i128 "s[0:3]" x: ptr "s[0:1]", y: i32 "s2", "s_load_b128");
 // CHECK: global_load_b128 v{{\[[0-9]+:[0-9]+\]}}, v{{[0-9]+}}, s{{\[[0-9]+:[0-9]+\]}}
 // CHECK: #ASMEND
 check_reg!(v0_i128 i128 "v[0:3]" x: i32 "v0", y: ptr "s[0:1]", "global_load_b128");
+
+// gfx11-LABEL: vgpr16_i16:
+// gfx11: #ASMSTART
+// gfx11: v_mov_b16 v{{[0-9]+}}.{{[lh]}}, v{{[0-9]+}}.{{[lh]}}
+// gfx11: #ASMEND
+#[cfg(gfx11)]
+check!(vgpr16_i16 i16 vgpr16 "v_mov_b16");
+
+// gfx11-LABEL: vgpr16_f16:
+// gfx11: #ASMSTART
+// gfx11: v_mov_b16 v{{[0-9]+}}.{{[lh]}}, v{{[0-9]+}}.{{[lh]}}
+// gfx11: #ASMEND
+#[cfg(gfx11)]
+check!(vgpr16_f16 f16 vgpr16 "v_mov_b16");

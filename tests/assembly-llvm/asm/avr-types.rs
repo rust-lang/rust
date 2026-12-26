@@ -1,5 +1,6 @@
 //@ add-minicore
 //@ assembly-output: emit-asm
+//@ compile-flags: -Zmerge-functions=disabled
 //@ compile-flags: --target avr-none -C target-cpu=atmega328p
 //@ needs-llvm-components: avr
 
@@ -17,6 +18,8 @@ macro_rules! check {
     ($func:ident $ty:ident $class:ident) => {
         #[no_mangle]
         pub unsafe fn $func(x: $ty) -> $ty {
+            let _uninit: MaybeUninit<$ty>;
+            asm!("mov {}, {}", lateout($class) _uninit, in($class) MaybeUninit::<$ty>::uninit());
             let y;
             asm!("mov {}, {}", lateout($class) y, in($class) x);
             y
@@ -28,6 +31,12 @@ macro_rules! checkw {
     ($func:ident $ty:ident $class:ident) => {
         #[no_mangle]
         pub unsafe fn $func(x: $ty) -> $ty {
+            let _uninit: MaybeUninit<$ty>;
+            asm!(
+                "movw {}, {}",
+                lateout($class) _uninit,
+                in($class) MaybeUninit::<$ty>::uninit()
+            );
             let y;
             asm!("movw {}, {}", lateout($class) y, in($class) x);
             y
@@ -39,6 +48,12 @@ macro_rules! check_reg {
     ($func:ident $ty:ident $reg:tt) => {
         #[no_mangle]
         pub unsafe fn $func(x: $ty) -> $ty {
+            let _uninit: MaybeUninit<$ty>;
+            asm!(
+                concat!("mov ", $reg, ", ", $reg),
+                lateout($reg) _uninit,
+                in($reg) MaybeUninit::<$ty>::uninit()
+            );
             let y;
             asm!(concat!("mov ", $reg, ", ", $reg), lateout($reg) y, in($reg) x);
             y
@@ -50,6 +65,12 @@ macro_rules! check_regw {
     ($func:ident $ty:ident $reg:tt $reg_lit:tt) => {
         #[no_mangle]
         pub unsafe fn $func(x: $ty) -> $ty {
+            let _uninit: MaybeUninit<$ty>;
+            asm!(
+                concat!("movw ", $reg_lit, ", ", $reg_lit),
+                lateout($reg) _uninit,
+                in($reg) MaybeUninit::<$ty>::uninit()
+            );
             let y;
             asm!(concat!("movw ", $reg_lit, ", ", $reg_lit), lateout($reg) y, in($reg) x);
             y
@@ -162,17 +183,35 @@ check!(reg_upper_i8 i8 reg_upper);
 // CHECK: ;NO_APP
 checkw!(reg_pair_i16 i16 reg_pair);
 
+// CHECK-LABEL: reg_pair_ptr:
+// CHECK: ;APP
+// CHECK: movw r{{[0-9]+}}, r{{[0-9]+}}
+// CHECK: ;NO_APP
+checkw!(reg_pair_ptr ptr reg_pair);
+
 // CHECK-LABEL: reg_iw_i16:
 // CHECK: ;APP
 // CHECK: movw r{{[0-9]+}}, r{{[0-9]+}}
 // CHECK: ;NO_APP
 checkw!(reg_iw_i16 i16 reg_iw);
 
+// CHECK-LABEL: reg_iw_ptr:
+// CHECK: ;APP
+// CHECK: movw r{{[0-9]+}}, r{{[0-9]+}}
+// CHECK: ;NO_APP
+checkw!(reg_iw_ptr ptr reg_iw);
+
 // CHECK-LABEL: reg_ptr_i16:
 // CHECK: ;APP
 // CHECK: movw r{{[0-9]+}}, r{{[0-9]+}}
 // CHECK: ;NO_APP
 checkw!(reg_ptr_i16 i16 reg_ptr);
+
+// CHECK-LABEL: reg_ptr_ptr:
+// CHECK: ;APP
+// CHECK: movw r{{[0-9]+}}, r{{[0-9]+}}
+// CHECK: ;NO_APP
+checkw!(reg_ptr_ptr ptr reg_ptr);
 
 // CHECK-LABEL: r2_i8:
 // CHECK: ;APP
@@ -198,8 +237,26 @@ check_reg!(xh_i8 i8 "XH");
 // CHECK: ;NO_APP
 check_regw!(x_i16 i16 "X" "X");
 
+// CHECK-LABEL: x_ptr:
+// CHECK: ;APP
+// CHECK: movw r26, r26
+// CHECK: ;NO_APP
+check_regw!(x_ptr ptr "X" "X");
+
 // CHECK-LABEL: r25r24_i16:
 // CHECK: ;APP
 // CHECK: movw r24, r24
 // CHECK: ;NO_APP
 check_regw!(r25r24_i16 i16 "r25r24" "r24");
+
+// CHECK-LABEL: r25r24_ptr:
+// CHECK: ;APP
+// CHECK: movw r24, r24
+// CHECK: ;NO_APP
+check_regw!(r25r24_ptr ptr "r25r24" "r24");
+
+// CHECK-LABEL: r3r2_ptr:
+// CHECK: ;APP
+// CHECK: movw r2, r2
+// CHECK: ;NO_APP
+check_regw!(r3r2_ptr ptr "r3r2" "r2");
