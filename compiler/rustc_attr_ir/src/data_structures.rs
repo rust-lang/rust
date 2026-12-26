@@ -884,7 +884,10 @@ pub enum AttributeKind {
     },
 
     /// Represents `#[diagnostic::do_not_recommend]`.
-    DoNotRecommend,
+    DoNotRecommend {
+        hide_message: bool,
+        hide_suggestion: bool,
+    },
 
     /// Represents [`#[doc]`](https://doc.rust-lang.org/stable/rustdoc/write-documentation/the-doc-attribute.html).
     /// Represents all other uses of the [`#[doc]`](https://doc.rust-lang.org/stable/rustdoc/write-documentation/the-doc-attribute.html)

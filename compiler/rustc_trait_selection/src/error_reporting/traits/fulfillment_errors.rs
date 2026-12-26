@@ -955,7 +955,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
         let mut applied_do_not_recommend = false;
         loop {
             if let ObligationCauseCode::ImplDerived(ref c) = base_cause {
-                if self.tcx.do_not_recommend_impl(c.impl_or_alias_def_id) {
+                if self.tcx.do_not_recommend_hide_message(c.impl_or_alias_def_id) {
                     let code = (*c.derived.parent_code).clone();
                     // Keep more precise spans that still point within the parent obligation,
                     // but do not let hidden impl details move the span outside of it.
@@ -2346,7 +2346,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                 .tcx
                 .all_impls(def_id)
                 // ignore `do_not_recommend` items
-                .filter(|def_id| !self.tcx.do_not_recommend_impl(*def_id))
+                .filter(|def_id| !self.tcx.do_not_recommend_hide_suggestion(*def_id))
                 // Ignore automatically derived impls and `!Trait` impls.
                 .map(|def_id| (self.tcx.impl_trait_header(def_id), def_id))
                 .filter_map(|(header, def_id)| {
@@ -2398,7 +2398,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
         };
 
         if let [single] = &impl_candidates
-            && !self.tcx.do_not_recommend_impl(single.impl_def_id)
+            && !self.tcx.do_not_recommend_hide_suggestion(single.impl_def_id)
         {
             let self_ty = trait_pred.skip_binder().self_ty();
             if !self_ty.has_escaping_bound_vars() {
@@ -2936,7 +2936,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
         let impl_candidates = impl_candidates
             .into_iter()
             .cloned()
-            .filter(|cand| !self.tcx.do_not_recommend_impl(cand.impl_def_id))
+            .filter(|cand| !self.tcx.do_not_recommend_hide_suggestion(cand.impl_def_id))
             .collect::<Vec<_>>();
 
         let def_id = trait_pred.def_id();

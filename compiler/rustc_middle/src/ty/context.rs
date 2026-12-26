@@ -3346,9 +3346,16 @@ impl<'tcx> TyCtxt<'tcx> {
         }
     }
 
-    /// Whether this is a trait implementation that has `#[diagnostic::do_not_recommend]`
-    pub fn do_not_recommend_impl(self, def_id: DefId) -> bool {
-        find_attr!(self, def_id, DoNotRecommend)
+    /// Whether this is a trait implementation that has `#[diagnostic::do_not_recommend]` or
+    /// `#[diagnostic::do_not_recommend(position = message)]`
+    pub fn do_not_recommend_hide_message(self, def_id: DefId) -> bool {
+        find_attr!(self, def_id, DoNotRecommend { hide_message: true, .. })
+    }
+
+    /// Whether this is a trait implementation that has `#[diagnostic::do_not_recommend]` or
+    /// `#[diagnostic::do_not_recommend(position = suggestion)]`
+    pub fn do_not_recommend_hide_suggestion(self, def_id: DefId) -> bool {
+        find_attr!(self, def_id, DoNotRecommend { hide_suggestion: true, .. })
     }
 
     pub fn is_trivial_const(self, def_id: impl IntoQueryKey<DefId>) -> bool {
