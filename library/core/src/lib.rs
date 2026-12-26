@@ -167,6 +167,7 @@
 // Target features:
 // tidy-alphabetical-start
 #![feature(aarch64_unstable_target_feature)]
+#![feature(amdgpu_target_feature)]
 #![feature(arm_target_feature)]
 #![feature(avx10_target_feature)]
 #![feature(clflushopt_target_feature)]
