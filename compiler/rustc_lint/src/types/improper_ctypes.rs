@@ -679,6 +679,11 @@ impl<'a, 'tcx> ImproperCTypesVisitor<'a, 'tcx> {
         use FfiResult::*;
 
         if !def.repr().c() && !def.repr().transparent() && !def.repr().simd() {
+            if self.cx.tcx.is_lang_item(def.did(), LangItem::Weak) {
+                // FIXME: ideally we'd check `Weak<T>` like a `*const T`.
+                return FfiSafe;
+            }
+
             return FfiUnsafe {
                 ty,
                 reason: if def.is_struct() {

@@ -893,7 +893,9 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         // Other cases need layout.
         let adjust_scalar = |scalar| -> InterpResult<'tcx, _> {
             interp_ok(match scalar {
-                Scalar::Ptr(ptr, size) => Scalar::Ptr(self.global_root_pointer(ptr)?, size),
+                Scalar::Ptr(ptr, _size) => {
+                    Scalar::from_maybe_pointer(self.global_root_pointer(ptr)?, self)
+                }
                 Scalar::Int(int) => Scalar::Int(int),
             })
         };

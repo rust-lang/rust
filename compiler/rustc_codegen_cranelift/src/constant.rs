@@ -285,11 +285,6 @@ fn data_id_for_static(
     let is_thread_local = attrs.flags.contains(CodegenFnAttrFlags::THREAD_LOCAL);
     if let Some(import_linkage) = attrs.import_linkage {
         assert!(!definition);
-        assert!(!tcx.is_mutable_static(def_id));
-
-        let typing_env = ty::TypingEnv::fully_monomorphized();
-        let ty = instance.ty(tcx, typing_env);
-        let align = tcx.layout_of(typing_env.as_query_input(ty)).unwrap().align.bytes();
 
         let linkage = if import_linkage == rustc_attr_ir::Linkage::ExternalWeak
             || import_linkage == rustc_attr_ir::Linkage::WeakAny
@@ -316,32 +311,7 @@ fn data_id_for_static(
             Err(err) => Err::<_, _>(err).unwrap(),
         };
 
-        // Comment copied from https://github.com/rust-lang/rust/blob/45060c2a66dfd667f88bd8b94261b28a58d85bd5/src/librustc_codegen_llvm/consts.rs#L141
-        // Declare an internal global `extern_with_linkage_foo` which
-        // is initialized with the address of `foo`. If `foo` is
-        // discarded during linking (for example, if `foo` has weak
-        // linkage and there are no definitions), then
-        // `extern_with_linkage_foo` will instead be initialized to
-        // zero.
-
-        let ref_name = format!(
-            "_rust_extern_with_linkage_{:016x}_{symbol_name}",
-            tcx.stable_crate_id(LOCAL_CRATE)
-        );
-        let ref_data_id = module.declare_data(&ref_name, Linkage::Local, false, false).unwrap();
-        let mut data = DataDescription::new();
-        data.set_align(align);
-        let data_gv = module.declare_data_in_data(data_id, &mut data);
-        data.define(std::iter::repeat_n(0, pointer_ty(tcx).bytes() as usize).collect());
-        data.write_data_addr(0, data_gv, 0);
-        match module.define_data(ref_data_id, &data) {
-            // Every time the static is referenced there will be another definition of this global,
-            // so duplicate definitions are expected and allowed.
-            Err(ModuleError::DuplicateDefinition(_)) => {}
-            res => res.unwrap(),
-        }
-
-        return ref_data_id;
+        return data_id;
     }
 
     let linkage = if definition {

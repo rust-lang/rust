@@ -748,13 +748,35 @@ fn is_enum_of_nonnullable_ptr<'tcx>(
 }
 
 fn check_static_linkage(tcx: TyCtxt<'_>, def_id: LocalDefId) {
+    /// Checks whether the given type is allowed with `#[linkage]`. We can only allow ZST. This is
+    /// currently a very unstable attribute so the check can be adjusted as needed; before
+    /// stabilization we'll have to have a proper discussion.
+    fn allowed<'tcx>(ty: Ty<'tcx>, tcx: TyCtxt<'tcx>) -> bool {
+        // We allow tuples and structs where, recursively, everything is a ZST.
+        // That covers all the types we care about.
+        match ty.kind() {
+            ty::Tuple(tys) => tys.iter().all(|ty| allowed(ty, tcx)),
+            ty::Adt(def, args) if def.is_struct() => {
+                def.non_enum_variant().fields.iter().all(|field| {
+                    // This is best-effort anyway so we are fine with skipping normalization.
+                    allowed(field.ty(tcx, args).skip_norm_wip(), tcx)
+                })
+            }
+            _ => false,
+        }
+    }
+
     if tcx.codegen_fn_attrs(def_id).import_linkage.is_some() {
-        if match tcx.type_of(def_id).instantiate_identity().skip_norm_wip().kind() {
-            ty::RawPtr(_, _) => false,
-            ty::Adt(adt_def, args) => !is_enum_of_nonnullable_ptr(tcx, adt_def, args),
-            _ => true,
-        } {
-            tcx.dcx().emit_err(diagnostics::LinkageType { span: tcx.def_span(def_id) });
+        let ty = tcx.type_of(def_id).instantiate_identity().skip_norm_wip();
+        if !allowed(ty, tcx) {
+            // Detect if this was allowed under the old rules, so we can show a hint.
+            let ptr_sized = match ty.kind() {
+                ty::RawPtr(_, _) => true,
+                ty::Adt(adt_def, args) => is_enum_of_nonnullable_ptr(tcx, adt_def, args),
+                _ => false,
+            };
+
+            tcx.dcx().emit_err(diagnostics::LinkageType { span: tcx.def_span(def_id), ptr_sized });
         }
     }
 }

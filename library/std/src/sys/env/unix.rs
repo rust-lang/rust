@@ -48,9 +48,9 @@ pub unsafe fn environ() -> *mut *const *const c_char {
 pub unsafe fn environ() -> *mut *const *const c_char {
     unsafe extern "C" {
         #[linkage = "extern_weak"]
-        static environ: *mut *const *const c_char;
+        static mut environ: core::ops::Weak<*const *const c_char>;
     }
-    unsafe { environ }
+    (&raw mut environ).as_ptr()
 }
 
 // Use the `environ` static which is part of POSIX.

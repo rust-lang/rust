@@ -508,7 +508,7 @@ impl Allocation {
         &self,
         cx: &impl HasDataLayout,
         alloc_bytes: impl FnOnce(&[u8], Align) -> InterpResult<'tcx, Bytes>,
-        mut adjust_ptr: impl FnMut(Pointer<CtfeProvenance>) -> InterpResult<'tcx, Pointer<Prov>>,
+        mut adjust_ptr: impl FnMut(Pointer<CtfeProvenance>) -> InterpResult<'tcx, Pointer<Option<Prov>>>,
     ) -> InterpResult<'tcx, Allocation<Prov, (), Bytes>> {
         // Copy the data.
         let mut bytes = alloc_bytes(&*self.bytes, self.align)?;
@@ -523,6 +523,10 @@ impl Allocation {
             let (ptr_prov, ptr_offset) =
                 adjust_ptr(Pointer::new(alloc_id, Size::from_bytes(bits)))?.into_raw_parts();
             write_target_uint(endian, ptr_bytes, ptr_offset.bytes().into()).unwrap();
+            let Some(ptr_prov) = ptr_prov else {
+                // This pointer no longer has provenance.
+                continue;
+            };
             new_provenance.push((offset, ptr_prov));
         }
         // Create allocation.

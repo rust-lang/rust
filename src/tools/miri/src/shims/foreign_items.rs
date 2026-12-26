@@ -27,7 +27,7 @@ use crate::shims::{ShimCall, ShimmedSymbol};
 use crate::*;
 
 /// Type of dynamic symbols (for `dlsym` et al)
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub struct DynSym(pub Symbol);
 
 impl<'tcx> EvalContextExt<'tcx> for crate::MiriInterpCx<'tcx> {}

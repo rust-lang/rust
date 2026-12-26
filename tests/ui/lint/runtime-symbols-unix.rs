@@ -8,6 +8,7 @@
 #![allow(clashing_extern_declarations)] // we are voluntarily testing different definitions
 
 use core::ffi::{c_char, c_int, c_void};
+use core::ops::Weak;
 
 fn invalid() {
     #[no_mangle]
@@ -54,7 +55,7 @@ fn suspicious() {
 
         #[link_name = "exit"]
         #[linkage = "weak"]
-        pub static exit2: Option<unsafe extern "C" fn(f32) -> !>;
+        pub static exit2: Weak<unsafe extern "C" fn(f32) -> !>;
         //~^ WARN suspicious definition of the runtime `exit` symbol
     }
 

@@ -26,9 +26,9 @@ pub unsafe fn register(t: *mut u8, dtor: unsafe extern "C" fn(*mut u8)) {
 
     unsafe extern "C" {
         #[linkage = "extern_weak"]
-        static __dso_handle: *mut u8;
+        static mut __dso_handle: core::ops::Weak<libc::c_void>;
         #[linkage = "extern_weak"]
-        static __cxa_thread_atexit_impl: Option<
+        static __cxa_thread_atexit_impl: core::ops::Weak<
             extern "C" fn(
                 unsafe extern "C" fn(*mut libc::c_void),
                 *mut libc::c_void,
@@ -37,9 +37,8 @@ pub unsafe fn register(t: *mut u8, dtor: unsafe extern "C" fn(*mut u8)) {
         >;
     }
 
-    if let Some(f) = unsafe { __cxa_thread_atexit_impl }
-        && let dso = unsafe { __dso_handle }
-        && !dso.is_null()
+    if let Some(f) = unsafe { (&raw const __cxa_thread_atexit_impl).as_fn_ptr() }
+        && let Some(dso) = (&raw mut __dso_handle).as_non_null()
     {
         unsafe {
             f(
@@ -47,7 +46,7 @@ pub unsafe fn register(t: *mut u8, dtor: unsafe extern "C" fn(*mut u8)) {
                     dtor,
                 ),
                 t.cast(),
-                dso as *mut _,
+                dso.as_ptr(),
             );
         }
     } else {

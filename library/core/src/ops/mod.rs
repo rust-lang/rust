@@ -179,6 +179,8 @@ pub use self::deref::Receiver;
 pub use self::deref::{Deref, DerefMut};
 #[stable(feature = "rust1", since = "1.0.0")]
 pub use self::drop::Drop;
+#[unstable(feature = "linkage", issue = "29603")]
+pub use self::function::Weak;
 #[unstable(feature = "fn_static", issue = "148768")]
 pub use self::function::{Code, FnAddr, FnPtr, FnStatic};
 #[stable(feature = "rust1", since = "1.0.0")]

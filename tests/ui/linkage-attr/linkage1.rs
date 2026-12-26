@@ -7,13 +7,15 @@
 
 #![feature(linkage)]
 
+use std::ops::Weak;
+
 extern crate linkage1 as other;
 
 extern "C" {
     #[linkage = "extern_weak"]
-    static foo: *const isize;
+    static mut foo: Weak<isize>;
     #[linkage = "extern_weak"]
-    static something_that_should_never_exist: *mut isize;
+    static mut something_that_should_never_exist: Weak<isize>;
 }
 
 fn main() {
@@ -25,8 +27,9 @@ fn main() {
     other::bar();
 
     unsafe {
-        assert!(!foo.is_null());
-        assert_eq!(*foo, 3);
-        assert!(something_that_should_never_exist.is_null());
+        let foo_ptr = (&raw mut foo).as_non_null();
+        assert_eq!(foo_ptr.unwrap().read(), 3);
+
+        assert!((&raw mut something_that_should_never_exist).as_non_null().is_none());
     }
 }

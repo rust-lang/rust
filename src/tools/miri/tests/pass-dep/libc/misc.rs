@@ -1,8 +1,10 @@
 //@ignore-target: windows # only very limited libc on Windows
 //@compile-flags: -Zmiri-disable-isolation
 //@run-native
+#![feature(linkage)]
 
 use std::mem::transmute;
+use std::ops::Weak;
 
 /// Ensure errno can be written and read.
 fn test_errno() {
@@ -64,8 +66,21 @@ fn test_dlsym() {
 
     let addr = unsafe { libc::dlsym(libc::RTLD_DEFAULT, c"strlen".as_ptr()) };
     assert!(addr as usize != 0);
-    let strlen: extern "C" fn(*const libc::c_char) -> libc::size_t = unsafe { transmute(addr) };
-    assert_eq!(strlen(c"1234".as_ptr()), 4);
+    type StrlenSig = unsafe extern "C" fn(*const libc::c_char) -> libc::size_t;
+    let strlen_fnptr: StrlenSig = unsafe { transmute(addr) };
+    assert_eq!(unsafe { strlen_fnptr(c"1234".as_ptr()) }, 4);
+    // Compare with normal and weak imports.
+    extern "C" {
+        fn strlen(ptr: *const libc::c_char) -> libc::size_t;
+
+        #[linkage = "extern_weak"]
+        #[link_name = "strlen"]
+        static strlean_weak: Weak<StrlenSig>;
+    }
+    assert!(std::ptr::fn_addr_eq(strlen_fnptr, strlen as StrlenSig));
+    assert!(std::ptr::fn_addr_eq(strlen_fnptr, unsafe {
+        (&raw const strlean_weak).as_fn_ptr().unwrap()
+    }));
 
     let addr = unsafe { libc::dlsym(libc::RTLD_DEFAULT, c"environ".as_ptr()) };
     assert!(addr as usize != 0);

@@ -609,9 +609,20 @@ pub(crate) struct SelfInImplSelf {
 
 #[derive(Diagnostic)]
 #[diag("invalid type for variable with `#[linkage]` attribute", code = E0791)]
+#[note("type must be zero-sized because the symbol may actually not resolve to any allocation")]
 pub(crate) struct LinkageType {
     #[primary_span]
     pub span: Span,
+    #[help(
+        "the handling of `#[linkage]` changed; this static is no longer a pointer to the given symbol, it is the symbol itself"
+    )]
+    #[help(
+        "change the type to `core::ops::Weak<T>` and replace all uses of `STATIC` with `&raw mut/const STATIC`"
+    )]
+    #[help(
+        "also remember to change this to a `static mut` if the memory at that symbol may me mutated"
+    )]
+    pub ptr_sized: bool,
 }
 
 #[derive(Diagnostic)]

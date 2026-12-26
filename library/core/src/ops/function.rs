@@ -1,4 +1,4 @@
-use crate::marker::Tuple;
+use crate::marker::{PhantomData, Tuple};
 use crate::ptr::NonNull;
 /// The version of the call operator that takes an immutable receiver.
 ///
@@ -383,4 +383,42 @@ pub unsafe trait FnStatic: FnAddr {
     #[unstable(feature = "fn_static", issue = "148768")]
     #[lang = "fn_static_as_fn"]
     fn as_fn(self) -> Self::FnPtr;
+}
+
+/// The type to be used for weak imports.
+// NOTE: This is mostly a rustc / lib implementation detail for now!
+#[unstable(feature = "linkage", issue = "29603")]
+#[derive(Debug)]
+#[lang = "weak"]
+pub struct Weak<T>(PhantomData<T>);
+
+impl<T> Weak<T> {
+    /// Returns a pointer to the weakly imported symbol.
+    #[unstable(feature = "linkage", issue = "29603")]
+    pub fn as_ptr(self: *mut Self) -> *mut T {
+        self as *mut T
+    }
+
+    /// Returns a `NonNull` pointer to the weakly imported symbol,
+    /// or `None` if the symbol is missing.
+    #[unstable(feature = "linkage", issue = "29603")]
+    pub fn as_non_null(self: *mut Self) -> Option<NonNull<T>> {
+        NonNull::new(self as *mut T)
+    }
+
+    /// Returns a function pointer to the weakly imported symbol.
+    ///
+    /// # Safety
+    ///
+    /// The caller has to ensure that the declared signature matches that of the symbol.
+    #[unstable(feature = "linkage", issue = "29603")]
+    pub unsafe fn as_fn_ptr(self: *const Self) -> Option<T>
+    where
+        T: FnPtr,
+    {
+        let ptr = NonNull::new(self as *mut Self as *mut Code)?;
+        // SAFETY: `Weak` are only ever constructed for weak imports, and those are either
+        // null or a valid function pointer.
+        Some(unsafe { T::from_ptr(ptr) })
+    }
 }

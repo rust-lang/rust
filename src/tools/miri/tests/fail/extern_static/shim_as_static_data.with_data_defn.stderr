@@ -1,0 +1,16 @@
+error: found `accept` symbol definition that clashes with a built-in shim
+  --> tests/fail/extern_static/shim_as_static_data.rs:LL:CC
+   |
+LL |         accept + 5
+   |         ^^^^^^ error occurred here
+   |
+help: the `accept` symbol is defined here
+  --> tests/fail/extern_static/shim_as_static_data.rs:LL:CC
+   |
+LL |     pub static accept: i32 = 10;
+   |     ^^^^^^^^^^^^^^^^^^^^^^
+
+note: some details are omitted, run with `MIRIFLAGS=-Zmiri-backtrace=full` for a verbose backtrace
+
+error: aborting due to 1 previous error
+
