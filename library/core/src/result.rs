@@ -1415,6 +1415,8 @@ impl<T, E> Result<T, E> {
     /// # Examples
     ///
     /// ```
+    /// # #![feature(unwrap_infallible)]
+    ///
     /// fn only_good_news() -> Result<String, !> {
     ///     Ok("this is fine".into())
     /// }
@@ -1422,7 +1424,7 @@ impl<T, E> Result<T, E> {
     /// let s: String = only_good_news().into_ok();
     /// println!("{s}");
     /// ```
-    #[stable(feature = "unwrap_infallible", since = "1.101.0")]
+    #[unstable(feature = "unwrap_infallible", issue = "61695")]
     #[inline]
     #[rustc_allow_const_fn_unstable(const_precise_live_drops)]
     #[rustc_const_unstable(feature = "const_convert", issue = "143773")]
@@ -1449,6 +1451,8 @@ impl<T, E> Result<T, E> {
     /// # Examples
     ///
     /// ```
+    /// # #![feature(unwrap_infallible)]
+    ///
     /// fn only_bad_news() -> Result<!, String> {
     ///     Err("Oops, it failed".into())
     /// }
@@ -1456,7 +1460,7 @@ impl<T, E> Result<T, E> {
     /// let error: String = only_bad_news().into_err();
     /// println!("{error}");
     /// ```
-    #[stable(feature = "unwrap_infallible", since = "1.101.0")]
+    #[unstable(feature = "unwrap_infallible", issue = "61695")]
     #[inline]
     #[rustc_allow_const_fn_unstable(const_precise_live_drops)]
     #[rustc_const_unstable(feature = "const_convert", issue = "143773")]

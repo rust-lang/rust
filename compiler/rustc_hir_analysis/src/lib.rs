@@ -62,6 +62,7 @@ This API is completely unstable and subject to change.
 #![feature(register_tool)]
 #![feature(slice_partition_dedup)]
 #![feature(try_blocks)]
+#![feature(unwrap_infallible)]
 #![register_tool(lint)]
 // tidy-alphabetical-end
 

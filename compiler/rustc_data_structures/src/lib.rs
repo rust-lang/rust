@@ -35,6 +35,7 @@
 #![feature(trait_alias)]
 #![feature(trusted_len)]
 #![feature(type_alias_impl_trait)]
+#![feature(unwrap_infallible)]
 #![register_tool(lint)]
 // tidy-alphabetical-end
 
