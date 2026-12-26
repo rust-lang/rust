@@ -67,8 +67,13 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             None => (None, None),
         };
 
-        let ClosureSignatures { bound_sig, mut liberated_sig } =
-            self.sig_of_closure(expr_def_id, closure.fn_decl, closure.kind, expected_sig);
+        let ClosureSignatures { bound_sig, mut liberated_sig } = self.sig_of_closure(
+            expr_def_id,
+            closure.fn_decl,
+            closure.kind,
+            closure.binder,
+            expected_sig,
+        );
 
         debug!(?bound_sig, ?liberated_sig);
 
@@ -613,10 +618,11 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         expr_def_id: LocalDefId,
         decl: &hir::FnDecl<'tcx>,
         closure_kind: hir::ClosureKind,
+        binder: hir::ClosureBinder,
         expected_sig: Option<ExpectedSig<'tcx>>,
     ) -> ClosureSignatures<'tcx> {
         if let Some(e) = expected_sig {
-            self.sig_of_closure_with_expectation(expr_def_id, decl, closure_kind, e)
+            self.sig_of_closure_with_expectation(expr_def_id, decl, closure_kind, binder, e)
         } else {
             self.sig_of_closure_no_expectation(expr_def_id, decl, closure_kind)
         }
@@ -653,6 +659,8 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
     ///       - We could use some kind of subtyping relationship here,
     ///         I imagine, but equality is easier and works fine for
     ///         our purposes.
+    ///     - If the closure has an explicit `for<...>` binder, its signature
+    ///       is `S` instead of `E`, but we still require that `E' = S'`.
     ///
     /// The key intuition here is that the user's types must be valid
     /// from "the inside" of the closure, but the expectation
@@ -680,15 +688,15 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
     /// - `expr_def_id`: the `LocalDefId` of the closure expression
     /// - `decl`: the HIR declaration of the closure
     /// - `body`: the body of the closure
-    /// - `expected_sig`: the expected signature (if any). Note that
-    ///   this is missing a binder: that is, there may be late-bound
-    ///   regions with depth 1, which are bound then by the closure.
+    /// - `binder`: the closure's explicit `for<...>` binder, if any
+    /// - `expected_sig`: the expected signature
     #[instrument(skip(self, expr_def_id, decl), level = "debug")]
     fn sig_of_closure_with_expectation(
         &self,
         expr_def_id: LocalDefId,
         decl: &hir::FnDecl<'tcx>,
         closure_kind: hir::ClosureKind,
+        binder: hir::ClosureBinder,
         expected_sig: ExpectedSig<'tcx>,
     ) -> ClosureSignatures<'tcx> {
         // Watch out for some surprises and just ignore the
@@ -709,10 +717,6 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             );
         }
 
-        // Create a `PolyFnSig`. Note the oddity that late bound
-        // regions appearing free in `expected_sig` are now bound up
-        // in this binder we are creating.
-        assert!(!expected_sig.sig.skip_binder().has_vars_bound_above(ty::INNERMOST));
         let bound_sig = expected_sig.sig.map_bound(|sig| {
             // Ignore splatting, it is unsupported on closures.
             let fn_sig_kind = FnSigKind::default()
@@ -738,6 +742,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             expr_def_id,
             decl,
             closure_kind,
+            binder,
             closure_sigs,
         ) {
             Ok(infer_ok) => self.register_infer_ok_obligations(infer_ok),
@@ -792,6 +797,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         expr_def_id: LocalDefId,
         decl: &hir::FnDecl<'tcx>,
         closure_kind: hir::ClosureKind,
+        binder: hir::ClosureBinder,
         mut expected_sigs: ClosureSignatures<'tcx>,
     ) -> InferResult<'tcx, ClosureSignatures<'tcx>> {
         // Get the signature S that the user gave.
@@ -816,7 +822,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         //
         // [c1]: https://github.com/rust-lang/rust/pull/45072#issuecomment-341089706
         // [c2]: https://github.com/rust-lang/rust/pull/45072#issuecomment-341096796
-        self.commit_if_ok(|_| {
+        let mut merged = self.commit_if_ok(|_| {
             let mut all_obligations = PredicateObligations::new();
             let supplied_sig = self.instantiate_binder_with_fresh_vars(
                 self.tcx.def_span(expr_def_id),
@@ -866,7 +872,16 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 self.tcx.mk_fn_sig(inputs, supplied_output_ty, fn_sig_kind);
 
             Ok(InferOk { value: expected_sigs, obligations: all_obligations })
-        })
+        })?;
+
+        // The body can name the lifetimes of an explicit `for<...>` binder, so borrowck
+        // has to find them in the closure signature. Such a closure has no inferred types,
+        // so unlike for other closures, the supplied signature is complete.
+        if let hir::ClosureBinder::For { .. } = binder {
+            merged.value = self.closure_sigs(expr_def_id, supplied_sig);
+        }
+
+        Ok(merged)
     }
 
     /// If there is no expected signature, then we will convert the
