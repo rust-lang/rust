@@ -7,10 +7,8 @@ mod a {
     mod a {
         pub use super::foo;
         //~^ ERROR cannot be re-exported
-        //~| WARNING unused import: `super::foo`
         pub use super::*;
         //~^ WARNING glob import doesn't reexport anything with visibility `pub` because no imported item is public enough
-        //~| WARNING unused import: `super::*`
     }
 }
 
