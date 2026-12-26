@@ -1186,10 +1186,12 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
 
                 err
             }
-            ResolutionError::CannotCaptureDynamicEnvironmentInFnItem { suggest_closure } => {
+            ResolutionError::CannotCaptureDynamicEnvironmentInFnItem { suggest_closure, outer_ident, context } => {
                 self.dcx().create_err(diagnostics::CannotCaptureDynamicEnvironmentInFnItem {
                     span,
                     suggest_closure,
+                    outer_ident,
+                    context,
                 })
             }
             ResolutionError::AttemptToUseNonConstantValueInConstant {

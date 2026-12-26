@@ -280,6 +280,8 @@ enum ResolutionError<'ra> {
     /// Error E0434: can't capture dynamic environment in a fn item.
     CannotCaptureDynamicEnvironmentInFnItem {
         suggest_closure: bool,
+        outer_ident: Span,
+        context: Span,
     },
     /// Error E0435: attempt to use a non-constant value in a constant.
     AttemptToUseNonConstantValueInConstant {
