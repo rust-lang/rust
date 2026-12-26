@@ -22,3 +22,5 @@ fn main() {
     let ascribe_deref = &raw const type_ascribe!(*ARRAY_REF, [i32; 2]);
     let ascribe_index_deref = &raw const type_ascribe!(ARRAY_REF[0], i32);
 }
+
+//@ reference: expr.borrow.raw.place

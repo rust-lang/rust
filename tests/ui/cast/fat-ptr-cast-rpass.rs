@@ -32,3 +32,5 @@ fn main() {
     assert_eq!(b, d);
     assert_eq!(c, d);
 }
+
+//@ reference: expr.as.pointer.discard-metadata

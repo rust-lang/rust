@@ -48,3 +48,5 @@ fn as_poll_option_result() -> Poll<Option<Result<(), E>>> {
 
 fn main() {
 }
+
+//@ reference: expr.try.restricted-types

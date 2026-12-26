@@ -6,3 +6,5 @@ fn main() {
     [_] = [1, 2];
     //~^ ERROR pattern requires 1 element but array has 2
 }
+
+//@ reference: expr.assign.destructure.irrefutable

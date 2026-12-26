@@ -22,3 +22,5 @@ fn main() {
     // produce the error expected above).
     assert_eq!(x, 1_i8);
 }
+
+//@ reference: expr.operator.int-overflow.shift

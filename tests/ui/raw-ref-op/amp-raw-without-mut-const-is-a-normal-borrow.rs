@@ -28,3 +28,6 @@ macro_rules! check {
 }
 
 check!(&raw local);
+
+//@ reference: expr.borrow.raw.intro
+//@ reference: expr.operator.borrow.syntax

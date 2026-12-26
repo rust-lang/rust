@@ -62,3 +62,5 @@ pub fn test_subtyping<'a, 'b: 'a>(a: &'a Bar, b: &'b Bar) {
     let _ = b as &'a Bar;
     let _ = b as &'b Bar;
 }
+
+//@ reference: expr.as.coercions

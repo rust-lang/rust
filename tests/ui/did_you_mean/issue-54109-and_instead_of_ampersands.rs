@@ -55,3 +55,5 @@ fn test_while_or() {
         println!("both");
     }
 }
+
+//@ reference: expr.bool-logic.syntax

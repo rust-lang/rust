@@ -19,3 +19,5 @@ fn main() {
     //~| NOTE cannot assign twice to immutable
     println!("v={}", v);
 }
+
+//@ reference: expr.assign.assignee

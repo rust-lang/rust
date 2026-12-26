@@ -26,3 +26,6 @@ fn main() {
     let foo = Foo { a: &unit };
     let _long: *const Foo<'static> = extend_lifetime_very_very_safely(&foo);
 }
+
+//@ reference: expr.as.pointer.sized
+//@ reference: expr.as.pointer.unsized.trait

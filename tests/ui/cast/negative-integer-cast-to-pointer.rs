@@ -9,3 +9,5 @@ pub fn main() {
 pub fn foo(a: i8, b: i8) -> *const () {
     (a - b) as *const ()
 }
+
+//@ reference: expr.as.int-as-pointer

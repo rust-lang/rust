@@ -18,3 +18,6 @@ fn main() {
     Struct { .. } = Struct { a: 1, b: 4 };
     assert_eq!((a, b), (1, 2));
 }
+
+//@ reference: expr.assign.destructure.assignee
+//@ reference: expr.assign.destructure.discard-value
