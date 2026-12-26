@@ -4,12 +4,10 @@ use super::{SocketAddr, sockaddr_un};
 use crate::io::{self, IoSlice, IoSliceMut};
 use crate::macros::rustdoc_skip_body;
 use crate::marker::PhantomData;
-use crate::mem::zeroed;
 use crate::os::unix::io::RawFd;
 use crate::path::Path;
-use crate::ptr::{eq, read_unaligned};
-use crate::slice::from_raw_parts;
 use crate::sys::net::Socket;
+use crate::{mem, ptr, slice};
 
 // FIXME(#43348): Make libc adapt #[doc(cfg(...))] so we don't need these fake definitions here?
 #[cfg(all(
@@ -38,16 +36,16 @@ pub(super) fn recv_vectored_with_ancillary_from(
     ancillary: &mut SocketAncillary<'_>,
 ) -> io::Result<(usize, bool, io::Result<SocketAddr>)> {
     unsafe {
-        let mut msg_name: libc::sockaddr_un = zeroed();
-        let mut msg: libc::msghdr = zeroed();
+        let mut msg_name: libc::sockaddr_un = mem::zeroed();
+        let mut msg: libc::msghdr = mem::zeroed();
         msg.msg_name = (&raw mut msg_name) as *mut _;
         msg.msg_namelen = size_of::<libc::sockaddr_un>() as libc::socklen_t;
         msg.msg_iov = bufs.as_mut_ptr().cast();
         msg.msg_iovlen = bufs.len() as _;
-        msg.msg_controllen = ancillary.buffer.len() as _;
+        msg.msg_controllen = ancillary.buffer.as_slice().len() as _;
         // macos requires that the control pointer is null when the len is 0.
         if msg.msg_controllen > 0 {
-            msg.msg_control = ancillary.buffer.as_mut_ptr().cast();
+            msg.msg_control = ancillary.buffer.as_mut_slice().as_mut_ptr().cast();
         }
 
         let count = socket.recv_msg(&mut msg)?;
@@ -71,9 +69,9 @@ pub(super) fn send_vectored_with_ancillary_to(
 ) -> io::Result<usize> {
     unsafe {
         let (mut msg_name, msg_namelen) =
-            if let Some(path) = path { sockaddr_un(path)? } else { (zeroed(), 0) };
+            if let Some(path) = path { sockaddr_un(path)? } else { (mem::zeroed(), 0) };
 
-        let mut msg: libc::msghdr = zeroed();
+        let mut msg: libc::msghdr = mem::zeroed();
         msg.msg_name = (&raw mut msg_name) as *mut _;
         msg.msg_namelen = msg_namelen;
         msg.msg_iov = bufs.as_ptr() as *mut _;
@@ -81,7 +79,7 @@ pub(super) fn send_vectored_with_ancillary_to(
         msg.msg_controllen = ancillary.length as _;
         // macos requires that the control pointer is null when the len is 0.
         if msg.msg_controllen > 0 {
-            msg.msg_control = ancillary.buffer.as_mut_ptr().cast();
+            msg.msg_control = ancillary.buffer.as_mut_slice().as_mut_ptr().cast();
         }
 
         ancillary.truncated = false;
@@ -92,7 +90,7 @@ pub(super) fn send_vectored_with_ancillary_to(
 
 #[rustdoc_skip_body]
 fn add_to_ancillary_data<T>(
-    buffer: &mut [u8],
+    buffer: &mut HeaderAlignedBuf,
     length: &mut usize,
     source: &[T],
     cmsg_level: libc::c_int,
@@ -122,16 +120,16 @@ fn add_to_ancillary_data<T>(
             return false;
         };
 
-        if new_length > buffer.len() {
+        if new_length > buffer.as_slice().len() {
             return false;
         }
 
-        buffer[*length..new_length].fill(0);
+        buffer.as_mut_slice()[*length..new_length].fill(0);
 
         *length = new_length;
 
-        let mut msg: libc::msghdr = zeroed();
-        msg.msg_control = buffer.as_mut_ptr().cast();
+        let mut msg: libc::msghdr = mem::zeroed();
+        msg.msg_control = buffer.as_mut_slice().as_mut_ptr().cast();
         msg.msg_controllen = *length as _;
 
         let mut cmsg = libc::CMSG_FIRSTHDR(&msg);
@@ -143,7 +141,7 @@ fn add_to_ancillary_data<T>(
             // Most operating systems, but not Linux or emscripten, return the previous pointer
             // when its length is zero. Therefore, check if the previous pointer is the same as
             // the current one.
-            if eq(cmsg, previous_cmsg) {
+            if ptr::eq(cmsg, previous_cmsg) {
                 break;
             }
         }
@@ -185,7 +183,7 @@ impl<'a, T> Iterator for AncillaryDataIter<'a, T> {
     fn next(&mut self) -> Option<T> {
         if size_of::<T>() <= self.data.len() {
             unsafe {
-                let unit = read_unaligned(self.data.as_ptr().cast());
+                let unit = ptr::read_unaligned(self.data.as_ptr().cast());
                 self.data = &self.data[size_of::<T>()..];
                 Some(unit)
             }
@@ -508,15 +506,17 @@ impl<'a> AncillaryData<'a> {
     }
 
     #[rustdoc_skip_body]
-    fn try_from_cmsghdr(cmsg: &'a libc::cmsghdr) -> Result<Self, AncillaryError> {
+    fn try_from_cmsghdr(cmsg: CmsghdrRef<'a>) -> Result<Self, AncillaryError> {
+        let cmsg = cmsg.as_ptr();
+        // SAFETY: By type invariant of `cmsg`.
         unsafe {
             let cmsg_len_zero = libc::CMSG_LEN(0) as usize;
-            let data_len = cmsg.cmsg_len as usize - cmsg_len_zero;
+            let data_len = (*cmsg).cmsg_len as usize - cmsg_len_zero;
             let data = libc::CMSG_DATA(cmsg).cast();
-            let data = from_raw_parts(data, data_len);
+            let data = slice::from_raw_parts(data, data_len);
 
-            match cmsg.cmsg_level {
-                libc::SOL_SOCKET => match cmsg.cmsg_type {
+            match (*cmsg).cmsg_level {
+                libc::SOL_SOCKET => match (*cmsg).cmsg_type {
                     libc::SCM_RIGHTS => Ok(AncillaryData::as_rights(data)),
                     #[cfg(any(target_os = "android", target_os = "linux", target_os = "cygwin"))]
                     libc::SCM_CREDENTIALS => Ok(AncillaryData::as_credentials(data)),
@@ -529,10 +529,31 @@ impl<'a> AncillaryData<'a> {
                     }
                 },
                 cmsg_level => {
-                    Err(AncillaryError::Unknown { cmsg_level, cmsg_type: cmsg.cmsg_type })
+                    Err(AncillaryError::Unknown { cmsg_level, cmsg_type: (*cmsg).cmsg_type })
                 }
             }
         }
+    }
+}
+
+/// Header reference acquired as a raw ptr from a libc function, with read access over a larger
+/// buffer. Due to subobject provenance, this has to be represented using a raw pointer.
+///
+/// The invariant of this type is that for lifetime `'a`, it's valid to turn into a reference
+/// to [`libc::cmsghdr`], and that [`libc::CMSG_DATA`] returns a pointer to a slice of length
+/// indicated by [`libc::cmsghdr::cmsg_len`] (see [`AncillaryData::try_from_cmsghdr`]).
+#[derive(Clone, Copy)]
+struct CmsghdrRef<'a>(ptr::NonNull<libc::cmsghdr>, PhantomData<&'a libc::cmsghdr>);
+unsafe impl Send for CmsghdrRef<'_> {}
+unsafe impl Sync for CmsghdrRef<'_> {}
+
+impl<'a> CmsghdrRef<'a> {
+    #[inline(always)]
+    fn as_ptr(self) -> *const libc::cmsghdr {
+        self.0.as_ptr()
+    }
+    unsafe fn new(ptr: ptr::NonNull<libc::cmsghdr>) -> Self {
+        Self(ptr, PhantomData)
     }
 }
 
@@ -540,8 +561,8 @@ impl<'a> AncillaryData<'a> {
 #[must_use = "iterators are lazy and do nothing unless consumed"]
 #[unstable(feature = "unix_socket_ancillary_data", issue = "76915")]
 pub struct Messages<'a> {
-    buffer: &'a [u8],
-    current: Option<&'a libc::cmsghdr>,
+    buffer: &'a HeaderAlignedBuf,
+    current: Option<CmsghdrRef<'a>>,
 }
 
 #[unstable(feature = "unix_socket_ancillary_data", issue = "76915")]
@@ -551,23 +572,20 @@ impl<'a> Iterator for Messages<'a> {
     #[rustdoc_skip_body]
     fn next(&mut self) -> Option<Self::Item> {
         unsafe {
-            let mut msg: libc::msghdr = zeroed();
-            msg.msg_control = self.buffer.as_ptr() as *mut _;
-            msg.msg_controllen = self.buffer.len() as _;
+            let mut msg: libc::msghdr = mem::zeroed();
+            msg.msg_control = self.buffer.as_slice().as_ptr() as *mut _;
+            msg.msg_controllen = self.buffer.as_slice().len() as _;
 
-            let cmsg = if let Some(current) = self.current {
-                libc::CMSG_NXTHDR(&msg, current)
-            } else {
-                libc::CMSG_FIRSTHDR(&msg)
-            };
-
-            let cmsg = cmsg.as_ref()?;
+            let cmsg = CmsghdrRef::new(ptr::NonNull::new(match self.current {
+                Some(current) => libc::CMSG_NXTHDR(&msg, current.as_ptr()),
+                None => libc::CMSG_FIRSTHDR(&msg),
+            })?);
 
             // Most operating systems, but not Linux or emscripten, return the previous pointer
             // when its length is zero. Therefore, check if the previous pointer is the same as
             // the current one.
             if let Some(current) = self.current {
-                if eq(current, cmsg) {
+                if current.as_ptr() == cmsg.as_ptr() {
                     return None;
                 }
             }
@@ -576,6 +594,59 @@ impl<'a> Iterator for Messages<'a> {
             let ancillary_result = AncillaryData::try_from_cmsghdr(cmsg);
             Some(ancillary_result)
         }
+    }
+}
+
+/// A slice aligned to `libc::cmsghdr`.
+///
+/// By invariant, the alignment of references to this must be at least
+/// `align_of::<libc::cmsghdr>()`.
+///
+/// This cannot be a `repr(C)` pair with `[libc::cmsghdr; 0]`, because that would
+/// also round up the size to the next multiple of `align_of::<libc::cmsghdr>()`
+#[repr(transparent)]
+#[derive(Debug)]
+struct HeaderAlignedBuf([u8]);
+impl HeaderAlignedBuf {
+    #[inline]
+    fn is_buf_aligned(buf: *const [u8]) -> bool {
+        buf.is_aligned_to(align_of::<libc::cmsghdr>())
+    }
+    /// # Safety
+    /// `buf` must be sufficiently aligned.
+    #[inline]
+    unsafe fn from_mut_unchecked(buf: &mut [u8]) -> &mut Self {
+        debug_assert!(Self::is_buf_aligned(buf));
+        unsafe { &mut *(buf as *mut [u8] as *mut Self) }
+    }
+    #[inline]
+    fn try_from_mut(buf: &mut [u8]) -> Option<&mut Self> {
+        if Self::is_buf_aligned(buf) {
+            Some(unsafe { Self::from_mut_unchecked(buf) })
+        } else {
+            None
+        }
+    }
+    /// # Safety
+    /// `buf` must be sufficiently aligned.
+    #[inline]
+    unsafe fn from_ref_unchecked(buf: &[u8]) -> &Self {
+        debug_assert!(Self::is_buf_aligned(buf));
+        // SAFETY:
+        unsafe { &*(buf as *const [u8] as *const Self) }
+    }
+    #[inline]
+    fn get_prefix(&self, len: usize) -> &Self {
+        // SAFETY: the prefix is at the start of the already aligned buffer
+        unsafe { Self::from_ref_unchecked(&self.0[..len]) }
+    }
+    #[inline(always)]
+    fn as_slice(&self) -> &[u8] {
+        &self.0
+    }
+    #[inline(always)]
+    fn as_mut_slice(&mut self) -> &mut [u8] {
+        &mut self.0
     }
 }
 
@@ -619,13 +690,16 @@ impl<'a> Iterator for Messages<'a> {
 #[unstable(feature = "unix_socket_ancillary_data", issue = "76915")]
 #[derive(Debug)]
 pub struct SocketAncillary<'a> {
-    buffer: &'a mut [u8],
+    buffer: &'a mut HeaderAlignedBuf,
     length: usize,
     truncated: bool,
 }
 
 impl<'a> SocketAncillary<'a> {
     /// Creates an ancillary data with the given buffer.
+    ///
+    /// # Panics
+    /// Panics if the buffer's alignment is not at least that of [`libc::cmsghdr`].
     ///
     /// # Example
     ///
@@ -641,18 +715,24 @@ impl<'a> SocketAncillary<'a> {
     /// #![feature(unix_socket_ancillary_data)]
     /// use std::os::unix::net::SocketAncillary;
     /// let mut ancillary_buffer = [0; 128];
-    /// let mut ancillary = SocketAncillary::new(&mut ancillary_buffer[..]);
+    /// let mut ancillary = SocketAncillary::new(&mut ancillary_buffer);
     /// ```
     #[unstable(feature = "unix_socket_ancillary_data", issue = "76915")]
+    #[track_caller]
     pub fn new(buffer: &'a mut [u8]) -> Self {
-        SocketAncillary { buffer, length: 0, truncated: false }
+        SocketAncillary {
+            buffer: HeaderAlignedBuf::try_from_mut(buffer)
+                .expect("buffer must be sufficiently aligned"),
+            length: 0,
+            truncated: false,
+        }
     }
 
     /// Returns the capacity of the buffer.
     #[must_use]
     #[unstable(feature = "unix_socket_ancillary_data", issue = "76915")]
     pub fn capacity(&self) -> usize {
-        self.buffer.len()
+        self.buffer.as_slice().len()
     }
 
     /// Returns `true` if the ancillary data is empty.
@@ -672,7 +752,7 @@ impl<'a> SocketAncillary<'a> {
     /// Returns the iterator of the control messages.
     #[unstable(feature = "unix_socket_ancillary_data", issue = "76915")]
     pub fn messages(&self) -> Messages<'_> {
-        Messages { buffer: &self.buffer[..self.length], current: None }
+        Messages { buffer: self.buffer.get_prefix(self.length), current: None }
     }
 
     /// Is `true` if during a recv operation the ancillary was truncated.

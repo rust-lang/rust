@@ -12,6 +12,8 @@ mod listener;
 mod stream;
 #[cfg(all(test, not(any(target_os = "emscripten", target_os = "l4re"))))]
 mod tests;
+#[cfg(test)]
+mod tests_no_net;
 #[cfg(any(
     target_os = "android",
     target_os = "linux",
