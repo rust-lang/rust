@@ -43,27 +43,27 @@ fn temp<T>() -> Result<T, ()> {
 fn main() -> Result<(), ()> {
     let x = loop {};
     x.method();
-    //~^ WARN [method_call_on_diverging_infer_var]
+    //~^ WARN [method_calls_on_diverging_infer_var]
     //~| WARN previously accepted
 
     { loop {} }.method();
-    //~^ WARN [method_call_on_diverging_infer_var]
+    //~^ WARN [method_calls_on_diverging_infer_var]
     //~| WARN previously accepted
 
     let e = match loop {} {
         y => y.method(),
-        //~^ WARN [method_call_on_diverging_infer_var]
+        //~^ WARN [method_calls_on_diverging_infer_var]
         //~| WARN previously accepted
     };
 
     let error = match loop {} {
         error => (&error).anyhow_kind().new(error),
-        //~^ WARN [method_call_on_diverging_infer_var]
+        //~^ WARN [method_calls_on_diverging_infer_var]
         //~| WARN previously accepted
     };
 
     let res = temp()?;
     res.method();
-    //~^ WARN [method_call_on_diverging_infer_var]
+    //~^ WARN [method_calls_on_diverging_infer_var]
     //~| WARN previously accepted
 }

@@ -36,7 +36,7 @@ pub fn error1(lines: &[&str]) -> Result<Vec<Version>> {
     //~^ WARN method call on a diverging inference variable
     //~| WARN previously accepted
     //~| NOTE for more information, see issue
-    //~| NOTE `#[warn(method_call_on_diverging_infer_var)]` (part of `#[warn(future_incompatible)]`) on by default
+    //~| NOTE `#[warn(method_calls_on_diverging_infer_var)]` (part of `#[warn(future_incompatible)]`) on by default
     //~| ERROR no method named `sort` found for type `!` in the current scope [E0599]
     //~| HELP consider providing a type annotation
     //~| NOTE method not found in `!`
