@@ -959,7 +959,7 @@ pub(crate) unsafe fn from_boxed_utf8_unchecked_in<A: crate::alloc::Allocator>(
 /// # Safety
 ///
 /// `convert` must return an ASCII byte for every ASCII input byte.
-#[unstable(feature = "str_internals", issue = "none")]
+#[unstable(feature = "str_internals", internal)]
 #[doc(hidden)]
 #[inline]
 #[cfg(not(no_global_oom_handling))]

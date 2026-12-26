@@ -2,7 +2,7 @@
 // Implementation based on `num_conv` by jhpratt, under (MIT OR Apache-2.0).
 
 /// Trait for types that this type can be truncated to
-#[unstable(feature = "num_internals", reason = "internal implementation detail", issue = "none")]
+#[unstable(feature = "num_internals", internal)]
 #[rustc_const_unstable(feature = "integer_widen_truncate", issue = "154330")]
 pub impl(self) const trait TruncateTarget<Target> {
     #[doc(hidden)]
@@ -16,7 +16,7 @@ pub impl(self) const trait TruncateTarget<Target> {
 }
 
 /// Trait for types that this type can be widened to
-#[unstable(feature = "num_internals", reason = "internal implementation detail", issue = "none")]
+#[unstable(feature = "num_internals", internal)]
 #[rustc_const_unstable(feature = "integer_widen_truncate", issue = "154330")]
 pub impl(self) const trait WidenTarget<Target> {
     #[doc(hidden)]
@@ -39,7 +39,7 @@ macro_rules! impl_truncate {
             )
         );
 
-        #[unstable(feature = "num_internals", reason = "internal implementation detail", issue = "none")]
+        #[unstable(feature = "num_internals", internal)]
         #[rustc_const_unstable(feature = "integer_widen_truncate", issue = "154330")]
         const impl TruncateTarget<$to> for $from {
             #[inline]
@@ -86,7 +86,7 @@ macro_rules! impl_widen {
             )
         );
 
-        #[unstable(feature = "num_internals", reason = "internal implementation detail", issue = "none")]
+        #[unstable(feature = "num_internals", internal)]
         #[rustc_const_unstable(feature = "integer_widen_truncate", issue = "154330")]
         const impl WidenTarget<$to> for $from {
             fn internal_widen(self) -> $to {

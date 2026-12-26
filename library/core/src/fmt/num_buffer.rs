@@ -1,13 +1,13 @@
 use crate::mem::MaybeUninit;
 
 /// Trait used to describe the maximum number of digits in decimal base of the implemented integer.
-#[unstable(feature = "fmt_internals", issue = "none")]
+#[unstable(feature = "fmt_internals", internal)]
 pub trait NumBufferTrait {
     /// Used for initializing the `NumberBuffer` value.
-    #[unstable(feature = "fmt_internals", issue = "none")]
+    #[unstable(feature = "fmt_internals", internal)]
     const DEFAULT: Self::Buf;
     /// The actual underlying type.
-    #[unstable(feature = "fmt_internals", issue = "none")]
+    #[unstable(feature = "fmt_internals", internal)]
     type Buf: AsRef<[MaybeUninit<u8>]> + AsMut<[MaybeUninit<u8>]>;
 }
 

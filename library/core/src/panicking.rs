@@ -22,11 +22,7 @@
 //! one function. The actual symbol is declared through the `#[panic_handler]` attribute.
 
 #![allow(dead_code)]
-#![unstable(
-    feature = "panic_internals",
-    reason = "internal details of the implementation of the `panic!` and related macros",
-    issue = "none"
-)]
+#![unstable(feature = "panic_internals", internal)]
 
 use crate::fmt;
 use crate::intrinsics::const_eval_select;

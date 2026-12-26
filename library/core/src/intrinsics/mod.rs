@@ -70,13 +70,7 @@
 //! initiate a foreign (non-Rust) unwind, and thus for panic=abort we can always assume that these
 //! intrinsics cannot unwind.
 
-#![unstable(
-    feature = "core_intrinsics",
-    reason = "intrinsics are unlikely to ever be stabilized, instead \
-                      they should be used through stabilized interfaces \
-                      in the rest of the standard library",
-    issue = "none"
-)]
+#![unstable(feature = "core_intrinsics", internal)]
 
 use crate::ffi::{VaArgSafe, VaList};
 use crate::marker::{ConstParamTy, DiscriminantKind, PointeeSized, Tuple};
@@ -741,7 +735,7 @@ pub const fn unlikely(b: bool) -> bool {
 /// The public form of this intrinsic is [`core::hint::select_unpredictable`].
 /// However unlike the public form, the intrinsic will not drop the value that
 /// is not selected.
-#[rustc_const_unstable(feature = "core_intrinsics", issue = "none")]
+#[rustc_const_unstable(feature = "core_intrinsics", internal)]
 #[rustc_intrinsic]
 #[rustc_nounwind]
 #[miri::intrinsic_fallback_is_spec]
@@ -2045,7 +2039,7 @@ pub const fn mul_with_overflow<T: Copy>(x: T, y: T) -> (T, bool);
 ///
 /// This currently supports unsigned integers *only*, no signed ones.
 /// The stabilized versions of this intrinsic are available on integers.
-#[rustc_const_unstable(feature = "core_intrinsics", issue = "none")]
+#[rustc_const_unstable(feature = "core_intrinsics", internal)]
 #[rustc_nounwind]
 #[rustc_intrinsic]
 #[miri::intrinsic_fallback_is_spec]
@@ -2309,7 +2303,7 @@ pub const unsafe fn unchecked_funnel_shr<T: fallback::FunnelShift>(a: T, b: T, s
 /// via the `carryless_mul` method. For example, [`u32::carryless_mul`].
 #[rustc_intrinsic]
 #[rustc_nounwind]
-#[rustc_const_unstable(feature = "core_intrinsics", issue = "none")]
+#[rustc_const_unstable(feature = "core_intrinsics", internal)]
 #[miri::intrinsic_fallback_is_spec]
 pub const fn carryless_mul<T: [const] fallback::CarrylessMul>(a: T, b: T) -> T {
     a.carryless_mul(b)
@@ -2817,7 +2811,7 @@ pub const unsafe fn const_allocate(_size: usize, _align: usize) -> *mut u8 {
 ///    - At runtime, it is not checked.
 /// - If the `ptr` is created in an another const, this intrinsic doesn't deallocate it.
 /// - If the `ptr` is pointing to a local variable, this intrinsic doesn't deallocate it.
-#[rustc_const_unstable(feature = "core_intrinsics", issue = "none")]
+#[rustc_const_unstable(feature = "core_intrinsics", internal)]
 #[rustc_nounwind]
 #[rustc_intrinsic]
 #[miri::intrinsic_fallback_is_spec]
@@ -2844,7 +2838,7 @@ pub const unsafe fn const_make_global(ptr: *mut u8) -> *const u8 {
 /// returns false.
 ///
 /// Note that this function is a no-op during constant evaluation.
-#[unstable(feature = "contracts_internals", issue = "128044")]
+#[unstable(feature = "contracts_internals", issue = "128044", internal)]
 // Calls to this function get inserted by an AST expansion pass, which uses the equivalent of
 // `#[allow_internal_unstable]` to allow using `contracts_internals` functions. Const-checking
 // doesn't honor `#[allow_internal_unstable]`, so for the const feature gate we use the user-facing
@@ -2874,7 +2868,7 @@ pub const fn contract_check_requires<C: Fn() -> bool + Copy>(cond: C) {
 /// If `cond` is `None`, then no postcondition checking is performed.
 ///
 /// Note that this function is a no-op during constant evaluation.
-#[unstable(feature = "contracts_internals", issue = "128044")]
+#[unstable(feature = "contracts_internals", issue = "128044", internal)]
 // Similar to `contract_check_requires`, we need to use the user-facing
 // `contracts` feature rather than the perma-unstable `contracts_internals`.
 // Const-checking doesn't honor allow_internal_unstable logic used by contract expansion.
@@ -3171,7 +3165,7 @@ pub const fn maximum_number_nsz<T: bounds::FloatPrimitive>(x: T, y: T) -> T {
 /// Therefore, implementations must not require the user to uphold
 /// any safety invariants.
 #[rustc_nounwind]
-#[rustc_const_unstable(feature = "core_intrinsics", issue = "none")]
+#[rustc_const_unstable(feature = "core_intrinsics", internal)]
 #[rustc_intrinsic]
 #[rustc_do_not_const_check]
 pub const fn minimum<T: bounds::FloatPrimitive>(x: T, y: T) -> T {
@@ -3198,7 +3192,7 @@ pub const fn minimum<T: bounds::FloatPrimitive>(x: T, y: T) -> T {
 /// Therefore, implementations must not require the user to uphold
 /// any safety invariants.
 #[rustc_nounwind]
-#[rustc_const_unstable(feature = "core_intrinsics", issue = "none")]
+#[rustc_const_unstable(feature = "core_intrinsics", internal)]
 #[rustc_intrinsic]
 #[rustc_do_not_const_check]
 pub const fn maximum<T: bounds::FloatPrimitive>(x: T, y: T) -> T {

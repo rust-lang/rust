@@ -366,17 +366,17 @@ impl<T, const N: usize> FusedIterator for IntoIter<T, N> {}
 unsafe impl<T, const N: usize> TrustedLen for IntoIter<T, N> {}
 
 #[doc(hidden)]
-#[unstable(issue = "none", feature = "std_internals")]
+#[unstable(feature = "std_internals", internal)]
 #[unsafe(rustc_allow_lifetime_dependent_specialization)]
 trait NonDrop {}
 
 // T: Copy as approximation for !Drop since get_unchecked does not advance self.alive
 // and thus we can't implement drop-handling
-#[unstable(issue = "none", feature = "std_internals")]
+#[unstable(feature = "std_internals", internal)]
 impl<T: Copy> NonDrop for T {}
 
 #[doc(hidden)]
-#[unstable(issue = "none", feature = "std_internals")]
+#[unstable(feature = "std_internals", internal)]
 unsafe impl<T, const N: usize> TrustedRandomAccessNoCoerce for IntoIter<T, N>
 where
     T: NonDrop,

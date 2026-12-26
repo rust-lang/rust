@@ -1,11 +1,7 @@
 //! Numeric traits used for internal implementations.
 
 #![doc(hidden)]
-#![unstable(
-    feature = "num_internals",
-    reason = "internal routines only exposed for testing",
-    issue = "none"
-)]
+#![unstable(feature = "num_internals", internal)]
 
 use crate::num::FpCategory;
 use crate::{f64, fmt, ops};

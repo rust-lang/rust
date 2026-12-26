@@ -985,7 +985,7 @@ unsafe impl<A: StaticAllocator + ?Sized> StaticAllocator for &mut A {}
 // requirement of `StaticAllocator` (though no implementors of `PinSafePointer`
 // currently violate this).
 // The impl is mainly a reservation, because `Pin` is `#[fundamental]`.
-#[unstable(feature = "internal_reserve_pin_static_allocator", issue = "none")]
+#[unstable(feature = "internal_reserve_pin_static_allocator", internal)]
 #[unstable_feature_bound(internal_reserve_pin_static_allocator, allocator_ext)]
 #[doc(hidden)]
 unsafe impl<P> StaticAllocator for core::pin::Pin<P> where

@@ -23,12 +23,12 @@ struct x87_f80_raw {}
 /// for the purpose of doc builds, specifically doc builds in the stdarch repo.
 #[doc(hidden)]
 #[cfg_attr(any(target_arch = "x86", target_arch = "x86_64"), lang = "x87_f80")]
-#[unstable(feature = "num_internals", issue = "none")]
+#[unstable(feature = "num_internals", internal)]
 #[allow(non_camel_case_types, dead_code)]
 #[derive(Clone, Copy)]
 pub struct x87_f80(x87_f80_raw);
 
-#[unstable(feature = "num_internals", issue = "none")]
+#[unstable(feature = "num_internals", internal)]
 impl crate::fmt::Debug for x87_f80 {
     fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
         f.debug_tuple("x87_f80").finish()

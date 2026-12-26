@@ -168,7 +168,7 @@ pub use core::prelude::v1::define_opaque;
 #[unstable(feature = "extern_item_impls", issue = "125418")]
 pub use core::prelude::v1::{eii, unsafe_eii};
 
-#[unstable(feature = "eii_internals", issue = "none")]
+#[unstable(feature = "eii_internals", internal)]
 pub use core::prelude::v1::eii_declaration;
 
 // The file so far is equivalent to core/src/prelude/v1.rs. It is duplicated

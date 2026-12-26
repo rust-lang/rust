@@ -298,7 +298,7 @@ use alloc_crate::io::OsFunctions;
 #[unstable(feature = "raw_os_error_ty", issue = "107792")]
 pub use alloc_crate::io::RawOsError;
 #[doc(hidden)]
-#[unstable(feature = "io_const_error_internals", issue = "none")]
+#[unstable(feature = "io_const_error_internals", internal)]
 pub use alloc_crate::io::SimpleMessage;
 #[stable(feature = "bufwriter_into_parts", since = "1.56.0")]
 pub use alloc_crate::io::WriterPanicked;
@@ -329,7 +329,7 @@ pub use alloc_crate::io::{IoSlice, IoSliceMut};
 pub use self::pipe::{PipeReader, PipeWriter, pipe};
 #[stable(feature = "is_terminal", since = "1.70.0")]
 pub use self::stdio::IsTerminal;
-#[unstable(feature = "print_internals", issue = "none")]
+#[unstable(feature = "print_internals", internal)]
 #[doc(hidden)]
 pub use self::stdio::{_eprint, _print};
 #[stable(feature = "rust1", since = "1.0.0")]
@@ -337,7 +337,7 @@ pub use self::stdio::{
     Stderr, StderrLock, Stdin, StdinLock, Stdout, StdoutLock, stderr, stdin, stdout,
 };
 pub(crate) use self::stdio::{attempt_print_to_stderr, cleanup};
-#[unstable(feature = "internal_output_capture", issue = "none")]
+#[unstable(feature = "internal_output_capture", internal)]
 #[doc(no_inline, hidden)]
 pub use self::stdio::{set_output_capture, try_set_output_capture};
 

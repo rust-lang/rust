@@ -123,11 +123,7 @@ impl<'a> PanicInfo<'a> {
         self.can_unwind
     }
 
-    #[unstable(
-        feature = "panic_internals",
-        reason = "internal details of the implementation of the `panic!` and related macros",
-        issue = "none"
-    )]
+    #[unstable(feature = "panic_internals", internal)]
     #[doc(hidden)]
     #[inline]
     pub fn force_no_backtrace(&self) -> bool {

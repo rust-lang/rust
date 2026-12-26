@@ -21,7 +21,7 @@ compile_error!("Using no_threads implementation on a target with threads");
 #[doc(hidden)]
 #[allow_internal_unstable(thread_local_internals)]
 #[allow_internal_unsafe]
-#[unstable(feature = "thread_local_internals", issue = "none")]
+#[unstable(feature = "thread_local_internals", internal)]
 #[rustc_macro_transparency = "semiopaque"]
 pub macro thread_local_inner {
     // used to generate the `LocalKey` value for const-initialized thread locals

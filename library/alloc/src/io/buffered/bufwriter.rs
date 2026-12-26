@@ -102,7 +102,7 @@ impl<W: Write> BufWriter<W> {
     /// Attempts to allocate an internal buffer, _then_ calls the provided function
     /// to retrieve the inner writer `W`.
     #[doc(hidden)]
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(feature = "core_io_internals", internal)]
     #[inline]
     pub fn try_new_with(f: impl FnOnce() -> io::Result<W>) -> io::Result<Self> {
         let buf = Vec::try_with_capacity(DEFAULT_BUF_SIZE).map_err(|_| {
@@ -204,7 +204,7 @@ impl<W: ?Sized + Write> BufWriter<W> {
     /// `write`), any 0-length writes from `inner` must be reported as i/o
     /// errors from this method.
     #[doc(hidden)]
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(feature = "core_io_internals", internal)]
     pub fn flush_buf(&mut self) -> io::Result<()> {
         // SAFETY: `<BufWriter as BufferedWriterSpec>::copy_from` assumes that
         // this will not de-initialize any elements of `self.buf`'s spare
@@ -358,7 +358,7 @@ impl<W: ?Sized + Write> BufWriter<W> {
     /// Callers should not modify the capacity as there currently is no public API to do so
     /// and thus any capacity changes would be unexpected by the user.
     #[doc(hidden)]
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(feature = "core_io_internals", internal)]
     pub fn buffer_mut(&mut self) -> &mut Vec<u8> {
         &mut self.buf
     }

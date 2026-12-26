@@ -1,4 +1,4 @@
-#![unstable(feature = "process_internals", issue = "none")]
+#![unstable(feature = "process_internals", internal)]
 
 #[cfg(test)]
 mod tests;

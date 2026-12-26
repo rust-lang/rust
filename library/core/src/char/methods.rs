@@ -2579,7 +2579,7 @@ const fn len_utf16(code: u32) -> usize {
 ///
 /// Panics if the buffer is not large enough.
 /// A buffer of length four is large enough to encode any `char`.
-#[unstable(feature = "char_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(feature = "char_internals", internal)]
 #[doc(hidden)]
 #[inline]
 pub const fn encode_utf8_raw(code: u32, dst: &mut [u8]) -> &mut [u8] {
@@ -2616,7 +2616,7 @@ pub const fn encode_utf8_raw(code: u32, dst: &mut [u8]) -> &mut [u8] {
 /// is large enough to encode any `char`.
 ///
 /// For a safe version of this function, see the [`encode_utf8_raw`] function.
-#[unstable(feature = "char_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(feature = "char_internals", internal)]
 #[doc(hidden)]
 #[inline]
 pub const unsafe fn encode_utf8_raw_unchecked(code: u32, dst: *mut u8) {
@@ -2664,7 +2664,7 @@ pub const unsafe fn encode_utf8_raw_unchecked(code: u32, dst: *mut u8) {
 ///
 /// Panics if the buffer is not large enough.
 /// A buffer of length 2 is large enough to encode any `char`.
-#[unstable(feature = "char_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(feature = "char_internals", internal)]
 #[doc(hidden)]
 #[inline]
 pub const fn encode_utf16_raw(mut code: u32, dst: &mut [u16]) -> &mut [u16] {

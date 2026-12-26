@@ -15,7 +15,7 @@ use crate::{cmp, fmt};
 pub struct Empty;
 
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(feature = "core_io_internals", internal)]
 impl SizeHint for Empty {
     #[inline]
     fn upper_bound(&self) -> Option<usize> {
@@ -165,12 +165,12 @@ pub const fn empty() -> Empty {
 #[non_exhaustive]
 pub struct Repeat {
     #[doc(hidden)]
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(feature = "core_io_internals", internal)]
     pub byte: u8,
 }
 
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(feature = "core_io_internals", internal)]
 impl SizeHint for Repeat {
     #[inline]
     fn lower_bound(&self) -> usize {
@@ -333,18 +333,18 @@ pub const fn sink() -> Sink {
 #[non_exhaustive]
 pub struct Chain<T, U> {
     #[doc(hidden)]
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(feature = "core_io_internals", internal)]
     pub first: T,
     #[doc(hidden)]
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(feature = "core_io_internals", internal)]
     pub second: U,
     #[doc(hidden)]
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(feature = "core_io_internals", internal)]
     pub done_first: bool,
 }
 
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(feature = "core_io_internals", internal)]
 impl<T, U> SizeHint for Chain<T, U> {
     #[inline]
     fn lower_bound(&self) -> usize {
@@ -440,7 +440,7 @@ impl<T, U> Chain<T, U> {
 }
 
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(feature = "core_io_internals", internal)]
 #[must_use]
 #[inline]
 pub const fn chain<T, U>(first: T, second: U) -> Chain<T, U> {
@@ -458,18 +458,18 @@ pub const fn chain<T, U>(first: T, second: U) -> Chain<T, U> {
 #[non_exhaustive]
 pub struct Take<T> {
     #[doc(hidden)]
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(feature = "core_io_internals", internal)]
     pub inner: T,
     #[doc(hidden)]
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(feature = "core_io_internals", internal)]
     pub len: u64,
     #[doc(hidden)]
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(feature = "core_io_internals", internal)]
     pub limit: u64,
 }
 
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(feature = "core_io_internals", internal)]
 impl<T> SizeHint for Take<T> {
     #[inline]
     fn lower_bound(&self) -> usize {
@@ -682,7 +682,7 @@ impl<T: Seek> Seek for Take<T> {
 }
 
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(feature = "core_io_internals", internal)]
 #[must_use]
 #[inline]
 pub const fn take<T>(inner: T, limit: u64) -> Take<T> {
