@@ -118,7 +118,7 @@ impl Step for ToolBuild {
             && matches!(self.mode, Mode::ToolBootstrap)
             && !builder.config.incremental
         {
-            cargo.env("RUSTC_WRAPPER", ccache);
+            cargo.env("RUSTC_WRAPPER_REAL", ccache);
         }
 
         // RustcPrivate tools (miri, clippy, rustfmt, rust-analyzer) and cargo
