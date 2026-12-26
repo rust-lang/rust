@@ -576,11 +576,13 @@ impl FromClean<clean::WherePredicate> for WherePredicate {
     fn from_clean(predicate: &clean::WherePredicate, renderer: &JsonRenderer<'_>) -> Self {
         use clean::WherePredicate::*;
         match predicate {
-            BoundPredicate { ty, bounds, bound_params } => WherePredicate::BoundPredicate {
-                type_: ty.into_json(renderer),
-                bounds: bounds.into_json(renderer),
-                generic_params: bound_params.into_json(renderer),
-            },
+            BoundPredicate(clean::BoundPredicate { ty, bounds, bound_params }) => {
+                WherePredicate::BoundPredicate {
+                    type_: ty.into_json(renderer),
+                    bounds: bounds.into_json(renderer),
+                    generic_params: bound_params.into_json(renderer),
+                }
+            }
             RegionPredicate { lifetime, bounds } => WherePredicate::LifetimePredicate {
                 lifetime: lifetime.into_json(renderer),
                 outlives: bounds

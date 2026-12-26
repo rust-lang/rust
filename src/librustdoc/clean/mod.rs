@@ -32,7 +32,6 @@ pub(crate) mod utils;
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
-use std::mem;
 
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_attr_ir::{AttributeKind, DocAttribute, DocInline, find_attr};
@@ -448,11 +447,11 @@ fn clean_where_predicate<'tcx>(
                 // Hide where-clause when there is only a `[const] Destruct` bound (e.g. core::mem::drop)
                 return None;
             }
-            WherePredicate::BoundPredicate {
+            WherePredicate::BoundPredicate(BoundPredicate {
                 ty: clean_ty(wbp.bounded_ty, cx),
                 bounds,
                 bound_params,
-            }
+            })
         }
         hir::WherePredicateKind::RegionPredicate(wrp) => WherePredicate::RegionPredicate {
             lifetime: clean_lifetime(wrp.lifetime, cx),
@@ -466,11 +465,12 @@ pub(crate) fn clean_clause<'tcx>(
     cx: &mut DocContext<'tcx>,
 ) -> Option<WherePredicate> {
     match bound_clause.skip_binder() {
-        ty::ClauseKind::Trait(pred) => clean_poly_trait_predicate(bound_clause.rebind(pred), cx),
+        ty::ClauseKind::Trait(pred) => clean_poly_trait_clause(bound_clause.rebind(pred), cx)
+            .map(WherePredicate::BoundPredicate),
         ty::ClauseKind::RegionOutlives(pred) => Some(clean_region_outlives_clause(pred, cx.tcx)),
-        ty::ClauseKind::TypeOutlives(pred) => {
-            Some(clean_type_outlives_clause(bound_clause.rebind(pred), cx))
-        }
+        ty::ClauseKind::TypeOutlives(pred) => Some(WherePredicate::BoundPredicate(
+            clean_type_outlives_clause(bound_clause.rebind(pred), cx),
+        )),
         ty::ClauseKind::Projection(pred) => {
             Some(clean_projection_predicate(bound_clause.rebind(pred), cx))
         }
@@ -485,10 +485,10 @@ pub(crate) fn clean_clause<'tcx>(
     }
 }
 
-fn clean_poly_trait_predicate<'tcx>(
+fn clean_poly_trait_clause<'tcx>(
     pred: ty::PolyTraitClause<'tcx>,
     cx: &mut DocContext<'tcx>,
-) -> Option<WherePredicate> {
+) -> Option<BoundPredicate> {
     // `T: [const] Destruct` is hidden because `T: Destruct` is a no-op.
     // FIXME(const_trait_impl) check constness
     if Some(pred.skip_binder().def_id()) == cx.tcx.lang_items().destruct_trait() {
@@ -496,10 +496,10 @@ fn clean_poly_trait_predicate<'tcx>(
     }
 
     let poly_trait_ref = pred.map_bound(|pred| pred.trait_ref);
-    Some(WherePredicate::BoundPredicate {
+    Some(BoundPredicate {
+        bound_params: Vec::new(),
         ty: clean_middle_ty(poly_trait_ref.self_ty(), cx, None, None),
         bounds: vec![clean_poly_trait_ref_with_constraints(cx, poly_trait_ref, ThinVec::new())],
-        bound_params: Vec::new(),
     })
 }
 
@@ -520,15 +520,15 @@ fn clean_region_outlives_clause<'tcx>(
 fn clean_type_outlives_clause<'tcx>(
     clause: ty::Binder<'tcx, ty::TypeOutlivesClause<'tcx>>,
     cx: &mut DocContext<'tcx>,
-) -> WherePredicate {
+) -> BoundPredicate {
     let ty::OutlivesClause(ty, lt) = clause.skip_binder();
 
-    WherePredicate::BoundPredicate {
+    BoundPredicate {
+        bound_params: Vec::new(),
         ty: clean_middle_ty(clause.rebind(ty), cx, None, None),
         bounds: vec![GenericBound::Outlives(
             clean_middle_region(lt, cx.tcx).expect("failed to clean lifetimes"),
         )],
-        bound_params: Vec::new(),
     }
 }
 
@@ -799,7 +799,7 @@ pub(crate) fn clean_generics<'tcx>(
     let mut eq_predicates = ThinVec::default();
     for pred in gens.predicates.iter().filter_map(|x| clean_where_predicate(x, cx)) {
         match pred {
-            WherePredicate::BoundPredicate { ty, bounds, bound_params } => {
+            WherePredicate::BoundPredicate(BoundPredicate { ty, bounds, bound_params }) => {
                 match bound_predicates.entry(ty) {
                     IndexEntry::Vacant(v) => {
                         v.insert((bounds, bound_params));
@@ -880,10 +880,8 @@ pub(crate) fn clean_generics<'tcx>(
         params,
         where_predicates: bound_predicates
             .into_iter()
-            .map(|(ty, (bounds, bound_params))| WherePredicate::BoundPredicate {
-                ty,
-                bounds,
-                bound_params,
+            .map(|(ty, (bounds, bound_params))| {
+                WherePredicate::BoundPredicate(BoundPredicate { ty, bounds, bound_params })
             })
             .chain(
                 region_predicates
@@ -936,50 +934,42 @@ fn clean_ty_generics_inner<'tcx>(
     let where_clauses = gen_clauses
         .clauses
         .iter()
-        .flat_map(|(clause, _)| {
-            let mut proj_pred = None;
-            let param_idx = {
-                let bound_c = clause.kind();
-                match bound_c.skip_binder() {
-                    ty::ClauseKind::Trait(pred) if let ty::Param(param) = pred.self_ty().kind() => {
-                        Some(param.index)
-                    }
-                    ty::ClauseKind::TypeOutlives(ty::OutlivesClause(ty, _reg))
-                        if let ty::Param(param) = ty.kind() =>
-                    {
-                        Some(param.index)
-                    }
-                    ty::ClauseKind::Projection(p)
-                        if let ty::Param(param) = p.projection_term.self_ty().kind() =>
-                    {
-                        proj_pred = Some(bound_c.rebind(p));
-                        Some(param.index)
-                    }
-                    _ => None,
+        .filter(|(clause, _)| {
+            let kind = clause.kind();
+            match kind.skip_binder() {
+                ty::ClauseKind::Trait(clause)
+                    if let ty::Param(param) = clause.self_ty().kind()
+                        && let Some(bounds) = impl_trait.get_mut(&param.index) =>
+                {
+                    if let Some(mut pred) = clean_poly_trait_clause(kind.rebind(clause), cx) {
+                        bounds.append(&mut pred.bounds);
+                    };
+                    false
                 }
-            };
-
-            if let Some(param_idx) = param_idx
-                && let Some(bounds) = impl_trait.get_mut(&param_idx)
-            {
-                let clause = clean_clause(clause.kind(), cx)?;
-
-                bounds.extend(clause.get_bounds().into_iter().flatten().cloned());
-
-                if let Some(pred) = proj_pred {
-                    let lhs = clean_projection(pred.map_bound(|p| p.projection_term), cx, None);
-                    impl_trait_proj.entry(param_idx).or_default().push((
+                ty::ClauseKind::TypeOutlives(pred @ ty::OutlivesClause(ty, _))
+                    if let ty::Param(param) = ty.kind()
+                        && let Some(bounds) = impl_trait.get_mut(&param.index) =>
+                {
+                    let mut pred = clean_type_outlives_clause(kind.rebind(pred), cx);
+                    bounds.append(&mut pred.bounds);
+                    false
+                }
+                ty::ClauseKind::Projection(pred)
+                    if let ty::Param(param) = pred.projection_term.self_ty().kind()
+                        && impl_trait.contains_key(&param.index) =>
+                {
+                    let lhs = clean_projection(kind.rebind(pred.projection_term), cx, None);
+                    impl_trait_proj.entry(param.index).or_default().push((
                         lhs.trait_.unwrap().def_id(),
                         lhs.assoc,
-                        pred.map_bound(|p| p.term),
+                        kind.rebind(pred.term),
                     ));
+                    false
                 }
-
-                return None;
+                _ => true,
             }
-
-            Some(clause)
         })
+        .map(|(clause, _)| clause)
         .collect::<Vec<_>>();
 
     for (idx, mut bounds) in impl_trait {
@@ -1460,92 +1450,44 @@ pub(crate) fn clean_middle_assoc_item(assoc_item: &ty::AssocItem, cx: &mut DocCo
             ItemKind::AssocFunction(Box::new(AssocFunction { generics, decl, body }))
         }
         ty::AssocKind::Type { .. } => {
-            let my_name = assoc_item.name();
-
-            fn param_eq_arg(param: &GenericParamDef, arg: &GenericArg) -> bool {
-                match (&param.kind, arg) {
-                    (GenericParamDefKind::Type { .. }, GenericArg::Type(Type::Generic(ty)))
-                        if *ty == param.name =>
-                    {
-                        true
-                    }
-                    (GenericParamDefKind::Lifetime { .. }, GenericArg::Lifetime(Lifetime(lt)))
-                        if *lt == param.name =>
-                    {
-                        true
-                    }
-                    (GenericParamDefKind::Const { .. }, GenericArg::Const(c)) => match &**c {
-                        ConstantExpr::TypeSystem { expr } => **expr == *param.name.as_str(),
-                        _ => false,
-                    },
-                    _ => false,
-                }
-            }
-
-            let mut clauses = tcx.explicit_clauses_of(assoc_item.def_id).clauses;
-            if let ty::AssocContainer::Trait = assoc_item.container {
-                let bounds = tcx
-                    .explicit_item_bounds(assoc_item.def_id)
-                    .iter_identity_copied()
-                    .map(Unnormalized::skip_norm_wip);
-                clauses = tcx.arena.alloc_from_iter(bounds.chain(clauses.iter().copied()));
-            }
-            let mut generics = clean_ty_generics_inner(
-                cx,
-                tcx.generics_of(assoc_item.def_id),
-                ty::GenericClauses { parent: None, clauses },
-            );
+            let mut generics = clean_ty_generics(cx, assoc_item.def_id);
             simplify::move_bounds_to_generic_parameters(&mut generics);
 
             let (bounds, type_) = if let ty::AssocContainer::Trait = assoc_item.container {
-                // Move bounds that are (likely) directly attached to the associated type
-                // from the where-clause to the associated type.
-                // There is no guarantee that this is what the user actually wrote but we have
-                // no way of knowing.
-                let mut bounds: Vec<GenericBound> = Vec::new();
-                generics.where_predicates.retain_mut(|pred| match *pred {
-                    WherePredicate::BoundPredicate {
-                        ty:
-                            QPath(QPathData {
-                                ref assoc, ref self_type, trait_: Some(ref trait_), ..
-                            }),
-                        bounds: ref mut pred_bounds,
-                        ..
-                    } => {
-                        if assoc.name != my_name {
-                            return true;
+                let mut bounds = Vec::new();
+
+                // FIXME: Don't drop projections from other associated items on the floor in order
+                // to support associated item constraints (`TraitRef<Item: Bound>`) on the floor.
+                // Properly handling `associated_type_bounds` is sort of tracked in #126432 and
+                // #138604. Ideally, we would heavily refactor in this area: #113015.
+                tcx.explicit_item_bounds(assoc_item.def_id)
+                    .iter_identity_copied()
+                    .map(Unnormalized::skip_norm_wip)
+                    .filter(|(clause, _)| {
+                        let self_ty = match clause.kind().skip_binder() {
+                            ty::ClauseKind::Trait(clause) => clause.self_ty(),
+                            ty::ClauseKind::Projection(clause) => clause.self_ty(),
+                            ty::ClauseKind::TypeOutlives(ty::OutlivesClause(ty, _)) => ty,
+                            _ => return false,
+                        };
+                        let ty::Alias(_, alias) = self_ty.kind() else { return false };
+                        let ty::Projection { def_id } = alias.kind else { return false };
+                        assoc_item.def_id == def_id
+                    })
+                    .filter_map(|(clause, _)| clean_clause(clause.kind(), cx))
+                    .for_each(|pred| match pred {
+                        WherePredicate::BoundPredicate(mut pred) => bounds.append(&mut pred.bounds),
+                        WherePredicate::ProjectionPredicate { lhs, rhs } => {
+                            simplify::merge_bounds(
+                                tcx,
+                                &mut bounds,
+                                lhs.trait_.as_ref().unwrap().def_id(),
+                                lhs.assoc,
+                                &rhs,
+                            );
                         }
-                        if trait_.def_id() != assoc_item.container_id(tcx) {
-                            return true;
-                        }
-                        if *self_type != SelfTy {
-                            return true;
-                        }
-                        match &assoc.args {
-                            GenericArgs::AngleBracketed { args, constraints } => {
-                                if !constraints.is_empty()
-                                    || generics
-                                        .params
-                                        .iter()
-                                        .zip(args.iter())
-                                        .any(|(param, arg)| !param_eq_arg(param, arg))
-                                {
-                                    return true;
-                                }
-                            }
-                            GenericArgs::Parenthesized { .. } => {
-                                // The only time this happens is if we're inside the rustdoc for Fn(),
-                                // which only has one associated type, which is not a GAT, so whatever.
-                            }
-                            GenericArgs::ReturnTypeNotation => {
-                                // Never move these.
-                            }
-                        }
-                        bounds.extend(mem::take(pred_bounds));
-                        false
-                    }
-                    _ => true,
-                });
+                        _ => {}
+                    });
 
                 bounds.retain(|b| {
                     // FIXME(sized-hierarchy): Always skip `MetaSized` bounds so that only `?Sized`

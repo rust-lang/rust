@@ -2152,11 +2152,11 @@ fn simplify_fn_type<'a, 'tcx>(
             let where_bounds = generics
                 .where_predicates
                 .iter()
-                .filter_map(|g| {
-                    if let WherePredicate::BoundPredicate { ty, bounds, .. } = g
-                        && *ty == *arg
+                .filter_map(|pred| {
+                    if let WherePredicate::BoundPredicate(pred) = pred
+                        && pred.ty == *arg
                     {
-                        Some(bounds)
+                        Some(&pred.bounds)
                     } else {
                         None
                     }
