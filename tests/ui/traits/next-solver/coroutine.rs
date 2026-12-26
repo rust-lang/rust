@@ -16,9 +16,9 @@ fn needs_coroutine(_: impl Coroutine<A, Yield = B, Return = C>) {}
 #[cfg(fail)]
 fn main() {
     needs_coroutine(
+        //[fail]~^ ERROR function is expected to take 1 argument, but it takes 0 arguments
         #[coroutine]
         || {
-            //[fail]~^ ERROR Coroutine<A>` is not satisfied
             yield ();
         },
     );
