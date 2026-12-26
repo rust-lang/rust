@@ -408,7 +408,7 @@ pub(super) fn opt_normalize_projection_term<'a, 'b, 'tcx>(
                 }
             };
 
-            let mut deduped = SsoHashSet::with_capacity(result.obligations.len());
+            let mut deduped: SsoHashSet<_> = SsoHashSet::with_capacity(result.obligations.len());
             result.obligations.retain(|obligation| deduped.insert(obligation.clone()));
 
             infcx.inner.borrow_mut().projection_cache().insert_term(cache_key, result.clone());
