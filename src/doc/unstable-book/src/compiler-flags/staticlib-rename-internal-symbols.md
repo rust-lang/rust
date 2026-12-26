@@ -15,5 +15,6 @@ items without `#[no_mangle]`) are renamed.
 This option can only be used with `--crate-type staticlib`. Using it with
 other crate types will result in a compilation warning.
 
-Supported on ELF targets (Linux, BSD, etc.) and Apple targets (macOS, iOS, etc.).
-On unsupported targets (Windows), a warning is emitted and the flag has no effect.
+Supported on ELF targets (Linux, BSD, etc.), Apple targets (macOS, iOS, etc.),
+and COFF targets (Windows). On unsupported targets, a warning is emitted and the
+flag has no effect.
