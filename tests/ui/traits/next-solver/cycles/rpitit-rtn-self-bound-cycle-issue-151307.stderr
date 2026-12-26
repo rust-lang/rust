@@ -7,6 +7,7 @@ LL | |     where
 LL | |         Self::foo(..): Copy,
    | |____________________________^
    |
+   = note: ...which requires computing the opaque types defined by `<impl at $DIR/rpitit-rtn-self-bound-cycle-issue-151307.rs:10:1: 10:18>::foo`...
 note: ...which requires computing type of `<impl at $DIR/rpitit-rtn-self-bound-cycle-issue-151307.rs:10:1: 10:18>::foo::{anon_assoc#0}`...
   --> $DIR/rpitit-rtn-self-bound-cycle-issue-151307.rs:11:17
    |
