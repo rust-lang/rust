@@ -1,51 +1,50 @@
-// Verifies that when a crate hash is required solely for a metrics dir, that
-// crate hash is successfully generated, either by the fallback mechanism or
-// metadata generation.
-// See https://github.com/rust-lang/rust/issues/163426.
+// Unstable feature usage metrics dumps are named from the build configuration
+// (StableCrateId, tracked options, --cfg set), not the crate hash, so sessions
+// that never encode metadata can name them, and distinct configurations get
+// distinct files. See <https://github.com/rust-lang/rust/issues/163426>.
 
 //@ ignore-cross-compile
 
-use std::path::{Path, PathBuf};
-
 use run_make_support::rfs::create_dir_all;
-use run_make_support::{
-    cwd, filename_contains, has_extension, run_in_tmpdir, rustc, rustdoc, shallow_find_files,
-};
+use run_make_support::{has_extension, rfs, rustc, rustdoc, shallow_find_files};
 
-fn find_feature_usage_metrics<P: AsRef<Path>>(dir: P) -> Vec<PathBuf> {
-    shallow_find_files(dir, |path| {
-        filename_contains(path, "unstable_feature_usage") && has_extension(path, "json")
-    })
+fn count_metrics(dir: &str) -> usize {
+    shallow_find_files(dir, |path| has_extension(path, "json")).len()
 }
 
 fn main() {
-    let metrics_dir = "metrics-rustdoc";
-    create_dir_all(&metrics_dir);
+    // Sessions that never encode metadata, with and without the legacy crate hash.
+    create_dir_all("rustdoc");
+    create_dir_all("rustdoc-legacy");
+    rustdoc().input("lib.rs").arg("-Zmetrics-dir=rustdoc").run();
+    assert_eq!(count_metrics("rustdoc"), 1);
     rustdoc()
         .input("lib.rs")
-        .out_dir("doc")
-        .env("RUST_BACKTRACE", "short")
-        .arg(format!("-Zmetrics-dir={}", metrics_dir))
-        .run()
-        .assert_stderr_not_contains("internal compiler error");
-    assert_eq!(
-        find_feature_usage_metrics(&metrics_dir).len(),
-        1,
-        "rustdoc should dump exactly one metrics file"
-    );
+        .arg("-Zmetrics-dir=rustdoc-legacy")
+        .arg("-Zmetadata-crate-hash=no")
+        .run();
+    assert_eq!(count_metrics("rustdoc-legacy"), 1);
 
-    let metrics_dir = "metrics-rustc";
-    create_dir_all(&metrics_dir);
-    rustc()
-        .input("main.rs")
-        .crate_type("bin")
-        .env("RUST_BACKTRACE", "short")
-        .arg(format!("-Zmetrics-dir={}", metrics_dir))
-        .run()
-        .assert_stderr_not_contains("internal compiler error");
-    assert_eq!(
-        find_feature_usage_metrics(&metrics_dir).len(),
-        1,
-        "rustc should dump exactly one metrics file"
-    );
+    create_dir_all("bin");
+    create_dir_all("bin-legacy");
+    rustc().input("main.rs").arg("-Zmetrics-dir=bin").run();
+    assert_eq!(count_metrics("bin"), 1);
+    rustc().input("main.rs").arg("-Zmetrics-dir=bin-legacy").arg("-Zmetadata-crate-hash=no").run();
+    assert_eq!(count_metrics("bin-legacy"), 1);
+
+    create_dir_all("shared");
+    rustc().input("lib.rs").crate_type("rlib").arg("-Zmetrics-dir=shared").run();
+    assert_eq!(count_metrics("shared"), 1);
+
+    // Same configuration after an edit replaces the dump.
+    let source = rfs::read_to_string("lib.rs");
+    rfs::write("lib.rs", format!("{source}\npub fn added() {{}}\n"));
+    rustc().input("lib.rs").crate_type("rlib").arg("-Zmetrics-dir=shared").run();
+    assert_eq!(count_metrics("shared"), 1);
+
+    // A new --cfg, and rustdoc on the same crate, are new configurations.
+    rustc().input("lib.rs").crate_type("rlib").cfg("some_cfg").arg("-Zmetrics-dir=shared").run();
+    assert_eq!(count_metrics("shared"), 2);
+    rustdoc().input("lib.rs").arg("-Zmetrics-dir=shared").run();
+    assert_eq!(count_metrics("shared"), 3);
 }
