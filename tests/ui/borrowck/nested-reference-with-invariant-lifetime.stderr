@@ -1,0 +1,25 @@
+error[E0502]: cannot borrow `x` as immutable because it is also borrowed as mutable
+  --> $DIR/nested-reference-with-invariant-lifetime.rs:12:5
+   |
+LL |     foo(&mut x);
+   |         ------ mutable borrow occurs here
+LL |     assert_eq!(x, "test");
+   |     ^^^^^^^^^^^^^^^^^^^^^
+   |     |
+   |     immutable borrow occurs here
+   |     mutable borrow later used here
+   |
+help: `&'a mut &'a str` shares a lifetime between an inner and an outer reference, which is rarely desired
+  --> $DIR/nested-reference-with-invariant-lifetime.rs:3:8
+   |
+LL | fn foo<'a>(
+LL |     _: &'a mut &'a str,
+   |     -  ^^^^^^^^^^^^^^^ consider changing the lifetimes of this type
+LL |
+LL |
+LL | ) {
+   |
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0502`.

@@ -1702,6 +1702,7 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
             &borrow_msg,
             &value_msg,
         );
+        self.detect_nested_lifetime_in_fn_definition(&mut err, borrow);
         self.note_due_to_edition_2024_opaque_capture_rules(borrow, &mut err);
 
         borrow_spans.var_path_only_subdiag(&mut err, crate::InitializationRequiringAction::Borrow);
@@ -1767,6 +1768,7 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
             borrow_span,
             &self.describe_any_place(borrow.borrowed_place.as_ref()),
         );
+        self.detect_nested_lifetime_in_fn_definition(&mut err, borrow);
         self.note_due_to_edition_2024_opaque_capture_rules(borrow, &mut err);
 
         borrow_spans.var_subdiag(&mut err, Some(borrow.kind), |kind, var_span| {
@@ -2036,6 +2038,8 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
                 unreachable!()
             }
         };
+
+        self.detect_nested_lifetime_in_fn_definition(&mut err, issued_borrow);
         self.note_due_to_edition_2024_opaque_capture_rules(issued_borrow, &mut err);
 
         if issued_spans == borrow_spans {
@@ -3182,6 +3186,7 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
                 explanation,
             ),
         };
+        self.detect_nested_lifetime_in_fn_definition(&mut err, borrow);
         self.note_due_to_edition_2024_opaque_capture_rules(borrow, &mut err);
 
         self.buffer_error(err);
@@ -4029,6 +4034,7 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
         }
 
         let mut err = self.cannot_assign_to_borrowed(span, loan_span, &descr_place);
+        self.detect_nested_lifetime_in_fn_definition(&mut err, loan);
         self.note_due_to_edition_2024_opaque_capture_rules(loan, &mut err);
 
         loan_spans.var_subdiag(&mut err, Some(loan.kind), |kind, var_span| {
@@ -4666,6 +4672,80 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
                 // This is case 3 from above, return type is not a reference so don't highlight
                 // anything.
                 None
+            }
+        }
+    }
+    fn detect_nested_lifetime_in_fn_definition(
+        &self,
+        err: &mut Diag<'_>,
+        issued_borrow: &BorrowData<'tcx>,
+    ) {
+        let terminator = &self.body.basic_blocks[issued_borrow.reserve_location.block].terminator;
+        if let Terminator { kind: TerminatorKind::Call { func, .. }, .. } = terminator
+            && let Operand::Constant(c) = func
+            && let ty::FnDef(def, _) = c.const_.ty().kind()
+        {
+            let sig = self.infcx.tcx.fn_sig(def);
+            for (i, ty) in sig.skip_binder().inputs().skip_binder().iter().enumerate() {
+                if let ty::Ref(lt_outer, t, _mutbl) = ty.kind() {
+                    let mut same_lt = || {
+                        let def_span = self.infcx.tcx.def_span(def);
+                        let args = self.infcx.tcx.fn_arg_idents(def);
+                        if let Some(id) = def.as_local()
+                            && let Some(fn_decl) = self.infcx.tcx.hir_node_by_def_id(id).fn_decl()
+                        {
+                            let ty_span = fn_decl.inputs[i].span;
+                            let mut span: MultiSpan = ty_span.into();
+                            span.push_span_context(def_span);
+                            span.push_span_label(
+                                ty_span,
+                                "consider changing the lifetimes of this type",
+                            );
+                            if let Some(sp) = args[i].map(|a| a.span) {
+                                span.push_span_label(sp, "");
+                            }
+                            err.span_help(
+                                span,
+                                format!(
+                                    "`{ty}` shares a lifetime between an inner and an outer \
+                                     reference, which is rarely desired",
+                                ),
+                            );
+                        } else {
+                            // Non-local, only point it out.
+                            let mut span: MultiSpan =
+                                args[i].map(|a| a.span).unwrap_or(def_span).into();
+                            span.push_span_context(def_span);
+                            err.span_help(
+                                span,
+                                format!(
+                                    "`{ty}` shares a lifetime between an inner and an outer \
+                                     reference, which is rarely desired",
+                                ),
+                            );
+                        }
+                    };
+                    if let ty::Adt(_, args) = t.kind() {
+                        for arg in args {
+                            if let Some(ty) = arg.as_type()
+                                && let ty::Ref(lt_inner, _, _mutbl) = ty.kind()
+                                && lt_outer == lt_inner
+                            {
+                                same_lt();
+                            }
+                            if let Some(lt_inner) = arg.as_region()
+                                && lt_outer == lt_inner
+                            {
+                                same_lt();
+                            }
+                        }
+                    }
+                    if let ty::Ref(lt_inner, _, _mutbl) = t.kind()
+                        && lt_outer == lt_inner
+                    {
+                        same_lt();
+                    }
+                }
             }
         }
     }
