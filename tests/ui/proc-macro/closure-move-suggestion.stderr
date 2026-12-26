@@ -1,0 +1,150 @@
+error[E0373]: closure may outlive the current function, but it borrows `x`, which is owned by the current function
+  --> $DIR/closure-move-suggestion.rs:18:10
+   |
+LL |     call(closure!(generate(&x)));
+   |          ^^^^^^^^^^^^^^^^^^^-^^
+   |          |                  |
+   |          |                  `x` is borrowed here
+   |          may outlive borrowed value `x`
+   |
+   = help: to force the closure to take ownership of `x` (and any other referenced variables), use the `move` keyword
+note: function requires argument type to outlive `'static`
+  --> $DIR/closure-move-suggestion.rs:18:5
+   |
+LL |     call(closure!(generate(&x)));
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: this error originates in the macro `closure` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0373]: closure may outlive the current function, but it borrows `x`, which is owned by the current function
+  --> $DIR/closure-move-suggestion.rs:19:27
+   |
+LL |     call(spanned_closure!(generate(&x)));
+   |                           ^^^^^^^^  - `x` is borrowed here
+   |                           |
+   |                           may outlive borrowed value `x`
+   |
+   = help: to force the closure to take ownership of `x` (and any other referenced variables), use the `move` keyword
+note: function requires argument type to outlive `'static`
+  --> $DIR/closure-move-suggestion.rs:19:5
+   |
+LL |     call(spanned_closure!(generate(&x)));
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0373]: closure may outlive the current function, but it borrows `x`, which is owned by the current function
+  --> $DIR/closure-move-suggestion.rs:20:27
+   |
+LL |     call(spanned_closure!(async move { generate(&x) }));
+   |                           ^^^^^                  - `x` is borrowed here
+   |                           |
+   |                           may outlive borrowed value `x`
+   |
+   = help: to force the closure to take ownership of `x` (and any other referenced variables), use the `move` keyword
+note: function requires argument type to outlive `'static`
+  --> $DIR/closure-move-suggestion.rs:20:5
+   |
+LL |     call(spanned_closure!(async move { generate(&x) }));
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0373]: closure may outlive the current function, but it borrows `x`, which is owned by the current function
+  --> $DIR/closure-move-suggestion.rs:21:18
+   |
+LL |     call(nested!(generate(&x)));
+   |                  ^^^^^^^^  - `x` is borrowed here
+   |                  |
+   |                  may outlive borrowed value `x`
+   |
+   = help: to force the closure to take ownership of `x` (and any other referenced variables), use the `move` keyword
+note: function requires argument type to outlive `'static`
+  --> $DIR/closure-move-suggestion.rs:21:5
+   |
+LL |     call(nested!(generate(&x)));
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0373]: async block may outlive the current function, but it borrows `x`, which is owned by the current function
+  --> $DIR/closure-move-suggestion.rs:23:25
+   |
+LL |     call(spanned_block!(generate(&x)));
+   |                         ^^^^^^^^  - `x` is borrowed here
+   |                         |
+   |                         may outlive borrowed value `x`
+   |
+   = help: to force the async block to take ownership of `x` (and any other referenced variables), use the `move` keyword
+   = note: async blocks are not executed immediately and must either take a reference or ownership of outside variables they use
+
+error[E0373]: async block may outlive the current function, but it borrows `x`, which is owned by the current function
+  --> $DIR/closure-move-suggestion.rs:24:25
+   |
+LL |     call(spanned_block!(loop { generate(&x) }));
+   |                         ^^^^             - `x` is borrowed here
+   |                         |
+   |                         may outlive borrowed value `x`
+   |
+   = help: to force the async block to take ownership of `x` (and any other referenced variables), use the `move` keyword
+   = note: async blocks are not executed immediately and must either take a reference or ownership of outside variables they use
+
+error[E0373]: async block may outlive the current function, but it borrows `x`, which is owned by the current function
+  --> $DIR/closure-move-suggestion.rs:25:25
+   |
+LL |     call(spanned_block!(async move { generate(&x) }));
+   |                         ^^^^^                  - `x` is borrowed here
+   |                         |
+   |                         may outlive borrowed value `x`
+   |
+   = help: to force the async block to take ownership of `x` (and any other referenced variables), use the `move` keyword
+   = note: async blocks are not executed immediately and must either take a reference or ownership of outside variables they use
+
+error[E0373]: closure may outlive the current function, but it borrows `x`, which is owned by the current function
+  --> $DIR/closure-move-suggestion.rs:28:27
+   |
+LL |     call(spanned_closure!(|_: i32| generate(&x)));
+   |                           ^                  - `x` is borrowed here
+   |                           |
+   |                           may outlive borrowed value `x`
+   |
+   = help: to force the closure to take ownership of `x` (and any other referenced variables), use the `move` keyword
+note: function requires argument type to outlive `'static`
+  --> $DIR/closure-move-suggestion.rs:28:5
+   |
+LL |     call(spanned_closure!(|_: i32| generate(&x)));
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0373]: closure may outlive the current function, but it borrows `x`, which is owned by the current function
+  --> $DIR/closure-move-suggestion.rs:29:27
+   |
+LL |     call(spanned_closure!(async { generate(&x) }));
+   |                           ^^^^^             - `x` is borrowed here
+   |                           |
+   |                           may outlive borrowed value `x`
+   |
+   = help: to force the closure to take ownership of `x` (and any other referenced variables), use the `move` keyword
+note: function requires argument type to outlive `'static`
+  --> $DIR/closure-move-suggestion.rs:29:5
+   |
+LL |     call(spanned_closure!(async { generate(&x) }));
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0373]: async block may outlive the current function, but it borrows `x`, which is owned by the current function
+  --> $DIR/closure-move-suggestion.rs:30:25
+   |
+LL |     call(spanned_block!(async { generate(&x) }));
+   |                         ^^^^^             - `x` is borrowed here
+   |                         |
+   |                         may outlive borrowed value `x`
+   |
+   = help: to force the async block to take ownership of `x` (and any other referenced variables), use the `move` keyword
+   = note: async blocks are not executed immediately and must either take a reference or ownership of outside variables they use
+
+error[E0373]: async block may outlive the current function, but it borrows `x`, which is owned by the current function
+  --> $DIR/closure-move-suggestion.rs:31:23
+   |
+LL |     call(fn_to_block!(async fn f() { generate(&x) }));
+   |                       ^^^^^                    - `x` is borrowed here
+   |                       |
+   |                       may outlive borrowed value `x`
+   |
+   = help: to force the async block to take ownership of `x` (and any other referenced variables), use the `move` keyword
+   = note: async blocks are not executed immediately and must either take a reference or ownership of outside variables they use
+
+error: aborting due to 11 previous errors
+
+For more information about this error, try `rustc --explain E0373`.
