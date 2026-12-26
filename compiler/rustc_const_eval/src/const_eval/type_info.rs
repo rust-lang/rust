@@ -272,7 +272,7 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
         // see `rustc_metadata::rmeta::encoder::EncodeContext::encode_attrs`
         // this mirrors the check so that we return the same comments regardless of crate
         let attrs = if let Some(d) = def_id
-            && d.as_local().map_or(true, |d| {
+            && d.as_local().is_none_or(|d| {
                 !self.tcx.needs_metadata() || self.tcx.effective_visibilities(()).is_exported(d)
             }) {
             d.get_attrs(&self.tcx)

@@ -1136,7 +1136,7 @@ impl<'rt, 'tcx, M: Machine<'tcx>> ValidityVisitor<'rt, 'tcx, M> {
             .unwrap_or((mplace.layout.size, mplace.layout.align));
         // If there is no padding at all, we can skip the rest: check for
         // a single data range covering the entire value.
-        if data_bytes.0 == &[(start_offset, size)] {
+        if data_bytes.0 == [(start_offset, size)] {
             return interp_ok(());
         }
         // Get a handle for the allocation. Do this only once, to avoid looking up the same
