@@ -4,15 +4,15 @@
 // get that warning; see issue-43106-gating-of-builtin-attrs.rs
 
 #![macro_use(my_macro)]
-//~^ ERROR arguments to `macro_use` are not allowed here
+//~^ ERROR `macro_use` on modules does not accept any arguments
 //~| WARN cannot be used on
 //~| WARN previously accepted
 
 #[macro_use(my_macro)]
-//~^ ERROR arguments to `macro_use` are not allowed here
+//~^ ERROR `macro_use` on modules does not accept any arguments
 mod macro_escape {
     mod inner { #![macro_use(my_macro)] }
-    //~^ ERROR arguments to `macro_use` are not allowed here
+    //~^ ERROR `macro_use` on modules does not accept any arguments
 
     #[macro_use = "2700"] struct S;
     //~^ ERROR malformed

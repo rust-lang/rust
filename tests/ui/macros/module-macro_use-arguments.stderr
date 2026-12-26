@@ -1,8 +1,8 @@
-error: arguments to `macro_use` are not allowed here
-  --> $DIR/module-macro_use-arguments.rs:2:1
+error: `macro_use` on modules does not accept any arguments
+  --> $DIR/module-macro_use-arguments.rs:2:12
    |
 LL | #[macro_use(foo, bar)]
-   | ^^^^^^^^^^^^^^^^^^^^^^
+   |            ^^^^^^^^^^
 
 error: aborting due to 1 previous error
 
