@@ -502,6 +502,10 @@ impl<'cx, 'tcx> LexicalResolver<'cx, 'tcx> {
     #[instrument(level = "trace", skip(self), ret)]
     fn lub_concrete_regions(&self, a: Region<'tcx>, b: Region<'tcx>) -> Region<'tcx> {
         match (a.kind(), b.kind()) {
+            (ReError(_), _) => a,
+
+            (_, ReError(_)) => b,
+
             (ReBound(..), _) | (_, ReBound(..)) | (ReErased, _) | (_, ReErased) => {
                 bug!("cannot relate region: LUB({:?}, {:?})", a, b);
             }
@@ -515,10 +519,6 @@ impl<'cx, 'tcx> LexicalResolver<'cx, 'tcx> {
                     b
                 );
             }
-
-            (ReError(_), _) => a,
-
-            (_, ReError(_)) => b,
 
             (ReStatic, _) | (_, ReStatic) => {
                 // nothing lives longer than `'static`
