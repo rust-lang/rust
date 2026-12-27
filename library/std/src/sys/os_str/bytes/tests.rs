@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn slice_debug_output() {
     let input = unsafe { Slice::from_encoded_bytes_unchecked(b"\xF0hello,\tworld") };
-    let expected = r#""\xF0hello,\tworld""#;
+    let expected = r#""\xf0hello,\tworld""#;
     let output = format!("{input:?}");
 
     assert_eq!(output, expected);
