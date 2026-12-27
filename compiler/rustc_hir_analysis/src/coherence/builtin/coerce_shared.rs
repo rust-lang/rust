@@ -264,7 +264,7 @@ pub(super) fn coerce_shared_info<'tcx>(
 
     match (source.kind(), target.kind()) {
         (ty::Adt(def_a, args_a), ty::Adt(def_b, args_b))
-            if def_a.is_struct() && def_b.is_struct() || def_a.is_enum() && def_b.is_enum() =>
+            if def_a.adt_kind() == def_b.adt_kind() =>
         {
             let lifetimes_count = generic_lifetime_params_count(args_a.as_slice());
             if lifetimes_count == 0 {
@@ -410,12 +410,6 @@ fn validate_coerce_shared_fields<'tcx>(
 ) -> Result<(), ErrorGuaranteed> {
     let tcx = infcx.tcx;
 
-    if source_def.adt_kind() != target_def.adt_kind() {
-        return Err(tcx
-            .dcx()
-            .emit_err(diagnostics::CoerceSharedFieldStyleMismatch { span, trait_name }));
-    }
-
     for (source_variant_idx, source_variant) in source_def.variants().iter_enumerated() {
         let target_variant = if !source_def.is_enum() {
             target_def.variant(FIRST_VARIANT)
@@ -479,7 +473,7 @@ fn validate_coerce_shared_fields<'tcx>(
         }
 
         let reborrow_trait = tcx.require_lang_item(LangItem::Reborrow, span);
-        for source in fields.unpaired_sources {
+        for source in &fields.unpaired_sources {
             validate_coerce_shared_unpaired_source_field(
                 infcx,
                 impl_did,
@@ -487,7 +481,7 @@ fn validate_coerce_shared_fields<'tcx>(
                 reborrow_trait,
                 trait_name,
                 diagnostic_context,
-                source,
+                *source,
             )?;
         }
         // FIXME(reborrow): remove this temporary WF-side memcpy-ability guard once
@@ -505,6 +499,8 @@ fn validate_coerce_shared_fields<'tcx>(
             source_args,
             target_variant,
             target_args,
+            fields.unpaired_sources,
+            source_def.is_union(),
         )?;
     }
 
@@ -523,6 +519,8 @@ fn validate_coerce_shared_fields_are_memcpy_compatible<'tcx>(
     source_args: ty::GenericArgs<'tcx>,
     target_variant: &'tcx ty::VariantDef,
     target_args: ty::GenericArgs<'tcx>,
+    unpaired_sources: Vec<ReborrowDataField<'tcx>>,
+    is_union: bool,
 ) -> Result<(), ErrorGuaranteed> {
     let tcx = infcx.tcx;
     let source_non_zst_fields =
@@ -574,14 +572,28 @@ fn validate_coerce_shared_fields_are_memcpy_compatible<'tcx>(
                 *target,
             )
         }
-        _ => Err(tcx.dcx().emit_err(diagnostics::CoerceSharedMultipleNonZstFields {
-            span: diagnostic_context.impl_span,
-            source_ty_span: diagnostic_context.source_ty_span,
-            target_ty_span: diagnostic_context.target_ty_span,
-            trait_name,
-            source_count: source_non_zst_fields.len(),
-            target_count: target_non_zst_fields.len(),
-        })),
+        _ => {
+            if is_union
+                && source_non_zst_fields.len() == target_non_zst_fields.len()
+                && unpaired_sources.into_iter().all(|field| {
+                    matches!(
+                        tcx.layout_of(infcx.typing_env(param_env).as_query_input(field.ty)),
+                        Ok(layout) if layout.is_zst()
+                    )
+                })
+            {
+                return Ok(());
+            }
+
+            Err(tcx.dcx().emit_err(diagnostics::CoerceSharedMultipleNonZstFields {
+                span: diagnostic_context.impl_span,
+                source_ty_span: diagnostic_context.source_ty_span,
+                target_ty_span: diagnostic_context.target_ty_span,
+                trait_name,
+                source_count: source_non_zst_fields.len(),
+                target_count: target_non_zst_fields.len(),
+            }))
+        }
     }
 }
 

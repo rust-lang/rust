@@ -18,7 +18,7 @@ pub(crate) fn expand_derive_reborrow(
     push: &mut dyn FnMut(Box<ast::Item>),
     _is_const: bool,
 ) {
-    let Some((ident, generics)) = struct_def(cx, span, item, sym::Reborrow) else {
+    let Some((ident, generics)) = adt_def(cx, span, item, sym::Reborrow) else {
         return;
     };
 
@@ -35,7 +35,7 @@ pub(crate) fn expand_derive_coerce_shared(
     push: &mut dyn FnMut(Box<ast::Item>),
     _is_const: bool,
 ) {
-    let Some((ident, generics)) = struct_def(cx, span, item, sym::CoerceShared) else {
+    let Some((ident, generics)) = adt_def(cx, span, item, sym::CoerceShared) else {
         return;
     };
     let self_args: Vec<_> =
@@ -56,22 +56,18 @@ pub(crate) fn expand_derive_coerce_shared(
     );
 }
 
-fn struct_def<'a>(
+fn adt_def<'a>(
     cx: &ExtCtxt<'_>,
     span: Span,
     item: &'a ast::Item,
     trait_name: Symbol,
 ) -> Option<(Ident, &'a Generics)> {
     match &item.kind {
-        ItemKind::Struct(ident, generics, _) | ItemKind::Enum(ident, generics, _) => {
-            Some((*ident, generics))
-        }
-        ItemKind::Union(..) => {
-            cx.dcx().emit_err(UnsupportedItem { span, trait_name, kind: "union" });
-            None
-        }
+        ItemKind::Struct(ident, generics, _)
+        | ItemKind::Enum(ident, generics, _)
+        | ItemKind::Union(ident, generics, _) => Some((*ident, generics)),
         _ => {
-            cx.dcx().emit_err(UnsupportedItem { span, trait_name, kind: "item" });
+            cx.dcx().emit_err(UnsupportedItem { span, trait_name });
             None
         }
     }
@@ -228,12 +224,11 @@ fn push_marker_impl(
 }
 
 #[derive(Diagnostic)]
-#[diag("`derive({$trait_name})` is only supported for structs or enums, not {$kind}s", code = E0802)]
+#[diag("`derive({$trait_name})` is only supported for structs, enums, and unions", code = E0802)]
 struct UnsupportedItem {
     #[primary_span]
     span: Span,
     trait_name: Symbol,
-    kind: &'static str,
 }
 
 #[derive(Diagnostic)]
