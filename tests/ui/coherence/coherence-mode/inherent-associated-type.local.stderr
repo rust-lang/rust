@@ -1,0 +1,25 @@
+error[E0116]: cannot define inherent `impl` for a type outside of the crate where the type is defined
+  --> $DIR/inherent-associated-type.rs:16:1
+   |
+LL | impl Key {
+   | ^^^^^^^^ impl for type defined outside of crate
+   |
+   = help: consider defining a trait and implementing it for the type or using a newtype wrapper like `struct MyType(ExternalType);` and implement it
+   = note: for more details about the orphan rules, see <https://doc.rust-lang.org/reference/items/implementations.html?highlight=orphan#orphan-rules>
+
+error[E0223]: ambiguous associated type
+  --> $DIR/inherent-associated-type.rs:24:12
+   |
+LL |     let _: Key::Assoc = 0;
+   |            ^^^^^^^^^^
+   |
+help: if there were a trait named `Example` with associated type `Assoc` implemented for `Key`, you could use the fully-qualified path
+   |
+LL -     let _: Key::Assoc = 0;
+LL +     let _: <Key as Example>::Assoc = 0;
+   |
+
+error: aborting due to 2 previous errors
+
+Some errors have detailed explanations: E0116, E0223.
+For more information about an error, try `rustc --explain E0116`.
