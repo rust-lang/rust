@@ -1,0 +1,16 @@
+error[E0119]: conflicting implementations of trait `Flat` for type `Cons<Cons<_, _>, _>`
+  --> $DIR/recursive-crash-issue-112800.rs:19:1
+   |
+LL |   impl<A, B: Flat> Flat for Cons<A, B> {
+   |   ------------------------------------ first implementation here
+...
+LL | / impl<A, B, C: Flat> Flat for Cons<Cons<A, B>, C>
+LL | |
+LL | | where
+LL | |     Cons<A, B>: Flat,
+LL | |     (<Cons<A, B> as Flat>::Output, C::Output): Concat,
+   | |______________________________________________________^ conflicting implementation for `Cons<Cons<_, _>, _>`
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0119`.
