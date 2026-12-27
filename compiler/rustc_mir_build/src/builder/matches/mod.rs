@@ -1307,7 +1307,7 @@ enum TestKind<'tcx> {
     /// Tests the place against a constant using scalar equality.
     ScalarEq { value: ty::Value<'tcx> },
 
-    /// Tests the place against a constant array or slice using the `raw_eq` or
+    /// Tests the place against a constant array or slice using the
     /// `compare_bytes` intrinsic, comparing the whole aggregate at once rather
     /// than element by element.
     AggregateEq { value: ty::Value<'tcx> },

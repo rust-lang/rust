@@ -5,32 +5,57 @@ fn try_from_matched(_1: [u8; 4]) -> Result<MyEnum, ()> {
     let mut _0: std::result::Result<MyEnum, ()>;
     let mut _2: &[u8; 4];
     let mut _3: &[u8; 4];
-    let mut _4: bool;
-    let mut _5: &[u8; 4];
-    let mut _6: bool;
-    let mut _7: &[u8; 4];
-    let mut _8: bool;
-    let mut _9: &[u8; 4];
-    let mut _10: bool;
-    let mut _11: MyEnum;
-    let mut _12: MyEnum;
-    let mut _13: MyEnum;
-    let mut _14: MyEnum;
-    let mut _15: ();
+    let mut _4: *const [u8; 4];
+    let mut _5: *const u8;
+    let mut _6: *const [u8; 4];
+    let mut _7: *const u8;
+    let mut _8: usize;
+    let mut _9: i32;
+    let mut _10: &[u8; 4];
+    let mut _11: *const [u8; 4];
+    let mut _12: *const u8;
+    let mut _13: *const [u8; 4];
+    let mut _14: *const u8;
+    let mut _15: usize;
+    let mut _16: i32;
+    let mut _17: &[u8; 4];
+    let mut _18: *const [u8; 4];
+    let mut _19: *const u8;
+    let mut _20: *const [u8; 4];
+    let mut _21: *const u8;
+    let mut _22: usize;
+    let mut _23: i32;
+    let mut _24: &[u8; 4];
+    let mut _25: *const [u8; 4];
+    let mut _26: *const u8;
+    let mut _27: *const [u8; 4];
+    let mut _28: *const u8;
+    let mut _29: usize;
+    let mut _30: i32;
+    let mut _31: MyEnum;
+    let mut _32: MyEnum;
+    let mut _33: MyEnum;
+    let mut _34: MyEnum;
+    let mut _35: ();
 
     bb0: {
         StorageLive(_2);
         _2 = &_1;
         PlaceMention(_2);
-        _9 = &(*_2);
-        _10 = raw_eq::<[u8; 4]>(copy _9, const &*b"ABCD") -> [return: bb19, unwind unreachable];
+        _24 = const &*b"ABCD";
+        _25 = &raw const (*_2);
+        _26 = move _25 as *const u8 (PtrToPtr);
+        _27 = &raw const (*_24);
+        _28 = move _27 as *const u8 (PtrToPtr);
+        _29 = const 4_usize;
+        _30 = compare_bytes(move _26, move _28, move _29) -> [return: bb19, unwind unreachable];
     }
 
     bb1: {
-        StorageLive(_15);
-        _15 = ();
-        _0 = Result::<MyEnum, ()>::Err(move _15);
-        StorageDead(_15);
+        StorageLive(_35);
+        _35 = ();
+        _0 = Result::<MyEnum, ()>::Err(move _35);
+        StorageDead(_35);
         goto -> bb25;
     }
 
@@ -43,8 +68,13 @@ fn try_from_matched(_1: [u8; 4]) -> Result<MyEnum, ()> {
     }
 
     bb4: {
-        _7 = &(*_2);
-        _8 = raw_eq::<[u8; 4]>(copy _7, const &*b"EFGH") -> [return: bb18, unwind unreachable];
+        _17 = const &*b"EFGH";
+        _18 = &raw const (*_2);
+        _19 = move _18 as *const u8 (PtrToPtr);
+        _20 = &raw const (*_17);
+        _21 = move _20 as *const u8 (PtrToPtr);
+        _22 = const 4_usize;
+        _23 = compare_bytes(move _19, move _21, move _22) -> [return: bb18, unwind unreachable];
     }
 
     bb5: {
@@ -60,8 +90,13 @@ fn try_from_matched(_1: [u8; 4]) -> Result<MyEnum, ()> {
     }
 
     bb8: {
-        _5 = &(*_2);
-        _6 = raw_eq::<[u8; 4]>(copy _5, const &*b"IJKL") -> [return: bb17, unwind unreachable];
+        _10 = const &*b"IJKL";
+        _11 = &raw const (*_2);
+        _12 = move _11 as *const u8 (PtrToPtr);
+        _13 = &raw const (*_10);
+        _14 = move _13 as *const u8 (PtrToPtr);
+        _15 = const 4_usize;
+        _16 = compare_bytes(move _12, move _14, move _15) -> [return: bb17, unwind unreachable];
     }
 
     bb9: {
@@ -77,8 +112,13 @@ fn try_from_matched(_1: [u8; 4]) -> Result<MyEnum, ()> {
     }
 
     bb12: {
-        _3 = &(*_2);
-        _4 = raw_eq::<[u8; 4]>(copy _3, const &*b"MNOP") -> [return: bb16, unwind unreachable];
+        _3 = const &*b"MNOP";
+        _4 = &raw const (*_2);
+        _5 = move _4 as *const u8 (PtrToPtr);
+        _6 = &raw const (*_3);
+        _7 = move _6 as *const u8 (PtrToPtr);
+        _8 = const 4_usize;
+        _9 = compare_bytes(move _5, move _7, move _8) -> [return: bb16, unwind unreachable];
     }
 
     bb13: {
@@ -94,19 +134,19 @@ fn try_from_matched(_1: [u8; 4]) -> Result<MyEnum, ()> {
     }
 
     bb16: {
-        switchInt(move _4) -> [0: bb13, otherwise: bb14];
+        switchInt(move _9) -> [0: bb14, otherwise: bb13];
     }
 
     bb17: {
-        switchInt(move _6) -> [0: bb12, otherwise: bb10];
+        switchInt(move _16) -> [0: bb10, otherwise: bb12];
     }
 
     bb18: {
-        switchInt(move _8) -> [0: bb8, otherwise: bb6];
+        switchInt(move _23) -> [0: bb6, otherwise: bb8];
     }
 
     bb19: {
-        switchInt(move _10) -> [0: bb4, otherwise: bb2];
+        switchInt(move _30) -> [0: bb2, otherwise: bb4];
     }
 
     bb20: {
@@ -115,34 +155,34 @@ fn try_from_matched(_1: [u8; 4]) -> Result<MyEnum, ()> {
     }
 
     bb21: {
-        StorageLive(_14);
-        _14 = MyEnum::D;
-        _0 = Result::<MyEnum, ()>::Ok(move _14);
-        StorageDead(_14);
+        StorageLive(_34);
+        _34 = MyEnum::D;
+        _0 = Result::<MyEnum, ()>::Ok(move _34);
+        StorageDead(_34);
         goto -> bb25;
     }
 
     bb22: {
-        StorageLive(_13);
-        _13 = MyEnum::C;
-        _0 = Result::<MyEnum, ()>::Ok(move _13);
-        StorageDead(_13);
+        StorageLive(_33);
+        _33 = MyEnum::C;
+        _0 = Result::<MyEnum, ()>::Ok(move _33);
+        StorageDead(_33);
         goto -> bb25;
     }
 
     bb23: {
-        StorageLive(_12);
-        _12 = MyEnum::B;
-        _0 = Result::<MyEnum, ()>::Ok(move _12);
-        StorageDead(_12);
+        StorageLive(_32);
+        _32 = MyEnum::B;
+        _0 = Result::<MyEnum, ()>::Ok(move _32);
+        StorageDead(_32);
         goto -> bb25;
     }
 
     bb24: {
-        StorageLive(_11);
-        _11 = MyEnum::A;
-        _0 = Result::<MyEnum, ()>::Ok(move _11);
-        StorageDead(_11);
+        StorageLive(_31);
+        _31 = MyEnum::A;
+        _0 = Result::<MyEnum, ()>::Ok(move _31);
+        StorageDead(_31);
         goto -> bb25;
     }
 

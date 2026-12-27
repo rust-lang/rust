@@ -25,9 +25,9 @@ const AGGREGATE_EQ_MIN_LEN: usize = 4;
 
 /// Whether arrays and slices with this element type may be compared as an aggregate.
 ///
-/// The aggregate is compared with the `raw_eq` and `compare_bytes` intrinsics,
-/// which only agree with structural equality when there is no padding and equal
-/// values have equal bytes, so we restrict ourselves to the primitives that
+/// The aggregate is compared with the `compare_bytes` intrinsic, which only
+/// agrees with structural equality when there is no padding and equal values
+/// have equal bytes, so we restrict ourselves to the primitives that
 /// `core::cmp::BytewiseEq` is implemented for.
 fn is_bytewise_comparable(element_ty: Ty<'_>) -> bool {
     matches!(element_ty.kind(), ty::Bool | ty::Char | ty::Int(_) | ty::Uint(_))
@@ -36,18 +36,13 @@ fn is_bytewise_comparable(element_ty: Ty<'_>) -> bool {
 impl<'a, 'tcx> Builder<'a, 'tcx> {
     /// Check if we can use aggregate comparisons for constant array/slice patterns.
     /// This is not possible in const contexts, because the `compare_bytes`
-    /// intrinsic used for slices is not const-stable yet, nor in `#![no_core]`
-    /// crates that do not define both intrinsics as lang items.
-    ///
-    /// `raw_eq`, which is used for arrays, is already const-stable, but arrays
-    /// and slices are gated together, as allowing one without the other is
-    /// not worth the extra complexity.
+    /// intrinsic is not const-stable yet, nor in `#![no_core]` crates that do
+    /// not define it as a lang item.
     // FIXME(const_cmp): remove the const context restriction once `const_cmp` stabilises.
     fn can_use_aggregate_eq(&self) -> bool {
         let in_const_context = self.tcx.is_const_fn(self.def_id.to_def_id())
             || !self.tcx.hir_body_owner_kind(self.def_id).is_fn_or_closure();
-        let lang_items = self.tcx.lang_items();
-        !in_const_context && lang_items.raw_eq().is_some() && lang_items.compare_bytes().is_some()
+        !in_const_context && self.tcx.lang_items().compare_bytes().is_some()
     }
 
     /// If the given array or slice pattern node was expanded from a constant

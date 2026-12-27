@@ -4,20 +4,45 @@ fn nested_array_match(_1: [[u8; 4]; 4]) -> bool {
     debug x => _1;
     let mut _0: bool;
     let mut _2: &[u8; 4];
-    let mut _3: bool;
-    let mut _4: &[u8; 4];
-    let mut _5: bool;
-    let mut _6: &[u8; 4];
-    let mut _7: bool;
-    let mut _8: &[u8; 4];
-    let mut _9: bool;
+    let mut _3: *const [u8; 4];
+    let mut _4: *const u8;
+    let mut _5: *const [u8; 4];
+    let mut _6: *const u8;
+    let mut _7: usize;
+    let mut _8: i32;
+    let mut _9: &[u8; 4];
+    let mut _10: *const [u8; 4];
+    let mut _11: *const u8;
+    let mut _12: *const [u8; 4];
+    let mut _13: *const u8;
+    let mut _14: usize;
+    let mut _15: i32;
+    let mut _16: &[u8; 4];
+    let mut _17: *const [u8; 4];
+    let mut _18: *const u8;
+    let mut _19: *const [u8; 4];
+    let mut _20: *const u8;
+    let mut _21: usize;
+    let mut _22: i32;
+    let mut _23: &[u8; 4];
+    let mut _24: *const [u8; 4];
+    let mut _25: *const u8;
+    let mut _26: *const [u8; 4];
+    let mut _27: *const u8;
+    let mut _28: usize;
+    let mut _29: i32;
     scope 1 {
     }
 
     bb0: {
         PlaceMention(_1);
-        _8 = &_1[0 of 4];
-        _9 = raw_eq::<[u8; 4]>(copy _8, const &*b"\x01\x02\x03\x04") -> [return: bb13, unwind unreachable];
+        _23 = const &*b"\x01\x02\x03\x04";
+        _24 = &raw const _1[0 of 4];
+        _25 = move _24 as *const u8 (PtrToPtr);
+        _26 = &raw const (*_23);
+        _27 = move _26 as *const u8 (PtrToPtr);
+        _28 = const 4_usize;
+        _29 = compare_bytes(move _25, move _27, move _28) -> [return: bb13, unwind unreachable];
     }
 
     bb1: {
@@ -26,8 +51,13 @@ fn nested_array_match(_1: [[u8; 4]; 4]) -> bool {
     }
 
     bb2: {
-        _6 = &_1[1 of 4];
-        _7 = raw_eq::<[u8; 4]>(copy _6, const &*b"\x05\x06\x07\x08") -> [return: bb12, unwind unreachable];
+        _16 = const &*b"\x05\x06\x07\x08";
+        _17 = &raw const _1[1 of 4];
+        _18 = move _17 as *const u8 (PtrToPtr);
+        _19 = &raw const (*_16);
+        _20 = move _19 as *const u8 (PtrToPtr);
+        _21 = const 4_usize;
+        _22 = compare_bytes(move _18, move _20, move _21) -> [return: bb12, unwind unreachable];
     }
 
     bb3: {
@@ -35,8 +65,13 @@ fn nested_array_match(_1: [[u8; 4]; 4]) -> bool {
     }
 
     bb4: {
-        _4 = &_1[2 of 4];
-        _5 = raw_eq::<[u8; 4]>(copy _4, const &*b"\t\n\x0b\x0c") -> [return: bb11, unwind unreachable];
+        _9 = const &*b"\t\n\x0b\x0c";
+        _10 = &raw const _1[2 of 4];
+        _11 = move _10 as *const u8 (PtrToPtr);
+        _12 = &raw const (*_9);
+        _13 = move _12 as *const u8 (PtrToPtr);
+        _14 = const 4_usize;
+        _15 = compare_bytes(move _11, move _13, move _14) -> [return: bb11, unwind unreachable];
     }
 
     bb5: {
@@ -44,8 +79,13 @@ fn nested_array_match(_1: [[u8; 4]; 4]) -> bool {
     }
 
     bb6: {
-        _2 = &_1[3 of 4];
-        _3 = raw_eq::<[u8; 4]>(copy _2, const &*b"\r\x0e\x0f\x10") -> [return: bb10, unwind unreachable];
+        _2 = const &*b"\r\x0e\x0f\x10";
+        _3 = &raw const _1[3 of 4];
+        _4 = move _3 as *const u8 (PtrToPtr);
+        _5 = &raw const (*_2);
+        _6 = move _5 as *const u8 (PtrToPtr);
+        _7 = const 4_usize;
+        _8 = compare_bytes(move _4, move _6, move _7) -> [return: bb10, unwind unreachable];
     }
 
     bb7: {
@@ -61,19 +101,19 @@ fn nested_array_match(_1: [[u8; 4]; 4]) -> bool {
     }
 
     bb10: {
-        switchInt(move _3) -> [0: bb7, otherwise: bb8];
+        switchInt(move _8) -> [0: bb8, otherwise: bb7];
     }
 
     bb11: {
-        switchInt(move _5) -> [0: bb5, otherwise: bb6];
+        switchInt(move _15) -> [0: bb6, otherwise: bb5];
     }
 
     bb12: {
-        switchInt(move _7) -> [0: bb3, otherwise: bb4];
+        switchInt(move _22) -> [0: bb4, otherwise: bb3];
     }
 
     bb13: {
-        switchInt(move _9) -> [0: bb1, otherwise: bb2];
+        switchInt(move _29) -> [0: bb2, otherwise: bb1];
     }
 
     bb14: {
