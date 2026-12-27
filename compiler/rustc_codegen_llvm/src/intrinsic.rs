@@ -295,6 +295,7 @@ impl<'ll, 'tcx> Builder<'_, 'll, 'tcx> {
             | sym::carryless_mul
             | sym::integer_max
             | sym::integer_min
+            | sym::wrapping_abs
             | sym::saturating_add
             | sym::saturating_sub
             | sym::unchecked_funnel_shl
@@ -365,6 +366,11 @@ impl<'ll, 'tcx> Builder<'_, 'll, 'tcx> {
                             self.intcast(raw_shift, self.val_ty(lhs), Signedness::Unsigned);
 
                         self.call_intrinsic(llvm_name, &[llty], &[lhs, rhs, raw_shift])
+                    }
+                    sym::wrapping_abs => {
+                        let val = args[0].immediate();
+                        let is_int_min_poison = self.const_bool(false);
+                        self.call_intrinsic("llvm.abs", &[llty], &[val, is_int_min_poison])
                     }
                     sym::saturating_add | sym::saturating_sub => {
                         let is_add = name == sym::saturating_add;

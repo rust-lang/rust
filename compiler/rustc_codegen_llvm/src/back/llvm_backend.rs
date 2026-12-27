@@ -270,6 +270,7 @@ impl CodegenBackend for LlvmCodegenBackend {
                 sym::carryless_mul,
                 sym::integer_max,
                 sym::integer_min,
+                sym::wrapping_abs,
 
                 // Fallback via libm/compiler-builtins, but the LLVM intrinsic is used instead.
                 sym::sin,

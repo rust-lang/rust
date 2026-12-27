@@ -9,11 +9,7 @@
 #[no_mangle]
 pub fn i32_abs(x: i32) -> u32 {
     // CHECK: start:
-    // CHECK: [[RETP:%.+]] = alloca [4 x i8]
-    // CHECK: icmp slt i32 %x, 0
-    // CHECK: store i32 {{.+}}, ptr [[RETP]]
-    // CHECK: store i32 {{.+}}, ptr [[RETP]]
-    // CHECK: [[RET:%.+]] = load i32, ptr [[RETP]]
-    // CHECK: ret i32 [[RET]]
+    // CHECK-NEXT: %[[RET:.+]] = call i32 @llvm.abs.i32(i32 %x, i1 false)
+    // CHECK-NEXT: ret i32 %[[RET]]
     x.unsigned_abs()
 }

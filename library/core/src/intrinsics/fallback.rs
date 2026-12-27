@@ -263,3 +263,27 @@ macro_rules! impl_carryless_mul{
 impl_carryless_mul! {
     u8, u16, u32, u64, u128, usize
 }
+
+#[rustc_const_unstable(feature = "core_intrinsics_fallbacks", issue = "none")]
+pub const trait WrappingAbs: Copy + 'static {
+    fn wrapping_abs(self) -> Self;
+}
+macro_rules! impl_wrapping_abs{
+    ($($type:ident),*) => {$(
+        #[rustc_const_unstable(feature = "core_intrinsics_fallbacks", issue = "none")]
+        const impl WrappingAbs for $type {
+            #[inline]
+            fn wrapping_abs(self) -> Self {
+                if self < 0 {
+                    self.wrapping_neg()
+                } else {
+                    self
+                }
+            }
+        }
+    )*};
+}
+
+impl_wrapping_abs! {
+    i8, i16, i32, i64, i128, isize
+}

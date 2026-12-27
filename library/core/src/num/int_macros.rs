@@ -2589,16 +2589,13 @@ macro_rules! int_impl {
         /// assert_eq!((-128i8).wrapping_abs() as u8, 128);
         /// ```
         #[stable(feature = "no_panic_abs", since = "1.13.0")]
+        #[rustc_allow_const_fn_unstable(const_trait_impl)] // For the fallback
         #[rustc_const_stable(feature = "const_int_methods", since = "1.32.0")]
         #[must_use = "this returns the result of the operation, \
                       without modifying the original"]
         #[inline]
         pub const fn wrapping_abs(self) -> Self {
-             if self.is_negative() {
-                 self.wrapping_neg()
-             } else {
-                 self
-             }
+            intrinsics::wrapping_abs(self)
         }
 
         /// Computes the absolute value of `self` without any wrapping or panicking.
@@ -3733,13 +3730,10 @@ macro_rules! int_impl {
         #[rustc_inherit_overflow_checks]
         pub const fn abs(self) -> Self {
             // Note that the #[rustc_inherit_overflow_checks] and #[inline]
-            // above mean that the overflow semantics of the subtraction
+            // above mean that the overflow semantics of the negation
             // depend on the crate we're being called from.
-            if self.is_negative() {
-                -self
-            } else {
-                self
-            }
+            let _check_overflow = -self;
+            self.wrapping_abs()
         }
 
         /// Computes the absolute difference between `self` and `other`.

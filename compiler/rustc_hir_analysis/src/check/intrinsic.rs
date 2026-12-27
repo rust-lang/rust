@@ -189,6 +189,7 @@ fn intrinsic_operation_unsafety(tcx: TyCtxt<'_>, intrinsic_id: LocalDefId) -> hi
         | sym::ub_checks
         | sym::va_copy
         | sym::variant_count
+        | sym::wrapping_abs
         | sym::wrapping_add
         | sym::wrapping_mul
         | sym::wrapping_sub
@@ -620,6 +621,7 @@ pub(crate) fn check_intrinsic_type(
         sym::unchecked_add | sym::unchecked_sub | sym::unchecked_mul => {
             (1, 0, vec![param(0), param(0)], param(0))
         }
+        sym::wrapping_abs => (1, 0, vec![param(0)], param(0)),
         sym::wrapping_add | sym::wrapping_sub | sym::wrapping_mul => {
             (1, 0, vec![param(0), param(0)], param(0))
         }

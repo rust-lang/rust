@@ -2184,6 +2184,25 @@ pub const fn rotate_right<T: fallback::FunnelShift>(x: T, shift: u32) -> T {
     unsafe { unchecked_funnel_shr(x, x, shift % (mem::size_of::<T>() as u32 * 8)) }
 }
 
+/// Wrapping absolute value. Computes |x|, wrapping around at the boundary of the type.
+///
+/// Note that, unlike most intrinsics, this is safe to call;
+/// it does not require an `unsafe` block.
+/// Therefore, implementations must not require the user to uphold
+/// any safety invariants.
+///
+/// The stabilized versions of this intrinsic are available on the integer
+/// primitives via the `wrapping_abs` method. For example,
+/// [`i32::wrapping_abs`]
+#[rustc_intrinsic_const_stable_indirect]
+#[rustc_nounwind]
+#[rustc_intrinsic]
+#[miri::intrinsic_fallback_is_spec]
+#[rustc_allow_const_fn_unstable(const_trait_impl, core_intrinsics_fallbacks)]
+pub const fn wrapping_abs<T: [const] fallback::WrappingAbs>(x: T) -> T {
+    T::wrapping_abs(x)
+}
+
 /// Wrapping (modular) addition. Computes `a + b`,
 /// wrapping around at the boundary of the type.
 ///
