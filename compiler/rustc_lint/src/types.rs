@@ -4,9 +4,11 @@ use rustc_ast::parser::ExprPrecedence;
 use rustc_attr_ir::find_attr;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_hir as hir;
+use rustc_hir::def::{CtorKind, CtorOf, DefKind};
 use rustc_hir::{Expr, ExprKind, HirId};
 use rustc_lint_defs::{declare_lint, declare_lint_pass, impl_lint_pass};
 use rustc_middle::ty::layout::{LayoutOf, SizeSkeleton};
+use rustc_middle::ty::print::with_no_trimmed_paths;
 use rustc_middle::ty::{self, Ty, TyCtxt, TypeVisitableExt, Unnormalized};
 use rustc_span::{DUMMY_SP, Span, Symbol, bug, sym};
 use tracing::debug;
@@ -27,7 +29,7 @@ use crate::utils::std_or_core;
 use crate::{LateContext, LateLintPass, LintContext};
 
 mod literal;
-use literal::{int_ty_range, lint_literal, uint_ty_range};
+use literal::{int_ty_range, lint_literal, literal_to_abs_u128, uint_ty_range};
 
 declare_lint! {
     /// The `unused_comparisons` lint detects comparisons made useless by
@@ -65,12 +67,87 @@ declare_lint! {
     ///
     /// ### Explanation
     ///
-    /// It is usually a mistake to use a literal that overflows its type
-    /// Change either the literal or its type such that the literal is
-    /// within the range of its type.
+    /// It is usually a mistake to use a literal that overflows its type.
+    ///
+    /// Change either the literal or its type such that the literal is within the range of its type.
     OVERFLOWING_LITERALS,
     Deny,
     "literal out of range for its type",
+}
+
+declare_lint! {
+    /// The `overflowing_negative_literals` lint detects literals out of range for their type.
+    ///
+    /// ### Example
+    ///
+    /// ```rust,compile_fail
+    /// #![deny(overflowing_negative_literals)]
+    /// let x: u8 = -1i8 as u8;
+    /// ```
+    ///
+    /// {{produces}}
+    ///
+    /// ### Explanation
+    ///
+    /// It is usually a mistake to use a literal that overflows its type.
+    ///
+    /// Change either the literal or its type such that the literal is within the range of its type.
+    OVERFLOWING_NEGATIVE_LITERALS,
+    Deny,
+    "literal out of range for its type",
+}
+
+declare_lint! {
+    /// The `overflowing_consts` lint detects constants being cast to a type out of range.
+    ///
+    /// ### Example
+    ///
+    /// ```rust,compile_fail
+    /// #![deny(overflowing_consts)]
+    /// const C: u32 = 1000;
+    /// let x: u8 = C as _;
+    /// ```
+    ///
+    /// {{produces}}
+    ///
+    /// ### Explanation
+    ///
+    /// It is usually a mistake to cast a value to a type that doesn't fit the target type's
+    /// representable range.
+    ///
+    /// Change either the constant's type or the type being cast to, such that the value is within
+    /// the range of its target type.
+    OVERFLOWING_CONSTS,
+    Deny,
+    "constant value out of range for casted type",
+}
+
+declare_lint! {
+    /// The `overflowing_discriminants` lint detects when an enum variant discriminant value is
+    /// being cast out of range.
+    ///
+    /// ### Example
+    ///
+    /// ```rust,compile_fail
+    /// #![deny(overflowing_discriminants)]
+    /// enum Foo {
+    ///     Bar = 1000,
+    /// }
+    /// let x: u8 = Foo::Bar as _;
+    /// ```
+    ///
+    /// {{produces}}
+    ///
+    /// ### Explanation
+    ///
+    /// It is usually a mistake to cast a value to a type that doesn't fit the target type's
+    /// representable range.
+    ///
+    /// Change either the type being cast to or the value of the discriminant such that the value is
+    /// within the range of its target type.
+    OVERFLOWING_DISCRIMINANTS,
+    Deny,
+    "discriminant value out of range for casted type",
 }
 
 declare_lint! {
@@ -209,6 +286,9 @@ struct NegationInfo {
 impl_lint_pass!(TypeLimits => [
     UNUSED_COMPARISONS,
     OVERFLOWING_LITERALS,
+    OVERFLOWING_NEGATIVE_LITERALS,
+    OVERFLOWING_CONSTS,
+    OVERFLOWING_DISCRIMINANTS,
     INVALID_NAN_COMPARISONS,
     AMBIGUOUS_WIDE_POINTER_COMPARISONS,
     UNPREDICTABLE_FUNCTION_POINTER_COMPARISONS
@@ -666,6 +746,77 @@ impl<'tcx> LateLintPass<'tcx> for TypeLimits {
             {
                 lint_wide_pointer(cx, e, cmpop, l, r);
                 lint_fn_pointer(cx, e, cmpop, l, r);
+            }
+            hir::ExprKind::Path(ref qpath)
+                if let Some(def_id) = cx.qpath_res(qpath, e.hir_id).opt_def_id() =>
+            {
+                match cx.tcx.def_kind(def_id) {
+                    DefKind::Const
+                        if let Ok(v) = cx.tcx.const_eval_poly(def_id)
+                            && let Some(v) = v.try_to_scalar_int()
+                            && let Some(par_e) = literal::find_cast_expr(cx, e.hir_id) =>
+                    {
+                        let (v, negative) =
+                            if let ty::Uint(_) = cx.tcx.type_of(def_id).skip_binder().kind() {
+                                (v.to_uint(v.size()), false)
+                            } else {
+                                let v = v.to_int(v.size());
+                                if v < 0 {
+                                    (literal_to_abs_u128(v, true), true)
+                                } else {
+                                    (literal_to_abs_u128(v, false), false)
+                                }
+                            };
+                        literal::lint_cast(
+                            cx,
+                            par_e,
+                            v,
+                            negative,
+                            Some((
+                                with_no_trimmed_paths!(cx.tcx.def_path_str(def_id)),
+                                cx.tcx.def_span(def_id),
+                            )),
+                            None,
+                        );
+                    }
+                    DefKind::Ctor(CtorOf::Variant, CtorKind::Const) => {
+                        let variant_did = cx.tcx.parent(def_id);
+                        let enum_did = cx.tcx.parent(variant_did);
+                        let adt = cx.tcx.adt_def(enum_did);
+                        if let crate::types::ty::VariantDiscr::Explicit(def_id) =
+                            adt.variant_with_id(variant_did).discr
+                            && let Ok(v) = cx.tcx.const_eval_poly(def_id)
+                            && let Some(v) = v.try_to_scalar_int()
+                            && let Some(par_e) = literal::find_cast_expr(cx, e.hir_id)
+                        {
+                            let (v, negative) =
+                                if let ty::Uint(_) = cx.tcx.type_of(def_id).skip_binder().kind() {
+                                    (v.to_uint(v.size()), false)
+                                } else {
+                                    let v = v.to_int(v.size());
+                                    if v < 0 {
+                                        (literal_to_abs_u128(v, true), true)
+                                    } else {
+                                        (literal_to_abs_u128(v, false), false)
+                                    }
+                                };
+                            literal::lint_cast(
+                                cx,
+                                par_e,
+                                v,
+                                negative,
+                                None,
+                                Some((
+                                    with_no_trimmed_paths!(cx.tcx.def_path_str(variant_did)),
+                                    cx.tcx.def_span(enum_did),
+                                    cx.tcx.def_span(variant_did),
+                                    cx.tcx.def_span(def_id),
+                                )),
+                            );
+                        }
+                    }
+                    _ => {}
+                }
             }
             _ => {}
         };

@@ -3578,6 +3578,7 @@ macro_rules! uint_impl {
         /// # Examples
         ///
         /// ```
+        /// # #![allow(overflowing_negative_literals)]
         #[doc = concat!("assert_eq!(0", stringify!($SelfT), ".overflowing_neg(), (0, false));")]
         #[doc = concat!("assert_eq!(2", stringify!($SelfT), ".overflowing_neg(), (-2i32 as ", stringify!($SelfT), ", true));")]
         /// ```

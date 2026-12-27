@@ -5,6 +5,7 @@ use crate::opaque::{MAGIC_END_BYTES, MemDecoder};
 macro_rules! impl_test_unsigned_leb128 {
     ($test_name:ident, $write_fn_name:ident, $read_fn_name:ident, $int_ty:ident) => {
         #[test]
+        #[allow(overflowing_literals)]
         fn $test_name() {
             // Test 256 evenly spaced values of integer range,
             // integer max value, and some "random" numbers.
@@ -48,6 +49,7 @@ impl_test_unsigned_leb128!(test_usize_leb128, write_usize_leb128, read_usize_leb
 macro_rules! impl_test_signed_leb128 {
     ($test_name:ident, $write_fn_name:ident, $read_fn_name:ident, $int_ty:ident) => {
         #[test]
+        #[allow(overflowing_literals)]
         fn $test_name() {
             // Test 256 evenly spaced values of integer range,
             // integer max value, and some "random" numbers.

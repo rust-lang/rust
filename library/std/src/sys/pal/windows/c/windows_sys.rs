@@ -2435,8 +2435,11 @@ impl Default for EXCEPTION_RECORD {
 }
 pub const EXCEPTION_STACK_OVERFLOW: i32 = -1073741571;
 pub const EXTENDED_STARTUPINFO_PRESENT: i32 = 524288;
+#[allow(overflowing_literals)]
 pub const E_FAIL: HRESULT = 0x80004005_u32 as _;
+#[allow(overflowing_literals)]
 pub const E_INVALIDARG: HRESULT = 0x80070057_u32 as _;
+#[allow(overflowing_literals)]
 pub const E_NOTIMPL: HRESULT = 0x80004001_u32 as _;
 pub const ExceptionCollidedUnwind: EXCEPTION_DISPOSITION = 3;
 pub const ExceptionContinueExecution: EXCEPTION_DISPOSITION = 0;
@@ -3258,14 +3261,22 @@ pub struct STARTUPINFOW {
     pub hStdOutput: HANDLE,
     pub hStdError: HANDLE,
 }
+#[allow(overflowing_literals)]
 pub const STATUS_DELETE_PENDING: NTSTATUS = 0xC0000056_u32 as _;
+#[allow(overflowing_literals)]
 pub const STATUS_DIRECTORY_NOT_EMPTY: NTSTATUS = 0xC0000101_u32 as _;
+#[allow(overflowing_literals)]
 pub const STATUS_END_OF_FILE: NTSTATUS = 0xC0000011_u32 as _;
+#[allow(overflowing_literals)]
 pub const STATUS_FILE_DELETED: NTSTATUS = 0xC0000123_u32 as _;
+#[allow(overflowing_literals)]
 pub const STATUS_INVALID_HANDLE: NTSTATUS = 0xC0000008_u32 as _;
+#[allow(overflowing_literals)]
 pub const STATUS_INVALID_PARAMETER: NTSTATUS = 0xC000000D_u32 as _;
+#[allow(overflowing_literals)]
 pub const STATUS_NOT_IMPLEMENTED: NTSTATUS = 0xC0000002_u32 as _;
 pub const STATUS_PENDING: NTSTATUS = 0x103_u32 as _;
+#[allow(overflowing_literals)]
 pub const STATUS_SHARING_VIOLATION: NTSTATUS = 0xC0000043_u32 as _;
 pub const STATUS_SUCCESS: NTSTATUS = 0x0_u32 as _;
 pub const STD_ERROR_HANDLE: u32 = 4294967284;

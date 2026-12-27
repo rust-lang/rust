@@ -2173,6 +2173,48 @@ pub(crate) struct OverflowingInt<'a> {
     pub help: Option<OverflowingIntHelp<'a>>,
 }
 
+#[derive(Diagnostic)]
+#[diag("constant value `{$lit}` out of range for `{$ty}`")]
+pub(crate) struct OverflowingConst<'a> {
+    pub ty: &'a str,
+    #[label(
+        "value `{$lit}` of this constant does not fit into type `{$ty}` whose range is \
+         `{$min}..={$max}`"
+    )]
+    pub span: Span,
+    pub item: String,
+    #[label("this value does not fit in `{$ty}`")]
+    pub value_span: Span,
+    pub lit: String,
+    pub min: i128,
+    pub max: u128,
+    #[subdiagnostic]
+    pub help: Option<OverflowingIntHelp<'a>>,
+}
+
+#[derive(Diagnostic)]
+#[diag("discriminant value `{$lit}` out of range for `{$ty}`")]
+pub(crate) struct OverflowingVariantDiscriminant<'a> {
+    pub ty: &'a str,
+    pub item: String,
+    #[label(
+        "discriminant `{$lit}` of this enum variant does not fit into type `{$ty}` whose range is \
+         `{$min}..={$max}`"
+    )]
+    pub span: Span,
+    #[context]
+    pub enum_span: Span,
+    #[context]
+    pub variant: Span,
+    #[label("this discriminant value does not fit in `{$ty}`")]
+    pub discriminant: Span,
+    pub lit: String,
+    pub min: i128,
+    pub max: u128,
+    #[subdiagnostic]
+    pub help: Option<OverflowingIntHelp<'a>>,
+}
+
 #[derive(Subdiagnostic)]
 #[help("consider using the type `{$suggestion_ty}` instead")]
 pub(crate) struct OverflowingIntHelp<'a> {

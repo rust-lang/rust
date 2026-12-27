@@ -18,6 +18,7 @@ pub use windows_sys::*;
 
 pub type WCHAR = u16;
 
+#[allow(overflowing_negative_literals)]
 pub const INVALID_HANDLE_VALUE: HANDLE = ::core::ptr::without_provenance_mut(-1i32 as _);
 
 #[cfg(not(target_vendor = "win7"))]

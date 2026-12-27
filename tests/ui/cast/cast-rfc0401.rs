@@ -22,8 +22,8 @@ enum ValuedSigned {
     P1=1
 }
 
-fn main()
-{
+#[allow(overflowing_literals, overflowing_discriminants)]
+fn main() {
     // coercion-cast
     let mut it = vec![137].into_iter();
     let itr: &mut vec::IntoIter<u32> = &mut it;

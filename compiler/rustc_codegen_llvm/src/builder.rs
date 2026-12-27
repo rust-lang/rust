@@ -1657,6 +1657,7 @@ impl<'a, 'll, 'tcx> Builder<'a, 'll, 'tcx> {
         let ty_name_val = cx.const_bytes(ty_name.as_bytes());
 
         // TypeDescriptor UBSan struct: { uint16_t TypeKind, uint16_t TypeInfo, const char *TypeName }
+        #[allow(overflowing_literals)]
         let type_descriptor =
             cx.const_struct(&[cx.const_i16(0xffffu16 as i16), cx.const_i16(0), ty_name_val]);
 

@@ -22,6 +22,7 @@ type DWORD = u32;
 type BOOL = i32;
 type HANDLE = *mut u8;
 // https://docs.microsoft.com/en-us/windows/console/getstdhandle
+#[allow(overflowing_negative_literals)]
 const STD_OUTPUT_HANDLE: DWORD = -11 as _;
 
 #[allow(non_snake_case)]

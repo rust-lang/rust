@@ -1,6 +1,6 @@
 //! Tests bitwise operations with platform-specific and negative number behavior.
-
 //@ run-pass
+#![allow(overflowing_negative_literals)]
 
 #[cfg(any(target_pointer_width = "32"))]
 fn target() {

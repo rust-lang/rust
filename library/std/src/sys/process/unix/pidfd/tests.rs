@@ -9,6 +9,7 @@ use crate::process::Command;
 use crate::sys::AsInner;
 
 #[test]
+#[allow(overflowing_negative_literals)]
 fn test_command_pidfd() {
     let pidfd_open_available = probe_pidfd_support();
 

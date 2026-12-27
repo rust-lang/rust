@@ -1,5 +1,5 @@
 //@ run-pass
-
+#![allow(overflowing_negative_literals)]
 #![feature(core_intrinsics)]
 
 use std::intrinsics as rusti;

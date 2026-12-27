@@ -1,4 +1,5 @@
-//@ build-fail
+//@ check-fail
+//~^ ERROR: queries overflow the depth limit!
 
 #![feature(generic_const_items)]
 #![allow(incomplete_features)]
@@ -7,5 +8,5 @@
 const RECUR<T>: () = RECUR::<(T,)>;
 
 fn main() {
-    let _ = RECUR::<()>; //~ ERROR: queries overflow the depth limit!
+    let _ = RECUR::<()>;
 }

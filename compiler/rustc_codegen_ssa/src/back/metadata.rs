@@ -513,8 +513,11 @@ pub(crate) fn create_wrapper_file(
                 SectionFlags::Coff { characteristics: pe::IMAGE_SCN_LNK_REMOVE };
         }
         BinaryFormat::Elf => {
-            file.section_mut(section).flags =
-                SectionFlags::Elf { sh_flags: elf::SHF_EXCLUDE as u64 };
+            #[allow(overflowing_literals)]
+            {
+                file.section_mut(section).flags =
+                    SectionFlags::Elf { sh_flags: elf::SHF_EXCLUDE as u64 };
+            }
         }
         BinaryFormat::Xcoff => {
             // AIX system linker may aborts if it meets a valid XCOFF file in archive with no .text, no .data and no .bss.

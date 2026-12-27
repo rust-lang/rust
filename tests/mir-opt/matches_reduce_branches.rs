@@ -2,7 +2,7 @@
 
 #![feature(core_intrinsics)]
 #![feature(custom_mir)]
-#![allow(non_camel_case_types)]
+#![allow(non_camel_case_types, overflowing_literals, overflowing_negative_literals)]
 
 use std::intrinsics::mir::*;
 

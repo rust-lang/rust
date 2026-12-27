@@ -82,6 +82,7 @@ macro_rules! int_divrem_guard {
             panic!($zero);
         } else {
             // Prevent otherwise-UB overflow on the MIN / -1 case.
+            #[allow(overflowing_negative_literals)]
             let rhs = if <$int>::MIN != 0 {
                 // This should, at worst, optimize to a few branchless logical ops
                 // Ideally, this entire conditional should evaporate

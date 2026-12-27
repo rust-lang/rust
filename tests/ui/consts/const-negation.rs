@@ -1,5 +1,5 @@
 //@ run-pass
-#![allow(overflowing_literals)]
+#![allow(overflowing_negative_literals)]
 
 fn main() {
     #[cfg(target_pointer_width = "32")]
