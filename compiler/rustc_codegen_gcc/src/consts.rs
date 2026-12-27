@@ -467,16 +467,15 @@ pub(crate) fn const_alloc_to_gcc_uncached<'gcc>(
                     as u64;
 
                 let address_space = cx.tcx.global_alloc(prov.alloc_id()).address_space(cx);
-
+                let value = Primitive::Pointer(address_space);
+                let valid_range = WrappingRange::full_for_primitive(value, dl);
+                let layout = abi::Scalar::Initialized { value, valid_range };
                 cx.scalar_to_backend(
                     InterpScalar::from_pointer(
                         interpret::Pointer::new(prov, Size::from_bytes(ptr_offset)),
                         &cx.tcx,
                     ),
-                    abi::Scalar::Initialized {
-                        value: Primitive::Pointer(address_space),
-                        valid_range: WrappingRange::full(pointer_size),
-                    },
+                    layout,
                     cx.type_i8p_ext(address_space),
                 )
             }

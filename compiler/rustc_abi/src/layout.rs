@@ -568,12 +568,12 @@ impl<Cx: HasDataLayout> LayoutCalculator<Cx> {
         if niche_optimizations == NicheOptimizations::Disabled {
             let hide_niches = |scalar: &mut _| match scalar {
                 Scalar::Initialized { value, valid_range } => {
-                    // FIXME: things still seem to work if you let Bool stay here, but that
-                    // creates bool is 0..=255 which is not well formed and probably sketchy.
+                    // bool must be converted to u8 to hide niches, because it inherently has a
+                    // range of 0..=1, but a full 1 byte size
                     if *value == Primitive::Bool {
                         *value = Primitive::Int(Integer::I8, Signedness::Unsigned);
                     }
-                    *valid_range = WrappingRange::full(value.size(dl));
+                    *valid_range = WrappingRange::full_for_primitive(*value, dl);
                 }
                 // Already doesn't have any niches
                 Scalar::Union { .. } => {}

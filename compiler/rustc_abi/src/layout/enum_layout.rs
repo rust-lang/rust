@@ -161,9 +161,10 @@ where
     let CommonPrimitive { primitive, offset, initialized_in_all_variants } =
         calculate_common_primitive(calculator.cx.data_layout(), layout_variants, variants)?;
     let prim_scalar = if initialized_in_all_variants {
-        let size = primitive.size(calculator.cx.data_layout());
-        assert!(size.bits() <= 128);
-        Scalar::Initialized { value: primitive, valid_range: WrappingRange::full(size) }
+        Scalar::Initialized {
+            value: primitive,
+            valid_range: WrappingRange::full_for_primitive(primitive, &calculator.cx),
+        }
     } else {
         // Common prim might be uninit.
         Scalar::Union { value: primitive }

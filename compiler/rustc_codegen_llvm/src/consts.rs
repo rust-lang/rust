@@ -127,12 +127,12 @@ pub(crate) fn const_alloc_to_llvm<'ll>(
         } else {
             None
         };
+        let value = Primitive::Pointer(address_space);
+        let valid_range = WrappingRange::full_for_primitive(value, dl);
+        let layout = Scalar::Initialized { value, valid_range };
         llvals.push(cx.scalar_to_backend_with_pac(
             InterpScalar::from_pointer(Pointer::new(prov, Size::from_bytes(ptr_offset)), &cx.tcx),
-            Scalar::Initialized {
-                value: Primitive::Pointer(address_space),
-                valid_range: WrappingRange::full(pointer_size),
-            },
+            layout,
             cx.type_ptr_ext(address_space),
             schema,
         ));
