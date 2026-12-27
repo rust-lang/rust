@@ -1,3 +1,4 @@
+use std::rc::Rc;
 use std::sync::mpmc::*;
 use std::time::{Duration, Instant};
 use std::{env, thread};
@@ -28,6 +29,25 @@ fn drop_full_shared() {
     drop(tx.clone());
     drop(tx.clone());
     tx.send(Box::new(1)).unwrap();
+}
+
+#[test]
+fn drop_unreceived_sync_channel() {
+    let (tx, rx) = sync_channel::<Rc<()>>(1);
+    let rx2 = rx.clone();
+    let msg = Rc::new(());
+    let weak = Rc::downgrade(&msg);
+    assert!(tx.send(msg).is_ok());
+
+    drop(rx);
+    assert!(weak.upgrade().is_some());
+    assert_eq!(tx.len(), 1);
+
+    drop(rx2);
+    assert!(weak.upgrade().is_none());
+    assert_eq!(tx.len(), 0);
+    assert!(tx.is_empty());
+    assert!(!tx.is_full());
 }
 
 #[test]

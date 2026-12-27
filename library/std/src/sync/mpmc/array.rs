@@ -495,11 +495,11 @@ impl<T> Channel<T> {
     unsafe fn discard_all_messages(&self, tail: usize) {
         debug_assert!(self.is_disconnected());
 
-        // Only receivers modify `head`, so since we are the last one,
-        // this value will not change and will not be observed (since
-        // no new messages can be sent after disconnection).
-        let mut head = self.head.load(Ordering::Relaxed);
+        // Since the sender can still see the head after disconnection,
+        // we move the head to the tail, then use the old head to drop
+        // rest of the remaining messages.
         let tail = tail & !self.mark_bit;
+        let mut head = self.head.swap(tail, Ordering::SeqCst);
 
         let backoff = Backoff::new();
         loop {
