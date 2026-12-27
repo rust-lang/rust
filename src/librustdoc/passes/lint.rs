@@ -6,6 +6,7 @@ mod footnotes;
 mod html_tags;
 mod invalid_markdown_table;
 mod redundant_explicit_links;
+mod suspicious_lazy_fenced_code_block;
 mod unescaped_backticks;
 
 use crate::clean::*;
@@ -44,6 +45,7 @@ impl DocVisitor<'_> for Linter<'_, '_> {
             if may_have_code {
                 check_code_block_syntax::visit_item(self.cx, item, &dox);
                 unescaped_backticks::visit_item(self.cx, item, hir_id, &dox);
+                suspicious_lazy_fenced_code_block::visit_item(self.cx, item, hir_id, &dox);
             }
             if may_have_block_comment_or_html {
                 html_tags::visit_item(self.cx, item, hir_id, &dox);

@@ -1,0 +1,210 @@
+error: unclosed fenced code block
+  --> $DIR/lazy-fenced-code-blocks.rs:31:7
+   |
+LL | /// - ~~~ text
+   |       ^^^^^^^^
+   |
+   = note: `#[deny(rustdoc::suspicious_lazy_fenced_code_block)]` on by default
+
+error: unclosed fenced code block
+  --> $DIR/lazy-fenced-code-blocks.rs:35:7
+   |
+LL |   /// - ~~~
+   |  _______^
+LL | | ///   assert_eq!(1, 1);
+   | |_______________________^
+
+warning: Rust code block is empty
+  --> $DIR/lazy-fenced-code-blocks.rs:40:7
+   |
+LL |   /// - ~~~
+   |  _______^
+LL | | /// assert_eq!(1, 1);
+   | |____^
+   |
+   = note: `#[warn(rustdoc::invalid_rust_codeblocks)]` on by default
+help: mark blocks that do not contain Rust code as text
+   |
+LL | /// - ~~~text
+   |          ++++
+
+error: unclosed fenced code block
+  --> $DIR/lazy-fenced-code-blocks.rs:40:7
+   |
+LL |   /// - ~~~
+   |  _______^
+LL | | /// assert_eq!(1, 1);
+   | |____^
+
+warning: Rust code block is empty
+  --> $DIR/lazy-fenced-code-blocks.rs:46:7
+   |
+LL |   /// - ~~~
+   |  _______^
+LL | | /// assert_eq!(1, 1);
+   | |____^
+   |
+help: mark blocks that do not contain Rust code as text
+   |
+LL | /// - ~~~text
+   |          ++++
+
+error: unclosed fenced code block
+  --> $DIR/lazy-fenced-code-blocks.rs:46:7
+   |
+LL |   /// - ~~~
+   |  _______^
+LL | | /// assert_eq!(1, 1);
+   | |____^
+
+warning: Rust code block is empty
+  --> $DIR/lazy-fenced-code-blocks.rs:52:7
+   |
+LL |   /// - ```
+   |  _______^
+LL | | /// assert_eq!(1, 1);
+   | |____^
+   |
+help: mark blocks that do not contain Rust code as text
+   |
+LL | /// - ```text
+   |          ++++
+
+error: unclosed fenced code block
+  --> $DIR/lazy-fenced-code-blocks.rs:52:7
+   |
+LL |   /// - ```
+   |  _______^
+LL | | /// assert_eq!(1, 1);
+   | |____^
+
+warning: Rust code block is empty
+  --> $DIR/lazy-fenced-code-blocks.rs:62:7
+   |
+LL |   /// - ~~~
+   |  _______^
+LL | | /// assert_eq!(1, 1);
+   | |____^
+   |
+help: mark blocks that do not contain Rust code as text
+   |
+LL | /// - ~~~text
+   |          ++++
+
+warning: Rust code block is empty
+  --> $DIR/lazy-fenced-code-blocks.rs:64:5
+   |
+LL | /// ~~~
+   |     ^^^
+   |
+help: mark blocks that do not contain Rust code as text
+   |
+LL | /// ~~~text
+   |        ++++
+
+error: unclosed fenced code block
+  --> $DIR/lazy-fenced-code-blocks.rs:62:7
+   |
+LL |   /// - ~~~
+   |  _______^
+LL | | /// assert_eq!(1, 1);
+   | |____^
+
+error: unclosed fenced code block
+  --> $DIR/lazy-fenced-code-blocks.rs:72:7
+   |
+LL |   /// - ```
+   |  _______^
+LL | | ///   assert_eq!(1, 1);
+LL | | /// ```
+   | |____^
+
+error: unclosed fenced code block
+  --> $DIR/lazy-fenced-code-blocks.rs:81:7
+   |
+LL |   /// - ~~~
+   |  _______^
+LL | | ///   assert_eq!(1, 1);
+LL | | /// ~~~
+   | |____^
+
+warning: Rust code block is empty
+  --> $DIR/lazy-fenced-code-blocks.rs:90:7
+   |
+LL |   /// > ```
+   |  _______^
+LL | | /// assert_eq!(1, 1);
+   | |____^
+   |
+help: mark blocks that do not contain Rust code as text
+   |
+LL | /// > ```text
+   |          ++++
+
+error: unclosed fenced code block
+  --> $DIR/lazy-fenced-code-blocks.rs:90:7
+   |
+LL |   /// > ```
+   |  _______^
+LL | | /// assert_eq!(1, 1);
+   | |____^
+
+warning: Rust code block is empty
+  --> $DIR/lazy-fenced-code-blocks.rs:100:7
+   |
+LL |   /// > ~~~
+   |  _______^
+LL | | /// assert_eq!(1, 1);
+   | |____^
+   |
+help: mark blocks that do not contain Rust code as text
+   |
+LL | /// > ~~~text
+   |          ++++
+
+error: unclosed fenced code block
+  --> $DIR/lazy-fenced-code-blocks.rs:100:7
+   |
+LL |   /// > ~~~
+   |  _______^
+LL | | /// assert_eq!(1, 1);
+   | |____^
+
+error: unclosed fenced code block
+  --> $DIR/lazy-fenced-code-blocks.rs:110:7
+   |
+LL |   /// > ```
+   |  _______^
+LL | | /// > assert_eq!(1, 1);
+LL | | /// ```
+   | |____^
+
+error: unclosed fenced code block
+  --> $DIR/lazy-fenced-code-blocks.rs:119:7
+   |
+LL |   /// > ~~~
+   |  _______^
+LL | | /// > assert_eq!(1, 1);
+LL | | /// ~~~
+   | |____^
+
+error: unclosed fenced code block
+  --> $DIR/lazy-fenced-code-blocks.rs:128:7
+   |
+LL |   /// > ~~~ text
+   |  _______^
+LL | | /// > assert_eq!(1, 1);
+LL | | /// > ~~~ text
+   | |______________^
+
+error: unclosed fenced code block
+  --> $DIR/lazy-fenced-code-blocks.rs:136:7
+   |
+LL |   /// > ~~~ text
+   |  _______^
+LL | | /// > assert_eq!(1, 1);
+LL | | /// > text ~~~
+   | |______________^
+
+error: aborting due to 14 previous errors; 7 warnings emitted
+
