@@ -262,52 +262,47 @@ pub(super) fn coerce_shared_info<'tcx>(
 
     assert!(!source.has_escaping_bound_vars());
 
-    match (source.kind(), target.kind()) {
-        (ty::Adt(def_a, args_a), ty::Adt(def_b, args_b))
-            if def_a.adt_kind() == def_b.adt_kind() =>
-        {
-            let lifetimes_count = generic_lifetime_params_count(args_a.as_slice());
-            if lifetimes_count == 0 {
-                return Err(tcx
-                    .dcx()
-                    .emit_err(diagnostics::ReborrowNoLifetimes { span, trait_name }));
-            }
-            validate_reborrow_field_access(
-                tcx,
-                impl_did,
-                def_a,
-                trait_name,
-                diagnostic_context,
-                CoerceSharedTypeRole::Source,
-            )?;
-            validate_reborrow_field_access(
-                tcx,
-                impl_did,
-                def_b,
-                trait_name,
-                diagnostic_context,
-                CoerceSharedTypeRole::Target,
-            )?;
-
-            validate_coerce_shared_fields(
-                &infcx,
-                impl_did,
-                param_env,
-                coerce_shared_trait,
-                trait_name,
-                span,
-                diagnostic_context,
-                def_a,
-                args_a,
-                def_b,
-                args_b,
-            )
+    if let ty::Adt(def_a, args_a) = source.kind()
+        && let ty::Adt(def_b, args_b) = target.kind()
+        && def_a.adt_kind() == def_b.adt_kind()
+    {
+        let lifetimes_count = generic_lifetime_params_count(args_a.as_slice());
+        if lifetimes_count == 0 {
+            return Err(tcx.dcx().emit_err(diagnostics::ReborrowNoLifetimes { span, trait_name }));
         }
+        validate_reborrow_field_access(
+            tcx,
+            impl_did,
+            def_a,
+            trait_name,
+            diagnostic_context,
+            CoerceSharedTypeRole::Source,
+        )?;
+        validate_reborrow_field_access(
+            tcx,
+            impl_did,
+            def_b,
+            trait_name,
+            diagnostic_context,
+            CoerceSharedTypeRole::Target,
+        )?;
 
-        _ => {
-            // Note: reusing CoerceUnsizedNonStruct error as it takes trait_name as argument.
-            Err(tcx.dcx().emit_err(diagnostics::CoerceUnsizedNonStruct { span, trait_name }))
-        }
+        validate_coerce_shared_fields(
+            &infcx,
+            impl_did,
+            param_env,
+            coerce_shared_trait,
+            trait_name,
+            span,
+            diagnostic_context,
+            def_a,
+            args_a,
+            def_b,
+            args_b,
+        )
+    } else {
+        // Note: reusing CoerceUnsizedNonStruct error as it takes trait_name as argument.
+        Err(tcx.dcx().emit_err(diagnostics::CoerceUnsizedNonStruct { span, trait_name }))
     }
 }
 
@@ -528,72 +523,74 @@ fn validate_coerce_shared_fields_are_memcpy_compatible<'tcx>(
     let target_non_zst_fields =
         non_zst_reborrow_data_fields(infcx, param_env, target_variant, target_args);
 
-    match (&source_non_zst_fields[..], &target_non_zst_fields[..]) {
-        ([], []) => Ok(()),
-        ([source], [target]) => {
-            if field_tys_satisfy_relation_after_normalization_and_resolution(
-                tcx,
-                impl_did,
-                param_env,
-                source.ty,
-                target.ty,
-                source.span,
-                FieldRelation::Equal,
-            ) {
-                return Ok(());
-            }
+    if source_non_zst_fields.is_empty() && target_non_zst_fields.is_empty() {
+        return Ok(());
+    }
 
-            if matches!(
-                (source.ty.kind(), target.ty.kind()),
-                (ty::Ref(_, _, ty::Mutability::Mut), ty::Ref(_, _, ty::Mutability::Not))
-                    | (ty::Alias(..), _)
-                    | (_, ty::Alias(..))
-            ) && field_tys_satisfy_relation_after_normalization_and_resolution(
-                tcx,
-                impl_did,
-                param_env,
-                source.ty,
-                target.ty,
-                source.span,
-                FieldRelation::MutRefToSharedRef,
-            ) {
-                return Ok(());
-            }
-
-            validate_field_tys_satisfy_coerce_shared_relation(
-                tcx,
-                impl_did,
-                param_env,
-                coerce_shared_trait,
-                trait_name,
-                span,
-                diagnostic_context,
-                *source,
-                *target,
+    if is_union
+        && source_non_zst_fields.len() == target_non_zst_fields.len()
+        && unpaired_sources.into_iter().all(|field| {
+            matches!(
+                tcx.layout_of(infcx.typing_env(param_env).as_query_input(field.ty)),
+                Ok(layout) if layout.is_zst()
             )
-        }
-        _ => {
-            if is_union
-                && source_non_zst_fields.len() == target_non_zst_fields.len()
-                && unpaired_sources.into_iter().all(|field| {
-                    matches!(
-                        tcx.layout_of(infcx.typing_env(param_env).as_query_input(field.ty)),
-                        Ok(layout) if layout.is_zst()
-                    )
-                })
-            {
-                return Ok(());
-            }
+        })
+    {
+        return Ok(());
+    }
 
-            Err(tcx.dcx().emit_err(diagnostics::CoerceSharedMultipleNonZstFields {
-                span: diagnostic_context.impl_span,
-                source_ty_span: diagnostic_context.source_ty_span,
-                target_ty_span: diagnostic_context.target_ty_span,
-                trait_name,
-                source_count: source_non_zst_fields.len(),
-                target_count: target_non_zst_fields.len(),
-            }))
+    if let [source] = &source_non_zst_fields[..]
+        && let [target] = &target_non_zst_fields[..]
+    {
+        if field_tys_satisfy_relation_after_normalization_and_resolution(
+            tcx,
+            impl_did,
+            param_env,
+            source.ty,
+            target.ty,
+            source.span,
+            FieldRelation::Equal,
+        ) {
+            return Ok(());
         }
+
+        if matches!(
+            (source.ty.kind(), target.ty.kind()),
+            (ty::Ref(_, _, ty::Mutability::Mut), ty::Ref(_, _, ty::Mutability::Not))
+                | (ty::Alias(..), _)
+                | (_, ty::Alias(..))
+        ) && field_tys_satisfy_relation_after_normalization_and_resolution(
+            tcx,
+            impl_did,
+            param_env,
+            source.ty,
+            target.ty,
+            source.span,
+            FieldRelation::MutRefToSharedRef,
+        ) {
+            return Ok(());
+        }
+
+        validate_field_tys_satisfy_coerce_shared_relation(
+            tcx,
+            impl_did,
+            param_env,
+            coerce_shared_trait,
+            trait_name,
+            span,
+            diagnostic_context,
+            *source,
+            *target,
+        )
+    } else {
+        Err(tcx.dcx().emit_err(diagnostics::CoerceSharedMultipleNonZstFields {
+            span: diagnostic_context.impl_span,
+            source_ty_span: diagnostic_context.source_ty_span,
+            target_ty_span: diagnostic_context.target_ty_span,
+            trait_name,
+            source_count: source_non_zst_fields.len(),
+            target_count: target_non_zst_fields.len(),
+        }))
     }
 }
 
