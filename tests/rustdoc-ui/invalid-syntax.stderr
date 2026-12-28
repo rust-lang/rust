@@ -1,5 +1,5 @@
 warning: could not parse code block as Rust code
-  --> $DIR/invalid-syntax.rs:3:5
+  --> $DIR/invalid-syntax.rs:4:5
    |
 LL |   /// ```
    |  _____^
@@ -17,7 +17,7 @@ LL | /// ```text
    |        ++++
 
 warning: could not parse code block as Rust code
-  --> $DIR/invalid-syntax.rs:9:5
+  --> $DIR/invalid-syntax.rs:10:5
    |
 LL |   /// ```
    |  _____^
@@ -35,7 +35,7 @@ LL | /// ```text
    |        ++++
 
 warning: could not parse code block as Rust code
-  --> $DIR/invalid-syntax.rs:21:5
+  --> $DIR/invalid-syntax.rs:22:5
    |
 LL |   /// ```
    |  _____^
@@ -50,7 +50,7 @@ LL | /// ```text
    |        ++++
 
 warning: could not parse code block as Rust code
-  --> $DIR/invalid-syntax.rs:35:5
+  --> $DIR/invalid-syntax.rs:36:5
    |
 LL |   /// ```rust
    |  _____^
@@ -61,7 +61,7 @@ LL | | /// ```
    = note: error from rustc: unknown start of token: \
 
 warning: could not parse code block as Rust code
-  --> $DIR/invalid-syntax.rs:45:9
+  --> $DIR/invalid-syntax.rs:46:9
    |
 LL |   ///     code with bad syntax
    |  _________^
@@ -71,7 +71,7 @@ LL | | ///     \_
    = note: error from rustc: unknown start of token: \
 
 warning: could not parse code block as Rust code
-  --> $DIR/invalid-syntax.rs:60:9
+  --> $DIR/invalid-syntax.rs:61:9
    |
 LL | ///     ```
    |         ^^^
@@ -79,7 +79,7 @@ LL | ///     ```
    = note: error from rustc: unknown start of token: `
 
 warning: could not parse code block as Rust code
-  --> $DIR/invalid-syntax.rs:64:5
+  --> $DIR/invalid-syntax.rs:65:5
    |
 LL |   /// ```edition2018
    |  _____^
@@ -90,7 +90,7 @@ LL | | /// ```
    = note: error from rustc: unknown start of token: \
 
 warning: could not parse code block as Rust code
-  --> $DIR/invalid-syntax.rs:70:9
+  --> $DIR/invalid-syntax.rs:71:9
    |
 LL |   #[doc = "```"]
    |  _________^
@@ -102,7 +102,7 @@ LL | | #[doc = "```"]
    = note: error from rustc: unknown start of token: \
 
 warning: Rust code block is empty
-  --> $DIR/invalid-syntax.rs:76:5
+  --> $DIR/invalid-syntax.rs:77:5
    |
 LL |   /// ```rust
    |  _____^
@@ -110,7 +110,7 @@ LL | | /// ```
    | |_______^
 
 warning: Rust code block is empty
-  --> $DIR/invalid-syntax.rs:81:5
+  --> $DIR/invalid-syntax.rs:82:5
    |
 LL |   /// ```
    |  _____^
@@ -125,7 +125,7 @@ LL | /// ```text
    |        ++++
 
 warning: could not parse code block as Rust code
-  --> $DIR/invalid-syntax.rs:92:9
+  --> $DIR/invalid-syntax.rs:93:9
    |
 LL |   ///     \____/
    |  _________^
@@ -135,7 +135,7 @@ LL | | ///
    = note: error from rustc: unknown start of token: \
 
 warning: could not parse code block as Rust code
-  --> $DIR/invalid-syntax.rs:97:5
+  --> $DIR/invalid-syntax.rs:98:5
    |
 LL |   /// ```
    |  _____^
@@ -150,7 +150,7 @@ LL | /// ```text
    |        ++++
 
 warning: could not parse code block as Rust code
-  --> $DIR/invalid-syntax.rs:103:5
+  --> $DIR/invalid-syntax.rs:104:5
    |
 LL |   /// ```
    |  _____^

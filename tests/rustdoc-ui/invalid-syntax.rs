@@ -1,4 +1,5 @@
 //@ check-pass
+#![allow(rustdoc::suspicious_lazy_fenced_code_block)]
 
 /// ```
 /// \__________pkt->size___________/          \_result->size_/ \__pkt->size__/
