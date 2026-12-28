@@ -1,0 +1,81 @@
+error[E0599]: the method `eq` exists for struct `Wrapper<Empty>`, but its trait bounds were not satisfied
+  --> $DIR/ignore-fnptr-candidate-point-at-derive-bound.rs:17:15
+   |
+LL | struct Wrapper<T> {
+   | ----------------- method `eq` not found for this struct because it doesn't satisfy `Wrapper<Empty>: Iterator` or `Wrapper<Empty>: PartialEq<_>`
+...
+LL | struct Empty;
+   | ------------ doesn't satisfy `Empty: PartialEq`
+...
+LL |     let _ = a.eq(&b);
+   |               ^^ method cannot be called on `Wrapper<Empty>` due to unsatisfied trait bounds
+   |
+note: trait bound `Empty: PartialEq` was not satisfied
+  --> $DIR/ignore-fnptr-candidate-point-at-derive-bound.rs:5:16
+   |
+LL | #[derive(PartialEq)]
+   |          --------- in this derive macro expansion
+LL | struct Wrapper<T> {
+   |                ^ type parameter would need to implement `PartialEq`
+   = note: the following trait bounds were not satisfied:
+           `Wrapper<Empty>: Iterator`
+           which is required by `&mut Wrapper<Empty>: Iterator`
+note: the trait `Iterator` must be implemented
+  --> $SRC_DIR/core/src/iter/traits/iterator.rs:LL:COL
+   = help: consider manually implementing the trait to avoid undesired bounds
+help: consider annotating `Empty` with `#[derive(PartialEq)]`
+   |
+LL + #[derive(PartialEq)]
+LL | struct Empty;
+   |
+
+error[E0369]: cannot compare `Wrapper<Empty>`
+  --> $DIR/ignore-fnptr-candidate-point-at-derive-bound.rs:19:15
+   |
+LL |     let _ = a == b;
+   |             - ^^ - Wrapper<Empty>
+   |             |
+   |             Wrapper<Empty>
+   |
+note: an implementation of `PartialEq` might be missing for `Empty`
+  --> $DIR/ignore-fnptr-candidate-point-at-derive-bound.rs:9:1
+   |
+LL | struct Empty;
+   | ^^^^^^^^^^^^ must implement `PartialEq`
+help: consider annotating `Empty` with `#[derive(PartialEq)]`
+   |
+LL + #[derive(PartialEq)]
+LL | struct Empty;
+   |
+
+error[E0277]: can't compare `Empty` with `Empty`
+  --> $DIR/ignore-fnptr-candidate-point-at-derive-bound.rs:21:22
+   |
+LL |     needs_partial_eq(a);
+   |     ---------------- ^ no implementation for `Empty == Empty`
+   |     |
+   |     required by a bound introduced by this call
+   |
+   = help: the trait `PartialEq` is not implemented for `Empty`
+note: required for `Wrapper<Empty>` to implement `PartialEq`
+  --> $DIR/ignore-fnptr-candidate-point-at-derive-bound.rs:5:8
+   |
+LL | #[derive(PartialEq)]
+   |          --------- in this derive macro expansion
+LL | struct Wrapper<T> {
+   |        ^^^^^^^ - type parameter would need to implement `PartialEq`
+note: required by a bound in `needs_partial_eq`
+  --> $DIR/ignore-fnptr-candidate-point-at-derive-bound.rs:11:24
+   |
+LL | fn needs_partial_eq<T: PartialEq>(_: T) {}
+   |                        ^^^^^^^^^ required by this bound in `needs_partial_eq`
+help: consider annotating `Empty` with `#[derive(PartialEq)]`
+   |
+LL + #[derive(PartialEq)]
+LL | struct Empty;
+   |
+
+error: aborting due to 3 previous errors
+
+Some errors have detailed explanations: E0277, E0369, E0599.
+For more information about an error, try `rustc --explain E0277`.
