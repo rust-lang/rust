@@ -658,6 +658,7 @@ fn build_rustc_perf(env: &Environment) -> anyhow::Result<()> {
         .workdir(&env.rustc_perf_dir())
         .env("RUSTC", &env.rustc_stage_0().into_string())
         .env("RUSTC_BOOTSTRAP", "1")
+        .env("RUSTDOCFLAGS", "-Wrustdoc::suspicious_lazy_fenced_code_block")
         .run()?;
     Ok(())
 }

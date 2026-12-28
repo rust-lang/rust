@@ -51,6 +51,7 @@ fn init_compiler_benchmarks(
     ])
     .env("RUSTC", env.rustc_stage_0().as_str())
     .env("RUSTC_BOOTSTRAP", "1")
+    .env("RUSTDOCFLAGS", "-Wrustdoc::suspicious_lazy_fenced_code_block")
     .workdir(&env.rustc_perf_dir());
 
     // This propagates cargo configs to `rustc-perf --cargo-config`,
