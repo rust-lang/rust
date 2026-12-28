@@ -3,6 +3,9 @@
 //@ revisions: statik infer fixed next
 //@ ignore-compare-mode-next-solver (explicit revisions)
 //@ [fixed] check-pass
+//@[fixed] compile-flags: -Znext-solver=coherence
+//@[statik] compile-flags: -Znext-solver=coherence
+//@[infer] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[next] check-pass
 #![allow(unconditional_recursion)]

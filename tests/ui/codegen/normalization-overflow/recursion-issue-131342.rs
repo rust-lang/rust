@@ -1,5 +1,6 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver=globally -Arecursion_depth_exceeding_limit
 //@ build-fail
 //@ dont-check-compiler-stderr
@@ -16,7 +17,7 @@ fn main() {
 
 fn problem_thingy(items: &mut impl Iterator<Item = u8>) {
     let mut peeker = items.peekable();
-    //[current]~^ ERROR: reached the recursion limit while instantiating
+    //[old]~^ ERROR: reached the recursion limit while instantiating
     match peeker.peek() {
         Some(_) => (),
         None => return (),

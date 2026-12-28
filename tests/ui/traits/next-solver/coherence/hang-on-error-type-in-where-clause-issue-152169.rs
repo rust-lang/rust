@@ -3,8 +3,9 @@
 //! An unresolved type in the where clause of a blanket impl used to make
 //! the overlap check hang.
 
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 trait Trait {}

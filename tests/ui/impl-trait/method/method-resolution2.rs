@@ -1,10 +1,11 @@
 //! Check that the method call does not constrain the RPIT to `i32`, even though
 //! `i32` is the only type that satisfies the RPIT's trait bounds.
 
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
-//@[current] check-pass
+//@[old] check-pass
 
 trait Trait {}
 

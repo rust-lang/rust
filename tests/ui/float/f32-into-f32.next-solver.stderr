@@ -1,5 +1,5 @@
 warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
-  --> $DIR/f32-into-f32.rs:10:9
+  --> $DIR/f32-into-f32.rs:11:9
    |
 LL |     foo(1.0);
    |         ^^^
@@ -13,7 +13,7 @@ LL |     foo(1.0_f32);
    |            ++++
 
 warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
-  --> $DIR/f32-into-f32.rs:13:11
+  --> $DIR/f32-into-f32.rs:14:11
    |
 LL |     foo(-(2.5));
    |           ^^^
@@ -26,7 +26,7 @@ LL |     foo(-(2.5_f32));
    |              ++++
 
 warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
-  --> $DIR/f32-into-f32.rs:16:9
+  --> $DIR/f32-into-f32.rs:17:9
    |
 LL |     foo(1e5);
    |         ^^^
@@ -39,7 +39,7 @@ LL |     foo(1e5_f32);
    |            ++++
 
 warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
-  --> $DIR/f32-into-f32.rs:19:9
+  --> $DIR/f32-into-f32.rs:20:9
    |
 LL |     foo(0.);
    |         ^^
@@ -53,7 +53,7 @@ LL +     foo(0_f32);
    |
 
 warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
-  --> $DIR/f32-into-f32.rs:23:14
+  --> $DIR/f32-into-f32.rs:24:14
    |
 LL |     let x = -4.0;
    |              ^^^

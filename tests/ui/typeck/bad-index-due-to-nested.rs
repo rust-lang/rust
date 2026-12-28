@@ -1,4 +1,5 @@
-//@ revisions: current next
+//@ revisions: old next
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@ ignore-compare-mode-next-solver (explicit revisions)
 
@@ -25,7 +26,7 @@ fn index<'a, K, V>(map: &'a HashMap<K, V>, k: K) -> &'a V {
     //~^ ERROR the trait bound `K: Hash` is not satisfied
     //~| ERROR the trait bound `V: Copy` is not satisfied
     //~| ERROR mismatched types
-    //[current]~| ERROR mismatched types
+    //[old]~| ERROR mismatched types
 }
 
 fn main() {}

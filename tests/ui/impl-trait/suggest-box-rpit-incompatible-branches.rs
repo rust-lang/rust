@@ -2,8 +2,9 @@
 // Both solvers suggest boxing when the branches of a return-position
 // `impl Trait` have different types.
 
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@ edition: 2021
 

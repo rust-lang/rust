@@ -1,5 +1,5 @@
 error[E0733]: recursion in a coroutine requires boxing
-  --> $DIR/recursive-coroutine-indirect.rs:8:18
+  --> $DIR/recursive-coroutine-indirect.rs:9:18
    |
 LL |     #[coroutine] move || {
    |                  ^^^^^^^

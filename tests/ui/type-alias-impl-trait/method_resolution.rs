@@ -1,8 +1,9 @@
 //! `Bar<u32>::foo` is not defining `Foo`, so it cannot rely on the fact that
 //! `u32` is the hidden type of `Foo` to call `bar`
 
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 #![feature(type_alias_impl_trait)]

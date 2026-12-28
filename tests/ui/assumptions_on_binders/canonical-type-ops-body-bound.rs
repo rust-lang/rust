@@ -1,7 +1,8 @@
-//@ revisions: default full next
-//@[default] check-pass
+//@ revisions: old full next
+//@[old] check-pass
 //@[full] check-fail
 //@[next] check-pass
+//@[old] compile-flags: -Znext-solver=coherence
 //@[full] compile-flags: -Zassumptions-on-binders -Znext-solver
 //@[next] compile-flags: -Znext-solver
 

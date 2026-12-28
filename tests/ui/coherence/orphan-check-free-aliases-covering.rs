@@ -1,8 +1,9 @@
 // Free alias types cover type parameters if they normalize to a (local) type that covers them.
 
 //@ check-pass
-//@ revisions: classic next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 //@ aux-crate:foreign=parametrized-trait.rs

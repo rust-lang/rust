@@ -1,5 +1,5 @@
 error[E0391]: cycle detected when checking if trait `Foo` is dyn-compatible
-  --> $DIR/inference_var_self_argument.rs:13:1
+  --> $DIR/inference_var_self_argument.rs:14:1
    |
 LL | trait Foo {
    | ^^^^^^^^^
@@ -7,7 +7,7 @@ LL | trait Foo {
    = note: ...which requires determining dyn-compatibility of trait `Foo`...
    = note: ...which again requires checking if trait `Foo` is dyn-compatible, completing the cycle
 note: cycle used when checking that `Foo::foo` is well-formed
-  --> $DIR/inference_var_self_argument.rs:15:5
+  --> $DIR/inference_var_self_argument.rs:16:5
    |
 LL |     async fn foo(self: &dyn Foo) {
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^

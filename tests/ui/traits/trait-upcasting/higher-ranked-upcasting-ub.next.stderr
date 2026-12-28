@@ -1,5 +1,5 @@
 error[E0277]: the trait bound `dyn for<'a> Subtrait<'a, 'a>: Unsize<dyn for<'a, 'b> Supertrait<'a, 'b>>` is not satisfied
-  --> $DIR/higher-ranked-upcasting-ub.rs:22:5
+  --> $DIR/higher-ranked-upcasting-ub.rs:23:5
    |
 LL |     x
    |     ^ the nightly-only, unstable trait `Unsize<dyn for<'a, 'b> Supertrait<'a, 'b>>` is not implemented for `dyn for<'a> Subtrait<'a, 'a>`
