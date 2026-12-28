@@ -4,6 +4,6 @@
 fn main() {
     let x = panic!();
     x.clone();
-    //~^ WARN [method_call_on_diverging_infer_var]
+    //~^ WARN [method_calls_on_diverging_infer_var]
     //~| WARN previously accepted
 }

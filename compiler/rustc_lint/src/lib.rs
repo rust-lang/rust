@@ -431,6 +431,10 @@ fn register_builtins(store: &mut LintStore) {
     store.register_renamed("elided_named_lifetimes", "mismatched_lifetime_syntaxes");
     store.register_renamed("fuzzy_provenance_casts", "implicit_provenance_casts");
     store.register_renamed("lossy_provenance_casts", "implicit_provenance_casts");
+    store.register_renamed(
+        "method_call_on_diverging_infer_var",
+        "method_calls_on_diverging_infer_var",
+    );
 
     // These were moved to tool lints, but rustc still sees them when compiling normally, before
     // tool lints are registered, so `check_tool_name_for_backwards_compat` doesn't work. Use
