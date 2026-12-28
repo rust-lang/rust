@@ -184,7 +184,8 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         if let Some(id) = def_id.as_local() {
             self.local_macro_def_scopes[&id].to_module()
         } else {
-            self.get_nearest_non_block_module(def_id)
+            // Start at the macro's parent since the macro is never a module.
+            self.get_nearest_non_block_module(self.tcx.parent(def_id))
         }
     }
 
