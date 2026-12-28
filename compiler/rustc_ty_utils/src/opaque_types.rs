@@ -332,7 +332,17 @@ fn opaque_types_defined_by<'tcx>(
     trace!(?kind);
     let mut collector = OpaqueTypeCollector::new(tcx, item);
     collector.collect_taits_from_defines_attr();
-    rustc_ty_walk::walk_types(tcx, item, &mut collector);
+
+    // To avoid cycle
+    // Since static/AnonConst go through const evaluation and loop back to param_env.
+    // AnonConst and Static can't contain opaques, skip them;
+    // AssocConst, however, can't be skipped, because it may be the defining site of an ATPIT (e.g. const X: Self::Assoc)
+    match kind {
+        DefKind::AnonConst | DefKind::Static { .. } => {}
+        _ => {
+            rustc_ty_walk::walk_types(tcx, item, &mut collector);
+        }
+    }
 
     match kind {
         DefKind::AssocFn

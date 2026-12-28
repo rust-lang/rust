@@ -252,8 +252,12 @@ fn compare_method_clause_entailment<'tcx>(
     // should be due to missing implied bounds.
     //
     // cc trait-system-refactor-initiative/issues/166.
-    let param_env =
-        traits::normalize_param_env_or_error(tcx, hybrid_clauses.collect(), normalize_cause);
+    let param_env = traits::normalize_param_env_or_error(
+        tcx,
+        hybrid_clauses.collect(),
+        normalize_cause,
+        TypingMode::non_body_analysis(),
+    );
     debug!(?param_env);
 
     let infcx = &tcx.infer_ctxt().build(TypingMode::non_body_analysis());
@@ -498,6 +502,7 @@ pub(super) fn collect_return_position_impl_trait_in_trait_tys<'tcx>(
         tcx,
         hybrid_clauses.collect(),
         ObligationCause::misc(tcx.def_span(impl_m_def_id), impl_m_def_id),
+        TypingMode::non_body_analysis(),
     );
 
     let infcx = &tcx.infer_ctxt().build(TypingMode::non_body_analysis());
@@ -2386,6 +2391,7 @@ fn compare_const_clause_entailment<'tcx>(
         tcx,
         hybrid_clauses.collect(),
         ObligationCause::misc(impl_ct_span, impl_ct_def_id),
+        TypingMode::non_body_analysis(),
     );
 
     let infcx = tcx.infer_ctxt().build(TypingMode::non_body_analysis());
@@ -2539,8 +2545,12 @@ fn compare_type_clause_entailment<'tcx>(
     }
 
     let hybrid_clauses = hybrid_clauses.into_iter().map(Unnormalized::skip_norm_wip);
-    let param_env =
-        traits::normalize_param_env_or_error(tcx, hybrid_clauses.collect(), normalize_cause);
+    let param_env = traits::normalize_param_env_or_error(
+        tcx,
+        hybrid_clauses.collect(),
+        normalize_cause,
+        TypingMode::non_body_analysis(),
+    );
     debug!(?param_env);
 
     let infcx = tcx.infer_ctxt().build(TypingMode::non_body_analysis());

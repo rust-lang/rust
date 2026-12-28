@@ -821,6 +821,7 @@ fn receiver_is_dispatchable<'tcx>(
             tcx,
             clauses,
             ObligationCause::dummy_with_span(tcx.def_span(method.def_id)),
+            TypingMode::non_body_analysis(),
         )
     };
 

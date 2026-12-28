@@ -1,17 +1,10 @@
-//@ revisions: old next
-//@ ignore-compare-mode-next-solver (explicit revisions)
-//@[next] compile-flags: -Znext-solver
-//@[next] failure-status: 101
-//@[next] dont-check-compiler-stderr
-//@[next] known-bug: trait-system-refactor-initiative#293
-//@[next] needs-rustc-debug-assertions
+//@ compile-flags: -Znext-solver
 #![feature(type_alias_impl_trait)]
 
 pub type Ty<A> = impl Sized + 'static;
 #[define_opaque(Ty)]
-fn defining<A: 'static>(s: A) -> Ty<A> {
+fn defining<A: 'static>(s: A) -> Ty<A> { //~ ERROR: the parameter type `A` may not live long enough
     s
-    //[old]~^ ERROR: the parameter type `A` may not live long enough
 }
 pub fn assert_static<A: 'static>() {}
 
@@ -20,7 +13,7 @@ where
     Ty<A>: 'static,
 {
     assert_static::<A>()
-    //[old]~^ ERROR: the parameter type `A` may not live long enough
+    //~^ ERROR: the parameter type `A` may not live long enough
 }
 
 fn main() {}

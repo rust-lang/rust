@@ -28,6 +28,13 @@ pub(crate) struct UnableToConstructConstantValue<'a> {
     pub alias_const: ty::AliasConst<'a>,
 }
 
+#[derive(Diagnostic)]
+#[diag("unable to write clause in its own define scope")]
+pub(crate) struct ClauseInDefineScope {
+    #[primary_span]
+    pub span: Span,
+}
+
 pub(crate) struct NegativePositiveConflict<'tcx> {
     pub impl_span: Span,
     pub trait_desc: ty::TraitRef<'tcx>,
