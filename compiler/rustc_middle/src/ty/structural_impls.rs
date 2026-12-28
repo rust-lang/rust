@@ -344,6 +344,9 @@ impl<'tcx> TypeSuperFoldable<TyCtxt<'tcx>> for Ty<'tcx> {
             }
             ty::Alias(is_rigid, data) => ty::Alias(is_rigid, data.try_fold_with(folder)?),
             ty::Pat(ty, pat) => ty::Pat(ty.try_fold_with(folder)?, pat.try_fold_with(folder)?),
+            ty::View(def, args, fields) => {
+                ty::View(def, args.try_fold_with(folder)?, fields.try_fold_with(folder)?)
+            }
 
             ty::Bool
             | ty::Char
@@ -358,9 +361,6 @@ impl<'tcx> TypeSuperFoldable<TyCtxt<'tcx>> for Ty<'tcx> {
             | ty::Placeholder(..)
             | ty::Never
             | ty::Foreign(..) => return Ok(self),
-
-            // FIXME(scrabsha)
-            ty::View(..) => unimplemented!(),
         };
 
         Ok(if *self.kind_ref() == kind { self } else { folder.cx().mk_ty_from_kind(kind) })
