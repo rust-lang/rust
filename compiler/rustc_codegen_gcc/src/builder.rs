@@ -2341,8 +2341,12 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             vector_elements.push(i);
         }
         let mask_type = self.context.new_vector_type(mask_element_type, element_count as u64);
+        // Every step uses the previous result several times, so without a variable, the expression
+        // would grow exponentially.
+        let result = self.new_temp(self.current_func(), self.location, src.get_type());
+        self.block.add_assignment(self.location, result, src);
+        let res = result.to_rvalue();
         let mut shift = 1;
-        let mut res = src;
         while shift < element_count {
             let vector_elements: Vec<_> = vector_elements
                 .iter()
@@ -2357,7 +2361,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                 self.context.new_rvalue_from_vector(self.location, mask_type, &vector_elements);
             let shifted = self.context.new_rvalue_vector_perm(self.location, res, res, mask);
             shift *= 2;
-            res = op(res, shifted, self.context);
+            self.block.add_assignment(self.location, result, op(res, shifted, self.context));
         }
         self.context
             .new_vector_access(self.location, res, self.context.new_rvalue_zero(self.int_type))
