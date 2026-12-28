@@ -11,6 +11,7 @@ const fn max_iov() -> usize {
 }
 
 #[derive(Debug)]
+#[repr(transparent)]
 pub struct FileDesc {
     fd: OwnedFd,
 }

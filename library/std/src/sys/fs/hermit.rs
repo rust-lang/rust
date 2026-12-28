@@ -19,6 +19,7 @@ use crate::sys::{AsInner, AsInnerMut, FromInner, IntoInner, cvt, unsupported, un
 use crate::{cmp, fmt, mem, slice};
 
 #[derive(Debug)]
+#[repr(transparent)]
 pub struct File(FileDesc);
 
 #[derive(Clone)]

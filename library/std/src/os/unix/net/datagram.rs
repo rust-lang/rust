@@ -63,6 +63,7 @@ const MSG_NOSIGNAL: core::ffi::c_int = 0x0;
 /// }
 /// ```
 #[stable(feature = "unix_socket", since = "1.10.0")]
+#[repr(transparent)]
 pub struct UnixDatagram(Socket);
 
 #[stable(feature = "unix_socket", since = "1.10.0")]
@@ -1039,7 +1040,7 @@ impl AsFd for UnixDatagram {
     }
 }
 
-// SAFETY: It's a tower of 1-field wrappers around OwnedFd.
+// SAFETY: It's a tower of 1-field transparent wrappers around OwnedFd.
 // No methods to close the socket, no methods with safety preconditions,
 // other than the fd being valid.
 unsafe_impl_fd_asrefs!(UnixDatagram);

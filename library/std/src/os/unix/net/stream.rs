@@ -81,6 +81,7 @@ use crate::time::Duration;
 /// This suppresses the emission of the  `SIGPIPE` signal when writing to disconnected socket.
 /// In some cases getting a `SIGPIPE` would trigger process termination.
 #[stable(feature = "unix_socket", since = "1.10.0")]
+#[repr(transparent)]
 pub struct UnixStream(pub(super) Socket);
 
 #[stable(feature = "unix_socket", since = "1.10.0")]
@@ -760,7 +761,7 @@ impl AsFd for UnixStream {
     }
 }
 
-// SAFETY: It's a tower of 1-field wrappers around OwnedFd.
+// SAFETY: It's a tower of 1-field transparent wrappers around OwnedFd.
 // No methods to close the socket, no methods with safety preconditions,
 // other than the fd being valid.
 unsafe_impl_fd_asrefs!(UnixStream);
