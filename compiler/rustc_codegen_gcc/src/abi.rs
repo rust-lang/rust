@@ -7,7 +7,7 @@ use rustc_abi::{CanonAbi, Reg, RegKind};
 use rustc_codegen_ssa::traits::{AbiBuilderMethods, BaseTypeCodegenMethods};
 use rustc_data_structures::fx::FxHashSet;
 use rustc_middle::ty::Ty;
-use rustc_middle::ty::layout::LayoutOf;
+use rustc_middle::ty::layout::{LayoutOf, TyAndLayout};
 #[cfg(feature = "master")]
 use rustc_session::{Session, config};
 use rustc_span::bug;
@@ -119,6 +119,31 @@ pub struct FnAbiGcc<'gcc> {
     pub has_indirect_return: bool,
 }
 
+/// Declares a C ABI aggregate with its own type instead of rustc's cast type when GCC passes both
+/// the same way, so that the declaration matches the C declaration under LTO.
+fn cast_type<'gcc, 'tcx>(
+    cx: &CodegenCx<'gcc, 'tcx>,
+    conv: CanonAbi,
+    cast: &CastTarget,
+    layout: TyAndLayout<'tcx>,
+) -> Type<'gcc> {
+    let integer = |reg: &Reg| reg.kind == RegKind::Integer;
+    // The Rust ABI casts small aggregates to integers even when GCC would use SSE registers.
+    if conv == CanonAbi::C
+        // The value is bitcast between the two types, which requires the same size.
+        && cast.size(cx) == layout.size
+        // Unions are emitted as integer arrays. On x86-64, GCC passes them like the original union
+        // when the C ABI only uses integer registers.
+        && cx.sess().target.arch == Arch::X86_64
+        && cast.prefix.iter().all(integer)
+        && integer(&cast.rest.unit)
+    {
+        layout.gcc_type(cx)
+    } else {
+        cast.gcc_type(cx)
+    }
+}
+
 pub trait FnAbiGccExt<'gcc, 'tcx> {
     // FIXME(antoyo): return a function pointer type instead?
     fn gcc_type(&self, cx: &CodegenCx<'gcc, 'tcx>) -> FnAbiGcc<'gcc>;
@@ -145,7 +170,7 @@ impl<'gcc, 'tcx> FnAbiGccExt<'gcc, 'tcx> for FnAbi<'tcx, Ty<'tcx>> {
                     self.ret.layout.scalar_pair_element_gcc_type(cx, 1),
                 ),
             PassMode::Direct(_) | PassMode::Pair(..) => self.ret.layout.immediate_gcc_type(cx),
-            PassMode::Cast { ref cast, .. } => cast.gcc_type(cx),
+            PassMode::Cast { ref cast, .. } => cast_type(cx, self.conv, cast, self.ret.layout),
             // Returned by value: the function (or function pointer type) is flagged as returning
             // in memory, so GCC does the sret lowering itself, with the hidden pointer in the
             // register the target ABI reserves for it.
@@ -210,7 +235,7 @@ impl<'gcc, 'tcx> FnAbiGccExt<'gcc, 'tcx> for FnAbi<'tcx, Ty<'tcx>> {
                         usize::from(pad_i32_count),
                     ));
 
-                    let ty = cast.gcc_type(cx);
+                    let ty = cast_type(cx, self.conv, cast, arg.layout);
                     apply_attrs(ty, &cast.attrs, argument_tys.len())
                 }
                 PassMode::Indirect { attrs: _, address_space: _, mode: IndirectMode::OnStack } => {
