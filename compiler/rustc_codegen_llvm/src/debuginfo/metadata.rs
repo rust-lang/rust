@@ -480,7 +480,7 @@ pub(crate) fn spanned_type_di_node<'ll, 'tcx>(
         ty::Closure(..) => build_closure_env_di_node(cx, unique_type_id),
         ty::CoroutineClosure(..) => build_closure_env_di_node(cx, unique_type_id),
         ty::Coroutine(..) => enums::build_coroutine_di_node(cx, unique_type_id),
-        ty::Adt(def, ..) => match def.adt_kind() {
+        ty::Adt(def, ..) | ty::View(def, ..) => match def.adt_kind() {
             AdtKind::Struct => build_struct_type_di_node(cx, unique_type_id, span),
             AdtKind::Union => build_union_type_di_node(cx, unique_type_id, span),
             AdtKind::Enum => enums::build_enum_type_di_node(cx, unique_type_id, span),
@@ -497,9 +497,6 @@ pub(crate) fn spanned_type_di_node<'ll, 'tcx>(
         | ty::Error(_) => {
             bug!("debuginfo: unexpected type in type_di_node(): {:?}", t)
         }
-
-        // FIXME(scrabsha)
-        ty::View(..) => unimplemented!(),
     };
 
     {
@@ -1113,7 +1110,7 @@ fn build_struct_type_di_node<'ll, 'tcx>(
 ) -> DINodeCreationResult<'ll> {
     let struct_type = unique_type_id.expect_ty();
 
-    let ty::Adt(adt_def, _) = struct_type.kind() else {
+    let (ty::Adt(adt_def, _) | ty::View(adt_def, _, _)) = struct_type.kind() else {
         bug!("build_struct_type_di_node() called with non-struct-type: {:?}", struct_type);
     };
     assert!(adt_def.is_struct());

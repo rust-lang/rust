@@ -1,7 +1,5 @@
 //@ compile-flags: -Cdebuginfo=2 -Clink-dead-code --emit link
-//@ known-bug: rust-lang/rust#155938
-//@ failure-status: 101
-//@ dont-check-compiler-stderr
+//@ check-pass
 
 #![feature(view_types)]
 
