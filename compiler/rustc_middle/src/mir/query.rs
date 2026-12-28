@@ -147,15 +147,10 @@ pub enum ConstraintCategory<'tcx> {
     /// A constraint that doesn't correspond to anything the user sees.
     Internal,
 
-    /// An internal constraint added when a region outlives a placeholder
-    /// it cannot name and therefore has to outlive `'static`. The argument
-    /// is the unnameable placeholder and the constraint is always between
-    /// an SCC representative and `'static`.
-    OutlivesUnnameablePlaceholder(
-        #[type_foldable(identity)]
-        #[type_visitable(ignore)]
-        ty::RegionVid,
-    ),
+    /// An internal constraint added when a region outlives a placeholder it
+    /// cannot name and therefore has to outlive `'static`. The constraint is
+    /// always between an SCC representative and `'static`.
+    OutlivesUnnameablePlaceholder,
 
     // FIXME(-Zassumptions-on-binders): this is a temporary hack until we support
     // proper diagnostics for solver region constraints.

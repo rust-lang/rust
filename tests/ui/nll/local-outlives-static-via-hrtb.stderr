@@ -43,10 +43,10 @@ note: due to a current limitation of the type system, this implies a `'static` l
 LL |     for<'a> &'a T: Reference<AssociatedType = &'a ()>,
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 note: requirement that the value outlives `'static` introduced here
-  --> $DIR/local-outlives-static-via-hrtb.rs:19:30
+  --> $DIR/local-outlives-static-via-hrtb.rs:19:20
    |
 LL |     for<'a> &'a T: Reference<AssociatedType = &'a ()>,
-   |                              ^^^^^^^^^^^^^^^^^^^^^^^
+   |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error: aborting due to 2 previous errors
 

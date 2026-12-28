@@ -57,29 +57,28 @@ impl<'tcx> UniverseInfo<'tcx> {
         error_element: Option<ty::PlaceholderRegion<'tcx>>,
         cause: ObligationCause<'tcx>,
     ) {
-        match *self {
+        let err = match *self {
             UniverseInfo::RelateTys { expected, found } => {
-                let err = mbcx.infcx.err_ctxt().report_mismatched_types(
+                mbcx.infcx.err_ctxt().report_mismatched_types(
                     &cause,
                     mbcx.infcx.param_env,
                     expected,
                     found,
                     TypeError::RegionsPlaceholderMismatch,
-                );
-                mbcx.buffer_error(err);
+                )
             }
             UniverseInfo::TypeOp(ref type_op_info) => {
-                type_op_info.report_erroneous_element(mbcx, placeholder, error_element, cause);
+                type_op_info.diag_from_error_element(mbcx, placeholder, error_element, cause)
             }
             UniverseInfo::Other => {
                 // FIXME: This error message isn't great, but it doesn't show
                 // up in the existing UI tests. Consider investigating this
                 // some more.
-                mbcx.buffer_error(
-                    mbcx.dcx().create_err(HigherRankedSubtypeError { span: cause.span }),
-                );
+                mbcx.dcx().create_err(HigherRankedSubtypeError { span: cause.span })
             }
-        }
+        };
+        debug!(?err);
+        mbcx.buffer_error(err);
     }
 }
 
@@ -130,6 +129,23 @@ pub(crate) trait TypeOpInfo<'tcx> {
 
     fn base_universe(&self) -> ty::UniverseIndex;
 
+    /// Scale a placeholder region by our base universe.
+    fn placeholder_with_adjusted_universe(
+        &self,
+        tcx: TyCtxt<'tcx>,
+        placeholder: ty::PlaceholderRegion<'tcx>,
+    ) -> Option<ty::Region<'tcx>> {
+        let base_universe = self.base_universe();
+        debug!(?base_universe);
+        let adjusted_universe =
+            placeholder.universe.as_u32().checked_sub(base_universe.as_u32())?.into();
+
+        Some(ty::Region::new_placeholder(
+            tcx,
+            ty::PlaceholderRegion::new(adjusted_universe, placeholder.bound),
+        ))
+    }
+
     fn nice_error<'diag>(
         &self,
         mbcx: &mut MirBorrowckCtxt<'_, 'diag, 'tcx>,
@@ -142,48 +158,30 @@ pub(crate) trait TypeOpInfo<'tcx> {
     /// values of `placeholder`, but this cannot be proven to
     /// hold. Report an error.
     #[instrument(level = "debug", skip(self, mbcx))]
-    fn report_erroneous_element(
+    fn diag_from_error_element<'diag>(
         &self,
-        mbcx: &mut MirBorrowckCtxt<'_, '_, 'tcx>,
+        mbcx: &mut MirBorrowckCtxt<'_, 'diag, 'tcx>,
         placeholder: ty::PlaceholderRegion<'tcx>,
         error_element: Option<ty::PlaceholderRegion<'tcx>>,
         cause: ObligationCause<'tcx>,
-    ) {
+    ) -> Diag<'diag> {
         let tcx = mbcx.infcx.tcx;
-        let base_universe = self.base_universe();
-        debug!(?base_universe);
 
-        let Some(adjusted_universe) =
-            placeholder.universe.as_u32().checked_sub(base_universe.as_u32())
+        let Some(placeholder_region) = self.placeholder_with_adjusted_universe(tcx, placeholder)
         else {
-            mbcx.buffer_error(self.fallback_error(tcx, cause.span));
-            return;
+            return self.fallback_error(tcx, cause.span);
         };
-
-        let placeholder_region = ty::Region::new_placeholder(
-            tcx,
-            ty::PlaceholderRegion::new(adjusted_universe.into(), placeholder.bound),
-        );
 
         // FIXME: one day this should just be error_element,
         // and this method shouldn't do anything.
-        let error_region = error_element.and_then(|e| {
-            let adjusted_universe = e.universe.as_u32().checked_sub(base_universe.as_u32());
-            adjusted_universe.map(|adjusted| {
-                ty::Region::new_placeholder(
-                    tcx,
-                    ty::PlaceholderRegion::new(adjusted.into(), e.bound),
-                )
-            })
-        });
-
-        debug!(?placeholder_region);
+        let error_region =
+            error_element.and_then(|e| self.placeholder_with_adjusted_universe(tcx, e));
 
         let span = cause.span;
         let nice_error = self.nice_error(mbcx, cause, placeholder_region, error_region);
 
         debug!(?nice_error);
-        mbcx.buffer_error(nice_error.unwrap_or_else(|| self.fallback_error(tcx, span)));
+        nice_error.unwrap_or_else(|| self.fallback_error(tcx, span))
     }
 }
 

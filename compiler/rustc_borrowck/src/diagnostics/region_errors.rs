@@ -63,7 +63,7 @@ impl<'tcx> ConstraintDescription for ConstraintCategory<'tcx> {
             | ConstraintCategory::Boring
             | ConstraintCategory::BoringNoLocation
             | ConstraintCategory::Internal
-            | ConstraintCategory::OutlivesUnnameablePlaceholder(..) => "",
+            | ConstraintCategory::OutlivesUnnameablePlaceholder => "",
         }
     }
 }
@@ -363,7 +363,17 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
                     longer_fr,
                     illegally_outlived_r,
                 } => {
-                    self.report_erroneous_rvid_reaches_placeholder(longer_fr, illegally_outlived_r)
+                    use NllRegionVariableOrigin::*;
+                    let error_element = match self.regioncx.definitions[illegally_outlived_r].origin
+                    {
+                        FreeRegion | Existential { .. } => None,
+                        Placeholder(other_placeholder) => Some(other_placeholder),
+                    };
+                    self.report_erroneous_rvid_reaches_placeholder(
+                        longer_fr,
+                        illegally_outlived_r,
+                        error_element,
+                    )
                 }
 
                 RegionErrorKind::RegionError { fr_origin, longer_fr, shorter_fr, is_reported } => {
@@ -564,19 +574,12 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
         &mut self,
         longer_fr: RegionVid,
         error_vid: RegionVid,
+        error_element: Option<ty::PlaceholderRegion<'tcx>>,
     ) {
-        use NllRegionVariableOrigin::*;
-
         let origin_longer = self.regioncx.definitions[longer_fr].origin;
 
-        let Placeholder(placeholder) = origin_longer else {
-            bug!("Expected {longer_fr:?} to come from placeholder!");
-        };
-
-        // FIXME: Is throwing away the existential region really the best here?
-        let error_region = match self.regioncx.definitions[error_vid].origin {
-            FreeRegion | Existential { .. } => None,
-            Placeholder(other_placeholder) => Some(other_placeholder),
+        let NllRegionVariableOrigin::Placeholder(placeholder) = origin_longer else {
+            bug!("Expected {longer_fr:?} to come from a placeholder!");
         };
 
         // Find the code to blame for the fact that `longer_fr` outlives `error_fr`.
@@ -584,13 +587,10 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
         let cause = best_blame.to_obligation_cause();
 
         // FIXME these methods should have better names, and also probably not be this generic.
-        // FIXME note that we *throw away* the error element here! We probably want to
-        // thread it through the computation further down and use it, but there currently isn't
-        // anything there to receive it.
         self.regioncx.universe_info(placeholder.universe).report_erroneous_element(
             self,
             placeholder,
-            error_region,
+            error_element,
             cause,
         );
     }
