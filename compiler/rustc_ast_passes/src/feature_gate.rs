@@ -484,7 +484,7 @@ pub fn check_crate(krate: &ast::Crate, sess: &Session, features: &Features) {
         "`fn(#[rustc_splat] (a, ...))` is incomplete",
         "call as func((a, ...)) instead"
     );
-    gate_all!(stmt_expr_attributes, "ambiguous expression attributes are unstable");
+    gate_all!(stmt_expr_attributes, "potentially ambiguous expression attributes are unstable");
     gate_all!(super_let, "`super let` is experimental");
     gate_all!(try_blocks_heterogeneous, "`try bikeshed` expression is experimental");
     gate_all!(unnamed_enum_variants, "unnamed enum variants are experimental");
@@ -527,7 +527,7 @@ pub fn check_crate(krate: &ast::Crate, sess: &Session, features: &Features) {
     //            consult T-types and T-lang first! Do **not** just remove the `-Z` check!
     //
     // NOTE: `T: !Bound` means "`T` implements `Bound` negatively",
-    //       it does **not** mean "`T` doesn't implement `Bound` (positively or negatively)"!
+    //       it does **not** mean "`T` doesn't implement `Bound` (positively)"!
     //       The latter would be a SemVer hazard!
     if !sess.opts.unstable_opts.internal_testing_features || !visitor.features.negative_bounds() {
         for &span in spans.get(&sym::negative_bounds).into_flat_iter() {

@@ -60,7 +60,7 @@ error: attributes cannot be applied to generic arguments
 LL |     path::<#[attr] { 1 }>;
    |            ^^^^^^^ attributes are not allowed here
 
-error[E0658]: ambiguous expression attributes are unstable
+error[E0658]: potentially ambiguous expression attributes are unstable
   --> $DIR/attr-stmt-expr-attr-ambig.rs:8:9
    |
 LL |     x = #[attr] y;
@@ -70,7 +70,7 @@ LL |     x = #[attr] y;
    = help: add `#![feature(stmt_expr_attributes)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
-error[E0658]: ambiguous expression attributes are unstable
+error[E0658]: potentially ambiguous expression attributes are unstable
   --> $DIR/attr-stmt-expr-attr-ambig.rs:11:7
    |
 LL |     & #[attr] x + y;
@@ -80,7 +80,7 @@ LL |     & #[attr] x + y;
    = help: add `#![feature(stmt_expr_attributes)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
-error[E0658]: ambiguous expression attributes are unstable
+error[E0658]: potentially ambiguous expression attributes are unstable
   --> $DIR/attr-stmt-expr-attr-ambig.rs:12:10
    |
 LL |     &mut #[attr] x + y;
@@ -90,7 +90,7 @@ LL |     &mut #[attr] x + y;
    = help: add `#![feature(stmt_expr_attributes)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
-error[E0658]: ambiguous expression attributes are unstable
+error[E0658]: potentially ambiguous expression attributes are unstable
   --> $DIR/attr-stmt-expr-attr-ambig.rs:13:16
    |
 LL |     &raw const #[attr] x + y;
@@ -100,7 +100,7 @@ LL |     &raw const #[attr] x + y;
    = help: add `#![feature(stmt_expr_attributes)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
-error[E0658]: ambiguous expression attributes are unstable
+error[E0658]: potentially ambiguous expression attributes are unstable
   --> $DIR/attr-stmt-expr-attr-ambig.rs:14:14
    |
 LL |     &raw mut #[attr] x + y;
@@ -110,7 +110,7 @@ LL |     &raw mut #[attr] x + y;
    = help: add `#![feature(stmt_expr_attributes)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
-error[E0658]: ambiguous expression attributes are unstable
+error[E0658]: potentially ambiguous expression attributes are unstable
   --> $DIR/attr-stmt-expr-attr-ambig.rs:15:16
    |
 LL |     &pin const #[attr] x + y;
@@ -120,7 +120,7 @@ LL |     &pin const #[attr] x + y;
    = help: add `#![feature(stmt_expr_attributes)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
-error[E0658]: ambiguous expression attributes are unstable
+error[E0658]: potentially ambiguous expression attributes are unstable
   --> $DIR/attr-stmt-expr-attr-ambig.rs:16:14
    |
 LL |     &pin mut #[attr] x + y;
@@ -130,7 +130,7 @@ LL |     &pin mut #[attr] x + y;
    = help: add `#![feature(stmt_expr_attributes)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
-error[E0658]: ambiguous expression attributes are unstable
+error[E0658]: potentially ambiguous expression attributes are unstable
   --> $DIR/attr-stmt-expr-attr-ambig.rs:19:16
    |
 LL |     if let x = #[attr] y {}
@@ -140,7 +140,7 @@ LL |     if let x = #[attr] y {}
    = help: add `#![feature(stmt_expr_attributes)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
-error[E0658]: ambiguous expression attributes are unstable
+error[E0658]: potentially ambiguous expression attributes are unstable
   --> $DIR/attr-stmt-expr-attr-ambig.rs:22:20
    |
 LL |     match 0 { _ if #[attr] x => y };
@@ -150,7 +150,7 @@ LL |     match 0 { _ if #[attr] x => y };
    = help: add `#![feature(stmt_expr_attributes)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
-error[E0658]: ambiguous expression attributes are unstable
+error[E0658]: potentially ambiguous expression attributes are unstable
   --> $DIR/attr-stmt-expr-attr-ambig.rs:23:14
    |
 LL |     for _ if #[attr] x in z {}
@@ -160,7 +160,7 @@ LL |     for _ if #[attr] x in z {}
    = help: add `#![feature(stmt_expr_attributes)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
-error[E0658]: ambiguous expression attributes are unstable
+error[E0658]: potentially ambiguous expression attributes are unstable
   --> $DIR/attr-stmt-expr-attr-ambig.rs:26:5
    |
 LL |     #[attr] x += y;
@@ -170,7 +170,7 @@ LL |     #[attr] x += y;
    = help: add `#![feature(stmt_expr_attributes)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
-error[E0658]: ambiguous expression attributes are unstable
+error[E0658]: potentially ambiguous expression attributes are unstable
   --> $DIR/attr-stmt-expr-attr-ambig.rs:27:10
    |
 LL |     x += #[attr] y;
@@ -180,7 +180,7 @@ LL |     x += #[attr] y;
    = help: add `#![feature(stmt_expr_attributes)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
-error[E0658]: ambiguous expression attributes are unstable
+error[E0658]: potentially ambiguous expression attributes are unstable
   --> $DIR/attr-stmt-expr-attr-ambig.rs:28:10
    |
 LL |     x += #[attr] y += z;
@@ -190,7 +190,7 @@ LL |     x += #[attr] y += z;
    = help: add `#![feature(stmt_expr_attributes)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
-error[E0658]: ambiguous expression attributes are unstable
+error[E0658]: potentially ambiguous expression attributes are unstable
   --> $DIR/attr-stmt-expr-attr-ambig.rs:31:5
    |
 LL |     #[attr] x .. y;
@@ -200,7 +200,7 @@ LL |     #[attr] x .. y;
    = help: add `#![feature(stmt_expr_attributes)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
-error[E0658]: ambiguous expression attributes are unstable
+error[E0658]: potentially ambiguous expression attributes are unstable
   --> $DIR/attr-stmt-expr-attr-ambig.rs:32:10
    |
 LL |     x .. #[attr] y;
@@ -210,7 +210,7 @@ LL |     x .. #[attr] y;
    = help: add `#![feature(stmt_expr_attributes)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
-error[E0658]: ambiguous expression attributes are unstable
+error[E0658]: potentially ambiguous expression attributes are unstable
   --> $DIR/attr-stmt-expr-attr-ambig.rs:33:5
    |
 LL |     #[attr] x ..;
@@ -220,7 +220,7 @@ LL |     #[attr] x ..;
    = help: add `#![feature(stmt_expr_attributes)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
-error[E0658]: ambiguous expression attributes are unstable
+error[E0658]: potentially ambiguous expression attributes are unstable
   --> $DIR/attr-stmt-expr-attr-ambig.rs:35:8
    |
 LL |     .. #[attr] x;
@@ -230,7 +230,7 @@ LL |     .. #[attr] x;
    = help: add `#![feature(stmt_expr_attributes)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
-error[E0658]: ambiguous expression attributes are unstable
+error[E0658]: potentially ambiguous expression attributes are unstable
   --> $DIR/attr-stmt-expr-attr-ambig.rs:38:7
    |
 LL |     * #[attr] x + y;
@@ -240,7 +240,7 @@ LL |     * #[attr] x + y;
    = help: add `#![feature(stmt_expr_attributes)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
-error[E0658]: ambiguous expression attributes are unstable
+error[E0658]: potentially ambiguous expression attributes are unstable
   --> $DIR/attr-stmt-expr-attr-ambig.rs:39:7
    |
 LL |     ! #[attr] x + y;
@@ -250,7 +250,7 @@ LL |     ! #[attr] x + y;
    = help: add `#![feature(stmt_expr_attributes)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
-error[E0658]: ambiguous expression attributes are unstable
+error[E0658]: potentially ambiguous expression attributes are unstable
   --> $DIR/attr-stmt-expr-attr-ambig.rs:40:7
    |
 LL |     - #[attr] x + y;
@@ -260,7 +260,7 @@ LL |     - #[attr] x + y;
    = help: add `#![feature(stmt_expr_attributes)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
-error[E0658]: ambiguous expression attributes are unstable
+error[E0658]: potentially ambiguous expression attributes are unstable
   --> $DIR/attr-stmt-expr-attr-ambig.rs:43:5
    |
 LL |     #[attr] x + y;
@@ -270,7 +270,7 @@ LL |     #[attr] x + y;
    = help: add `#![feature(stmt_expr_attributes)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
-error[E0658]: ambiguous expression attributes are unstable
+error[E0658]: potentially ambiguous expression attributes are unstable
   --> $DIR/attr-stmt-expr-attr-ambig.rs:44:9
    |
 LL |     x + #[attr] y;
@@ -280,7 +280,7 @@ LL |     x + #[attr] y;
    = help: add `#![feature(stmt_expr_attributes)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
-error[E0658]: ambiguous expression attributes are unstable
+error[E0658]: potentially ambiguous expression attributes are unstable
   --> $DIR/attr-stmt-expr-attr-ambig.rs:45:9
    |
 LL |     x + #[attr] y + z;

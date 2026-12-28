@@ -10,7 +10,7 @@ LL |     || {};
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
    = note: attributes can be applied to statements
 
-error[E0658]: ambiguous expression attributes are unstable
+error[E0658]: potentially ambiguous expression attributes are unstable
   --> $DIR/instrument_fn.rs:14:9
    |
 LL |         #[instrument_fn = "off"]

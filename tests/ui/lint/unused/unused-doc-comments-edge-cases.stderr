@@ -4,7 +4,7 @@ error: expected expression, found keyword `else`
 LL |     else {
    |     ^^^^ expected expression
 
-error[E0658]: ambiguous expression attributes are unstable
+error[E0658]: potentially ambiguous expression attributes are unstable
   --> $DIR/unused-doc-comments-edge-cases.rs:23:5
    |
 LL |     /// useless doc comment

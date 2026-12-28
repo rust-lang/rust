@@ -481,7 +481,7 @@ error: expected statement after outer attribute
 LL | #[cfg(false)] fn e() { { fn foo() { #[attr] } } }
    |                                     ^^^^^^^
 
-error[E0658]: ambiguous expression attributes are unstable
+error[E0658]: potentially ambiguous expression attributes are unstable
   --> $DIR/attr-stmt-expr-attr-bad.rs:31:42
    |
 LL | #[cfg(false)] fn e() { let _ = #[attr] ..#[attr] 0; }
