@@ -7,6 +7,7 @@
 use rustc_attr_ir::find_attr;
 use rustc_errors::DiagCtxtHandle;
 use rustc_hir as hir;
+use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, LocalDefId};
 use rustc_middle::mir;
 use rustc_middle::ty::{self, PolyFnSig, TyCtxt};
@@ -93,10 +94,16 @@ pub fn rustc_allow_const_fn_unstable(
 /// unstable features, not even recursively), and those that are not.
 pub fn is_fn_or_trait_safe_to_expose_on_stable(tcx: TyCtxt<'_>, def_id: DefId) -> bool {
     // A default body in a `const trait` is const-stable when the trait is const-stable.
-    if let Some(trait_id) = tcx.trait_of_assoc(def_id)
-        && tcx.is_const_trait(trait_id)
-    {
-        return is_fn_or_trait_safe_to_expose_on_stable(tcx, trait_id);
+    // Same for the bodies of `impl trait`.
+    match tcx.assoc_parent(def_id) {
+        Some((trait_id, DefKind::Trait)) => {
+            return is_fn_or_trait_safe_to_expose_on_stable(tcx, trait_id);
+        }
+        Some((impl_id, DefKind::Impl { of_trait: true })) => {
+            let trait_id = tcx.impl_trait_ref(impl_id).def_id();
+            return is_fn_or_trait_safe_to_expose_on_stable(tcx, trait_id);
+        }
+        _ => {}
     }
 
     match tcx.lookup_const_stability(def_id) {

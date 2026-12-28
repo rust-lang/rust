@@ -28,7 +28,7 @@ use rustc_middle::middle::privacy::EffectiveVisibilities;
 use rustc_middle::middle::stability::{AllowUnstable, DeprecationEntry, EvalResult};
 use rustc_middle::query::{LocalCrate, Providers};
 use rustc_middle::ty::{AssocContainer, TyCtxt};
-use rustc_span::{Span, Symbol, span_bug, sym};
+use rustc_span::{DUMMY_SP, Span, Symbol, span_bug, sym};
 use tracing::instrument;
 
 use crate::diagnostics;
@@ -385,10 +385,9 @@ impl<'tcx> MissingStabilityAnnotations<'tcx> {
             }
         }
 
-        // If the current node is a function with const stability attributes (directly given or
-        // implied), check if the function/method is const or the parent impl block is const.
-        let fn_sig = self.tcx.hir_node_by_def_id(def_id).fn_sig();
-        if let Some(fn_sig) = fn_sig
+        // If the current node is a function with const stability attributes, check if the
+        // function/method is const.
+        if let Some(fn_sig) = self.tcx.hir_node_by_def_id(def_id).fn_sig()
             && !matches!(fn_sig.header.constness, Constness::Const { .. })
             && const_stab.is_some()
             && find_attr_span!(RustcConstStability).is_some()
@@ -397,24 +396,23 @@ impl<'tcx> MissingStabilityAnnotations<'tcx> {
         }
 
         // If this is marked const *stable*, it must also be regular-stable.
-        if let Some(const_stab) = const_stab
-            && let Some(fn_sig) = fn_sig
-            && const_stab.is_const_stable()
-            && !stab.is_some_and(|s| s.is_stable())
-            && let Some(path_span) = find_attr_span!(RustcConstStability)
-        {
+        if const_stab.is_some_and(|s| s.is_const_stable()) && !stab.is_some_and(|s| s.is_stable()) {
             self.tcx.dcx().emit_err(diagnostics::ConstStableNotStable {
-                fn_sig_span: fn_sig.span,
-                path_span,
+                item_span: self.tcx.def_span(def_id),
+                attr_span: find_attr_span!(RustcConstStability).unwrap_or(DUMMY_SP),
+                which: self.tcx.def_descr(def_id.into()),
             });
         }
-
+        // If it is marked const stable, it cannot also be const_stable_indirect.
         if let Some(stab) = &const_stab
             && stab.is_const_stable()
             && stab.const_stable_indirect
-            && let Some(span) = find_attr_span!(RustcConstStability)
         {
-            self.tcx.dcx().emit_err(diagnostics::RustcConstStableIndirectPairing { span });
+            self.tcx.dcx().emit_err(diagnostics::RustcConstStableIndirectPairing {
+                span: find_attr_span!(RustcConstStability)
+                    .unwrap_or_else(|| self.tcx.def_span(def_id)),
+                which: self.tcx.def_descr(def_id.into()),
+            });
         }
     }
 
@@ -820,10 +818,11 @@ impl<'tcx> Visitor<'tcx> for Checker<'tcx> {
                         };
 
                         if let Some(trait_id) = of_trait.trait_ref.trait_def_id()
-                            && let Some(const_stab) = self.tcx.lookup_const_stability(trait_id)
+                            && let Some(trait_const_stab) =
+                                self.tcx.lookup_const_stability(trait_id)
                         {
                             // the const stability of a trait impl must match the const stability on the trait.
-                            if const_stab.is_const_stable() != stable_or_implied_stable {
+                            if trait_const_stab.is_const_stable() != stable_or_implied_stable {
                                 let trait_span = self.tcx.def_ident_span(trait_id).unwrap();
 
                                 let impl_stability = if stable_or_implied_stable {
@@ -831,7 +830,7 @@ impl<'tcx> Visitor<'tcx> for Checker<'tcx> {
                                 } else {
                                     diagnostics::ImplConstStability::Unstable { span: item.span }
                                 };
-                                let trait_stability = if const_stab.is_const_stable() {
+                                let trait_stability = if trait_const_stab.is_const_stable() {
                                     diagnostics::TraitConstStability::Stable { span: trait_span }
                                 } else {
                                     diagnostics::TraitConstStability::Unstable { span: trait_span }

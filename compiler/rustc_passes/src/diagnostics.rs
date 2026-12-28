@@ -500,13 +500,14 @@ pub(crate) struct MissingConstErr {
 
 #[derive(Diagnostic)]
 #[diag(
-    "the `rustc_const_stable` attribute can only be applied to functions marked with the `stable` attribute"
+    "the `rustc_const_stable` attribute can only be applied to {$which}s marked with the `stable` attribute"
 )]
 pub(crate) struct ConstStableNotStable {
     #[primary_span]
-    pub fn_sig_span: Span,
+    pub item_span: Span,
     #[label("attribute specified here")]
-    pub path_span: Span,
+    pub attr_span: Span,
+    pub which: &'static str,
 }
 
 #[derive(Diagnostic)]
@@ -695,11 +696,12 @@ pub(crate) struct IneffectiveUnstableReexport;
 // FIXME(jdonszelmann): move back to rustc_attr
 #[derive(Diagnostic)]
 #[diag(
-    "`const_stable_indirect` attribute does not make sense on `rustc_const_stable` function, its behavior is already implied"
+    "`const_stable_indirect` attribute does not make sense on `rustc_const_stable` {$which}, its behavior is already implied"
 )]
 pub(crate) struct RustcConstStableIndirectPairing {
     #[primary_span]
     pub span: Span,
+    pub which: &'static str,
 }
 
 #[derive(Diagnostic)]

@@ -1,11 +1,11 @@
 error: const stability on the impl does not match the const stability on the trait
-  --> $DIR/staged-api.rs:96:1
+  --> $DIR/staged-api.rs:97:1
    |
 LL | const impl U for u8 {}
    | ^^^^^^^^^^^^^^^^^^^^^^
    |
 note: this impl is (implicitly) stable...
-  --> $DIR/staged-api.rs:96:1
+  --> $DIR/staged-api.rs:97:1
    |
 LL | const impl U for u8 {}
    | ^^^^^^^^^^^^^^^^^^^^^^
@@ -16,7 +16,7 @@ LL | const trait U {}
    |             ^
 
 error: trait implementations cannot be const stable yet
-  --> $DIR/staged-api.rs:100:1
+  --> $DIR/staged-api.rs:102:1
    |
 LL | const impl U for u16 {}
    | ^^^^^^^^^^^^^^^^^^^^^^^
@@ -24,13 +24,13 @@ LL | const impl U for u16 {}
    = note: see issue #143874 <https://github.com/rust-lang/rust/issues/143874> for more information
 
 error: const stability on the impl does not match the const stability on the trait
-  --> $DIR/staged-api.rs:100:1
+  --> $DIR/staged-api.rs:102:1
    |
 LL | const impl U for u16 {}
    | ^^^^^^^^^^^^^^^^^^^^^^^
    |
 note: this impl is (implicitly) stable...
-  --> $DIR/staged-api.rs:100:1
+  --> $DIR/staged-api.rs:102:1
    |
 LL | const impl U for u16 {}
    | ^^^^^^^^^^^^^^^^^^^^^^^
@@ -41,7 +41,7 @@ LL | const trait U {}
    |             ^
 
 error: trait implementations cannot be const stable yet
-  --> $DIR/staged-api.rs:111:1
+  --> $DIR/staged-api.rs:114:1
    |
 LL | const impl S for u16 {}
    | ^^^^^^^^^^^^^^^^^^^^^^^
@@ -49,18 +49,18 @@ LL | const impl S for u16 {}
    = note: see issue #143874 <https://github.com/rust-lang/rust/issues/143874> for more information
 
 error: const stability on the impl does not match the const stability on the trait
-  --> $DIR/staged-api.rs:115:1
+  --> $DIR/staged-api.rs:118:1
    |
 LL | const impl S for u32 {}
    | ^^^^^^^^^^^^^^^^^^^^^^^
    |
 note: this impl is unstable...
-  --> $DIR/staged-api.rs:115:1
+  --> $DIR/staged-api.rs:118:1
    |
 LL | const impl S for u32 {}
    | ^^^^^^^^^^^^^^^^^^^^^^^
 note: ...but the trait is stable
-  --> $DIR/staged-api.rs:93:13
+  --> $DIR/staged-api.rs:94:13
    |
 LL | const trait S {}
    |             ^
