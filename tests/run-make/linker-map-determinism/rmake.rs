@@ -9,8 +9,17 @@
 //@ ignore-backends: gcc
 
 use std::fs;
+use std::path::PathBuf;
 
-use run_make_support::rustc;
+use run_make_support::{cwd, has_prefix, has_suffix, rustc, shallow_find_files};
+
+fn linker_objects() -> Vec<PathBuf> {
+    let mut objects = shallow_find_files(cwd(), |path| {
+        has_prefix(path, "libfoo.rustc_link_") && has_suffix(path, ".rcgu.o")
+    });
+    objects.sort();
+    objects
+}
 
 fn main() {
     let build = |map: &str| -> Vec<u8> {
@@ -32,32 +41,40 @@ fn main() {
         "complete linker maps differ between identical builds"
     );
 
-    // The metadata object is linked for this dylib, while the symbols
-    // object is only generated when linked symbols need to be retained.
-    let metadata = "libfoo.rustc_link_metadata.rcgu.o";
-    let symbols = "libfoo.rustc_link_symbols.rcgu.o";
-
-    for map in ["first.map", "second.map"] {
-        let contents = fs::read_to_string(map).unwrap();
-        assert!(contents.contains(metadata), "metadata object missing from {map}");
-    }
-
     assert_eq!(first_binary, second_binary, "linked dylibs differ between identical builds");
 
     // Normal linking removes synthetic objects.
-    assert!(!fs::exists(metadata).unwrap());
-    assert!(!fs::exists(symbols).unwrap());
+    assert!(linker_objects().is_empty());
 
     // -C save-temps retains them.
     rustc().input("lib.rs").crate_type("dylib").output("libfoo.so").arg("-Csave-temps").run();
 
-    assert!(fs::exists(metadata).unwrap());
+    let saved = linker_objects();
+
+    // The metadata object is always linked for this dylib. The symbols
+    // object is only generated when linked symbols need to be retained.
+    let metadata = saved
+        .iter()
+        .find(|path| has_prefix(path, "libfoo.rustc_link_metadata."))
+        .expect("missing saved metadata object");
+
+    let filename = metadata.file_name().unwrap().to_str().unwrap();
+    for map in ["first.map", "second.map"] {
+        let contents = fs::read_to_string(map).unwrap();
+        assert!(contents.contains(filename), "metadata object missing from {map}");
+    }
+
+    // Regression test for #167425. Two links sharing an output stem used
+    // to share synthetic objects. Keeping the first link's temporaries
+    // lets us reproduce the conflicting cleanup without racing two processes.
+    rustc().input("lib.rs").crate_type("dylib").output("libfoo.other.so").run();
+
+    assert_eq!(linker_objects(), saved, "second link removed saved linker objects");
 
     // A subsequent normal build removes them again.
     rustc().input("lib.rs").crate_type("dylib").output("libfoo.so").run();
 
-    assert!(!fs::exists(metadata).unwrap());
-    assert!(!fs::exists(symbols).unwrap());
+    assert!(linker_objects().is_empty());
 
     // A linker failure must also clean up the generated objects.
     rustc()
@@ -67,6 +84,5 @@ fn main() {
         .arg("-Clink-arg=-Wl,--invalid-linker-map-test-option")
         .run_fail();
 
-    assert!(!fs::exists(metadata).unwrap());
-    assert!(!fs::exists(symbols).unwrap());
+    assert!(linker_objects().is_empty());
 }
