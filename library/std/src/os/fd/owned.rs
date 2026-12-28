@@ -468,8 +468,7 @@ impl From<OwnedFd> for crate::net::UdpSocket {
 /// This typically implies that:
 ///
 /// - $t must be a wrapper with `BorrowedFd`, `OwnedFd` or `RawFd` being the single non-ZST-field.
-///   Nominally it also requires repr(transparent), but std can cheat because we can stay in
-///   sync with rustc's layout implementation details.
+/// - $t must also be `repr(transparent)`.
 /// - `&$t` must not have any methods that would allow closing the file descriptor.
 /// - `&$t` impls must tolerate instances being created from any kind of file-descriptor without
 ///   going through some dedicated constructor function, akin to `From<OwnedFd>` being a noop
@@ -500,6 +499,9 @@ pub(crate) macro unsafe_impl_fd_asrefs {
     )*}
 }
 
+// SAFETY: These are a tower of 1-field transparent wrappers around OwnedFd.
+// No methods to close them, no methods with safety preconditions,
+// other than the fd being valid.
 #[cfg(not(target_os = "trusty"))]
 unsafe_impl_fd_asrefs!(
     crate::fs::File,
@@ -508,6 +510,9 @@ unsafe_impl_fd_asrefs!(
     crate::net::UdpSocket,
 );
 
+// SAFETY: These are a tower of 1-field transparent wrappers around OwnedFd.
+// No methods to close them, no methods with safety preconditions,
+// other than the fd being valid.
 #[cfg(unix)]
 unsafe_impl_fd_asrefs!(io::PipeWriter, io::PipeReader);
 

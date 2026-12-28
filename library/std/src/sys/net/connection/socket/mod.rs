@@ -468,6 +468,7 @@ pub fn lookup_host(host: &str, port: u16) -> io::Result<LookupHost> {
 // TCP streams
 ////////////////////////////////////////////////////////////////////////////////
 
+#[repr(transparent)]
 pub struct TcpStream {
     inner: Socket,
 }
@@ -712,6 +713,7 @@ impl fmt::Debug for TcpStream {
 // TCP listeners
 ////////////////////////////////////////////////////////////////////////////////
 
+#[repr(transparent)]
 pub struct TcpListener {
     inner: Socket,
 }
@@ -861,6 +863,7 @@ impl fmt::Debug for TcpListener {
 // UDP
 ////////////////////////////////////////////////////////////////////////////////
 
+#[repr(transparent)]
 pub struct UdpSocket {
     inner: Socket,
 }

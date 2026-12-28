@@ -32,6 +32,7 @@ pub use crate::sys::{cvt, cvt_r};
 #[expect(non_camel_case_types)]
 pub type wrlen_t = size_t;
 
+#[repr(transparent)]
 pub struct Socket(FileDesc);
 
 pub fn init() {}

@@ -87,11 +87,13 @@ pub fn pipe() -> io::Result<(PipeReader, PipeWriter)> {
 /// Read end of an anonymous pipe.
 #[stable(feature = "anonymous_pipe", since = "1.87.0")]
 #[derive(Debug)]
+#[repr(transparent)]
 pub struct PipeReader(pub(crate) imp::Pipe);
 
 /// Write end of an anonymous pipe.
 #[stable(feature = "anonymous_pipe", since = "1.87.0")]
 #[derive(Debug)]
+#[repr(transparent)]
 pub struct PipeWriter(pub(crate) imp::Pipe);
 
 impl FromInner<imp::Pipe> for PipeReader {

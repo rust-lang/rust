@@ -8,8 +8,10 @@ use crate::sys::fd::FileDesc;
 use crate::sys::{AsInner, FromInner, IntoInner, err2io, unsupported};
 use crate::time::Duration;
 
+#[repr(transparent)]
 pub struct Socket(FileDesc);
 
+#[repr(transparent)]
 pub struct TcpStream {
     inner: Socket,
 }
@@ -248,6 +250,7 @@ impl fmt::Debug for TcpStream {
     }
 }
 
+#[repr(transparent)]
 pub struct TcpListener {
     inner: Socket,
 }
@@ -361,6 +364,7 @@ impl fmt::Debug for TcpListener {
     }
 }
 
+#[repr(transparent)]
 pub struct UdpSocket {
     inner: Socket,
 }
