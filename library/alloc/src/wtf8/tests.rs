@@ -741,3 +741,128 @@ fn unwobbly_wtf8_plus_utf8_is_utf8() {
     string.push_str("some utf-8");
     assert!(string.is_known_utf8);
 }
+
+#[test]
+fn wtf8_display_format_flags() {
+    let w_empty = Wtf8::from_str("");
+    let w_utf8 = Wtf8::from_str("abc");
+    let w_mb = Wtf8::from_str("aé💩");
+
+    // Empty string
+    assert_eq!(format!("{w_empty}!"), "!");
+    assert_eq!(format!("{w_empty:4}!"), "    !");
+    assert_eq!(format!("{w_empty:-<4}!"), "----!");
+    assert_eq!(format!("{w_empty:->4}!"), "----!");
+    assert_eq!(format!("{w_empty:-^4}!"), "----!");
+    assert_eq!(format!("{w_empty:.0}!"), "!");
+    assert_eq!(format!("{w_empty:4.0}!"), "    !");
+    assert_eq!(format!("{w_empty:.5}!"), "!");
+
+    // Valid UTF-8 matches `&str` formatting exactly
+    for (w, s) in [(w_utf8, "abc"), (w_mb, "aé💩")] {
+        assert_eq!(format!("{w}"), format!("{s}"));
+        assert_eq!(format!("{w:7}!"), format!("{s:7}!"));
+        assert_eq!(format!("{w:<7}!"), format!("{s:<7}!"));
+        assert_eq!(format!("{w:>7}!"), format!("{s:>7}!"));
+        assert_eq!(format!("{w:^7}!"), format!("{s:^7}!"));
+        assert_eq!(format!("{w:^6}!"), format!("{s:^6}!"));
+        assert_eq!(format!("{w:-<7}!"), format!("{s:-<7}!"));
+        assert_eq!(format!("{w:->7}!"), format!("{s:->7}!"));
+        assert_eq!(format!("{w:-^7}!"), format!("{s:-^7}!"));
+        assert_eq!(format!("{w:-^6}!"), format!("{s:-^6}!"));
+        assert_eq!(format!("{w:<2}!"), format!("{s:<2}!"));
+        assert_eq!(format!("{w:>2}!"), format!("{s:>2}!"));
+        assert_eq!(format!("{w:^2}!"), format!("{s:^2}!"));
+        assert_eq!(format!("{w:.0}!"), format!("{s:.0}!"));
+        assert_eq!(format!("{w:.1}!"), format!("{s:.1}!"));
+        assert_eq!(format!("{w:.2}!"), format!("{s:.2}!"));
+        assert_eq!(format!("{w:.3}!"), format!("{s:.3}!"));
+        assert_eq!(format!("{w:.5}!"), format!("{s:.5}!"));
+        assert_eq!(format!("{w:4.0}!"), format!("{s:4.0}!"));
+        assert_eq!(format!("{w:-<5.2}!"), format!("{s:-<5.2}!"));
+        assert_eq!(format!("{w:-^5.2}!"), format!("{s:-^5.2}!"));
+        assert_eq!(format!("{w:->5.2}!"), format!("{s:->5.2}!"));
+    }
+
+    // Single unpaired high and low surrogates
+    for cp in [0xD800u32, 0xDC00u32] {
+        let mut buf = Wtf8Buf::new();
+        buf.push(CodePoint::from_u32(cp).unwrap());
+        let w = buf.as_slice();
+        assert_eq!(format!("{w}"), "\u{FFFD}");
+        assert_eq!(format!("{w:4}!"), "\u{FFFD}   !");
+        assert_eq!(format!("{w:<4}!"), "\u{FFFD}   !");
+        assert_eq!(format!("{w:>4}!"), "   \u{FFFD}!");
+        assert_eq!(format!("{w:^4}!"), " \u{FFFD}  !");
+        assert_eq!(format!("{w:-^5}!"), "--\u{FFFD}--!");
+        assert_eq!(format!("{w:.0}!"), "!");
+        assert_eq!(format!("{w:4.0}!"), "    !");
+        assert_eq!(format!("{w:.1}!"), "\u{FFFD}!");
+        assert_eq!(format!("{w:.2}!"), "\u{FFFD}!");
+        assert_eq!(format!("{w:-^5.1}!"), "--\u{FFFD}--!");
+    }
+
+    // Mixed surrogate + ASCII string mirroring `coretests/tests/byte_str.rs`: "\u{FFFD}(\u{FFFD}\u{FFFD}"
+    // Note: trailing surrogate 0xDC00 followed by leading surrogate 0xD800 stays unpaired.
+    let w_mixed_buf = Wtf8Buf::from_wide(&[0xD800, b'(' as u16, 0xDC00, 0xD800]);
+    let w_mixed = w_mixed_buf.as_slice();
+    assert_eq!(format!("{w_mixed}"), "\u{FFFD}(\u{FFFD}\u{FFFD}");
+    assert_eq!(format!("{w_mixed:7}!"), "\u{FFFD}(\u{FFFD}\u{FFFD}   !");
+    assert_eq!(format!("{w_mixed:<7}!"), "\u{FFFD}(\u{FFFD}\u{FFFD}   !");
+    assert_eq!(format!("{w_mixed:>7}!"), "   \u{FFFD}(\u{FFFD}\u{FFFD}!");
+    assert_eq!(format!("{w_mixed:^7}!"), " \u{FFFD}(\u{FFFD}\u{FFFD}  !");
+    assert_eq!(format!("{w_mixed:^6}!"), " \u{FFFD}(\u{FFFD}\u{FFFD} !");
+    assert_eq!(format!("{w_mixed:-<7}!"), "\u{FFFD}(\u{FFFD}\u{FFFD}---!");
+    assert_eq!(format!("{w_mixed:->7}!"), "---\u{FFFD}(\u{FFFD}\u{FFFD}!");
+    assert_eq!(format!("{w_mixed:-^7}!"), "-\u{FFFD}(\u{FFFD}\u{FFFD}--!");
+    assert_eq!(format!("{w_mixed:-^6}!"), "-\u{FFFD}(\u{FFFD}\u{FFFD}-!");
+    assert_eq!(format!("{w_mixed:<3}!"), "\u{FFFD}(\u{FFFD}\u{FFFD}!");
+    assert_eq!(format!("{w_mixed:>3}!"), "\u{FFFD}(\u{FFFD}\u{FFFD}!");
+    assert_eq!(format!("{w_mixed:^3}!"), "\u{FFFD}(\u{FFFD}\u{FFFD}!");
+    assert_eq!(format!("{w_mixed:^2}!"), "\u{FFFD}(\u{FFFD}\u{FFFD}!");
+    assert_eq!(format!("{w_mixed:.0}!"), "!");
+    assert_eq!(format!("{w_mixed:.1}!"), "\u{FFFD}!");
+    assert_eq!(format!("{w_mixed:.2}!"), "\u{FFFD}(!");
+    assert_eq!(format!("{w_mixed:.3}!"), "\u{FFFD}(\u{FFFD}!");
+    assert_eq!(format!("{w_mixed:.4}!"), "\u{FFFD}(\u{FFFD}\u{FFFD}!");
+    assert_eq!(format!("{w_mixed:.10}!"), "\u{FFFD}(\u{FFFD}\u{FFFD}!");
+    assert_eq!(format!("{w_mixed:-<4.0}!"), "----!");
+    assert_eq!(format!("{w_mixed:-<6.3}!"), "\u{FFFD}(\u{FFFD}---!");
+    assert_eq!(format!("{w_mixed:-^6.3}!"), "-\u{FFFD}(\u{FFFD}--!");
+    assert_eq!(format!("{w_mixed:->6.3}!"), "---\u{FFFD}(\u{FFFD}!");
+    assert_eq!(format!("{w_mixed:->6.10}!"), "--\u{FFFD}(\u{FFFD}\u{FFFD}!");
+
+    // Adjacent valid surrogate pairs (high+high, low+high, low+low)
+    for pair in [[0xD800u16, 0xDBFF], [0xDC00, 0xD800], [0xDC00, 0xDFFF]] {
+        let buf = Wtf8Buf::from_wide(&pair);
+        let w = buf.as_slice();
+        assert_eq!(format!("{w}"), "\u{FFFD}\u{FFFD}");
+        assert_eq!(format!("{w:4}!"), "\u{FFFD}\u{FFFD}  !");
+        assert_eq!(format!("{w:-^5}!"), "-\u{FFFD}\u{FFFD}--!");
+        assert_eq!(format!("{w:.1}!"), "\u{FFFD}!");
+        assert_eq!(format!("{w:.2}!"), "\u{FFFD}\u{FFFD}!");
+        assert_eq!(format!("{w:->4.1}!"), "---\u{FFFD}!");
+    }
+
+    // Multi-byte UTF-8 mixed with unpaired surrogate: "é\u{FFFD}🦀"
+    let mut mb_surr = Wtf8Buf::from_str("é");
+    mb_surr.push(CodePoint::from_u32(0xD800).unwrap());
+    mb_surr.push_str("🦀");
+    let w_mb_surr = mb_surr.as_slice();
+    assert_eq!(format!("{w_mb_surr}"), "é\u{FFFD}🦀");
+    assert_eq!(format!("{w_mb_surr:5}!"), "é\u{FFFD}🦀  !");
+    assert_eq!(format!("{w_mb_surr:.1}!"), "é!");
+    assert_eq!(format!("{w_mb_surr:.2}!"), "é\u{FFFD}!");
+    assert_eq!(format!("{w_mb_surr:.3}!"), "é\u{FFFD}🦀!");
+    assert_eq!(format!("{w_mb_surr:-^6.2}!"), "--é\u{FFFD}--!");
+
+    // Write error propagation
+    struct FailWriter;
+    impl core::fmt::Write for FailWriter {
+        fn write_str(&mut self, _s: &str) -> core::fmt::Result {
+            Err(core::fmt::Error)
+        }
+    }
+    assert!(core::fmt::write(&mut FailWriter, format_args!("{w_mixed}")).is_err());
+    assert!(core::fmt::write(&mut FailWriter, format_args!("{w_mixed:>7.2}")).is_err());
+}

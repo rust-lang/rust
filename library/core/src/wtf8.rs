@@ -21,7 +21,7 @@
 
 use crate::char::{EscapeDebugExtArgs, encode_utf16_raw};
 use crate::clone::CloneToUninit;
-use crate::fmt::{self, Write};
+use crate::fmt::{self, Alignment, Write};
 use crate::hash::{Hash, Hasher};
 use crate::iter::FusedIterator;
 use crate::num::niche_types::CodePointInner;
@@ -179,25 +179,60 @@ impl fmt::Debug for Wtf8 {
 /// character, U+FFFD.
 impl fmt::Display for Wtf8 {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let wtf8_bytes = &self.bytes;
-        let mut pos = 0;
-        loop {
-            match self.next_surrogate(pos) {
-                Some((surrogate_pos, _)) => {
-                    // SAFETY: next_surrogate provides an index for a range of valid UTF-8 bytes.
-                    formatter.write_str(unsafe {
-                        str::from_utf8_unchecked(&wtf8_bytes[pos..surrogate_pos])
-                    })?;
-                    formatter.write_char(char::REPLACEMENT_CHARACTER)?;
-                    pos = surrogate_pos + 3;
-                }
-                None => {
-                    // SAFETY: after next_surrogate returns None, the remainder is valid UTF-8.
-                    let s = unsafe { str::from_utf8_unchecked(&wtf8_bytes[pos..]) };
-                    if pos == 0 { return s.fmt(formatter) } else { return formatter.write_str(s) }
+        fn emit(wtf8: &Wtf8, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            let wtf8_bytes = &wtf8.bytes;
+            let mut pos = 0;
+            loop {
+                match wtf8.next_surrogate(pos) {
+                    Some((surrogate_pos, _)) => {
+                        // SAFETY: next_surrogate provides an index for a range of valid UTF-8 bytes.
+                        formatter.write_str(unsafe {
+                            str::from_utf8_unchecked(&wtf8_bytes[pos..surrogate_pos])
+                        })?;
+                        formatter.write_char(char::REPLACEMENT_CHARACTER)?;
+                        pos = surrogate_pos + 3;
+                    }
+                    None => {
+                        // SAFETY: after next_surrogate returns None, the remainder is valid UTF-8.
+                        let s = unsafe { str::from_utf8_unchecked(&wtf8_bytes[pos..]) };
+                        return formatter.write_str(s);
+                    }
                 }
             }
         }
+
+        let requested_width = formatter.width().unwrap_or(0);
+        if requested_width == 0 && formatter.precision().is_none() {
+            // Avoid counting the characters if no truncation or padding was
+            // requested.
+            return emit(self, formatter);
+        }
+
+        let (truncated, actual_width) = match formatter.precision() {
+            // The entire string is truncated away. Weird, but ok.
+            Some(0) => (Wtf8::from_str(""), 0),
+            // Advance through string until we run out of space.
+            Some(precision) => {
+                let mut cps = self.code_points();
+                match cps.advance_by(precision) {
+                    Ok(()) => {
+                        let len = self.len() - cps.bytes.len();
+                        (&self[..len], precision)
+                    }
+                    Err(remaining) => (self, precision - remaining.get()),
+                }
+            }
+            // The string shouldn't be truncated at all, so just count the number
+            // of characters to calculate the padding.
+            None => (self, self.code_points().count()),
+        };
+
+        // The width is originally stored as a 16-bit number, so this cannot fail.
+        let padding = u16::try_from(requested_width.saturating_sub(actual_width)).unwrap();
+
+        let post_padding = formatter.padding(padding, Alignment::Left)?;
+        emit(truncated, formatter)?;
+        post_padding.write(formatter)
     }
 }
 

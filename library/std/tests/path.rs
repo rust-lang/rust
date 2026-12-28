@@ -2312,6 +2312,31 @@ fn display_path_with_padding_align_center() {
 }
 
 #[test]
+#[cfg(windows)]
+fn display_path_windows_surrogates_format_flags() {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStringExt;
+
+    let os = OsString::from_wide(&[0xD800, b'(' as u16, 0xDC00, 0xD800]);
+    let path = Path::new(&os);
+
+    for displayed in [format!("{:-<7}!", os.display()), format!("{:-<7}!", path.display())] {
+        assert_eq!(displayed, "\u{FFFD}(\u{FFFD}\u{FFFD}---!");
+    }
+    assert_eq!(format!("{:7}!", os.display()), "\u{FFFD}(\u{FFFD}\u{FFFD}   !");
+    assert_eq!(format!("{:>7}!", path.display()), "   \u{FFFD}(\u{FFFD}\u{FFFD}!");
+    assert_eq!(format!("{:-^7}!", path.display()), "-\u{FFFD}(\u{FFFD}\u{FFFD}--!");
+    assert_eq!(format!("{:.0}!", os.display()), "!");
+    assert_eq!(format!("{:4.0}!", os.display()), "    !");
+    assert_eq!(format!("{:.1}!", path.display()), "\u{FFFD}!");
+    assert_eq!(format!("{:.2}!", path.display()), "\u{FFFD}(!");
+    assert_eq!(format!("{:.3}!", path.display()), "\u{FFFD}(\u{FFFD}!");
+    assert_eq!(format!("{:-<6.3}!", os.display()), "\u{FFFD}(\u{FFFD}---!");
+    assert_eq!(format!("{:-^6.3}!", path.display()), "-\u{FFFD}(\u{FFFD}--!");
+    assert_eq!(format!("{:->6.3}!", path.display()), "---\u{FFFD}(\u{FFFD}!");
+}
+
+#[test]
 fn into_rc() {
     let orig = "hello/world";
     let path = Path::new(orig);
