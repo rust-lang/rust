@@ -257,12 +257,12 @@ pub struct InferCtxt<'tcx> {
     /// In the new solver its only used inside the InferCtxt's `Drop` implementation:
     /// if we're considering regions, and new opaques are registered, we panic.
     pub considering_regions: bool,
-    /// `-Znext-solver`: Whether this inference context is used by HIR typeck. If so, we
-    /// need to make sure we don't rely on region identity in the trait solver or when
-    /// relating types. This is necessary as borrowck starts by replacing each occurrence of a
-    /// free region with a unique inference variable. If HIR typeck ends up depending on two
-    /// regions being equal we'd get unexpected mismatches between HIR typeck and MIR typeck,
-    /// resulting in an ICE.
+    /// `-Znext-solver`: Whether this inference context should collect
+    /// `potentially_region_dependent_goals`. If we are in HIR typeck, we need to make sure
+    /// we don't rely on region identity in the trait solver or when relating types. This is
+    /// necessary as borrowck starts by replacing each occurrence of a free region with a unique
+    /// inference variable. If HIR typeck ends up depending on two regions being equal we'd get
+    /// unexpected mismatches between HIR typeck and MIR typeck, resulting in an ICE.
     ///
     /// The trait solver sometimes depends on regions being identical. As a concrete example
     /// the trait solver ignores other candidates if one candidate exists without any constraints.
@@ -273,10 +273,16 @@ pub struct InferCtxt<'tcx> {
     /// We handle this by *uniquifying* region when canonicalizing root goals during HIR typeck.
     /// This is still insufficient as inference variables may *hide* region variables, so e.g.
     /// `dyn TwoSuper<?x, ?x>: Super<?x>` may hold but MIR typeck could end up having to prove
-    /// `dyn TwoSuper<&'0 (), &'1 ()>: Super<&'2 ()>` which is now ambiguous. Because of this we
-    /// stash all successfully proven goals which reference inference variables and then reprove
-    /// them after writeback.
-    pub in_hir_typeck: bool,
+    /// `dyn TwoSuper<&'0 (), &'1 ()>: Super<&'2 ()>` which is now ambiguous. Because of this, if
+    /// we encounter any unexpected fulfillment error in borrowck that didn't happen while typeck,
+    /// we redo HIR typeck again with this flag `true` and collect all successfully proven goals
+    /// which reference inference variables and then reprove them with `TypingMode::Borrowck` and
+    /// report fulfillment errors on those goals. We could stash them unconditionally in HIR typeck
+    /// instead of redoing typeck again but we don't to do so purely because of the perf reason. As
+    /// in, collecting them in [`TyCtxt::typeck`] query increases the size of [`ty::TypeckResults`]
+    /// and harms the encode/decode performance of the incremental compilation even though we don't
+    /// need them at all in successful compilation without any error.
+    pub collect_potentially_region_dependent_goals: bool,
 
     /// If set, this flag causes us to skip the 'leak check' during
     /// higher-ranked subtyping operations. This flag is a temporary one used
@@ -586,7 +592,7 @@ pub struct TypeOutlivesConstraint<'tcx> {
 pub struct InferCtxtBuilder<'tcx> {
     tcx: TyCtxt<'tcx>,
     considering_regions: bool,
-    in_hir_typeck: bool,
+    collect_potentially_region_dependent_goals: bool,
     skip_leak_check: bool,
     /// Whether we should use the new trait solver in the local inference context,
     /// which affects things like which solver is used in `predicate_may_hold`.
@@ -600,7 +606,7 @@ impl<'tcx> TyCtxt<'tcx> {
         InferCtxtBuilder {
             tcx: self,
             considering_regions: true,
-            in_hir_typeck: false,
+            collect_potentially_region_dependent_goals: false,
             skip_leak_check: false,
             next_trait_solver: self.next_trait_solver_globally(),
             enable_next_solver_overflow_fcw: true,
@@ -627,8 +633,8 @@ impl<'tcx> InferCtxtBuilder<'tcx> {
         self
     }
 
-    pub fn in_hir_typeck(mut self) -> Self {
-        self.in_hir_typeck = true;
+    pub fn collect_potentially_region_dependent_goals(mut self) -> Self {
+        self.collect_potentially_region_dependent_goals = true;
         self
     }
 
@@ -668,16 +674,30 @@ impl<'tcx> InferCtxtBuilder<'tcx> {
         let InferCtxtBuilder {
             tcx,
             considering_regions,
-            in_hir_typeck,
+            collect_potentially_region_dependent_goals,
             skip_leak_check,
             next_trait_solver,
             enable_next_solver_overflow_fcw,
         } = *self;
+        if collect_potentially_region_dependent_goals {
+            match typing_mode {
+                ty::TypingMode::Typeck { .. } => {}
+                ty::TypingMode::Coherence
+                | ty::TypingMode::PostTypeckThroughBorrowck { .. }
+                | ty::TypingMode::PostBorrowck { .. }
+                | ty::TypingMode::Reflection
+                | ty::TypingMode::PostAnalysis
+                | ty::TypingMode::Codegen
+                | ty::TypingMode::ErasedNotCoherence(_) => unreachable!(
+                    "we should collect potentially region dependent goals only with `TypingMode::Typeck`"
+                ),
+            }
+        }
         InferCtxt {
             tcx,
             typing_mode,
             considering_regions,
-            in_hir_typeck,
+            collect_potentially_region_dependent_goals,
             skip_leak_check,
             inner: RefCell::new(InferCtxtInner::new(tcx)),
             lexical_region_resolutions: RefCell::new(None),
