@@ -1216,8 +1216,7 @@ impl<K, V, A: AllocatorClone> BTreeMap<K, V, A> {
 
     /// Moves all elements from `other` into `self`, leaving `other` empty.
     ///
-    /// The allocators of `self` and `other` may be swapped or cloned between them,
-    /// so either may end up holding the other's allocator.
+    /// `self` and `other` each keep their allocator.
     ///
     /// If a key from `other` is already present in `self`, the respective
     /// value from `self` will be overwritten with the respective value from `other`.
@@ -1258,7 +1257,7 @@ impl<K, V, A: AllocatorClone> BTreeMap<K, V, A> {
         K: Ord,
         A: Clone,
     {
-        let other = mem::replace(other, Self::new_in((*self.alloc).clone()));
+        let other = mem::replace(other, Self::new_in((*other.alloc).clone()));
         self.merge(other, |_key, _self_val, other_val| other_val);
     }
 
@@ -1318,8 +1317,8 @@ impl<K, V, A: AllocatorClone> BTreeMap<K, V, A> {
             return;
         }
 
-        // We can just swap `self` and `other` if `self` is empty.
-        if self.is_empty() {
+        // Swapping is only unobservable for ZST allocators.
+        if size_of::<A>() == 0 && self.is_empty() {
             mem::swap(self, &mut other);
             return;
         }
