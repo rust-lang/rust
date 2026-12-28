@@ -436,8 +436,8 @@ fn validate_coerce_shared_fields<'tcx>(
             target_variant,
             target_args,
         ) {
-            Ok(fields) => fields,
-            Err(CoerceSharedFieldPairError::FieldStyleMismatch) => {
+            Ok(fields) if !source_def.is_union() || fields.unpaired_sources.is_empty() => fields,
+            Ok(_) | Err(CoerceSharedFieldPairError::FieldStyleMismatch) => {
                 return Err(tcx
                     .dcx()
                     .emit_err(diagnostics::CoerceSharedFieldStyleMismatch { span, trait_name }));
@@ -468,7 +468,7 @@ fn validate_coerce_shared_fields<'tcx>(
         }
 
         let reborrow_trait = tcx.require_lang_item(LangItem::Reborrow, span);
-        for source in &fields.unpaired_sources {
+        for source in fields.unpaired_sources {
             validate_coerce_shared_unpaired_source_field(
                 infcx,
                 impl_did,
@@ -476,7 +476,7 @@ fn validate_coerce_shared_fields<'tcx>(
                 reborrow_trait,
                 trait_name,
                 diagnostic_context,
-                *source,
+                source,
             )?;
         }
         // FIXME(reborrow): remove this temporary WF-side memcpy-ability guard once
@@ -494,7 +494,6 @@ fn validate_coerce_shared_fields<'tcx>(
             source_args,
             target_variant,
             target_args,
-            fields.unpaired_sources,
             source_def.is_union(),
         )?;
     }
@@ -514,7 +513,6 @@ fn validate_coerce_shared_fields_are_memcpy_compatible<'tcx>(
     source_args: ty::GenericArgs<'tcx>,
     target_variant: &'tcx ty::VariantDef,
     target_args: ty::GenericArgs<'tcx>,
-    unpaired_sources: Vec<ReborrowDataField<'tcx>>,
     is_union: bool,
 ) -> Result<(), ErrorGuaranteed> {
     let tcx = infcx.tcx;
@@ -523,18 +521,8 @@ fn validate_coerce_shared_fields_are_memcpy_compatible<'tcx>(
     let target_non_zst_fields =
         non_zst_reborrow_data_fields(infcx, param_env, target_variant, target_args);
 
-    if source_non_zst_fields.is_empty() && target_non_zst_fields.is_empty() {
-        return Ok(());
-    }
-
-    if is_union
-        && source_non_zst_fields.len() == target_non_zst_fields.len()
-        && unpaired_sources.into_iter().all(|field| {
-            matches!(
-                tcx.layout_of(infcx.typing_env(param_env).as_query_input(field.ty)),
-                Ok(layout) if layout.is_zst()
-            )
-        })
+    if source_non_zst_fields.is_empty() && target_non_zst_fields.is_empty()
+        || is_union && source_non_zst_fields.len() == target_non_zst_fields.len()
     {
         return Ok(());
     }
