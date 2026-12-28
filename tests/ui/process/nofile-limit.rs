@@ -2,6 +2,10 @@
 // with RLIMIT_NOFILE resource lowered to zero. Regression
 // test for issue #96621.
 //
+// This test requires a static version of glibc to be installed.
+// On Fedora this can be bundled in glibc-static:
+// sudo dnf install glibc-static.
+
 //@ run-pass
 //@ dont-check-compiler-stderr
 //@ only-linux
@@ -31,10 +35,7 @@ fn main() {
             cmd.arg("Ok!");
             unsafe {
                 cmd.pre_exec(|| {
-                    let rlim = libc::rlimit {
-                        rlim_cur: 0,
-                        rlim_max: 0,
-                    };
+                    let rlim = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
                     if libc::setrlimit(libc::RLIMIT_NOFILE, &rlim) == -1 {
                         Err(std::io::Error::last_os_error())
                     } else {
