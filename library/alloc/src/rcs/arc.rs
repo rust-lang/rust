@@ -2923,7 +2923,7 @@ impl<T: ?Sized, A: Allocator> Arc<T, A> {
     /// Concurrent drops to other `Arc` pointers to the same allocation will synchronize with this
     /// call if the `Arc` is unique - that is, this call performs an `Acquire` operation on the
     /// underlying strong and weak ref counts if this method returns `true`. This ensures that
-    /// calling `get_mut_unchecked` is safe immediately after.
+    /// calling `get_mut().unwrap_unchecked()` is safe immediately after.
     ///
     /// Note that this operation requires locking the weak ref count, so concurrent calls to
     /// `downgrade` may spin-loop for a short period of time.
