@@ -143,6 +143,17 @@ fn test_unsigned_masked_scatter() {
     assert_eq!(val2, 4);
 }
 
+fn test_wide_reductions() {
+    let values: [i8; 64] = std::array::from_fn(|index| (index as i8).wrapping_mul(37) ^ 0x55);
+    let vector = black_box(i8x64::from_array(values));
+
+    assert_eq!(vector.reduce_max(), values.iter().copied().max().unwrap());
+    assert_eq!(vector.reduce_min(), values.iter().copied().min().unwrap());
+    assert_eq!(vector.reduce_sum(), values.iter().copied().fold(0, i8::wrapping_add));
+    assert_eq!(vector.reduce_xor(), values.iter().copied().fold(0, |a, b| a ^ b));
+    assert!(vector.simd_eq(vector).all());
+}
+
 fn main() {
     test_saturating_add();
     test_saturating_sub();
@@ -152,4 +163,5 @@ fn main() {
     test_masked_scatter();
     test_unsigned_masked_gather();
     test_unsigned_masked_scatter();
+    test_wide_reductions();
 }
