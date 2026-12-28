@@ -19,8 +19,7 @@ Target triplets available:
 
 ## Target maintainers
 
-[@biabbas](https://github.com/biabbas)
-[@hax0kartik](https://github.com/hax0kartik)
+[@gautam899](https://github.com/gautam899)
 
 ## Requirements
 
