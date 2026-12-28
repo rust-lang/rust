@@ -368,6 +368,10 @@ impl<'tcx> Interner for TyCtxt<'tcx> {
         self.assumptions_on_binders_min_coroutines()
     }
 
+    fn assumptions_on_binders_deducing_assumptions(self) -> bool {
+        self.assumptions_on_binders_deducing_assumptions()
+    }
+
     fn renormalize_rigid_aliases(self) -> bool {
         self.renormalize_rigid_aliases()
     }

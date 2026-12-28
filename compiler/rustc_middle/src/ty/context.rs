@@ -3267,6 +3267,11 @@ impl<'tcx> TyCtxt<'tcx> {
         self.sess.opts.unstable_opts.assumptions_on_binders.is_min_coroutines()
     }
 
+    /// Whether the full or `-Zassumptions-on-binders=min_coroutines` mode is enabled.
+    pub fn assumptions_on_binders_deducing_assumptions(self) -> bool {
+        self.sess.opts.unstable_opts.assumptions_on_binders.deducing_assumptions()
+    }
+
     pub fn is_impl_trait_in_trait(self, def_id: DefId) -> bool {
         self.opt_rpitit_info(def_id).is_some()
     }

@@ -1788,7 +1788,8 @@ where
             previous call to `try_evaluate_added_goals!`"
         );
 
-        let goals_certainty = match self.delegate.cx().assumptions_on_binders_any() {
+        let goals_certainty = match self.delegate.cx().assumptions_on_binders_deducing_assumptions()
+        {
             true => {
                 let certainty = self.eagerly_handle_placeholders()?;
                 certainty.and(goals_certainty)

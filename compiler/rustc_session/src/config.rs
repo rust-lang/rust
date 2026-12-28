@@ -820,6 +820,10 @@ impl AssumptionsOnBinders {
     pub fn is_min_coroutines(self) -> bool {
         self == AssumptionsOnBinders::MinCoroutines
     }
+
+    pub fn deducing_assumptions(self) -> bool {
+        self == AssumptionsOnBinders::MinCoroutines || self == AssumptionsOnBinders::All
+    }
 }
 
 /// Where the new trait solver should be enabled only in coherence or everywhere.

@@ -353,7 +353,7 @@ impl<'tcx> InferCtxt<'tcx> {
                     );
                 }
                 AliasOutlives(alias, region) => {
-                    assert!(self.tcx.assumptions_on_binders_min_coroutines());
+                    assert!(!self.tcx.assumptions_on_binders_full());
                     #[allow(rustc::usage_of_type_ir_traits)]
                     let (alias, region) =
                         self.deeply_resolve_via_unification_table((alias, region));
@@ -361,7 +361,7 @@ impl<'tcx> InferCtxt<'tcx> {
                     outlives.alias_ty_must_outlive(origin, region, alias);
                 }
                 PlaceholderTyOutlives(ty, region) => {
-                    assert!(self.tcx.assumptions_on_binders_min_coroutines());
+                    assert!(!self.tcx.assumptions_on_binders_full());
                     #[allow(rustc::usage_of_type_ir_traits)]
                     let (ty, region) = self.deeply_resolve_via_unification_table((ty, region));
                     let origin = SubregionOrigin::SolverRegionConstraint(span);
