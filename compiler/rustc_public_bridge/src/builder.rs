@@ -24,6 +24,12 @@ impl<'tcx> BodyBuilder<'tcx> {
         BodyBuilder { tcx, instance }
     }
 
+    /// This is not the typing env of the body which may still be generic. build instantiates
+    /// the whole body before visiting it so the visitor only sees monomorphic values.
+    fn typing_env() -> ty::TypingEnv<'tcx> {
+        ty::TypingEnv::fully_monomorphized()
+    }
+
     /// Build a monomorphic body for a given instance based on the MIR body.
     ///
     /// All constants are also evaluated.
@@ -37,7 +43,7 @@ impl<'tcx> BodyBuilder<'tcx> {
         {
             let mut mono_body = self.instance.instantiate_mir_and_normalize_erasing_regions(
                 self.tcx,
-                ty::TypingEnv::fully_monomorphized(),
+                Self::typing_env(),
                 ty::EarlyBinder::bind(self.tcx, body),
             );
             self.visit_body(&mut mono_body);
@@ -58,7 +64,7 @@ impl<'tcx> MutVisitor<'tcx> for BodyBuilder<'tcx> {
         location: mir::Location,
     ) {
         let const_ = constant.const_;
-        let val = match const_.eval(self.tcx, ty::TypingEnv::fully_monomorphized(), constant.span) {
+        let val = match const_.eval(self.tcx, Self::typing_env(), constant.span) {
             Ok(v) => v,
             Err(mir::interpret::ErrorHandled::Reported(..)) => return,
             Err(mir::interpret::ErrorHandled::TooGeneric(..)) => {
