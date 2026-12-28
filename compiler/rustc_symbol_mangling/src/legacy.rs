@@ -309,13 +309,32 @@ impl<'tcx> Printer<'tcx> for LegacySymbolMangler<'tcx> {
         predicates: &'tcx ty::List<ty::PolyExistentialPredicate<'tcx>>,
     ) -> Result<(), PrintError> {
         let mut first = true;
+
+        let mut has_forget_bound = false;
+
         for p in predicates {
+            if let ty::ExistentialPredicate::AutoTrait(def_id) = p.skip_binder()
+                && self.tcx().is_forget_trait(def_id)
+            {
+                has_forget_bound = true;
+                continue;
+            }
+
             if !first {
                 write!(self, "+")?;
             }
             first = false;
             p.print(self)?;
         }
+
+        if !has_forget_bound && let Some(forget_trait) = self.tcx().lang_items().forget_trait() {
+            if !first {
+                write!(self, "+")?;
+            }
+            write!(self, "?")?;
+            self.print_def_path(forget_trait, ty::GenericArgs::empty())?;
+        }
+
         Ok(())
     }
 

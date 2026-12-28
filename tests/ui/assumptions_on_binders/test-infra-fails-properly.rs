@@ -1,4 +1,5 @@
 //@ compile-flags: -Zassumptions-on-binders -Znext-solver=globally
+//@ normalize-stderr: "DefId\(\d+:\d+ ~ core\[[0-9a-f]+\]::marker::Forget\)" -> "DefId(core::marker::Forget)"
 #![feature(test_binder_constraints)]
 
 trait Trait<'a> {}

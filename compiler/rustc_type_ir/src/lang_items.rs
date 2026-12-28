@@ -51,6 +51,7 @@ pub enum SolverTraitLangItem {
     FnOnce,
     FnPtrTrait,
     FnStaticTrait,
+    Forget,
     Freeze,
     FusedIterator,
     Future,
