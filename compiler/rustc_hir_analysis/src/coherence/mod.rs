@@ -21,7 +21,7 @@ use crate::diagnostics;
 mod builtin;
 mod inherent_impls;
 mod inherent_impls_overlap;
-mod orphan;
+pub(crate) mod orphan; // FIXME(fmease): vis
 mod unsafety;
 
 fn check_impl<'tcx>(

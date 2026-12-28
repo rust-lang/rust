@@ -1,22 +1,20 @@
-error[E0658]: use of unstable library feature `unstable_default`
-  --> $DIR/generics-default-stability-where.rs:7:45
+error: encountered diff marker
+  --> $DIR/generics-default-stability-where.rs:8:1
    |
-LL | impl<T> Trait3<usize> for T where T: Trait2<usize> {
-   |                                             ^^^^^
+LL | <<<<<<< HEAD
+   | ^^^^^^^ between this marker and `=======` is the code that you are merging into
+LL |
+LL | =======
+   | ------- between this marker and `>>>>>>>` is the incoming code
+LL |
+LL | >>>>>>> 79c9083b0dc (Orphanck: Reject uncovered opaque types)
+   | ^^^^^^^ this marker concludes the conflict region
    |
-   = help: add `#![feature(unstable_default)]` to the crate attributes to enable
-   = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+   = note: conflict markers indicate that a merge was started but could not be completed due to merge conflicts
+           to resolve a conflict, keep only the code you want and then delete the lines containing conflict markers
+   = help: if you are in a merge, the top section is the code you already had checked out and the bottom section is the new code
+           if you are in a rebase, the top section is the code being rebased onto and the bottom section is the code you had checked out which is being rebased
+   = note: for an explanation on these markers from the `git` documentation, visit <https://git-scm.com/book/en/v2/Git-Tools-Advanced-Merging#_checking_out_conflicts>
 
-error[E0210]: type parameter `T` must be used as an argument to some local type (e.g., `MyStruct<T>`)
-  --> $DIR/generics-default-stability-where.rs:7:6
-   |
-LL | impl<T> Trait3<usize> for T where T: Trait2<usize> {
-   |      ^ uncovered type parameter
-   |
-   = note: implementing a foreign trait is only possible if at least one of the types for which it is implemented is local
-   = note: only traits defined in the current crate can be implemented for a type parameter
+error: aborting due to 1 previous error
 
-error: aborting due to 2 previous errors
-
-Some errors have detailed explanations: E0210, E0658.
-For more information about an error, try `rustc --explain E0210`.

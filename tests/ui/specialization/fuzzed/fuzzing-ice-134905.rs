@@ -15,7 +15,11 @@ where
 
 trait Check {}
 impl<'a, T> Eq for T where <T as Iterate<'a>>::Ty: Valid {}
+<<<<<<< HEAD
 //~^ ERROR type parameter `T` must be used as an argument to some local type
+=======
+//~^ ERROR type parameter `T` must be used as the argument to some local type
+>>>>>>> 79c9083b0dc (Orphanck: Reject uncovered opaque types)
 
 trait Valid {}
 
