@@ -1,5 +1,6 @@
 //@ revisions: check build next_ice
 //@[check] check-pass
+//@[check] compile-flags: -Znext-solver=coherence
 //
 // This second configuration aims to verify that we do not ICE in ConstProp because of
 // normalization failure.
