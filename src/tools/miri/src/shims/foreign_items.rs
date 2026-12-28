@@ -247,7 +247,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         interp_ok(instance)
     }
 
-    fn extern_fn_pointer(&self, instance: ty::Instance<'tcx>) -> InterpResult<'tcx, Pointer> {
+    fn foreign_fn_pointer(&self, instance: ty::Instance<'tcx>) -> InterpResult<'tcx, Pointer> {
         let ecx = self.eval_context_ref();
         let name =
             Symbol::intern(ecx.tcx.symbol_name(Instance::mono(*ecx.tcx, instance.def_id())).name);

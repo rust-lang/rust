@@ -1447,17 +1447,17 @@ impl<'tcx> Machine<'tcx> for MiriMachine<'tcx> {
         ecx.get_or_create_thread_local_alloc(def_id)
     }
 
-    fn extern_static_pointer(
+    fn foreign_static_pointer(
         ecx: &MiriInterpCx<'tcx>,
         def_id: DefId,
     ) -> InterpResult<'tcx, Pointer> {
-        ecx.extern_static_pointer(def_id)
+        ecx.foreign_static_pointer(def_id)
     }
-    fn extern_fn_pointer(
+    fn foreign_fn_pointer(
         ecx: &InterpCx<'tcx, Self>,
         instance: ty::Instance<'tcx>,
     ) -> InterpResult<'tcx, Pointer> {
-        ecx.extern_fn_pointer(instance)
+        ecx.foreign_fn_pointer(instance)
     }
 
     fn init_local_allocation(

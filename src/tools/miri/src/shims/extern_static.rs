@@ -65,7 +65,7 @@ impl<'tcx> MiriMachine<'tcx> {
 
 impl<'tcx> EvalContextExt<'tcx> for crate::MiriInterpCx<'tcx> {}
 pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
-    fn extern_static_pointer(&self, def_id: DefId) -> InterpResult<'tcx, Pointer> {
+    fn foreign_static_pointer(&self, def_id: DefId) -> InterpResult<'tcx, Pointer> {
         let ecx = self.eval_context_ref();
 
         let attrs = ecx.tcx.codegen_fn_attrs(def_id);

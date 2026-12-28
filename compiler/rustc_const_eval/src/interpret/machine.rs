@@ -397,12 +397,12 @@ pub trait Machine<'tcx>: Sized {
     }
 
     /// Return a pointer to the given `extern static`.
-    fn extern_static_pointer(
+    fn foreign_static_pointer(
         ecx: &InterpCx<'tcx, Self>,
         def_id: DefId,
     ) -> InterpResult<'tcx, Pointer<Option<Self::Provenance>>>;
     /// Return a pointer to the given `extern { fn }`.
-    fn extern_fn_pointer(
+    fn foreign_fn_pointer(
         ecx: &InterpCx<'tcx, Self>,
         instance: ty::Instance<'tcx>,
     ) -> InterpResult<'tcx, Pointer<Option<Self::Provenance>>>;
@@ -831,7 +831,7 @@ pub macro compile_time_machine(<$tcx: lifetime>) {
         interp_ok(())
     }
 
-    fn extern_static_pointer(
+    fn foreign_static_pointer(
         ecx: &InterpCx<$tcx, Self>,
         def_id: DefId,
     ) -> InterpResult<$tcx, Pointer<Option<CtfeProvenance>>> {
@@ -841,7 +841,7 @@ pub macro compile_time_machine(<$tcx: lifetime>) {
             Size::ZERO,
         ))
     }
-    fn extern_fn_pointer(
+    fn foreign_fn_pointer(
         ecx: &InterpCx<$tcx, Self>,
         instance: ty::Instance<$tcx>,
     ) -> InterpResult<$tcx, Pointer<Option<CtfeProvenance>>> {

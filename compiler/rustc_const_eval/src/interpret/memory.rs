@@ -202,12 +202,12 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 bug!("global memory cannot point to thread-local static")
             }
             Some(GlobalAlloc::Static(def_id)) if self.tcx.is_foreign_item(def_id) => {
-                return M::extern_static_pointer(self, def_id);
+                return M::foreign_static_pointer(self, def_id);
             }
             Some(GlobalAlloc::Function { instance })
                 if self.tcx.is_foreign_item(instance.def_id()) =>
             {
-                return M::extern_fn_pointer(self, instance);
+                return M::foreign_fn_pointer(self, instance);
             }
             None => {
                 if cfg!(debug_assertions) {
@@ -233,7 +233,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         let id = match fn_val {
             FnVal::Instance(instance) => {
                 if self.tcx.is_foreign_item(instance.def_id()) {
-                    return M::extern_fn_pointer(self, instance);
+                    return M::foreign_fn_pointer(self, instance);
                 }
                 let salt = M::get_global_alloc_salt(self, Some(instance));
                 self.tcx.reserve_and_set_fn_alloc(instance, salt)
