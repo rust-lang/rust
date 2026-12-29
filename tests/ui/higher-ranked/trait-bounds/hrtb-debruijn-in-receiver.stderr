@@ -13,9 +13,7 @@ help: `&'a mut Foo<'a>` shares a lifetime between an inner and an outer referenc
   --> $DIR/hrtb-debruijn-in-receiver.rs:12:15
    |
 LL |     fn insert(&'a mut self) { }
-   |               ^^^^^^^^----
-   |               |
-   |               consider changing the lifetimes of this type
+   |               ^^^^^^^^^^^^ consider changing the lifetimes of this type
 
 error: aborting due to 1 previous error
 

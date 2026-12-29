@@ -4701,7 +4701,10 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
                                 ty_span,
                                 "consider changing the lifetimes of this type",
                             );
-                            if let Some(sp) = args[i].map(|a| a.span) {
+                            if let Some(sp) = args[i].map(|a| a.span)
+                                // Overlap happens when the argument is a `self` receiver.
+                                && !ty_span.overlaps(sp)
+                            {
                                 span.push_span_label(sp, "");
                             }
                             err.span_help(
