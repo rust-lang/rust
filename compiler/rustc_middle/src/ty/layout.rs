@@ -6,12 +6,12 @@ use rustc_abi::{
     TagEncoding, TargetDataLayout, TyAbiInterface, VariantIdx, Variants,
 };
 use rustc_attr_ir::lang_items::LangItem;
-use rustc_errors::{Diag, DiagArgValue, DiagCtxtHandle, Diagnostic, IntoDiagArg, Level};
+use rustc_errors::{DiagArgValue, IntoDiagArg};
 use rustc_hir as hir;
 use rustc_hir::def_id::DefId;
 use rustc_macros::{StableHash, TyDecodable, TyEncodable, extension};
 use rustc_session::config::OptLevel;
-use rustc_span::{DUMMY_SP, ErrorGuaranteed, Span, Spanned, Symbol, bug, span_bug, sym};
+use rustc_span::{DUMMY_SP, ErrorGuaranteed, Span, Symbol, bug, span_bug, sym};
 use rustc_structures::Limit;
 use rustc_target::callconv::FnAbi;
 use rustc_target::spec::{HasTargetSpec, HasX86AbiOpt, Target, X86Abi};
@@ -1427,14 +1427,8 @@ pub fn fn_can_unwind(tcx: TyCtxt<'_>, fn_def_id: Option<DefId>, abi: ExternAbi) 
 pub enum FnAbiError<'tcx> {
     /// Error produced by a `layout_of` call, while computing `FnAbi` initially.
     Layout(LayoutError<'tcx>),
-}
-
-impl<'a, 'b> Diagnostic<'a> for FnAbiError<'b> {
-    fn into_diag(self, dcx: DiagCtxtHandle<'a>, level: Level) -> Diag<'a> {
-        match self {
-            Self::Layout(e) => Diag::new(dcx, level, e.to_string()),
-        }
-    }
+    /// Error produced by the target specific code computing the `FnAbi`.
+    Target(rustc_target::callconv::FnAbiError<Ty<'tcx>>),
 }
 
 // FIXME(eddyb) maybe use something like this for an unified `fn_abi_of`, not
@@ -1478,9 +1472,14 @@ pub fn codegen_handle_fn_abi_err<'tcx>(
 ) -> ErrorGuaranteed {
     match err {
         FnAbiError::Layout(LayoutError::ReferencesError(guar)) => guar,
-        FnAbiError::Layout(LayoutError::SizeOverflow(_) | LayoutError::InvalidSimd { .. }) => {
-            tcx.dcx().emit_err(Spanned { span, node: err })
-        }
+        FnAbiError::Layout(
+            err @ (LayoutError::SizeOverflow(_) | LayoutError::InvalidSimd { .. }),
+        ) => tcx.dcx().struct_span_err(span, err.to_string()).emit_err(),
+        FnAbiError::Target(err) => match err {
+            rustc_target::callconv::FnAbiError::UnsizedTypeInCAbi(ty) => tcx
+                .dcx()
+                .emit_err(crate::diagnostics::AbiErrorUnsupportedUnsizedParameter { span, ty }),
+        },
         _ => match fn_abi_request {
             FnAbiRequest::OfFnPtr { sig, extra_args } => {
                 span_bug!(span, "`fn_abi_of_fn_ptr({sig}, {extra_args:?})` failed: {err:?}",);
