@@ -94,13 +94,6 @@ pub(crate) struct EncounteredErrorWhileInstantiating<'tcx> {
 }
 
 #[derive(Diagnostic)]
-#[diag("the above error was encountered while instantiating `global_asm`")]
-pub(crate) struct EncounteredErrorWhileInstantiatingGlobalAsm {
-    #[primary_span]
-    pub span: Span,
-}
-
-#[derive(Diagnostic)]
 #[diag("using `fn main` requires the standard library")]
 #[help(
     "use `#![no_main]` to bypass the Rust generated entrypoint and declare a platform specific entrypoint yourself, usually with `#[unsafe(no_mangle)]`"

@@ -235,8 +235,7 @@ use rustc_structures::Limit;
 use tracing::{debug, instrument, trace};
 
 use crate::diagnostics::{
-    self, EncounteredErrorWhileInstantiating, EncounteredErrorWhileInstantiatingGlobalAsm,
-    NoOptimizedMir, RecursionLimit,
+    self, EncounteredErrorWhileInstantiating, NoOptimizedMir, RecursionLimit,
 };
 
 #[derive(PartialEq)]
@@ -555,25 +554,15 @@ fn collect_items_rec<'tcx>(
     if tcx.dcx().err_count_on_current_thread() > error_count
         && starting_item.node.is_generic_fn()
         && starting_item.node.is_user_defined()
+        && let MonoItem::Fn(instance) = starting_item.node
     {
-        match starting_item.node {
-            MonoItem::Fn(instance) => tcx.dcx().emit_note(EncounteredErrorWhileInstantiating {
-                span: starting_item.span,
-                kind: "fn",
-                instance,
-            }),
-            MonoItem::Static(def_id) => tcx.dcx().emit_note(EncounteredErrorWhileInstantiating {
-                span: starting_item.span,
-                kind: "static",
-                instance: Instance::new_raw(def_id, GenericArgs::empty()),
-            }),
-            MonoItem::GlobalAsm(_) => {
-                tcx.dcx().emit_note(EncounteredErrorWhileInstantiatingGlobalAsm {
-                    span: starting_item.span,
-                })
-            }
-        }
+        tcx.dcx().emit_note(EncounteredErrorWhileInstantiating {
+            span: starting_item.span,
+            kind: "fn",
+            instance,
+        })
     }
+
     // Only updating `usage_map` for used items as otherwise we may be inserting the same item
     // multiple times (if it is first 'mentioned' and then later actually used), and the usage map
     // logic does not like that.
@@ -719,7 +708,7 @@ impl<'a, 'tcx> MirUsedCollector<'a, 'tcx> {
     }
 
     /// Evaluates a *not yet monomorphized* constant.
-    fn eval_constant(&mut self, constant: &mir::ConstOperand<'tcx>) -> Option<mir::ConstValue> {
+    fn eval_constant(&self, constant: &mir::ConstOperand<'tcx>) -> Option<mir::ConstValue> {
         let const_ = self.monomorphize(constant.const_);
         // Evaluate the constant. This makes const eval failure a collection-time error (rather than
         // a codegen-time error). rustc stops after collection if there was an error, so this
@@ -870,7 +859,7 @@ impl<'a, 'tcx> MirVisitor<'tcx> for MirUsedCollector<'a, 'tcx> {
                         DirectCall::Yes
                     };
 
-                visit_fn_use(self.tcx, callee_ty, is_direct_call, source, &mut self.used_items);
+                visit_fn_use(self.tcx, callee_ty, is_direct_call, source, self.used_items);
 
                 if let ty::FnDef(def_id, _) = callee_ty.kind()
                     && self.tcx.is_rustc_intrinsic(def_id, rustc_span::sym::offload)
@@ -878,7 +867,7 @@ impl<'a, 'tcx> MirVisitor<'tcx> for MirUsedCollector<'a, 'tcx> {
                 {
                     let kernel_ty = kernel.node.ty(self.body, self.tcx);
                     let kernel_ty = self.monomorphize(kernel_ty);
-                    visit_fn_use(self.tcx, kernel_ty, DirectCall::No, source, &mut self.used_items);
+                    visit_fn_use(self.tcx, kernel_ty, DirectCall::No, source, self.used_items);
                 }
             }
             mir::TerminatorKind::Drop { ref place, .. } => {
@@ -1300,10 +1289,9 @@ fn collect_alloc<'tcx>(tcx: TyCtxt<'tcx>, alloc_id: AllocId, output: &mut MonoIt
         GlobalAlloc::Memory(alloc) => {
             trace!("collecting {:?} with {:#?}", alloc_id, alloc);
             let ptrs = alloc.inner().provenance().ptrs();
-            if !ptrs.is_empty() {
-                for &prov in ptrs.values() {
-                    collect_alloc(tcx, prov.alloc_id(), output);
-                }
+
+            for &prov in ptrs.values() {
+                collect_alloc(tcx, prov.alloc_id(), output);
             }
         }
         GlobalAlloc::Function { instance, .. } => {
