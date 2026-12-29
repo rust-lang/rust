@@ -39,5 +39,6 @@ chains! {
     not(value: u64, other) => !value ^ (value >> 3);
     negation(value: i64, other) => -value ^ (value >> 3);
     comparison(value: u64, other) => ((value < other) as u64) ^ (value >> 3);
+    float_remainder(value: f64, other) => (value % other) % value;
     xor_and_shift_128(value: u128, other) => value ^ (value >> 3) ^ other;
 }

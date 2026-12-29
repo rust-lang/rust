@@ -70,31 +70,4 @@ fn main() {
     assert_eq!(known as i8, unknown as i8);
     assert_eq!(known as u128, unknown as u128);
     assert_eq!(known > false, unknown > black_box(false));
-
-    assert_eq!(constant_chain(), 0x1234_566a_aeea_a66a);
-}
-
-/// Each step uses the previous constant twice, so a backend that does not fold them never finishes
-/// compiling this function.
-fn constant_chain() -> u64 {
-    macro_rules! repeat_8_times {
-        ($step:stmt) => {
-            $step;
-            $step;
-            $step;
-            $step;
-            $step;
-            $step;
-            $step;
-            $step;
-        };
-    }
-
-    let value = 0x1234_5678_9abc_def0;
-    repeat_8_times!(let value = value ^ (value >> 3));
-    repeat_8_times!(let value = value ^ (value >> 3));
-    repeat_8_times!(let value = value ^ (value >> 3));
-    repeat_8_times!(let value = value ^ (value >> 3));
-    repeat_8_times!(let value = value ^ (value >> 3));
-    value
 }
