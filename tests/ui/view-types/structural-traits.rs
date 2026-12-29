@@ -1,0 +1,57 @@
+//@ revisions: normal const_ async_
+//@ compile-flags: -Znext-solver
+//@[normal] known-bug: rust-lang/rust#155938
+//@[normal] failure-status: 101
+//@[normal] dont-check-compiler-stderr
+//@[const_] known-bug: rust-lang/rust#155938
+//@[const_] failure-status: 101
+//@[const_] dont-check-compiler-stderr
+//@[async_] known-bug: rust-lang/rust#155938
+//@[async_] failure-status: 101
+//@[async_] dont-check-compiler-stderr
+
+#![feature(const_trait_impl, view_types, unboxed_closures, tuple_trait, fn_traits, async_fn_traits)]
+
+use std::future::Future;
+use std::marker::Tuple;
+use std::pin::Pin;
+use std::task::{Context, Poll};
+use std::view::{view_projection, view_type};
+
+struct Foo;
+
+fn assert_callable<F>()
+where
+    F: FnOnce(),
+{
+}
+
+#[cfg(const_)]
+const impl FnOnce<()> for view_type!(Foo.{}) {
+    type Output = ();
+
+    extern "rust-call" fn call_once(self, _: ()) {}
+}
+
+#[cfg(async_)]
+impl AsyncFnOnce<()> for view_type!(Foo.{}) {
+    type CallOnceFuture = FooFuture;
+    type Output = ();
+
+    extern "rust-call" fn async_call_once(self, _: ()) {}
+}
+
+struct FooFuture;
+
+impl Future for FooFuture {
+    type Output = ();
+
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        todo!()
+    }
+}
+
+fn main() {
+    #[cfg(normal)]
+    assert_callable::<view_type!(Foo.{})>();
+}

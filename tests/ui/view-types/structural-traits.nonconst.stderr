@@ -1,0 +1,36 @@
+error[E0658]: const trait impls are experimental
+  --> $DIR/structural-traits.rs:17:8
+   |
+LL |     F: const FnOnce(),
+   |        ^^^^^
+   |
+   = note: see issue #143874 <https://github.com/rust-lang/rust/issues/143874> for more information
+   = help: add `#![feature(const_trait_impl)]` to the crate attributes to enable
+   = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+
+warning: unexpected `cfg` condition name: `normal`
+  --> $DIR/structural-traits.rs:22:11
+   |
+LL |     #[cfg(normal)]
+   |           ^^^^^^
+   |
+   = help: expected names are: `FALSE`, `const_`, `nonconst`, and `test` and 41 more
+   = help: to expect this configuration use `--check-cfg=cfg(normal)`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg.html> for more information about checking conditional configuration
+   = note: `#[warn(unexpected_cfgs)]` on by default
+
+error[E0658]: use of unstable const library feature `const_trait_impl`
+  --> $DIR/structural-traits.rs:17:14
+   |
+LL |     F: const FnOnce(),
+   |        ----- ^^^^^^^^
+   |        |
+   |        trait is not stable as const yet
+   |
+   = note: see issue #143874 <https://github.com/rust-lang/rust/issues/143874> for more information
+   = help: add `#![feature(const_trait_impl)]` to the crate attributes to enable
+   = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+
+error: aborting due to 2 previous errors; 1 warning emitted
+
+For more information about this error, try `rustc --explain E0658`.
