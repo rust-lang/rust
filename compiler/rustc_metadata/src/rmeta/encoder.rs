@@ -1501,6 +1501,7 @@ impl<'tcx> EncodeContext<'tcx> {
         }
 
         let tcx = self.tcx;
+        let visibilities = tcx.effective_visibilities(());
         for local_id in self.local_defs_remapping.iter_sorted_local_ids() {
             let def_id = local_id.to_def_id();
             let def_kind = tcx.def_kind(local_id);
@@ -1549,6 +1550,9 @@ impl<'tcx> EncodeContext<'tcx> {
             if should_encode_visibility(def_kind) {
                 let vis = tcx.local_visibility(local_id).map_id(|mod_id| mod_id.to_local_def_id());
                 self.table_writer().visibility(local_id, vis);
+            }
+            if let Some(visibility) = visibilities.public_at_level(local_id) {
+                self.table_writer().effective_visibility_level(local_id, visibility);
             }
             if should_encode_stability(def_kind) {
                 self.encode_stability(local_id);
@@ -2135,6 +2139,7 @@ impl<'tcx> EncodeContext<'tcx> {
             self.encode_attrs(CRATE_DEF_ID);
             let vis = tcx.local_visibility(CRATE_DEF_ID).map_id(|mod_id| mod_id.to_local_def_id());
             self.table_writer().visibility(CRATE_DEF_ID, vis);
+            self.table_writer().effective_visibility_level(CRATE_DEF_ID, privacy::Level::Direct);
             if let Some(stability) = stability {
                 self.table_writer().lookup_stability(CRATE_DEF_ID, stability);
             }
@@ -2193,6 +2198,7 @@ impl<'tcx> EncodeContext<'tcx> {
                 self.table_writer().def_ident_span(id, span);
                 self.table_writer().def_span(id, span);
                 self.table_writer().visibility(id, ty::Visibility::Public);
+                self.table_writer().effective_visibility_level(id, privacy::Level::Direct);
                 if let Some(stability) = stability {
                     self.table_writer().lookup_stability(id, stability);
                 }

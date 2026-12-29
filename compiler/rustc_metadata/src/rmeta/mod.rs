@@ -37,6 +37,7 @@ use rustc_middle::middle::debugger_visualizer::DebuggerVisualizerFile;
 use rustc_middle::middle::deduced_param_attrs::DeducedParamAttrs;
 use rustc_middle::middle::exported_symbols::{ExportedSymbol, SymbolExportInfo};
 use rustc_middle::middle::lib_features::FeatureStability;
+use rustc_middle::middle::privacy;
 use rustc_middle::middle::resolve::{AmbigModChild, DocLinkResMap, ModChild};
 use rustc_middle::middle::resolve_bound_vars::ObjectLifetimeDefault;
 use rustc_middle::mir;
@@ -665,6 +666,7 @@ define_tables! {
     associated_item_or_field_def_ids: Table<LazyArray<LocalDefId>>,
     def_kind: Table<DefKind>,
     visibility: Table<LazyValue<ty::Visibility<LocalDefId>>>,
+    effective_visibility_level: Table<privacy::Level>,
     def_span: Table<LazyValue<Span>>,
     def_ident_span: Table<LazyValue<Span>>,
     lookup_stability: Table<LazyValue<Stability>>,

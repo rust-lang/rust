@@ -1,5 +1,6 @@
 use rustc_hir::def::CtorOf;
 use rustc_index::Idx;
+use rustc_middle::middle::privacy;
 
 use crate::rmeta::decoder::MetaBlob;
 use crate::rmeta::remapped_def_id::RemappedRawDefId;
@@ -253,6 +254,15 @@ fixed_size_enum! {
         ( Attr   )
         ( Bang   )
         ( Derive )
+    }
+}
+
+fixed_size_enum! {
+    privacy::Level {
+        ( Direct )
+        ( Reexported )
+        ( Reachable )
+        ( ReachableThroughImplTrait )
     }
 }
 
