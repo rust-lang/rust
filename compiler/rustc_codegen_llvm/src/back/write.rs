@@ -1086,12 +1086,12 @@ pub(crate) fn codegen(
             None
         };
 
-        // Lower llvm.type.checked.load into standard loads.
-        //
-        // Rustc emits checked loads when using `-Zvirtual-function-elimination`.
-        // This flag implies fat LTO, but for non-LTO compilations (e.g. building
-        // an rlib, or when passing --emit=asm) the checked loads are not supported.
-        unsafe { llvm::LLVMRustRunFatLtoCleanup(llmod) };
+        // Lower `llvm.type.checked.load` (from `-Zvirtual-function-elimination`) into
+        // standard loads before non-LTO codegen. Also run under Fat/Thin LTO in case
+        // upstream bitcode contains checked loads.
+        if config.virtual_function_elimination || matches!(cgcx.lto, Lto::Fat | Lto::Thin) {
+            unsafe { llvm::LLVMRustRunFatLtoCleanup(llmod) };
+        }
 
         let assembly = if config.emit_asm {
             let _timer =

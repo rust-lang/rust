@@ -545,12 +545,14 @@ impl ModuleLlvm {
     pub(crate) fn new(tcx: TyCtxt<'_>, mod_name: &str) -> Self {
         unsafe {
             let llcx_raw = create_context_and_set_fewer_names(tcx.sess.fewer_names());
+            let tm = create_target_machine(tcx, mod_name);
             let llmod_raw =
-                context::create_module(tcx, llvm::wrap_llcx(llcx_raw), mod_name).llmod_raw();
+                context::create_module(tcx, llvm::wrap_llcx(llcx_raw), tm.raw(), mod_name)
+                    .llmod_raw();
             ModuleLlvm {
                 llmod_raw,
                 llcx_raw,
-                tm: ManuallyDrop::new(create_target_machine(tcx, mod_name)),
+                tm: ManuallyDrop::new(tm),
                 thin_lto_buffer: OnceCell::new(),
             }
         }
@@ -559,12 +561,14 @@ impl ModuleLlvm {
     pub(crate) fn new_metadata(tcx: TyCtxt<'_>, mod_name: &str) -> Self {
         unsafe {
             let llcx_raw = create_context_and_set_fewer_names(tcx.sess.fewer_names());
+            let tm = create_informational_target_machine(tcx.sess);
             let llmod_raw =
-                context::create_module(tcx, llvm::wrap_llcx(llcx_raw), mod_name).llmod_raw();
+                context::create_module(tcx, llvm::wrap_llcx(llcx_raw), tm.raw(), mod_name)
+                    .llmod_raw();
             ModuleLlvm {
                 llmod_raw,
                 llcx_raw,
-                tm: ManuallyDrop::new(create_informational_target_machine(tcx.sess)),
+                tm: ManuallyDrop::new(tm),
                 thin_lto_buffer: OnceCell::new(),
             }
         }
