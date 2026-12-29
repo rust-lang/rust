@@ -5,17 +5,17 @@ LL |     x.method();
    |       ^^^^^^ multiple `method` found
    |
 note: candidate #1 is defined in the trait `Sup`
-  --> $DIR/feature-gate-supertrait-item-shadowing.rs:2:8
+  --> $DIR/feature-gate-supertrait-item-shadowing.rs:2:5
    |
 LL | trait Sup {
 LL |     fn method(&self) {}
-   |        ^^^^^^
+   |     ^^^^^^^^^^^^^^^^
 note: candidate #2 is defined in the trait `Trait`
-  --> $DIR/feature-gate-supertrait-item-shadowing.rs:6:8
+  --> $DIR/feature-gate-supertrait-item-shadowing.rs:6:5
    |
 LL | trait Trait: Sup {
 LL |     fn method(&self) {}
-   |        ^^^^^^
+   |     ^^^^^^^^^^^^^^^^
 help: disambiguate the method for candidate #1
    |
 LL -     x.method();

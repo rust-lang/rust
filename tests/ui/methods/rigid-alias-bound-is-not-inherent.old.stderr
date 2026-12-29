@@ -5,11 +5,11 @@ LL |     x.method();
    |       ^^^^^^ multiple `method` found
    |
 note: candidate #1 is defined in the trait `Trait1`
-  --> $DIR/rigid-alias-bound-is-not-inherent.rs:22:8
+  --> $DIR/rigid-alias-bound-is-not-inherent.rs:22:5
    |
 LL | trait Trait1 {
 LL |     fn method(&self) {
-   |        ^^^^^^
+   |     ^^^^^^^^^^^^^^^^
 note: candidate #2 is defined in an impl of the trait `Trait2` for the type `T`
   --> $DIR/rigid-alias-bound-is-not-inherent.rs:28:5
    |

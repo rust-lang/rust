@@ -63,19 +63,19 @@ LL |     let _ = T::CONST;
    |                ^^^^^ multiple `CONST` found
    |
 note: candidate #1 is defined in the trait `A`
-  --> $DIR/no-common-ancestor.rs:11:11
+  --> $DIR/no-common-ancestor.rs:11:5
    |
 LL | trait A {
 ...
 LL |     const CONST: i32;
-   |           ^^^^^
+   |     ^^^^^^^^^^^^^^^^
 note: candidate #2 is defined in the trait `B`
-  --> $DIR/no-common-ancestor.rs:23:11
+  --> $DIR/no-common-ancestor.rs:23:5
    |
 LL | trait B {
 ...
 LL |     const CONST: i32;
-   |           ^^^^^
+   |     ^^^^^^^^^^^^^^^^
 help: use fully-qualified syntax to disambiguate
    |
 LL -     let _ = T::CONST;

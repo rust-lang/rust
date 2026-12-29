@@ -5,19 +5,19 @@ LL |     t.foo();
    |       ^^^ multiple `foo` found
    |
 note: candidate #1 is defined in the trait `A`
-  --> $DIR/disambiguate-multiple-trait-2.rs:4:8
+  --> $DIR/disambiguate-multiple-trait-2.rs:4:5
    |
 LL | trait A {
 ...
 LL |     fn foo(&self);
-   |        ^^^
+   |     ^^^^^^^^^^^^^^
 note: candidate #2 is defined in the trait `B`
-  --> $DIR/disambiguate-multiple-trait-2.rs:10:8
+  --> $DIR/disambiguate-multiple-trait-2.rs:10:5
    |
 LL | trait B {
 ...
 LL |     fn foo(&self);
-   |        ^^^
+   |     ^^^^^^^^^^^^^^
 help: disambiguate the method for candidate #1
    |
 LL -     t.foo();
@@ -36,19 +36,19 @@ LL |     let _ = T::CONST;
    |                ^^^^^ multiple `CONST` found
    |
 note: candidate #1 is defined in the trait `A`
-  --> $DIR/disambiguate-multiple-trait-2.rs:3:11
+  --> $DIR/disambiguate-multiple-trait-2.rs:3:5
    |
 LL | trait A {
 LL |     type Type;
 LL |     const CONST: usize = 1;
-   |           ^^^^^
+   |     ^^^^^^^^^^^^^^^^^^
 note: candidate #2 is defined in the trait `B`
-  --> $DIR/disambiguate-multiple-trait-2.rs:9:11
+  --> $DIR/disambiguate-multiple-trait-2.rs:9:5
    |
 LL | trait B {
 LL |     type Type;
 LL |     const CONST: usize;
-   |           ^^^^^
+   |     ^^^^^^^^^^^^^^^^^^
 help: use fully-qualified syntax to disambiguate
    |
 LL -     let _ = T::CONST;

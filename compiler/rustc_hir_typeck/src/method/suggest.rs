@@ -1050,10 +1050,10 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         tcx.parent_hir_node(rcvr_expr.hir_id).expect_expr(),
                         rcvr_expr,
                     ) {
-                        let mut span: MultiSpan = tcx.item_name_span(method.def_id).into();
+                        let mut span: MultiSpan = tcx.def_span(method.def_id).into();
                         let parent = tcx.parent(method.def_id);
                         if let DefKind::Trait | DefKind::Impl { .. } = tcx.def_kind(parent) {
-                            span.push_span_context(tcx.def_span(parent));
+                            span.push_span_context(tcx.def_span(parent).shrink_to_lo());
                         }
                         err.span_note(span, format!("{item_kind} is available for `{rcvr_ty}`"));
                     }
@@ -2418,7 +2418,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         } else {
             // The expression is a function or method call, but the item we found is an
             // associated const or type.
-            let mut span: MultiSpan = tcx.item_name_span(similar_candidate.def_id).into();
+            let mut span: MultiSpan = tcx.def_span(similar_candidate.def_id).into();
             span.push_span_context(
                 tcx.item_name_span(similar_candidate.container_id(tcx)).shrink_to_lo(),
             );
@@ -2608,7 +2608,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 CandidateSource::Trait(trait_did) => {
                     let Some(item) = self.associated_value(trait_did, item_name) else { continue };
 
-                    let mut item_span: MultiSpan = self.tcx.item_name_span(item.def_id).into();
+                    let mut item_span: MultiSpan = self.tcx.def_span(item.def_id).into();
                     item_span.push_span_context(self.tcx.def_span(trait_did));
                     let idx = if sources.len() > 1 {
                         let msg = format!(
@@ -2734,7 +2734,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 let mut span: MultiSpan = self.tcx.item_name_span(def_id).into();
                 let parent = self.tcx.parent(def_id);
                 if let DefKind::Trait | DefKind::Impl { .. } = self.tcx.def_kind(parent) {
-                    span.push_span_context(self.tcx.def_span(parent));
+                    span.push_span_context(self.tcx.def_span(parent).shrink_to_lo());
                 }
                 err.span_note(
                     span,
@@ -2758,7 +2758,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     );
                     let parent = self.tcx.parent(def_id);
                     if let DefKind::Trait | DefKind::Impl { .. } = self.tcx.def_kind(parent) {
-                        span.push_span_context(self.tcx.def_span(parent));
+                        span.push_span_context(self.tcx.def_span(parent).shrink_to_lo());
                     }
                 }
                 err.span_note(
