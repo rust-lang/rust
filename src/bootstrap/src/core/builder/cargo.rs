@@ -1027,6 +1027,7 @@ impl Builder<'_> {
             Mode::ToolRustcPrivate => metadata.push_str("tool-rustc"),
             // Same for codegen backends.
             Mode::Codegen => metadata.push_str("codegen"),
+            Mode::ToolBootstrap => metadata.push_str("tool-bootstrap"),
             _ => {}
         }
         // `rustc_driver`'s version number is always `0.0.0`, which can cause linker search path
