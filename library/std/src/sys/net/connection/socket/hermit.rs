@@ -33,6 +33,7 @@ pub fn cvt_gai(err: i32) -> io::Result<()> {
 pub fn init() {}
 
 #[derive(Debug)]
+#[repr(transparent)]
 pub struct Socket(FileDesc);
 
 impl Socket {

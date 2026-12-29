@@ -182,6 +182,7 @@ impl OpenOptions {
 }
 
 #[derive(Debug)]
+#[repr(transparent)]
 pub struct File(FileDesc);
 
 impl File {

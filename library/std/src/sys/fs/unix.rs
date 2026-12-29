@@ -90,6 +90,7 @@ mod runtime_symbols {
     }
 }
 
+#[repr(transparent)]
 pub struct File(FileDesc);
 
 // FIXME: This should be available on Linux with all `target_env`.

@@ -5,6 +5,7 @@ use crate::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, IntoRawFd, OwnedFd, Ra
 use crate::sys::{AsInner, FromInner, IntoInner, io_slices, io_slices_mut, map_motor_error};
 
 #[derive(Debug)]
+#[repr(transparent)]
 pub struct FileDesc(OwnedFd);
 
 impl FileDesc {

@@ -18,8 +18,9 @@ fn main() {
     let out = rustc()
         .edition("2015")
         .stdin_buf(("fn main() {}").as_bytes())
+        .input("-")
         .env("MAKEFLAGS", "--jobserver-auth=1000,1000")
-        .run_fail()
+        .run()
         .stderr_utf8();
     diff().expected_file("cannot_open_fd.stderr").actual_text("actual", out).run();
 

@@ -60,6 +60,7 @@ use crate::time::Duration;
 /// `MSG_NOSIGNAL` flag. This suppresses the emission of the  `SIGPIPE` signal when writing
 /// to disconnected socket. In some cases, getting a `SIGPIPE` would trigger process termination.
 #[stable(feature = "rust1", since = "1.0.0")]
+#[repr(transparent)]
 pub struct TcpStream(net_imp::TcpStream);
 
 /// A TCP socket server, listening for connections.
@@ -96,6 +97,7 @@ pub struct TcpStream(net_imp::TcpStream);
 /// }
 /// ```
 #[stable(feature = "rust1", since = "1.0.0")]
+#[repr(transparent)]
 pub struct TcpListener(net_imp::TcpListener);
 
 /// An iterator that infinitely [`accept`]s connections on a [`TcpListener`].

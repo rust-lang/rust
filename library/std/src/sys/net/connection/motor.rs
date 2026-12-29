@@ -11,9 +11,11 @@ use crate::time::Duration;
 // We want to re-use as much of Rust's stdlib code as possible,
 // and most of it is unixy, but with a lot of nesting.
 #[derive(Debug)]
+#[repr(transparent)]
 pub struct Socket(FileDesc);
 
 #[derive(Debug)]
+#[repr(transparent)]
 pub struct TcpStream {
     inner: Socket,
 }
@@ -195,6 +197,7 @@ impl TcpStream {
 }
 
 #[derive(Debug)]
+#[repr(transparent)]
 pub struct TcpListener {
     inner: Socket,
 }
@@ -272,6 +275,7 @@ impl TcpListener {
 }
 
 #[derive(Debug)]
+#[repr(transparent)]
 pub struct UdpSocket {
     inner: Socket,
 }

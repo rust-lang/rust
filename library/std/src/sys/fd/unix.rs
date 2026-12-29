@@ -35,6 +35,7 @@ use crate::sys::pal::weak::weak;
 use crate::sys::{AsInner, FromInner, IntoInner, cvt};
 
 #[derive(Debug)]
+#[repr(transparent)]
 pub struct FileDesc(OwnedFd);
 
 // The maximum read limit on most POSIX-like systems is `SSIZE_MAX`,

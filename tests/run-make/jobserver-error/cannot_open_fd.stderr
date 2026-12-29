@@ -2,7 +2,3 @@ warning: failed to connect to jobserver from environment variable `MAKEFLAGS="--
  |
  = note: the build environment is likely misconfigured
 
-error: no input filename given
-
-error: aborting due to 1 previous error
-
