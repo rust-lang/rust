@@ -8,9 +8,11 @@ IFS=$'\n\t'
 source "$(cd "$(dirname "$0")" && pwd)/../shared.sh"
 
 if isMacOS; then
-    curl -fo /usr/local/bin/sccache \
-      "${MIRRORS_BASE}/2025-02-24-sccache-v0.10.0-x86_64-apple-darwin"
+    curl -fL "${MIRRORS_BASE}/sccache-v0.10.0-aarch64-apple-darwin.tar.gz" \
+        | tar -xz -C /usr/local/bin --strip-components=1 \
+            sccache-v0.10.0-aarch64-apple-darwin/sccache
     chmod +x /usr/local/bin/sccache
+    /usr/local/bin/sccache --version
 elif isWindows; then
     mkdir -p sccache
     curl -fo sccache/sccache.exe \
