@@ -14,7 +14,7 @@
 //@ [POWERPC64LE] needs-llvm-components: powerpc
 //@ [AIX] compile-flags: -Copt-level=3 --target powerpc64-ibm-aix
 //@ [AIX] needs-llvm-components: powerpc
-#![feature(no_core, lang_items, intrinsics, rustc_attrs, f128)]
+#![feature(no_core, lang_items, intrinsics, rustc_attrs, f16, f128)]
 #![no_core]
 #![crate_type = "lib"]
 
@@ -26,6 +26,7 @@ use minicore::arch::powerpc::ppcf128;
 #[cfg(target_arch = "powerpc64")]
 use minicore::arch::powerpc64::ppcf128;
 use minicore::ffi::VaList;
+use minicore::num::Complex;
 use minicore::*;
 
 #[unsafe(no_mangle)]
@@ -337,6 +338,158 @@ unsafe extern "C" fn read_ppcf128(ap: &mut VaList<'_>) -> ppcf128 {
     // AIX-NEXT: lfd 1, 0(4)
     // AIX-NEXT: lfd 2, 8(4)
     // AIX-NEXT: addi 5, 4, 16
+    // AIX-NEXT: std 5, 0(3)
+    // AIX-NEXT: blr
+    ap.next_arg()
+}
+
+#[unsafe(no_mangle)]
+#[cfg(target_pointer_width = "64")]
+unsafe extern "C" fn read_complex_f16(ap: &mut VaList<'_>) -> Complex<f16> {
+    // POWERPC64-LABEL: read_complex_f16
+    // POWERPC64: ld 6, 0(3)
+    // POWERPC64-NEXT: mr 5, 3
+    // POWERPC64-NEXT: lhz 3, 6(6)
+    // POWERPC64-NEXT: lhz 4, 14(6)
+    // POWERPC64-NEXT: addi 6, 6, 16
+    // POWERPC64-NEXT: std 6, 0(5)
+    // POWERPC64-NEXT: blr
+    //
+    // POWERPC64LE-LABEL: read_complex_f16
+    // POWERPC64LE: ld 4, 0(3)
+    // POWERPC64LE-NEXT: addi 5, 4, 16
+    // POWERPC64LE-NEXT: std 5, 0(3)
+    // POWERPC64LE-NEXT: lhz 3, 0(4)
+    // POWERPC64LE-NEXT: lhz 4, 8(4)
+    // POWERPC64LE-NEXT: blr
+    //
+    // AIX-LABEL: read_complex_f16
+    // AIX: ld 4, 0(3)
+    // AIX-NEXT: addi 5, 4, 16
+    // AIX-NEXT: std 5, 0(3)
+    // AIX-NEXT: lhz 3, 6(4)
+    // AIX-NEXT: lhz 4, 14(4)
+    // AIX-NEXT: blr
+    ap.next_arg()
+}
+
+#[unsafe(no_mangle)]
+#[cfg(target_pointer_width = "64")]
+unsafe extern "C" fn read_complex_f32(ap: &mut VaList<'_>) -> Complex<f32> {
+    // POWERPC64-LABEL: read_complex_f32
+    // POWERPC64: ld 4, 0(3)
+    // POWERPC64-NEXT: lfs 1, 4(4)
+    // POWERPC64-NEXT: lfs 2, 12(4)
+    // POWERPC64-NEXT: addi 4, 4, 16
+    // POWERPC64-NEXT: std 4, 0(3)
+    // POWERPC64-NEXT: blr
+    //
+    // POWERPC64LE-LABEL: read_complex_f32
+    // POWERPC64LE: ld 4, 0(3)
+    // POWERPC64LE-NEXT: lfs 1, 0(4)
+    // POWERPC64LE-NEXT: lfs 2, 8(4)
+    // POWERPC64LE-NEXT: addi 5, 4, 16
+    // POWERPC64LE-NEXT: std 5, 0(3)
+    // POWERPC64LE-NEXT: blr
+    //
+    // AIX-LABEL: read_complex_f32
+    // AIX: ld 4, 0(3)
+    // AIX-NEXT: lfs 1, 4(4)
+    // AIX-NEXT: lfs 2, 12(4)
+    // AIX-NEXT: addi 5, 4, 16
+    // AIX-NEXT: std 5, 0(3)
+    // AIX-NEXT: blr
+    ap.next_arg()
+}
+
+#[unsafe(no_mangle)]
+#[cfg(target_pointer_width = "64")]
+unsafe extern "C" fn read_complex_f64(ap: &mut VaList<'_>) -> Complex<f64> {
+    // POWERPC64-LABEL: read_complex_f64
+    // POWERPC64: ld 4, 0(3)
+    // POWERPC64-NEXT: lfd 1, 0(4)
+    // POWERPC64-NEXT: lfd 2, 8(4)
+    // POWERPC64-NEXT: addi 4, 4, 16
+    // POWERPC64-NEXT: std 4, 0(3)
+    // POWERPC64-NEXT: blr
+    //
+    // POWERPC64LE-LABEL: read_complex_f64
+    // POWERPC64LE: ld 4, 0(3)
+    // POWERPC64LE-NEXT: lfd 1, 0(4)
+    // POWERPC64LE-NEXT: lfd 2, 8(4)
+    // POWERPC64LE-NEXT: addi 5, 4, 16
+    // POWERPC64LE-NEXT: std 5, 0(3)
+    // POWERPC64LE-NEXT: blr
+    //
+    // AIX-LABEL: read_complex_f64
+    // AIX: ld 4, 0(3)
+    // AIX-NEXT: lfd 1, 0(4)
+    // AIX-NEXT: lfd 2, 8(4)
+    // AIX-NEXT: addi 5, 4, 16
+    // AIX-NEXT: std 5, 0(3)
+    // AIX-NEXT: blr
+    ap.next_arg()
+}
+
+#[unsafe(no_mangle)]
+#[cfg(target_feature = "vsx")]
+unsafe extern "C" fn read_complex_f128(ap: &mut VaList<'_>) -> Complex<f128> {
+    // POWERPC64LE-LABEL: read_complex_f128
+    // POWERPC64LE: ld 4, 0(3)
+    // POWERPC64LE-NEXT: li 5, 16
+    // POWERPC64LE-NEXT: addi 4, 4, 15
+    // POWERPC64LE-NEXT: rldicr 4, 4, 0, 59
+    // POWERPC64LE-NEXT: lxvd2x 0, 0, 4
+    // POWERPC64LE-NEXT: xxswapd 34, 0
+    // POWERPC64LE-NEXT: lxvd2x 0, 4, 5
+    // POWERPC64LE-NEXT: addi 4, 4, 32
+    // POWERPC64LE-NEXT: std 4, 0(3)
+    // POWERPC64LE-NEXT: xxswapd 35, 0
+    // POWERPC64LE-NEXT: blr
+    //
+    // AIX-LABEL: read_complex_f128
+    // AIX: ld 4, 0(3)
+    // AIX-NEXT: addi 4, 4, 15
+    // AIX-NEXT: rldicr 4, 4, 0, 59
+    // AIX-NEXT: addi 5, 4, 32
+    // AIX-NEXT: lxvw4x 34, 0, 4
+    // AIX-NEXT: std 5, 0(3)
+    // AIX-NEXT: li 3, 16
+    // AIX-NEXT: lxvw4x 35, 4, 3
+    // AIX-NEXT: blr
+    ap.next_arg()
+}
+
+#[unsafe(no_mangle)]
+#[cfg(target_pointer_width = "64")]
+unsafe extern "C" fn read_complex_ppcf128(ap: &mut VaList<'_>) -> Complex<ppcf128> {
+    // POWERPC64-LABEL: read_complex_ppcf128
+    // POWERPC64: ld 4, 0(3)
+    // POWERPC64-NEXT: lfd 1, 0(4)
+    // POWERPC64-NEXT: lfd 2, 8(4)
+    // POWERPC64-NEXT: lfd 3, 16(4)
+    // POWERPC64-NEXT: lfd 4, 24(4)
+    // POWERPC64-NEXT: addi 4, 4, 32
+    // POWERPC64-NEXT: std 4, 0(3)
+    // POWERPC64-NEXT: blr
+    //
+    // POWERPC64LE-LABEL: read_complex_ppcf128
+    // POWERPC64LE: ld 4, 0(3)
+    // POWERPC64LE-NEXT: lfd 1, 0(4)
+    // POWERPC64LE-NEXT: lfd 2, 8(4)
+    // POWERPC64LE-NEXT: lfd 3, 16(4)
+    // POWERPC64LE-NEXT: lfd 4, 24(4)
+    // POWERPC64LE-NEXT: addi 5, 4, 32
+    // POWERPC64LE-NEXT: std 5, 0(3)
+    // POWERPC64LE-NEXT: blr
+    //
+    // AIX-LABEL: read_complex_ppcf128
+    // AIX: ld 4, 0(3)
+    // AIX-NEXT: lfd 1, 0(4)
+    // AIX-NEXT: lfd 2, 8(4)
+    // AIX-NEXT: lfd 3, 16(4)
+    // AIX-NEXT: lfd 4, 24(4)
+    // AIX-NEXT: addi 5, 4, 32
     // AIX-NEXT: std 5, 0(3)
     // AIX-NEXT: blr
     ap.next_arg()
