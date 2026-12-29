@@ -1687,7 +1687,7 @@ impl CommandLineStep for RustdocGUI {
 
         let full_suite = builder.paths.iter().any(|path| {
             matches!(
-                helpers::is_valid_test_suite_arg(path, "tests/rustdoc-js-std", builder),
+                helpers::is_valid_test_suite_arg(path, "tests/rustdoc-gui", builder),
                 TestFilterCategory::Fullsuite
             )
         });

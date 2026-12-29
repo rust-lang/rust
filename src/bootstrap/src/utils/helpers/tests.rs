@@ -1,10 +1,12 @@
 use std::fs::{self, File};
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use crate::core::builder::Builder;
+use crate::core::session::Session;
 use crate::utils::helpers::{
-    check_cfg_arg, envify, extract_beta_rev, hex_encode, make, set_file_times,
-    submodule_path_of_paths, symlink_dir,
+    TestFilterCategory, check_cfg_arg, envify, extract_beta_rev, hex_encode,
+    is_valid_test_suite_arg, make, set_file_times, submodule_path_of_paths, symlink_dir,
 };
 use crate::utils::tests::TestCtx;
 
@@ -135,5 +137,32 @@ fn test_envify() {
     for &Case { input, expected } in cases {
         let actual = envify(input);
         assert_eq!(actual, expected, "input = {input:?}");
+    }
+}
+
+#[test]
+fn test_is_valid_test_suite_arg() {
+    let sess = Session::new(TestCtx::new().config("test").create_config());
+    let builder = Builder::new(&sess);
+    assert!(builder.src.is_absolute());
+
+    let suite = Path::new("tests").join("ui");
+    let dir = suite.join("lint");
+    let file = dir.join("bad-lint-cap.rs");
+    let other_suite = Path::new("tests").join("rustdoc-gui");
+
+    let file_filter = Path::new("lint").join("bad-lint-cap.rs");
+    let cases = [
+        (&file, TestFilterCategory::Arg(file_filter.to_str().unwrap())),
+        (&dir, TestFilterCategory::Arg("lint")),
+        (&suite, TestFilterCategory::Fullsuite),
+        (&other_suite, TestFilterCategory::Uninteresting),
+    ];
+
+    for (relative, expected) in cases {
+        for path in [relative.clone(), Path::new(".").join(relative), builder.src.join(relative)] {
+            let actual = is_valid_test_suite_arg(&path, &suite, &builder);
+            assert_eq!(actual, expected, "path = {path:?}");
+        }
     }
 }
