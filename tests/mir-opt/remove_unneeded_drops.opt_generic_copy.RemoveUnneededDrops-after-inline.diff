@@ -1,5 +1,5 @@
-- // MIR for `opt_generic_copy` before RemoveUnneededDrops
-+ // MIR for `opt_generic_copy` after RemoveUnneededDrops
+- // MIR for `opt_generic_copy` before RemoveUnneededDrops-after-inline
++ // MIR for `opt_generic_copy` after RemoveUnneededDrops-after-inline
   
   fn opt_generic_copy(_1: T) -> () {
       let mut _0: ();

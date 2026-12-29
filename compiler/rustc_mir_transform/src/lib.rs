@@ -178,7 +178,7 @@ declare_passes! {
     mod remove_place_mention : RemovePlaceMention;
     mod remove_storage_markers : RemoveStorageMarkers;
     mod remove_uninit_drops : RemoveUninitDrops;
-    mod remove_unneeded_drops : RemoveUnneededDrops;
+    mod remove_unneeded_drops : RemoveUnneededDrops { BeforeElaborateDrops, AfterInline };
     mod remove_zsts : RemoveZsts;
     mod required_consts : RequiredConstsVisitor;
     mod post_analysis_normalize : PostAnalysisNormalize;
@@ -693,6 +693,11 @@ fn run_analysis_cleanup_passes<'tcx>(tcx: TyCtxt<'tcx>, body: &mut Body<'tcx>) {
 /// Returns the sequence of passes that lowers analysis to runtime MIR.
 fn run_runtime_lowering_passes<'tcx>(tcx: TyCtxt<'tcx>, body: &mut Body<'tcx>) {
     let passes: &[&dyn MirPass<'tcx>] = &[
+        // Calling this after PostAnalysisNormalize but before ElaborateDrops ensures that
+        // ElaborateDrops doesn't see any !needs_drop formerly opaque types.
+        // (And putting it before CriticalCallEdges ensures we don't undo its work when we
+        // simplify the CFG.)
+        &remove_unneeded_drops::RemoveUnneededDrops::BeforeElaborateDrops,
         // These next passes must be executed together.
         &add_call_guards::CriticalCallEdges,
         // Calling this after `PostAnalysisNormalize` ensures that we don't deal with opaque types.
@@ -765,7 +770,7 @@ pub(crate) fn run_optimization_passes<'tcx>(tcx: TyCtxt<'tcx>, body: &mut Body<'
             &remove_storage_markers::RemoveStorageMarkers,
             // Inlining and instantiation may introduce ZST and useless drops.
             &remove_zsts::RemoveZsts,
-            &remove_unneeded_drops::RemoveUnneededDrops,
+            &remove_unneeded_drops::RemoveUnneededDrops::AfterInline,
             // Type instantiation may create uninhabited enums.
             // Also eliminates some unreachable branches based on variants of enums.
             &unreachable_enum_branching::UnreachableEnumBranching,

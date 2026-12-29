@@ -1,9 +1,9 @@
-//@ test-mir-pass: RemoveUnneededDrops
+//@ test-mir-pass: RemoveUnneededDrops-after-inline
 
 #![feature(custom_mir, core_intrinsics)]
 use std::intrinsics::mir::*;
 
-// EMIT_MIR remove_unneeded_drops.opt.RemoveUnneededDrops.diff
+// EMIT_MIR remove_unneeded_drops.opt.RemoveUnneededDrops-after-inline.diff
 #[custom_mir(dialect = "runtime")]
 fn opt(x: bool) {
     // CHECK-LABEL: fn opt(
@@ -14,7 +14,7 @@ fn opt(x: bool) {
     }
 }
 
-// EMIT_MIR remove_unneeded_drops.dont_opt.RemoveUnneededDrops.diff
+// EMIT_MIR remove_unneeded_drops.dont_opt.RemoveUnneededDrops-after-inline.diff
 #[custom_mir(dialect = "runtime")]
 fn dont_opt(x: Vec<bool>) {
     // CHECK-LABEL: fn dont_opt(
@@ -25,7 +25,7 @@ fn dont_opt(x: Vec<bool>) {
     }
 }
 
-// EMIT_MIR remove_unneeded_drops.opt_generic_copy.RemoveUnneededDrops.diff
+// EMIT_MIR remove_unneeded_drops.opt_generic_copy.RemoveUnneededDrops-after-inline.diff
 #[custom_mir(dialect = "runtime")]
 fn opt_generic_copy<T: Copy>(x: T) {
     // CHECK-LABEL: fn opt_generic_copy(
@@ -36,7 +36,7 @@ fn opt_generic_copy<T: Copy>(x: T) {
     }
 }
 
-// EMIT_MIR remove_unneeded_drops.cannot_opt_generic.RemoveUnneededDrops.diff
+// EMIT_MIR remove_unneeded_drops.cannot_opt_generic.RemoveUnneededDrops-after-inline.diff
 // since the pass is not running on monomorphisized code,
 // we can't (but probably should) optimize this
 #[custom_mir(dialect = "runtime")]

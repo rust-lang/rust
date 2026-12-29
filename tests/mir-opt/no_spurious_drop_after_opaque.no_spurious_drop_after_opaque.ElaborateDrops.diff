@@ -1,0 +1,66 @@
+- // MIR for `no_spurious_drop_after_opaque` before ElaborateDrops
++ // MIR for `no_spurious_drop_after_opaque` after ElaborateDrops
+  
+  fn no_spurious_drop_after_opaque() -> () {
+      let mut _0: ();
+      let _1: ();
+      let mut _3: ();
+      let _4: ();
+      let mut _5: HasDrop;
+      scope 1 {
+          debug opaque => _1;
+          let _2: HasDrop;
+          scope 2 {
+              debug no_drop_flag_plz => _2;
+              scope 3 {
+              }
+          }
+      }
+  
+      bb0: {
+          StorageLive(_1);
+          _1 = opaque() -> [return: bb1, unwind continue];
+      }
+  
+      bb1: {
+          StorageLive(_2);
+          _2 = HasDrop;
+          StorageLive(_3);
+          _3 = move _1;
+          PlaceMention(_3);
+          StorageDead(_3);
+          StorageLive(_4);
+          StorageLive(_5);
+          _5 = move _2;
+          _4 = std::mem::drop::<HasDrop>(move _5) -> [return: bb2, unwind: bb4];
+      }
+  
+      bb2: {
+          StorageDead(_5);
+          StorageDead(_4);
+          _0 = const ();
+-         drop(_2) -> [return: bb3, unwind: bb6];
++         goto -> bb3;
+      }
+  
+      bb3: {
+          StorageDead(_2);
+          StorageDead(_1);
+          return;
+      }
+  
+      bb4 (cleanup): {
+-         drop(_5) -> [return: bb5, unwind terminate(cleanup)];
++         goto -> bb5;
+      }
+  
+      bb5 (cleanup): {
+-         drop(_2) -> [return: bb6, unwind terminate(cleanup)];
++         goto -> bb6;
+      }
+  
+      bb6 (cleanup): {
+          resume;
+      }
+  }
+  
