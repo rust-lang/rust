@@ -200,12 +200,12 @@ impl<'tcx> SpanEncoder for EncodeContext<'tcx> {
     }
 
     fn encode_expn_id(&mut self, expn_id: ExpnId) {
-        if expn_id.krate == LOCAL_CRATE {
+        if let Some(local) = expn_id.as_local() {
             // We will only write details for local expansions. Non-local expansions will fetch
             // data from the corresponding crate's metadata.
             // FIXME(#43047) FIXME(#74731) We may eventually want to avoid relying on external
             // metadata from proc-macro crates.
-            self.hygiene_ctxt.schedule_expn_data_for_encoding(expn_id);
+            self.hygiene_ctxt.schedule_expn_data_for_encoding(local);
         }
         expn_id.krate.encode(self);
 
@@ -2115,12 +2115,10 @@ impl<'tcx> EncodeContext<'tcx> {
                 syntax_contexts.set_some(ctxt, this.lazy(ctxt_data));
             },
             |this, expn_id, expn_data, hash| {
-                if let Some(expn_id) = expn_id.as_local() {
-                    let expn_index = this.local_expn_id_remapping.map_id(expn_id);
+                let expn_index = this.local_expn_id_remapping.map_id(expn_id);
 
-                    expn_data_table.set_some(expn_index, this.lazy(expn_data.expect("local expn")));
-                    expn_hash_table.set_some(expn_index, this.lazy(hash));
-                }
+                expn_data_table.set_some(expn_index, this.lazy(expn_data));
+                expn_hash_table.set_some(expn_index, this.lazy(hash));
             },
         );
 

@@ -1460,8 +1460,8 @@ pub struct HygieneEncodeContext {
     serialized_ctxts: FxHashSet<SyntaxContext>,
     latest_ctxts: Vec<SyntaxContext>,
 
-    serialized_expns: FxHashSet<ExpnId>,
-    latest_expns: Vec<ExpnId>,
+    serialized_expns: FxHashSet<LocalExpnId>,
+    latest_expns: Vec<LocalExpnId>,
 }
 
 impl Default for HygieneEncodeContext {
@@ -1483,7 +1483,7 @@ pub trait HygieneEncoder {
 impl HygieneEncodeContext {
     /// Record the fact that we need to serialize the corresponding `ExpnData`.
     #[inline]
-    pub fn schedule_expn_data_for_encoding(&mut self, expn: ExpnId) {
+    pub fn schedule_expn_data_for_encoding(&mut self, expn: LocalExpnId) {
         if self.serialized_expns.insert(expn) {
             self.latest_expns.push(expn);
         }
@@ -1492,7 +1492,7 @@ impl HygieneEncodeContext {
     pub fn encode<T: HygieneEncoder>(
         encoder: &mut T,
         mut encode_ctxt: impl FnMut(&mut T, SyntaxContext, &SyntaxContextKey),
-        mut encode_expn: impl FnMut(&mut T, ExpnId, Option<&ExpnData>, ExpnHash),
+        mut encode_expn: impl FnMut(&mut T, LocalExpnId, &ExpnData, ExpnHash),
     ) {
         // When we serialize a `SyntaxContextData`, we may end up serializing
         // a `SyntaxContext` that we haven't seen before
@@ -1525,14 +1525,14 @@ impl HygieneEncodeContext {
 
             for expn in latest_expns {
                 let (data, hash) = HygieneData::with(|data| {
-                    // We need `data` only for local expansions, so don't clone `data` for non-local
-                    // expansions.
-                    // FIXME: completely remove this clone
-                    let expn_data = expn.as_local().map(|id| data.local_expn_data(id).clone());
-                    (expn_data, data.expn_hash(expn))
+                    // FIXME: completely remove this clone.
+                    // we must clone this because the `encode_expn` call might try to get
+                    // a lock to `HygieneData`, which will cause a deadlock
+                    let expn_data = data.local_expn_data(expn).clone();
+                    (expn_data, data.expn_hash(expn.to_expn_id()))
                 });
 
-                encode_expn(encoder, expn, data.as_ref(), hash);
+                encode_expn(encoder, expn, &data, hash);
             }
         }
 
