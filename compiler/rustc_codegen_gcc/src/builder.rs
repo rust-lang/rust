@@ -153,12 +153,14 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         let compare_exchange =
             self.compare_exchange(dst, previous_var, src, order, load_ordering, false);
         // These are not stored: `&&` must skip the exchange when the first condition is false.
+        #[expect(clippy::disallowed_methods)]
         let cond2 = self.context.new_unary_op(
             self.location,
             UnaryOp::LogicalNegate,
             compare_exchange.get_type(),
             compare_exchange,
         );
+        #[expect(clippy::disallowed_methods)]
         let cond = self.context.new_binary_op(
             self.location,
             BinaryOp::LogicalAnd,

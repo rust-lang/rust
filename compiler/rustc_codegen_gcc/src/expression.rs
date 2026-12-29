@@ -123,6 +123,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
     }
 
     /// The result is not stored, since a cast uses its operand only once.
+    #[expect(clippy::disallowed_methods)]
     pub fn new_cast(
         &self,
         location: Option<Location<'gcc>>,
@@ -141,6 +142,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
     }
 
     /// The result is not stored, since a bitcast uses its operand only once.
+    #[expect(clippy::disallowed_methods)]
     pub fn new_bitcast(
         &self,
         location: Option<Location<'gcc>>,
@@ -159,6 +161,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
 }
 
 impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
+    #[expect(clippy::disallowed_methods)]
     pub fn new_unary_op(
         &self,
         location: Option<Location<'gcc>>,
@@ -175,6 +178,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         self.assign_to_var(self.context.new_unary_op(location, operation, typ, operand))
     }
 
+    #[expect(clippy::disallowed_methods)]
     pub fn new_binary_op(
         &self,
         location: Option<Location<'gcc>>,
@@ -193,6 +197,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         self.assign_to_var(self.context.new_binary_op(location, operation, typ, left, right))
     }
 
+    #[expect(clippy::disallowed_methods)]
     pub fn new_comparison(
         &self,
         location: Option<Location<'gcc>>,

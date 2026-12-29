@@ -852,6 +852,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         if !self.is_native_int_type_or_bool(typ) {
             return self.concat_low_high(typ, low, high);
         }
+        #[expect(clippy::disallowed_methods)]
         let constant = if typ.is_u128(self) || typ.is_i128(self) {
             // FIXME(antoyo): libgccjit cannot create 128-bit values yet.
             let low = self.context.new_rvalue_from_long(self.u64_type, low);
