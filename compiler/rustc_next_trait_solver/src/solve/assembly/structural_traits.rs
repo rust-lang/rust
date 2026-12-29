@@ -405,6 +405,7 @@ pub(in crate::solve) fn extract_tupled_inputs_and_output_from_callable<I: Intern
         | ty::Param(_)
         | ty::Placeholder(..)
         | ty::Infer(ty::IntVar(_) | ty::FloatVar(_))
+        | ty::View(_, _, _)
         | ty::Error(_) => Err(NoSolution),
 
         ty::Infer(ty::TyVar(_) | ty::FreshTy(_) | ty::FreshIntTy(_) | ty::FreshFloatTy(_))
@@ -412,9 +413,6 @@ pub(in crate::solve) fn extract_tupled_inputs_and_output_from_callable<I: Intern
         | ty::Bound(..) => {
             panic!("unexpected type `{self_ty:?}`")
         }
-
-        // FIXME(scrabsha)
-        ty::View(..) => unimplemented!(),
     }
 }
 

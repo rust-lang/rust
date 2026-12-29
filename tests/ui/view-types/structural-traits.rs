@@ -1,8 +1,5 @@
 //@ revisions: normal const_ async_
 //@ compile-flags: -Znext-solver
-//@[normal] known-bug: rust-lang/rust#155938
-//@[normal] failure-status: 101
-//@[normal] dont-check-compiler-stderr
 //@[const_] known-bug: rust-lang/rust#155938
 //@[const_] failure-status: 101
 //@[const_] dont-check-compiler-stderr
@@ -54,4 +51,6 @@ impl Future for FooFuture {
 fn main() {
     #[cfg(normal)]
     assert_callable::<view_type!(Foo.{})>();
+    //[normal]~^ ERROR expected `FnOnce()` signature
+    //[normal]~| ERROR the size for values of type
 }
