@@ -377,7 +377,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     item_name
                 );
                 err.span_label(item_name.span, format!("private {kind}"));
-                let mut sp: MultiSpan = self.tcx.item_span(def_id).into();
+                let mut sp: MultiSpan = self.tcx.item_name_span(def_id).into();
                 sp.push_span_context(self.tcx.def_span(def_id));
                 let parent = self.tcx.parent(def_id);
                 if let DefKind::Trait | DefKind::Impl { .. } = self.tcx.def_kind(parent) {
@@ -1050,7 +1050,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         tcx.parent_hir_node(rcvr_expr.hir_id).expect_expr(),
                         rcvr_expr,
                     ) {
-                        let mut span: MultiSpan = tcx.item_span(method.def_id).into();
+                        let mut span: MultiSpan = tcx.item_name_span(method.def_id).into();
                         let parent = tcx.parent(method.def_id);
                         if let DefKind::Trait | DefKind::Impl { .. } = tcx.def_kind(parent) {
                             span.push_span_context(tcx.def_span(parent));
@@ -2379,9 +2379,9 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 } else {
                     // We found a method but either the expression is not a method call or
                     // the argument count didn't match.
-                    let mut span: MultiSpan = tcx.item_span(similar_candidate.def_id).into();
+                    let mut span: MultiSpan = tcx.item_name_span(similar_candidate.def_id).into();
                     span.push_span_context(
-                        tcx.item_span(similar_candidate.container_id(tcx)).shrink_to_lo(),
+                        tcx.item_name_span(similar_candidate.container_id(tcx)).shrink_to_lo(),
                     );
                     err.span_help(
                         span,
@@ -2403,7 +2403,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     Applicability::MaybeIncorrect,
                 );
             } else {
-                err.span_help(tcx.item_span(similar_candidate.def_id), msg);
+                err.span_help(tcx.item_name_span(similar_candidate.def_id), msg);
             }
         } else if let Mode::Path = mode
             && args.unwrap_or(&[]).is_empty()
@@ -2418,9 +2418,9 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         } else {
             // The expression is a function or method call, but the item we found is an
             // associated const or type.
-            let mut span: MultiSpan = tcx.item_span(similar_candidate.def_id).into();
+            let mut span: MultiSpan = tcx.item_name_span(similar_candidate.def_id).into();
             span.push_span_context(
-                tcx.item_span(similar_candidate.container_id(tcx)).shrink_to_lo(),
+                tcx.item_name_span(similar_candidate.container_id(tcx)).shrink_to_lo(),
             );
             err.span_help(span, msg);
         }
@@ -2477,7 +2477,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                             return Some(name);
                         } else if let None = call_args {
                             err.span_note(
-                                self.tcx.item_span(inherent_method.def_id),
+                                self.tcx.item_name_span(inherent_method.def_id),
                                 format!("you might have meant to use method `{}`", name),
                             );
                             return Some(name);
@@ -2523,7 +2523,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     let note_span = if item.def_id.is_local() {
                         let assoc_span = self.tcx.def_span(item.def_id);
                         let mut span: MultiSpan = assoc_span.into();
-                        let parent_span = self.tcx.item_span(self.tcx.parent(item.def_id));
+                        let parent_span = self.tcx.item_name_span(self.tcx.parent(item.def_id));
                         let impl_span = self.tcx.def_span(impl_did);
                         if impl_span != parent_span {
                             span.push_span_context(parent_span);
@@ -2541,7 +2541,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         }
                         Some(span)
                     } else if impl_did.is_local() {
-                        Some(self.tcx.item_span(impl_did).into())
+                        Some(self.tcx.item_name_span(impl_did).into())
                     } else {
                         None
                     };
@@ -2608,7 +2608,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 CandidateSource::Trait(trait_did) => {
                     let Some(item) = self.associated_value(trait_did, item_name) else { continue };
 
-                    let mut item_span: MultiSpan = self.tcx.item_span(item.def_id).into();
+                    let mut item_span: MultiSpan = self.tcx.item_name_span(item.def_id).into();
                     item_span.push_span_context(self.tcx.def_span(trait_did));
                     let idx = if sources.len() > 1 {
                         let msg = format!(
@@ -2731,7 +2731,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         match items[..] {
             [] => {}
             [(def_id, ret_ty)] => {
-                let mut span: MultiSpan = self.tcx.item_span(def_id).into();
+                let mut span: MultiSpan = self.tcx.item_name_span(def_id).into();
                 let parent = self.tcx.parent(def_id);
                 if let DefKind::Trait | DefKind::Impl { .. } = self.tcx.def_kind(parent) {
                     span.push_span_context(self.tcx.def_span(parent));
@@ -2748,11 +2748,14 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             _ => {
                 let mut span: MultiSpan = items
                     .iter()
-                    .map(|&(def_id, _)| self.tcx.item_span(def_id))
+                    .map(|&(def_id, _)| self.tcx.item_name_span(def_id))
                     .collect::<Vec<Span>>()
                     .into();
                 for (def_id, _) in items {
-                    span.push_span_label(self.tcx.item_span(def_id), self.tcx.def_path_str(def_id));
+                    span.push_span_label(
+                        self.tcx.item_name_span(def_id),
+                        self.tcx.def_path_str(def_id),
+                    );
                     let parent = self.tcx.parent(def_id);
                     if let DefKind::Trait | DefKind::Impl { .. } = self.tcx.def_kind(parent) {
                         span.push_span_context(self.tcx.def_span(parent));
@@ -3409,7 +3412,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 match &matching_variants[..] {
                     [(_, field, pick)] => {
                         let self_ty = field.ty(tcx, args).skip_norm_wip();
-                        let mut span: MultiSpan = tcx.item_span(pick.item.def_id).into();
+                        let mut span: MultiSpan = tcx.item_name_span(pick.item.def_id).into();
                         span.push_span_context(tcx.def_span(tcx.parent(pick.item.def_id)));
                         err.span_note(
                             span,
@@ -3533,7 +3536,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     return;
                 };
 
-                let mut span: MultiSpan = tcx.item_span(pick.item.def_id).into();
+                let mut span: MultiSpan = tcx.item_name_span(pick.item.def_id).into();
                 span.push_span_context(tcx.def_span(tcx.parent(pick.item.def_id)));
                 err.span_note(span, format!("the method `{item_name}` exists on the type `{ty}`"));
             }
@@ -3580,7 +3583,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         let mut local_spans: MultiSpan = local_def_ids
             .iter()
             .filter_map(|def_id| {
-                let span = self.tcx.item_span(*def_id);
+                let span = self.tcx.item_name_span(*def_id);
                 if span.is_dummy() { None } else { Some(span) }
             })
             .collect::<Vec<_>>()
@@ -3588,7 +3591,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         for (_, pred) in &local_preds {
             if let ty::Adt(def, _) = pred.self_ty().kind() {
                 local_spans.push_span_label(
-                    self.tcx.item_span(def.did()),
+                    self.tcx.item_name_span(def.did()),
                     format!("must implement `{}`", pred.trait_ref.print_trait_sugared()),
                 );
             }
@@ -3618,7 +3621,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         for (_, pred) in &foreign_preds {
             let ty = pred.self_ty();
             let ty::Adt(def, _) = ty.kind() else { continue };
-            let span = self.tcx.item_span(def.did());
+            let span = self.tcx.item_name_span(def.did());
             if span.is_dummy() {
                 continue;
             }
@@ -3739,8 +3742,9 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
 
         let len = traits.len();
         if len > 0 {
-            let span =
-                MultiSpan::from_spans(traits.iter().map(|&did| self.tcx.item_span(did)).collect());
+            let span = MultiSpan::from_spans(
+                traits.iter().map(|&did| self.tcx.item_name_span(did)).collect(),
+            );
             let mut names = format!("`{}`", self.tcx.def_path_str(traits[0]));
             for (i, &did) in traits.iter().enumerate().skip(1) {
                 if len > 2 {
@@ -4046,7 +4050,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 }
                 Mutability::Mut => ("as_mut", "as_mut"),
             };
-            let mut span: MultiSpan = tcx.item_span(pick.item.def_id).into();
+            let mut span: MultiSpan = tcx.item_name_span(pick.item.def_id).into();
             span.push_span_context(tcx.def_span(tcx.parent(pick.item.def_id)));
             err.span_note(
                 span,
@@ -4440,7 +4444,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         // want to treat `Box<Self>` as a receiver if it only works because of
                         // an autoderef to `&self`
                         if pick.autoderefs == 0 && !skip {
-                            let span = self.tcx.item_span(pick.item.def_id);
+                            let span = self.tcx.item_name_span(pick.item.def_id);
                             let parent = self.tcx.parent(pick.item.def_id);
                             if let DefKind::Trait | DefKind::Impl { .. } = self.tcx.def_kind(parent)
                             {
@@ -4923,13 +4927,15 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     if impls_trait(trait_info.def_id) {
                         self.suggest_valid_traits(err, item_name, vec![trait_info.def_id], false);
                     } else {
-                        let mut span: MultiSpan = self.tcx.item_span(trait_info.def_id).into();
+                        let mut span: MultiSpan = self.tcx.item_name_span(trait_info.def_id).into();
                         for assoc in self
                             .tcx
                             .associated_items(trait_info.def_id)
                             .filter_by_name_unhygienic(item_name.name)
                         {
-                            span.push_span_context(self.tcx.item_span(assoc.def_id).shrink_to_lo());
+                            span.push_span_context(
+                                self.tcx.item_name_span(assoc.def_id).shrink_to_lo(),
+                            );
                         }
                         err.subdiagnostic(CandidateTraitNote {
                             span,
