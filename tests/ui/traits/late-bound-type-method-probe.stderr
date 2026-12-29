@@ -10,6 +10,10 @@ help: a trait with a similar name exists
    |
 LL |     fn t<Tail>(&self, _: Fn) {}
    |                           +
+help: you might be missing a type parameter
+   |
+LL | pub trait T<F> {
+   |            +++
 
 error: aborting due to 1 previous error
 

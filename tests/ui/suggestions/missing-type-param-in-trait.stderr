@@ -1,0 +1,52 @@
+error[E0425]: cannot find type `A` in this scope
+  --> $DIR/missing-type-param-in-trait.rs:12:28
+   |
+LL |     fn fun(&self, p: Point<A>);
+   |                            ^ not found in this scope
+   |
+help: you might be missing a type parameter
+   |
+LL | trait OneLetter<A> {
+   |                +++
+
+error[E0425]: cannot find type `Abc` in this scope
+  --> $DIR/missing-type-param-in-trait.rs:16:28
+   |
+LL |     fn fun(&self, p: Point<Abc>);
+   |                            ^^^ not found in this scope
+   |
+help: you might be missing a type parameter
+   |
+LL | trait LongName<Abc> {
+   |               +++++
+
+error[E0425]: cannot find type `A` in this scope
+  --> $DIR/missing-type-param-in-trait.rs:20:22
+   |
+LL |     fn fun(&self, a: A);
+   |                      ^ not found in this scope
+   |
+help: you might be missing a type parameter
+   |
+LL | trait NotInGenericArgs<A> {
+   |                       +++
+
+error[E0425]: cannot find type `L` in this scope
+  --> $DIR/missing-type-param-in-trait.rs:25:28
+   |
+LL |     fn fun(&self, p: Point<L>);
+   |                            ^ not found in this scope
+   |
+help: there is an enum variant `Either::L`; try using the variant's enum
+   |
+LL -     fn fun(&self, p: Point<L>);
+LL +     fn fun(&self, p: Point<Either>);
+   |
+help: you might be missing a type parameter
+   |
+LL | trait SameNameAsVariant<L> {
+   |                        +++
+
+error: aborting due to 4 previous errors
+
+For more information about this error, try `rustc --explain E0425`.
