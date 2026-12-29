@@ -3,7 +3,9 @@ use std::rc::Rc;
 
 use rustc_errors::Diag;
 use rustc_hir::def_id::LocalDefId;
-use rustc_infer::infer::region_constraints::{Constraint, ConstraintKind, RegionConstraintData};
+use rustc_infer::infer::region_constraints::{
+    Constraint, ConstraintKind, LegacyRegionConstraintData, RegionConstraintData,
+};
 use rustc_infer::infer::{
     InferCtxt, RegionResolutionError, RegionVariableOrigin, SubregionOrigin, TyCtxtInferExt as _,
 };
@@ -373,15 +375,19 @@ fn try_extract_error_from_fulfill_cx<'a, 'tcx>(
     // when we're going to emit an error here anyway.
     let _errors = ocx.evaluate_obligations_error_on_ambiguity();
     let region_constraints = ocx.infcx.with_region_constraints(|r| r.clone());
-    try_extract_error_from_region_constraints(
-        ocx.infcx,
-        generic_param_scope,
-        placeholder_region,
-        error_region,
-        &region_constraints,
-        |vid| ocx.infcx.region_var_origin(vid),
-        |vid| ocx.infcx.universe_of_region(ty::Region::new_var(ocx.infcx.tcx, vid)),
-    )
+    match region_constraints {
+        RegionConstraintData::Legacy(legacy_data) => try_extract_error_from_region_constraints(
+            ocx.infcx,
+            generic_param_scope,
+            placeholder_region,
+            error_region,
+            &legacy_data,
+            |vid| ocx.infcx.region_var_origin(vid),
+            |vid| ocx.infcx.universe_of_region(ty::Region::new_var(ocx.infcx.tcx, vid)),
+        ),
+        // FIXME(-Zassumptions-on-binders): handle solver data.
+        RegionConstraintData::Solver(_solver_data) => None,
+    }
 }
 
 #[instrument(level = "debug", skip(infcx, region_var_origin, universe_of_region))]
@@ -390,7 +396,7 @@ fn try_extract_error_from_region_constraints<'a, 'tcx>(
     generic_param_scope: LocalDefId,
     placeholder_region: ty::Region<'tcx>,
     error_region: Option<ty::Region<'tcx>>,
-    region_constraints: &RegionConstraintData<'tcx>,
+    region_constraints: &LegacyRegionConstraintData<'tcx>,
     mut region_var_origin: impl FnMut(RegionVid) -> RegionVariableOrigin<'tcx>,
     mut universe_of_region: impl FnMut(RegionVid) -> UniverseIndex,
 ) -> Option<Diag<'a>> {

@@ -1,6 +1,7 @@
 //@ compile-flags: -Znext-solver
 //@ edition: 2024
 //@ check-pass
+//@ ignore-parallel-frontend queries overflow the depth limit
 
 // We don't increase recursion depth when proving auto traits for witness
 // and rigid opaques. This is to mitigate the FCW warnings in deeply nested

@@ -29,8 +29,10 @@ interface, glibc ABI, ELF format and `extern "C"` calling convention as the corr
 - There is no shared `libgcc_s`, so `std` for these targets links LLVM `libunwind`
   statically: the in-tree copy when built with bootstrap (the default), or the Vega
   sysroot's `libunwind.a` with `build-std`.
-- Every Rust shared library (`cdylib` or `dylib`) and the executable get their own copy of
-  the unwinder, so unwinding across a `.so` boundary isn't supported.
+- Rust `dylib` libraries and `-C prefer-dynamic` are not supported. `cdylib`, `staticlib`,
+  and executables are supported.
+- Each `cdylib` and executable carries its own copy of the unwinder, so unwinding across
+  a `.so` boundary isn't supported.
 - `armv7-vega-linux-gnueabihf` targets Cortex-A7 with NEON and VFPv4, which is what the
   Vega OS userspace itself is built for. `armv7-unknown-linux-gnueabihf` assumes neither.
 

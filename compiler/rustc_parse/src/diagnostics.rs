@@ -6,7 +6,7 @@ use rustc_ast::token::{self, InvisibleOrigin, MetaVarKind, Token};
 use rustc_ast_pretty::pprust;
 use rustc_errors::codes::*;
 use rustc_errors::{
-    Applicability, Diag, DiagArgValue, DiagCtxtHandle, Diagnostic, IntoDiagArg, Level,
+    Applicability, Diag, DiagArgValue, DiagCtxtHandle, Diagnostic, IntoDiagArg, Level, MultiSpan,
     Subdiagnostic, SuggestionStyle, msg,
 };
 use rustc_macros::{Diagnostic, Subdiagnostic};
@@ -1026,6 +1026,26 @@ pub(crate) struct LeadingPlusNotSupported {
     pub remove_plus: Option<Span>,
     #[subdiagnostic]
     pub add_parentheses: Option<ExprParenthesesNeeded>,
+}
+
+#[derive(Diagnostic)]
+#[diag("named arguments are not supported in Rust")]
+pub(crate) struct NamedArguments {
+    #[primary_span]
+    pub span: MultiSpan,
+    #[subdiagnostic]
+    pub sugg: NamedArgumentRemoval,
+}
+
+#[derive(Subdiagnostic)]
+#[multipart_suggestion(
+    "use positional argument expressions instead",
+    style = "verbose",
+    applicability = "maybe-incorrect"
+)]
+pub(crate) struct NamedArgumentRemoval {
+    #[suggestion_part(code = "")]
+    pub spans: Vec<Span>,
 }
 
 #[derive(Diagnostic)]

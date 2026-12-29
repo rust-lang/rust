@@ -94,13 +94,6 @@ pub(crate) struct EncounteredErrorWhileInstantiating<'tcx> {
 }
 
 #[derive(Diagnostic)]
-#[diag("the above error was encountered while instantiating `global_asm`")]
-pub(crate) struct EncounteredErrorWhileInstantiatingGlobalAsm {
-    #[primary_span]
-    pub span: Span,
-}
-
-#[derive(Diagnostic)]
 #[diag("using `fn main` requires the standard library")]
 #[help(
     "use `#![no_main]` to bypass the Rust generated entrypoint and declare a platform specific entrypoint yourself, usually with `#[unsafe(no_mangle)]`"
@@ -142,28 +135,6 @@ pub(crate) struct AbiErrorDisabledVectorType<'a> {
     pub is_call: bool,
     /// Whether this is a problem with a fixed length vector or a scalable vector
     pub is_scalable: bool,
-}
-
-#[derive(Diagnostic)]
-#[diag(
-    "this function {$is_call ->
-        [true] call
-        *[false] definition
-    } uses unsized type `{$ty}` which is not supported with the chosen ABI"
-)]
-#[help("only rustic ABIs support unsized parameters")]
-pub(crate) struct AbiErrorUnsupportedUnsizedParameter<'a> {
-    #[primary_span]
-    #[label(
-        "function {$is_call ->
-            [true] called
-            *[false] defined
-        } here"
-    )]
-    pub span: Span,
-    pub ty: Ty<'a>,
-    /// Whether this is a problem at a call site or at a declaration.
-    pub is_call: bool,
 }
 
 #[derive(Diagnostic)]

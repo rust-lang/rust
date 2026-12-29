@@ -11,7 +11,7 @@ pub(crate) fn target() -> Target {
         standard_library_support: StdSupport::from_crate(StdCrate::Std),
     };
 
-    base.options = TargetOptions { vendor: "vega".into(), ..base.options };
+    base.options = TargetOptions { vendor: "vega".into(), only_cdylib: true, ..base.options };
 
     base
 }

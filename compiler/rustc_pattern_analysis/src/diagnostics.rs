@@ -70,7 +70,8 @@ pub(crate) struct ExclusiveRangeMissingMax {
     #[suggestion(
         "use an inclusive range instead",
         code = "{suggestion}",
-        applicability = "maybe-incorrect"
+        applicability = "maybe-incorrect",
+        style = "verbose"
     )]
     /// This is an exclusive range that looks like `lo..max` (i.e. doesn't match `max`).
     pub first_range: Span,
@@ -86,7 +87,8 @@ pub(crate) struct ExclusiveRangeMissingGap {
     #[suggestion(
         "use an inclusive range instead",
         code = "{suggestion}",
-        applicability = "maybe-incorrect"
+        applicability = "maybe-incorrect",
+        style = "verbose"
     )]
     /// This is an exclusive range that looks like `lo..gap` (i.e. doesn't match `gap`).
     pub first_range: Span,
