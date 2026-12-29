@@ -49,17 +49,17 @@ LL |     S.f();
    |       ^ multiple `f` found
    |
 note: candidate #1 is defined in an impl of the trait `TraitA` for the type `T`
-  --> $DIR/disambiguate-associated-function-first-arg.rs:40:8
+  --> $DIR/disambiguate-associated-function-first-arg.rs:40:5
    |
 LL | impl<T> TraitA for T {
 LL |     fn f(self) {}
-   |        ^
+   |     ^^^^^^^^^^
 note: candidate #2 is defined in an impl of the trait `TraitB` for the type `T`
-  --> $DIR/disambiguate-associated-function-first-arg.rs:43:8
+  --> $DIR/disambiguate-associated-function-first-arg.rs:43:5
    |
 LL | impl<T> TraitB for T {
 LL |     fn f(self) {}
-   |        ^
+   |     ^^^^^^^^^^
 help: disambiguate the method for candidate #1
    |
 LL -     S.f();

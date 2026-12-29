@@ -2521,7 +2521,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     };
 
                     let note_span = if item.def_id.is_local() {
-                        let assoc_span = self.tcx.item_span(item.def_id);
+                        let assoc_span = self.tcx.def_span(item.def_id);
                         let mut span: MultiSpan = assoc_span.into();
                         let parent_span = self.tcx.item_span(self.tcx.parent(item.def_id));
                         let impl_span = self.tcx.def_span(impl_did);
