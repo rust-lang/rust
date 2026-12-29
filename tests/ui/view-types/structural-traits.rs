@@ -1,8 +1,5 @@
 //@ revisions: normal const_ async_
 //@ compile-flags: -Znext-solver
-//@[async_] known-bug: rust-lang/rust#155938
-//@[async_] failure-status: 101
-//@[async_] dont-check-compiler-stderr
 
 #![feature(const_trait_impl, view_types, unboxed_closures, tuple_trait, fn_traits, async_fn_traits)]
 
@@ -31,10 +28,14 @@ const impl FnOnce<()> for view_type!(Foo.{}) {
 
 #[cfg(async_)]
 impl AsyncFnOnce<()> for view_type!(Foo.{}) {
+    //[async_]~^ ERROR the size for values of type `view_type!(Foo.{})` cannot be known
     type CallOnceFuture = FooFuture;
     type Output = ();
 
-    extern "rust-call" fn async_call_once(self, _: ()) {}
+    extern "rust-call" fn async_call_once(self, _: ()) -> FooFuture {
+        //[async_]~^ ERROR the size for values of type `view_type!(Foo.{})` cannot be known
+        FooFuture
+    }
 }
 
 struct FooFuture;
