@@ -34,6 +34,7 @@ cfg_select! {
         };
     }
     target_os = "qurt" => {
+        // QuRT doesn't have lstat - use stat instead
         use libc::{
             dirent as dirent64, fstat as fstat64, ftruncate as ftruncate64, lseek as lseek64,
             off_t as off64_t, open as open64, stat as stat64, stat as lstat64,
@@ -52,11 +53,11 @@ use crate::ffi::{CStr, OsStr, OsString};
 use crate::fmt::{self, Write as _};
 use crate::fs::TryLockError;
 use crate::io::{self, BorrowedCursor, Error, IoSlice, IoSliceMut, SeekFrom};
-use crate::os::fd::{self, AsFd, AsRawFd, BorrowedFd, FromRawFd, IntoRawFd, RawFd};
-#[cfg(not(any(target_os = "qurt", target_os = "wasi", target_os = "web")))]
-pub use crate::os::unix::fs::dirs::{ExtraHomeDirs, ExtraMediaDirs};
+use crate::os::fd::{self, AsRawFd, BorrowedFd, FromRawFd, RawFd};
 #[cfg(target_os = "qurt")]
 use crate::os::qurt::prelude::*;
+#[cfg(not(any(target_os = "qurt", target_os = "wasi", target_os = "web")))]
+pub use crate::os::unix::fs::dirs::{ExtraHomeDirs, ExtraMediaDirs};
 #[cfg(target_family = "unix")]
 use crate::os::unix::prelude::*;
 #[cfg(target_os = "wasi")]
@@ -407,6 +408,7 @@ fn get_path_from_fd(fd: c_int) -> Option<PathBuf> {
 
 pub struct DirEntry {
     dir: Arc<InnerReadDir>,
+    #[cfg(not(target_os = "qurt"))]
     entry: dirent64_min,
     // We need to store an owned copy of the entry name on platforms that use
     // readdir() (not readdir_r()), because a) struct dirent may use a flexible
@@ -417,6 +419,7 @@ pub struct DirEntry {
 // Define a minimal subset of fields we need from `dirent64`, especially since
 // we're not using the immediate `d_name` on these targets. Keeping this as an
 // `entry` field in `DirEntry` helps reduce the `cfg` boilerplate elsewhere.
+#[cfg(not(target_os = "qurt"))]
 struct dirent64_min {
     d_ino: u64,
     #[cfg(not(any(
@@ -427,7 +430,6 @@ struct dirent64_min {
         target_os = "aix",
         target_os = "nto",
         target_os = "qnx",
-        target_os = "qurt",
         target_os = "vita",
     )))]
     d_type: u8,
@@ -753,7 +755,7 @@ impl FilePermissions {
             self.mode |= 0o222;
         }
     }
-    #[cfg(not(any(target_os = "wasi", target_os = "web")))]
+    #[cfg(not(any(target_os = "qurt", target_os = "wasi", target_os = "web")))]
     pub fn mode(&self) -> u32 {
         self.mode as u32
     }
@@ -828,6 +830,7 @@ impl ReadDir {
                 target_os = "vita",
                 target_os = "nto",
                 target_os = "qnx",
+                target_os = "qurt",
                 target_os = "vxworks",
                 target_os = "rtems",
                 target_os = "l4re",
@@ -885,7 +888,6 @@ impl Iterator for ReadDir {
                     any(
                         target_os = "espidf", // readdir truly isn't thread-safe.
                         target_os = "lynxos178",
-                        target_os = "qurt",
                         target_os = "rtems",
                         target_os = "vxworks",
                     ) => {
@@ -972,6 +974,7 @@ impl Iterator for ReadDir {
                 // When loading from a field, we can skip the `&raw const`; `(*entry_ptr).d_ino` as
                 // a value expression will do the right thing: `byte_offset` to the field and then
                 // only access those bytes.
+                #[cfg(not(target_os = "qurt"))]
                 let entry = dirent64_min {
                     #[cfg(any(
                         target_os = "dragonfly",
@@ -1006,6 +1009,7 @@ impl Iterator for ReadDir {
                 };
 
                 return Some(Ok(DirEntry {
+                    #[cfg(not(target_os = "qurt"))]
                     entry,
                     name: name.to_owned(),
                     dir: Arc::clone(&self.inner),
@@ -1024,7 +1028,7 @@ impl Iterator for ReadDir {
 /// So we check file flags instead which live on the file descriptor and not the underlying file.
 /// The downside is that it costs an extra syscall, so we only do it for debug.
 #[inline]
-#[cfg_attr(target_os = "qurt", allow(dead_code))]
+#[cfg_attr(target_os = "qurt", expect(dead_code))]
 pub(crate) fn debug_assert_fd_is_open(fd: RawFd) {
     use crate::sys::io::errno;
 
@@ -1084,6 +1088,7 @@ impl DirEntry {
                 target_os = "redox",
                 target_os = "nto",
                 target_os = "qnx",
+                target_os = "qurt",
                 target_os = "vita",
                 target_os = "espidf",
                 target_os = "horizon",
@@ -1134,6 +1139,7 @@ impl DirEntry {
         self.metadata().map(|m| m.file_type())
     }
 
+    #[cfg(not(target_os = "qurt"))]
     pub fn ino(&self) -> u64 {
         self.entry.d_ino
     }
@@ -1183,13 +1189,16 @@ impl OpenOptions {
         self.nofollow = nofollow;
     }
     #[cfg(not(any(target_os = "wasi", target_os = "web")))]
+    #[cfg_attr(target_os = "qurt", expect(dead_code))]
     pub fn nonblocking(&mut self, nonblocking: bool) {
         self.nonblocking = nonblocking;
     }
+
+    #[cfg(not(target_os = "qurt"))]
     pub fn custom_flags(&mut self, flags: i32) {
         self.custom_flags = flags;
     }
-    #[cfg(not(any(target_os = "wasi", target_os = "web")))]
+    #[cfg(not(any(target_os = "qurt", target_os = "wasi", target_os = "web")))]
     pub fn mode(&mut self, mode: u32) {
         self.mode = mode as mode_t;
     }
@@ -1569,6 +1578,7 @@ impl File {
         self.0.is_read_vectored()
     }
 
+    #[cfg(not(target_os = "qurt"))]
     pub fn read_at(&self, buf: &mut [u8], offset: u64) -> io::Result<usize> {
         self.0.read_at(buf, offset)
     }
@@ -1577,10 +1587,12 @@ impl File {
         self.0.read_buf(cursor)
     }
 
+    #[cfg(not(target_os = "qurt"))]
     pub fn read_buf_at(&self, cursor: BorrowedCursor<'_, u8>, offset: u64) -> io::Result<()> {
         self.0.read_buf_at(cursor, offset)
     }
 
+    #[cfg(not(target_os = "qurt"))]
     pub fn read_vectored_at(&self, bufs: &mut [IoSliceMut<'_>], offset: u64) -> io::Result<usize> {
         self.0.read_vectored_at(bufs, offset)
     }
@@ -1598,10 +1610,12 @@ impl File {
         self.0.is_write_vectored()
     }
 
+    #[cfg(not(target_os = "qurt"))]
     pub fn write_at(&self, buf: &[u8], offset: u64) -> io::Result<usize> {
         self.0.write_at(buf, offset)
     }
 
+    #[cfg(not(target_os = "qurt"))]
     pub fn write_vectored_at(&self, bufs: &[IoSlice<'_>], offset: u64) -> io::Result<usize> {
         self.0.write_vectored_at(bufs, offset)
     }
@@ -1641,6 +1655,7 @@ impl File {
     }
 
     #[cfg(not(any(target_os = "wasi", target_os = "web")))]
+    #[cfg_attr(target_os = "qurt", expect(dead_code))]
     pub fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
         self.0.set_nonblocking(nonblocking)
     }
@@ -1830,7 +1845,7 @@ impl DirBuilder {
         run_path_with_cstr(p, &|p| cvt(unsafe { libc::mkdir(p.as_ptr(), self.mode) }).map(|_| ()))
     }
 
-    #[cfg(not(any(target_os = "wasi", target_os = "web")))]
+    #[cfg(not(any(target_os = "qurt", target_os = "wasi", target_os = "web")))]
     pub fn set_mode(&mut self, mode: u32) {
         self.mode = mode as mode_t;
     }

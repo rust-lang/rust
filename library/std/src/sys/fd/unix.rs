@@ -4,8 +4,8 @@
 mod tests;
 
 cfg_select! {
-    target_os = "vxworks" => {
-        // VxWorks does not have pread/pwrite.
+    any(target_os = "vxworks", target_os = "qurt") => {
+        // VxWorks and Qurt do not have pread/pwrite.
         // See <https://github.com/rust-lang/libc/issues/5328>.
     }
     any(
@@ -17,8 +17,6 @@ cfg_select! {
         // #[cfg(gnu_file_offset_bits64)].
         use libc::{off64_t, pread64, pwrite64};
     }
-    // QuRT lacks pread/pwrite; handled below.
-    target_os = "qurt" => {}
     _ => {
         use libc::{off_t as off64_t, pread as pread64, pwrite as pwrite64};
     }
@@ -599,7 +597,12 @@ impl FileDesc {
                 }
                 Ok(())
             },
-            any(target_os = "espidf", target_os = "horizon", target_os = "vita", target_os = "qurt") => {
+            any(
+                target_os = "espidf",
+                target_os = "horizon",
+                target_os = "vita",
+                target_os = "qurt"
+            ) => {
                 // FD_CLOEXEC is not supported in ESP-IDF, Horizon OS, Vita, and QuRT but there's no need to,
                 // because none of them supports spawning processes.
                 Ok(())

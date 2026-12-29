@@ -22,6 +22,18 @@ cfg_select! {
             };
         }
     }
+    target_os = "qurt" => {
+        mod unix;
+        #[expect(dead_code)]
+        mod unsupported;
+        mod imp {
+            pub use super::unix::{
+                JoinPathsError, SplitPaths, SplitPathsRef, getcwd, home_dir, join_paths,
+                split_paths, split_paths_ref, temp_dir,
+            };
+            pub use super::unsupported::{chdir, current_exe};
+        }
+    }
     all(target_vendor = "fortanix", target_env = "sgx") => {
         mod sgx;
         #[expect(dead_code)]
@@ -38,7 +50,7 @@ cfg_select! {
         mod uefi;
         use uefi as imp;
     }
-    any(target_family = "unix", target_os = "qurt") => {
+    target_family = "unix" => {
         mod unix;
         use unix as imp;
     }

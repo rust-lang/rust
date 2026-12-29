@@ -12,7 +12,12 @@ cfg_select! {
         use unix as imp;
         #[cfg(any(target_os = "linux", target_os = "android"))]
         pub(super) use unix::CachedFileMetadata;
-        #[cfg(not(any(target_os = "fuchsia", target_os = "wasi", target_os = "web", target_os = "qurt")))]
+        #[cfg(not(any(
+            target_os = "fuchsia",
+            target_os = "wasi",
+            target_os = "web",
+            target_os = "qurt"
+        )))]
         pub use unix::chroot;
         #[cfg(not(any(target_os = "wasi", target_os = "web", target_os = "qurt")))]
         pub(crate) use unix::debug_assert_fd_is_open;

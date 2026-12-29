@@ -17,7 +17,8 @@ use crate::mem::ManuallyDrop;
     all(target_family = "wasm", not(target_os = "emscripten")),
     target_env = "sgx",
     target_os = "trusty",
-    target_os = "motor"
+    target_os = "motor",
+    target_os = "qurt"
 )))]
 use crate::sys::cvt;
 #[cfg(not(target_os = "trusty"))]
@@ -128,9 +129,11 @@ impl BorrowedFd<'_> {
     #[stable(feature = "io_safety", since = "1.63.0")]
     pub fn try_clone_to_owned(&self) -> io::Result<OwnedFd> {
         cfg_select! {
-            any(all(target_family = "wasm", not(target_os = "emscripten")), target_os = "trusty") => {
-                Err(io::Error::UNSUPPORTED_PLATFORM)
-            }
+            any(
+                all(target_family = "wasm", not(target_os = "emscripten")),
+                target_os = "trusty",
+                target_os = "qurt"
+            ) => Err(io::Error::UNSUPPORTED_PLATFORM),
             target_os = "hermit" => {
                 let fd = cvt(unsafe { hermit_abi::dup(self.as_raw_fd()) })?;
                 Ok(unsafe { OwnedFd::from_raw_fd(fd) })
@@ -503,12 +506,10 @@ pub(crate) macro unsafe_impl_fd_asrefs {
 // No methods to close them, no methods with safety preconditions,
 // other than the fd being valid.
 #[cfg(not(target_os = "trusty"))]
-unsafe_impl_fd_asrefs!(
-    crate::fs::File,
-    crate::net::TcpStream,
-    crate::net::TcpListener,
-    crate::net::UdpSocket,
-);
+unsafe_impl_fd_asrefs!(crate::fs::File);
+
+#[cfg(not(any(target_os = "qurt", target_os = "trusty")))]
+unsafe_impl_fd_asrefs!(crate::net::TcpStream, crate::net::TcpListener, crate::net::UdpSocket,);
 
 // SAFETY: These are a tower of 1-field transparent wrappers around OwnedFd.
 // No methods to close them, no methods with safety preconditions,
