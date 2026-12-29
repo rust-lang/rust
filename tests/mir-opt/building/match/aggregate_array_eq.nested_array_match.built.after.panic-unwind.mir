@@ -3,31 +3,21 @@
 fn nested_array_match(_1: [[u8; 4]; 4]) -> bool {
     debug x => _1;
     let mut _0: bool;
-    let mut _2: &[u8; 4];
-    let mut _3: bool;
-    let mut _4: &[u8; 4];
-    let mut _5: bool;
-    let mut _6: &[u8; 4];
-    let mut _7: bool;
-    let mut _8: &[u8; 4];
-    let mut _9: bool;
     scope 1 {
     }
 
     bb0: {
         PlaceMention(_1);
-        _8 = &_1[0 of 4];
-        _9 = raw_eq::<[u8; 4]>(copy _8, const &*b"\x01\x02\x03\x04") -> [return: bb13, unwind unreachable];
+        switchInt(copy _1[0 of 4][0 of 4]) -> [1: bb2, otherwise: bb1];
     }
 
     bb1: {
         _0 = const false;
-        goto -> bb16;
+        goto -> bb36;
     }
 
     bb2: {
-        _6 = &_1[1 of 4];
-        _7 = raw_eq::<[u8; 4]>(copy _6, const &*b"\x05\x06\x07\x08") -> [return: bb12, unwind unreachable];
+        switchInt(copy _1[0 of 4][1 of 4]) -> [2: bb4, otherwise: bb3];
     }
 
     bb3: {
@@ -35,8 +25,7 @@ fn nested_array_match(_1: [[u8; 4]; 4]) -> bool {
     }
 
     bb4: {
-        _4 = &_1[2 of 4];
-        _5 = raw_eq::<[u8; 4]>(copy _4, const &*b"\t\n\x0b\x0c") -> [return: bb11, unwind unreachable];
+        switchInt(copy _1[0 of 4][2 of 4]) -> [3: bb6, otherwise: bb5];
     }
 
     bb5: {
@@ -44,8 +33,7 @@ fn nested_array_match(_1: [[u8; 4]; 4]) -> bool {
     }
 
     bb6: {
-        _2 = &_1[3 of 4];
-        _3 = raw_eq::<[u8; 4]>(copy _2, const &*b"\r\x0e\x0f\x10") -> [return: bb10, unwind unreachable];
+        switchInt(copy _1[0 of 4][3 of 4]) -> [4: bb8, otherwise: bb7];
     }
 
     bb7: {
@@ -53,7 +41,7 @@ fn nested_array_match(_1: [[u8; 4]; 4]) -> bool {
     }
 
     bb8: {
-        falseEdge -> [real: bb15, imaginary: bb1];
+        switchInt(copy _1[1 of 4][0 of 4]) -> [5: bb10, otherwise: bb9];
     }
 
     bb9: {
@@ -61,32 +49,112 @@ fn nested_array_match(_1: [[u8; 4]; 4]) -> bool {
     }
 
     bb10: {
-        switchInt(move _3) -> [0: bb7, otherwise: bb8];
+        switchInt(copy _1[1 of 4][1 of 4]) -> [6: bb12, otherwise: bb11];
     }
 
     bb11: {
-        switchInt(move _5) -> [0: bb5, otherwise: bb6];
+        goto -> bb9;
     }
 
     bb12: {
-        switchInt(move _7) -> [0: bb3, otherwise: bb4];
+        switchInt(copy _1[1 of 4][2 of 4]) -> [7: bb14, otherwise: bb13];
     }
 
     bb13: {
-        switchInt(move _9) -> [0: bb1, otherwise: bb2];
+        goto -> bb11;
     }
 
     bb14: {
+        switchInt(copy _1[1 of 4][3 of 4]) -> [8: bb16, otherwise: bb15];
+    }
+
+    bb15: {
+        goto -> bb13;
+    }
+
+    bb16: {
+        switchInt(copy _1[2 of 4][0 of 4]) -> [9: bb18, otherwise: bb17];
+    }
+
+    bb17: {
+        goto -> bb15;
+    }
+
+    bb18: {
+        switchInt(copy _1[2 of 4][1 of 4]) -> [10: bb20, otherwise: bb19];
+    }
+
+    bb19: {
+        goto -> bb17;
+    }
+
+    bb20: {
+        switchInt(copy _1[2 of 4][2 of 4]) -> [11: bb22, otherwise: bb21];
+    }
+
+    bb21: {
+        goto -> bb19;
+    }
+
+    bb22: {
+        switchInt(copy _1[2 of 4][3 of 4]) -> [12: bb24, otherwise: bb23];
+    }
+
+    bb23: {
+        goto -> bb21;
+    }
+
+    bb24: {
+        switchInt(copy _1[3 of 4][0 of 4]) -> [13: bb26, otherwise: bb25];
+    }
+
+    bb25: {
+        goto -> bb23;
+    }
+
+    bb26: {
+        switchInt(copy _1[3 of 4][1 of 4]) -> [14: bb28, otherwise: bb27];
+    }
+
+    bb27: {
+        goto -> bb25;
+    }
+
+    bb28: {
+        switchInt(copy _1[3 of 4][2 of 4]) -> [15: bb30, otherwise: bb29];
+    }
+
+    bb29: {
+        goto -> bb27;
+    }
+
+    bb30: {
+        switchInt(copy _1[3 of 4][3 of 4]) -> [16: bb32, otherwise: bb31];
+    }
+
+    bb31: {
+        goto -> bb29;
+    }
+
+    bb32: {
+        falseEdge -> [real: bb35, imaginary: bb1];
+    }
+
+    bb33: {
+        goto -> bb31;
+    }
+
+    bb34: {
         FakeRead(ForMatchedPlace(None), _1);
         unreachable;
     }
 
-    bb15: {
+    bb35: {
         _0 = const true;
-        goto -> bb16;
+        goto -> bb36;
     }
 
-    bb16: {
+    bb36: {
         return;
     }
 }
