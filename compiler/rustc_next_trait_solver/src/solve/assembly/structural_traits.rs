@@ -759,6 +759,7 @@ pub(in crate::solve) fn extract_fn_def_from_const_callable<I: Interner>(
         | ty::Param(_)
         | ty::Placeholder(..)
         | ty::Infer(ty::IntVar(_) | ty::FloatVar(_))
+        | ty::View(_, _, _)
         | ty::Error(_)
         | ty::UnsafeBinder(_) => return Err(NoSolution),
 
@@ -767,9 +768,6 @@ pub(in crate::solve) fn extract_fn_def_from_const_callable<I: Interner>(
         | ty::Bound(..) => {
             panic!("unexpected type `{self_ty:?}`")
         }
-
-        // FIXME(scrabsha)
-        ty::View(..) => unimplemented!(),
     }
 }
 

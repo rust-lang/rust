@@ -1,8 +1,5 @@
 //@ revisions: normal const_ async_
 //@ compile-flags: -Znext-solver
-//@[const_] known-bug: rust-lang/rust#155938
-//@[const_] failure-status: 101
-//@[const_] dont-check-compiler-stderr
 //@[async_] known-bug: rust-lang/rust#155938
 //@[async_] failure-status: 101
 //@[async_] dont-check-compiler-stderr
@@ -25,9 +22,11 @@ where
 
 #[cfg(const_)]
 const impl FnOnce<()> for view_type!(Foo.{}) {
+    //[const_]~^ ERROR the size for values of type `view_type!(Foo.{})` cannot be known
     type Output = ();
 
     extern "rust-call" fn call_once(self, _: ()) {}
+    //[const_]~^ ERROR the size for values of type `view_type!(Foo.{})` cannot be known
 }
 
 #[cfg(async_)]

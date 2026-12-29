@@ -367,7 +367,7 @@ fn impl_self_is_guaranteed_unsized<'tcx>(tcx: TyCtxt<'tcx>, impl_def_id: DefId) 
     );
 
     match tail.kind() {
-        ty::Dynamic(_, _) | ty::Slice(_) | ty::Str => true,
+        ty::Dynamic(_, _) | ty::Slice(_) | ty::Str | ty::View(_, _, _) => true,
         ty::Bool
         | ty::Char
         | ty::Int(_)
@@ -394,9 +394,6 @@ fn impl_self_is_guaranteed_unsized<'tcx>(tcx: TyCtxt<'tcx>, impl_def_id: DefId) 
         | ty::Placeholder(_)
         | ty::Infer(_)
         | ty::Error(_) => false,
-
-        // FIXME(scrabsha)
-        ty::View(..) => unimplemented!(),
     }
 }
 
