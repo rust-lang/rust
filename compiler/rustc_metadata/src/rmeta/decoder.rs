@@ -1859,7 +1859,7 @@ impl CrateMetadata {
         import_info[source_file_index as usize]
             .get_or_insert_with(|| {
                 let source_file_to_import = self
-                    .root
+                    .unhashed
                     .source_map
                     .get(self, source_file_index)
                     .expect("missing source file")

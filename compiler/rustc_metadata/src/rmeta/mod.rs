@@ -319,7 +319,6 @@ pub(crate) struct CrateRoot {
 
     def_path_hash_map: LazyValue<DefPathHashMapRef<'static>>,
 
-    source_map: LazyTable<u32, u32, Option<LazyValue<rustc_span::SourceFile>>>,
     target_modifiers: LazyArray<TargetModifier>,
     denied_partial_mitigations: LazyArray<DeniedPartialMitigation>,
 
@@ -344,6 +343,12 @@ pub(crate) struct CrateRootUnhashed {
     /// crate's encoding. The `LOCAL_CRATE` slot is unused filler so that dependency `CrateNum`s
     /// can index this directly; this crate's own value is `extra_filename` above.
     dep_extra_filenames: IndexVec<CrateNum, String>,
+
+    /// Encoded `SourceFile`s for spans in this crate. Kept outside the crate hash so that
+    /// source file checksums and trailing line/length metadata do not change the SVH when only
+    /// comments or `#[cfg]`-stripped code change. Local source file names (`stable_id`) and the
+    /// `lines`/`multibyte_chars` prefixes covering encoded spans are still hashed into the SVH.
+    source_map: LazyTable<u32, u32, Option<LazyValue<rustc_span::SourceFile>>>,
 }
 
 rustc_index::newtype_index! {

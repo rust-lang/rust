@@ -41,8 +41,8 @@ use rustc_span::hygiene::{
     SyntaxContextRemapper,
 };
 use rustc_span::{
-    ByteSymbol, ExternalSource, FileName, LocalExpnId, SourceFile, SpanData, SpanEncoder,
-    StableSourceFileId, Symbol, SyntaxContext, bug, span_bug, sym,
+    ByteSymbol, ExternalSource, FileName, LocalExpnId, RelativeBytePos, SourceFile, SpanData,
+    SpanEncoder, StableSourceFileId, Symbol, SyntaxContext, bug, span_bug, sym,
 };
 use rustc_structures::CrateType;
 use tempfile::TempDir;
@@ -72,13 +72,13 @@ pub(super) struct EncodeContext<'tcx> {
     // The `usize` is an index into the `MonotonicVec`
     // that stores the `SourceFile`
     source_file_cache: (Arc<SourceFile>, usize),
-    // The indices (into the `SourceMap`'s `MonotonicVec`)
-    // of all of the `SourceFiles` that we need to serialize.
-    // When we serialize a `Span`, we insert the index of its
-    // `SourceFile` into the `FxIndexSet`.
-    // The order inside the `FxIndexSet` is used as on-disk
-    // order of `SourceFiles`, and encoded inside `Span`s.
-    required_source_files: Option<FxIndexSet<usize>>,
+    // Maps each required `SourceFile` index (into the `SourceMap`'s `MonotonicVec`)
+    // to the maximum relative `hi` position of any `Span` encoded from that file.
+    // When we serialize a `Span`, we insert the index of its `SourceFile` into this
+    // `FxIndexMap` and update its max `hi` position.
+    // The order inside the `FxIndexMap` is used as the on-disk order of `SourceFiles`,
+    // and encoded inside `Span`s.
+    required_source_files: Option<FxIndexMap<usize, RelativeBytePos>>,
     is_proc_macro: bool,
     hygiene_ctxt: Rc<RefCell<HygieneEncodeContext>>,
     // Used for both `Symbol`s and `ByteSymbol`s.
@@ -381,11 +381,14 @@ impl<'tcx> Encodable<EncodeContext<'tcx>> for SpanData {
             (SpanKind::Foreign, metadata_index)
         } else {
             // Record the fact that we need to encode the data for this `SourceFile`
+            // and track the highest encoded relative byte offset for SVH hashing.
+            let hi = source_file.relative_position(self.hi);
             let source_files =
                 s.required_source_files.as_mut().expect("Already encoded SourceMap!");
-            let (metadata_index, _) = source_files.insert_full(source_file_index);
+            let entry = source_files.entry(source_file_index);
             let metadata_index: u32 =
-                metadata_index.try_into().expect("cannot export more than U32_MAX files");
+                entry.index().try_into().expect("cannot export more than U32_MAX files");
+            entry.and_modify(|max_hi| *max_hi = (*max_hi).max(hi)).or_insert(hi);
 
             (SpanKind::Local, metadata_index)
         };
@@ -589,7 +592,7 @@ impl<'tcx> EncodeContext<'tcx> {
         //
         // The order in which we encode source files is important here: the on-disk format for
         // `Span` contains the index of the corresponding `SourceFile`.
-        for (on_disk_index, &source_file_index) in required_source_files.iter().enumerate() {
+        for (on_disk_index, source_file_index) in required_source_files.into_keys().enumerate() {
             let source_file = &all_source_files[source_file_index];
             // Don't serialize imported `SourceFile`s, unless we're in a proc-macro crate.
             assert!(!source_file.is_imported() || self.is_proc_macro);
@@ -769,9 +772,6 @@ impl<'tcx> EncodeContext<'tcx> {
 
         let def_path_hash_map = stat!("def-path-hash-map", || self.encode_def_path_hash_map());
 
-        // Encode source_map. This needs to be done last, because encoding `Span`s tells us which
-        // `SourceFiles` we actually need to encode.
-        let source_map = stat!("source-map", || self.encode_source_map());
         let target_modifiers = stat!("target-modifiers", || self.encode_target_modifiers());
         let denied_partial_mitigations = stat!("denied-partial-mitigations", || self
             .encode_enabled_denied_partial_mitigations());
@@ -817,7 +817,6 @@ impl<'tcx> EncodeContext<'tcx> {
                 stripped_cfg_items,
                 native_libraries,
                 foreign_modules,
-                source_map,
                 target_modifiers,
                 denied_partial_mitigations,
                 traits,
@@ -842,13 +841,43 @@ impl<'tcx> EncodeContext<'tcx> {
         // `crate_hash` query computes directly without consulting `local_crate_hash`.
         let hash = if tcx.sess.opts.unstable_opts.metadata_crate_hash {
             self.opaque.flush();
-            Svh::new(Fingerprint::from_le_bytes(
-                self.metadata_hasher.lock().unwrap().finish_128().to_le_bytes(),
-            ))
+            // Because `source_map` is encoded in `CrateRootUnhashed`, a same-byte-length edit
+            // before an active item (e.g. `/*aa*/` -> `/*é*/` or `/*a\n*/`) leaves all encoded
+            // `RelativeBytePos` span offsets unchanged while shifting `(line, column)` for
+            // `Location::caller()` / `#[track_caller]`. Hash each required `SourceFile`'s
+            // `stable_id` along with the `lines` and `multibyte_chars` prefixes up to its
+            // highest encoded span position.
+            let source_map = tcx.sess.source_map();
+            let all_source_files = source_map.files();
+            let required_source_files = self.required_source_files.as_ref().unwrap();
+            let span_line_col_hash: Fingerprint = tcx.with_stable_hashing_context(|mut hcx| {
+                let mut hasher = StableHasher::new();
+                required_source_files.len().stable_hash(&mut hcx, &mut hasher);
+                for (&source_file_index, &max_hi) in required_source_files {
+                    let sf = &all_source_files[source_file_index];
+                    let lines = sf.lines();
+                    let lines_prefix = &lines[..lines.partition_point(|&pos| pos <= max_hi)];
+                    let mbc_prefix = &sf.multibyte_chars
+                        [..sf.multibyte_chars.partition_point(|mbc| mbc.pos < max_hi)];
+                    sf.stable_id.stable_hash(&mut hcx, &mut hasher);
+                    lines_prefix.stable_hash(&mut hcx, &mut hasher);
+                    mbc_prefix.stable_hash(&mut hcx, &mut hasher);
+                }
+                hasher.finish()
+            });
+            let mut metadata_hasher = self.metadata_hasher.lock().unwrap();
+            metadata_hasher.write(&span_line_col_hash.to_le_bytes());
+            Svh::new(Fingerprint::from_le_bytes(metadata_hasher.finish_128().to_le_bytes()))
         } else {
             tcx.crate_hash(LOCAL_CRATE)
         };
         tcx.untracked().local_crate_hash.set(hash).expect("local_crate_hash set twice");
+
+        // Encode source_map after finalizing the crate hash so that source file checksums,
+        // line tables, and lengths do not affect the SVH when only comments or `#[cfg]`-stripped
+        // code change. This also runs after all `Span`s are encoded, because encoding `Span`s
+        // tells us which `SourceFiles` we actually need to encode.
+        let source_map = stat!("source-map", || self.encode_source_map());
 
         let unhashed = stat!("final", || {
             // Indexed by dependency `CrateNum`, matching the numbering `encode_crate_deps` uses.
@@ -864,6 +893,7 @@ impl<'tcx> EncodeContext<'tcx> {
             self.lazy(CrateRootUnhashed {
                 extra_filename: tcx.sess.opts.cg.extra_filename.clone(),
                 dep_extra_filenames,
+                source_map,
             })
         });
 
@@ -2761,6 +2791,17 @@ fn with_encode_metadata_header(
         // fingerprint via the stable hasher and then mixed into the byte digest.
         let hir_body_hash = compute_hir_hash(tcx);
         let upstream_crates = upstream_crates(tcx);
+        // Hash the final, remapped names of all local source files (without their contents or
+        // checksums), since `source_map` itself is encoded in `CrateRootUnhashed`.
+        let mut source_file_names: Vec<_> = tcx
+            .sess
+            .source_map()
+            .files()
+            .iter()
+            .filter(|source_file| source_file.cnum == LOCAL_CRATE)
+            .map(|source_file| source_file.stable_id)
+            .collect();
+        source_file_names.sort_unstable();
         let supplement: Fingerprint = tcx.with_stable_hashing_context(|mut hcx| {
             let mut hasher = StableHasher::new();
             // Add dep_tracking_hash to ensure the SVH changes when any tracked flag changes.
@@ -2769,6 +2810,7 @@ fn with_encode_metadata_header(
             hir_body_hash.stable_hash(&mut hcx, &mut hasher);
             // Ensure that all dependencies are included in the hash.
             upstream_crates.stable_hash(&mut hcx, &mut hasher);
+            source_file_names.stable_hash(&mut hcx, &mut hasher);
 
             hasher.finish()
         });
@@ -2797,7 +2839,7 @@ fn with_encode_metadata_header(
 
     let source_map_files = tcx.sess.source_map().files();
     let source_file_cache = (Arc::clone(&source_map_files[0]), 0);
-    let required_source_files = Some(FxIndexSet::default());
+    let required_source_files = Some(FxIndexMap::default());
     drop(source_map_files);
 
     let mut ecx = EncodeContext {
