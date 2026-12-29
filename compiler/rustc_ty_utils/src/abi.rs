@@ -574,7 +574,7 @@ fn fn_abi_new_uncached<'tcx>(
         inst.args.into_iter().filter_map(|arg| arg.as_type()).filter_map(|ty| match ty.kind() {
             ty::Erased(p, _) => {
                 assert!(p.is_some());
-                Some(Ty::new_ptr(tcx, tcx.types.unit, ty::Mutability::Not))
+                Some(Ty::new_imm_ptr(tcx, tcx.types.unit))
             }
             _ => None,
         })

@@ -1055,8 +1055,22 @@ fn visit_instance_use<'tcx>(
                 output.push(create_fn_mono_item(tcx, instance, source));
             }
         }
-        ty::InstanceKind::Item(..)
-        | ty::InstanceKind::Shim(ty::ShimKind::DropGlue(_, Some(_)))
+        ty::InstanceKind::Item(..) => {
+            // TODO: need to re-add erase_escaping to all places that call create_fn_mono_item.
+            // (also need to figure out more principled approach than that)
+            let poly_instance = tcx.polymorphize_instance(instance.erase_escaping(tcx));
+            for (i, arg) in poly_instance.args.into_iter().enumerate() {
+                if arg.as_type().is_some_and(|t| t.is_erased()) {
+                    let supplied_ty = instance.args[i].expect_ty();
+                    if !supplied_ty.is_erased() {
+                        create_mono_items_for_xtable_methods(tcx, supplied_ty, source, output);
+                    }
+                }
+            }
+
+            output.push(create_fn_mono_item(tcx, poly_instance, source));
+        }
+        ty::InstanceKind::Shim(ty::ShimKind::DropGlue(_, Some(_)))
         | ty::InstanceKind::Shim(ty::ShimKind::FutureDropPoll(..))
         | ty::InstanceKind::Shim(ty::ShimKind::AsyncDropGlue(_, _))
         | ty::InstanceKind::Shim(ty::ShimKind::AsyncDropGlueCtor(_, _))
@@ -1239,7 +1253,6 @@ fn create_fn_mono_item<'tcx>(
         crate::util::dump_closure_profile(tcx, instance);
     }
 
-    let instance = tcx.polymorphize_instance(instance.erase_escaping(tcx));
     respan(source, MonoItem::Fn(instance))
 }
 
@@ -1290,6 +1303,21 @@ fn create_mono_items_for_vtable_methods<'tcx>(
     // if we don't need drop we're not adding an actual pointer to the vtable.
     if impl_ty.needs_drop(tcx, ty::TypingEnv::fully_monomorphized()) {
         visit_drop_use(tcx, impl_ty, DirectCall::No, source, output);
+    }
+}
+
+fn create_mono_items_for_xtable_methods<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    concrete_ty: Ty<'tcx>,
+    source: Span,
+    output: &mut MonoItems<'tcx>,
+) {
+    // Also add the destructor, if it's necessary.
+    //
+    // This matches the check in vtable_allocation_provider in middle/ty/vtable.rs,
+    // if we don't need drop we're not adding an actual pointer to the vtable.
+    if concrete_ty.needs_drop(tcx, ty::TypingEnv::fully_monomorphized()) {
+        visit_drop_use(tcx, concrete_ty, DirectCall::No, source, output);
     }
 }
 

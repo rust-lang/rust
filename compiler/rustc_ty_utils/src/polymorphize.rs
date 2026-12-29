@@ -53,8 +53,6 @@ fn polymorphize_instance<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>) -> I
                         .unwrap()
                         .layout;
                     if is_ty_param_polymorphizable(tcx, &clauses, param_ty)
-                        // FIXME: pass drop glue in sidecar to relax this
-                        && !ty.needs_drop(tcx, ty::TypingEnv::fully_monomorphized())
                         // FIXME: track metadata layout in ParamLayout to relax this
                         && layout.is_sized()
                         // FIXME: figure out how to handle uninhabited types -- should they be erased?

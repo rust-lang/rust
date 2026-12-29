@@ -675,6 +675,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
         let ty = location.ty(self.mir, bx.tcx()).ty;
         let ty = self.monomorphize(ty);
         let drop_fn = Instance::resolve_drop_glue(bx.tcx(), ty);
+        debug!(?drop_fn);
 
         if let ty::InstanceKind::Shim(ty::ShimKind::DropGlue(_, None)) = drop_fn.def {
             // we don't actually need to drop anything.
@@ -707,7 +708,10 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                 //                \-------/
                 //
                 let virtual_drop = Instance {
-                    def: ty::InstanceKind::Virtual(drop_fn.def_id(), 0), // idx 0: the drop function
+                    def: ty::InstanceKind::Virtual(
+                        drop_fn.def_id(),
+                        ty::COMMON_VTABLE_ENTRIES_DROPINPLACE,
+                    ),
                     args: drop_fn.args,
                 };
                 debug!("ty = {:?}", ty);
@@ -721,6 +725,28 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                     true,
                     meth::VirtualIndex::from_index(ty::COMMON_VTABLE_ENTRIES_DROPINPLACE)
                         .get_optional_fn(bx, vtable, ty, fn_abi),
+                    fn_abi,
+                    virtual_drop,
+                )
+            }
+            ty::Erased(param_ty, ..) => {
+                let param_ty = param_ty.expect("TODO");
+                let virtual_drop = Instance {
+                    def: ty::InstanceKind::Virtual(
+                        drop_fn.def_id(),
+                        ty::COMMON_VTABLE_ENTRIES_DROPINPLACE,
+                    ),
+                    args: drop_fn.args,
+                };
+                debug!("ty = {:?}", ty);
+                debug!("drop_fn = {:?}", drop_fn);
+                debug!("args = {:?}", args);
+                let fn_abi = bx.fn_abi_of_instance(virtual_drop, ty::List::empty());
+                let xtable = self.xtable_args[&param_ty.index].immediate();
+                (
+                    true,
+                    meth::VirtualIndex::from_index(ty::COMMON_VTABLE_ENTRIES_DROPINPLACE)
+                        .get_optional_fn(bx, xtable, ty, fn_abi),
                     fn_abi,
                     virtual_drop,
                 )

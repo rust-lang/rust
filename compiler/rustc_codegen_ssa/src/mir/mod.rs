@@ -733,6 +733,7 @@ fn arg_local_refs<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
         );
         llarg_idx += 1;
     }
+    debug!("loaded xtable args from caller: {:?}", fx.xtable_args);
 
     if fx.instance.def.requires_caller_location(bx.tcx()) {
         let mir_args = if let Some(num_untupled) = num_untupled {

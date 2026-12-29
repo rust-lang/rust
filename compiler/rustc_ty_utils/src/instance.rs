@@ -53,6 +53,7 @@ fn resolve_instance_raw<'tcx>(
                     | ty::Tuple(..)
                     | ty::Adt(..)
                     | ty::Dynamic(..)
+                    | ty::Erased(..)
                     | ty::Array(..)
                     | ty::Slice(..)
                     | ty::UnsafeBinder(..) => ty::ShimKind::DropGlue(def_id, Some(ty)),
@@ -75,6 +76,7 @@ fn resolve_instance_raw<'tcx>(
                     | ty::Tuple(..)
                     | ty::Adt(..)
                     | ty::Dynamic(..)
+                    | ty::Erased(..)
                     | ty::Array(..)
                     | ty::Slice(..) => {}
                     // Async destructor ctor shims can only be built from ADTs.

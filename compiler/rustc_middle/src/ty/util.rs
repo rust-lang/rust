@@ -1579,7 +1579,7 @@ pub fn needs_drop_components_with_async<'tcx>(
         ty::Foreign(..) => Ok(SmallVec::new()),
 
         // TODO: this should be changed once Erased types can have drop impls
-        ty::Erased(..) => Ok(SmallVec::new()),
+        ty::Erased(..) => Err(AlwaysRequiresDrop),
 
         // FIXME(zetanumbers): Temporary workaround for async drop of dynamic types
         ty::Dynamic(..) | ty::Error(_) => {
