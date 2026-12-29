@@ -94,14 +94,11 @@
 
 use std::cmp;
 use std::collections::hash_map::Entry;
-use std::fs::{self, File};
-use std::io::Write;
-use std::path::{Path, PathBuf};
 
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_attr_ir::{InlineAttr, Linkage};
 use rustc_data_structures::either::Either;
-use rustc_data_structures::fx::{FxBuildHasher, FxHashMap, FxIndexMap, FxIndexSet};
+use rustc_data_structures::fx::FxIndexSet;
 use rustc_data_structures::sync::{par_join, par_map};
 use rustc_data_structures::unord::{UnordMap, UnordSet};
 use rustc_hir::def::DefKind;
@@ -117,13 +114,12 @@ use rustc_middle::ty::print::{characteristic_def_id_of_type, with_no_trimmed_pat
 use rustc_middle::ty::{self, InstanceKind, ShimKind, TyCtxt};
 use rustc_middle::util::Providers;
 use rustc_session::CodegenUnits;
-use rustc_session::config::{DumpMonoStatsFormat, SwitchWithOptPath};
 use rustc_span::{Symbol, bug};
 use rustc_target::spec::SymbolVisibility;
 use tracing::debug;
 
 use crate::collector::{self, MonoItemCollectionStrategy, UsageMap};
-use crate::diagnostics::{CouldntDumpMonoStats, SymbolAlreadyDefined};
+use crate::diagnostics::SymbolAlreadyDefined;
 use crate::graph_checks::target_specific_checks;
 
 struct PartitioningCx<'a, 'tcx> {
@@ -1200,14 +1196,6 @@ fn collect_and_partition_mono_items(tcx: TyCtxt<'_>, (): ()) -> MonoItemPartitio
         })
         .collect();
 
-    // Output monomorphization stats per def_id
-    if let SwitchWithOptPath::Enabled(ref path) = tcx.sess.opts.unstable_opts.dump_mono_stats
-        && let Err(err) =
-            dump_mono_items_stats(tcx, codegen_units, path, tcx.crate_name(LOCAL_CRATE))
-    {
-        tcx.dcx().emit_fatal(CouldntDumpMonoStats { error: err.to_string() });
-    }
-
     if tcx.sess.opts.unstable_opts.print_mono_items {
         let mut item_to_cgus: UnordMap<_, Vec<_>> = Default::default();
 
@@ -1257,127 +1245,6 @@ fn collect_and_partition_mono_items(tcx: TyCtxt<'_>, (): ()) -> MonoItemPartitio
     }
 
     MonoItemPartitions { all_mono_items: tcx.arena.alloc(mono_items), codegen_units }
-}
-
-/// Outputs stats about instantiation counts and estimated size, per `MonoItem`'s
-/// def, to a file in the given output directory.
-fn dump_mono_items_stats<'tcx>(
-    tcx: TyCtxt<'tcx>,
-    codegen_units: &[CodegenUnit<'tcx>],
-    output_directory: &Option<PathBuf>,
-    crate_name: Symbol,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let output_directory = if let Some(directory) = output_directory {
-        fs::create_dir_all(directory)?;
-        directory
-    } else {
-        Path::new(".")
-    };
-
-    let format = tcx.sess.opts.unstable_opts.dump_mono_stats_format;
-    let ext = format.extension();
-    let filename = format!("{crate_name}.mono_items.{ext}");
-    let output_path = output_directory.join(&filename);
-    let mut file = File::create_buffered(&output_path)?;
-
-    // Gather instantiated mono items and their CGU grouped by def_id
-    let mut items_per_def_id: FxIndexMap<_, FxIndexMap<Symbol, Vec<_>>> = Default::default();
-    for cgu in codegen_units {
-        cgu.items().iter().for_each(|(mono_item, mono_data)| {
-            let cgus = items_per_def_id.entry(mono_item.def_id()).or_default();
-            let items = cgus.entry(cgu.name()).or_default();
-            items.push((mono_item, mono_data));
-        });
-    }
-
-    #[derive(serde::Serialize)]
-    struct MonoItem {
-        name: String,
-        cgus: FxHashMap<String, Vec<MonoItemMeta>>,
-        instantiation_count: usize,
-        size_estimate_max: usize,
-        total_estimate: usize,
-    }
-
-    #[derive(serde::Serialize)]
-    struct MonoItemMeta {
-        inlined: bool,
-        size_estimate: usize,
-        linkage: &'static str,
-    }
-
-    // Output stats sorted by total instantiated size, from heaviest to lightest
-    let mut stats: Vec<MonoItem> = items_per_def_id
-        .into_iter()
-        .map(|(def_id, cgus)| {
-            let name = with_no_trimmed_paths!(tcx.def_path_str(def_id));
-            let mut per_cgu_data: FxHashMap<String, Vec<MonoItemMeta>> =
-                FxHashMap::with_capacity_and_hasher(cgus.len(), FxBuildHasher::default());
-            let mut size_estimate_max = 0;
-            let mut total_estimate = 0;
-            let mut instantiation_count = 0;
-            for (cgu, items) in cgus {
-                instantiation_count += items.len();
-                for (item, data) in items {
-                    per_cgu_data.entry(cgu.to_string()).or_default().push(MonoItemMeta {
-                        inlined: data.inlined,
-                        size_estimate: data.size_estimate,
-                        linkage: match data.linkage {
-                            Linkage::AvailableExternally => "available-externally",
-                            Linkage::ExternalWeak => "external-weak",
-                            Linkage::External => "external",
-                            Linkage::Internal => "internal",
-                            Linkage::LinkOnceAny => "link-once-any",
-                            Linkage::LinkOnceODR => "link-once-odr",
-                            Linkage::WeakAny => "weak-any",
-                            Linkage::WeakODR => "weak-odr",
-                        },
-                    });
-                    let estimate = item.size_estimate(tcx);
-                    size_estimate_max = size_estimate_max.max(estimate);
-                    total_estimate += estimate;
-                }
-            }
-
-            MonoItem {
-                name,
-                cgus: per_cgu_data,
-                instantiation_count,
-                size_estimate_max,
-                total_estimate,
-            }
-        })
-        .collect();
-    stats.sort_unstable_by_key(|item| (cmp::Reverse(item.total_estimate), item.name.clone()));
-
-    if !stats.is_empty() {
-        match format {
-            DumpMonoStatsFormat::Json => serde_json::to_writer(file, &stats)?,
-            DumpMonoStatsFormat::Markdown => {
-                writeln!(
-                    file,
-                    "| Item | Instantiation count | Max. Estimated Cost Per Instantiation | Total Estimated Cost |"
-                )?;
-                writeln!(file, "| --- | ---: | ---: | ---: |")?;
-
-                for MonoItem {
-                    name,
-                    cgus: _,
-                    instantiation_count,
-                    size_estimate_max,
-                    total_estimate,
-                } in stats
-                {
-                    writeln!(
-                        file,
-                        "| `{name}` | {instantiation_count} | {size_estimate_max} | {total_estimate} |"
-                    )?;
-                }
-            }
-        }
-    }
-
-    Ok(())
 }
 
 pub(crate) fn provide(providers: &mut Providers) {

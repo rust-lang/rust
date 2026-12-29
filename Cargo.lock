@@ -3867,6 +3867,7 @@ dependencies = [
  "rustc_symbol_mangling",
  "rustc_target",
  "rustc_trait_selection",
+ "serde",
  "serde_json",
  "smallvec",
  "tempfile",
@@ -4575,8 +4576,6 @@ dependencies = [
  "rustc_structures",
  "rustc_symbol_mangling",
  "rustc_target",
- "serde",
- "serde_json",
  "tracing",
 ]
 

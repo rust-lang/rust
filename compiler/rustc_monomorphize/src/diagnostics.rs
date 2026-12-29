@@ -45,12 +45,6 @@ pub(crate) struct SymbolAlreadyDefined {
 }
 
 #[derive(Diagnostic)]
-#[diag("unexpected error occurred while dumping monomorphization stats: {$error}")]
-pub(crate) struct CouldntDumpMonoStats {
-    pub error: String,
-}
-
-#[derive(Diagnostic)]
 #[diag("could not write offload monomorphization manifest to `{$path}`: {$err}")]
 pub(crate) struct OffloadManifestWriteError {
     pub path: String,
