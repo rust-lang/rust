@@ -45,11 +45,14 @@ LL |     callable().i;
 error[E0599]: no method named `bar` found for type parameter `T` in the current scope
   --> $DIR/call-on-missing.rs:32:7
    |
-LL | fn type_param<T: Fn() -> Foo>(t: T) {
-   |               - method `bar` not found for this type parameter
 LL |     t.bar();
    |       ^^^ method not found in `T`
    |
+note: method `bar` not found for this type parameter
+  --> $DIR/call-on-missing.rs:31:15
+   |
+LL | fn type_param<T: Fn() -> Foo>(t: T) {
+   |               ^
 help: use parentheses to call this type parameter
    |
 LL |     t().bar();

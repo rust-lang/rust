@@ -7,9 +7,6 @@ LL | struct ALayer<C>(C);
 LL | struct AService;
    | --------------- doesn't satisfy `<AService as Service<Req>>::Response = Res`
 ...
-LL | struct Client<C>(C);
-   | ---------------- method `check` not found for this struct
-...
 LL |     Client(()).check();
    |                ^^^^^ method cannot be called on `Client<()>` due to unsatisfied trait bounds
    |
@@ -21,6 +18,11 @@ LL | impl<T> ParticularService for T
 LL | where
 LL |     T: Service<Req, Response = Res>,
    |                     ^^^^^^^^^^^^^^ unsatisfied trait bound introduced here
+note: method `check` not found for this struct
+  --> $DIR/track-obligations.rs:65:1
+   |
+LL | struct Client<C>(C);
+   | ^^^^^^^^^^^^^^^^
 
 error[E0271]: type mismatch resolving `<AService as Service<Req>>::Response == Res`
   --> $DIR/track-obligations.rs:87:11

@@ -21,9 +21,6 @@ error[E0599]: the method `use_eq` exists for struct `Object<NoDerives>`, but its
    |
 LL | pub struct NoDerives;
    | -------------------- doesn't satisfy `NoDerives: Eq`
-LL |
-LL | struct Object<T>(T);
-   | ---------------- method `use_eq` not found for this struct
 ...
 LL |     foo.use_eq();
    |         ^^^^^^ method cannot be called on `Object<NoDerives>` due to unsatisfied trait bounds
@@ -35,6 +32,11 @@ LL | impl<T: Eq> Object<T> {
    |         ^^  ---------
    |         |
    |         unsatisfied trait bound introduced here
+note: method `use_eq` not found for this struct
+  --> $DIR/issue-91550.rs:14:1
+   |
+LL | struct Object<T>(T);
+   | ^^^^^^^^^^^^^^^^
 help: consider annotating `NoDerives` with `#[derive(Eq, PartialEq)]`
    |
 LL + #[derive(Eq, PartialEq)]
@@ -46,9 +48,6 @@ error[E0599]: the method `use_ord` exists for struct `Object<NoDerives>`, but it
    |
 LL | pub struct NoDerives;
    | -------------------- doesn't satisfy `NoDerives: Ord`
-LL |
-LL | struct Object<T>(T);
-   | ---------------- method `use_ord` not found for this struct
 ...
 LL |     foo.use_ord();
    |         ^^^^^^^ method cannot be called on `Object<NoDerives>` due to unsatisfied trait bounds
@@ -60,6 +59,11 @@ LL | impl<T: Ord> Object<T> {
    |         ^^^  ---------
    |         |
    |         unsatisfied trait bound introduced here
+note: method `use_ord` not found for this struct
+  --> $DIR/issue-91550.rs:14:1
+   |
+LL | struct Object<T>(T);
+   | ^^^^^^^^^^^^^^^^
 help: consider annotating `NoDerives` with `#[derive(Eq, Ord, PartialEq, PartialOrd)]`
    |
 LL + #[derive(Eq, Ord, PartialEq, PartialOrd)]
@@ -71,9 +75,6 @@ error[E0599]: the method `use_ord_and_partial_ord` exists for struct `Object<NoD
    |
 LL | pub struct NoDerives;
    | -------------------- doesn't satisfy `NoDerives: Ord` or `NoDerives: PartialOrd`
-LL |
-LL | struct Object<T>(T);
-   | ---------------- method `use_ord_and_partial_ord` not found for this struct
 ...
 LL |     foo.use_ord_and_partial_ord();
    |         ^^^^^^^^^^^^^^^^^^^^^^^ method cannot be called on `Object<NoDerives>` due to unsatisfied trait bounds
@@ -88,6 +89,11 @@ LL | impl<T: Ord + PartialOrd> Object<T> {
    |         |     |
    |         |     unsatisfied trait bound introduced here
    |         unsatisfied trait bound introduced here
+note: method `use_ord_and_partial_ord` not found for this struct
+  --> $DIR/issue-91550.rs:14:1
+   |
+LL | struct Object<T>(T);
+   | ^^^^^^^^^^^^^^^^
 help: consider annotating `NoDerives` with `#[derive(Eq, Ord, PartialEq, PartialOrd)]`
    |
 LL + #[derive(Eq, Ord, PartialEq, PartialOrd)]

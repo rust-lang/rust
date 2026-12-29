@@ -1,9 +1,6 @@
 error[E0599]: no method named `new` found for struct `A` in the current scope
   --> $DIR/disambiguate-associated-function-first-arg.rs:5:8
    |
-LL | struct A {}
-   | -------- method `new` not found for this struct
-...
 LL |     _a.new(1);
    |        ^^^ this is an associated function, not a method
    |
@@ -26,6 +23,11 @@ note: candidate #3 is defined in the trait `O`
 LL | trait O {
 LL |     fn new(_a: Self, _b: i32);
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: method `new` not found for this struct
+  --> $DIR/disambiguate-associated-function-first-arg.rs:1:1
+   |
+LL | struct A {}
+   | ^^^^^^^^
 help: disambiguate the associated function for candidate #1
    |
 LL -     _a.new(1);

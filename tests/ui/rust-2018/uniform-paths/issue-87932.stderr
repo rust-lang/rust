@@ -1,13 +1,15 @@
 error[E0599]: no associated function or constant named `deserialize` found for struct `A` in the current scope
   --> $DIR/issue-87932.rs:13:8
    |
-LL | pub struct A {}
-   | ------------ associated function or constant `deserialize` not found for this struct
-...
 LL |     A::deserialize();
    |        ^^^^^^^^^^^ associated function or constant not found in `A`
    |
    = help: items from traits can only be used if the trait is in scope
+note: associated function or constant `deserialize` not found for this struct
+  --> $DIR/issue-87932.rs:4:1
+   |
+LL | pub struct A {}
+   | ^^^^^^^^^^^^
 help: trait `Deserialize` which provides `deserialize` is implemented but not in scope; perhaps you want to import it
    |
 LL + use issue_87932_a::Deserialize;

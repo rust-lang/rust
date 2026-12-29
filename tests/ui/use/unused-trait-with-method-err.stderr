@@ -1,9 +1,6 @@
 error[E0599]: no method named `uwu` found for struct `Foo` in the current scope
   --> $DIR/unused-trait-with-method-err.rs:15:9
    |
-LL | struct Foo;
-   | ---------- method `uwu` not found for this struct
-...
 LL |     Foo.uwu();
    |         ^^^ method not found in `Foo`
    |
@@ -15,6 +12,11 @@ LL |     pub trait Bar {
    |               ^^^
 LL |         fn uwu(&self) {}
    |
+note: method `uwu` not found for this struct
+  --> $DIR/unused-trait-with-method-err.rs:12:1
+   |
+LL | struct Foo;
+   | ^^^^^^^^^^
 
 error: aborting due to 1 previous error
 

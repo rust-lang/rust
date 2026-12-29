@@ -13,15 +13,17 @@ LL |     let _b = (rc as std::rc::Rc<_>).read();
 error[E0599]: no method named `read` found for struct `SmartPtr<T>` in the current scope
   --> $DIR/call_method_unknown_referent.rs:48:35
    |
-LL | struct SmartPtr<T>(T);
-   | ------------------ method `read` not found for this struct
-...
 LL |     let _c = (ptr as SmartPtr<_>).read();
    |                                   ^^^^ method not found in `SmartPtr<_>`
    |
    = help: items from traits can only be used if the trait is implemented and in scope
    = note: the following trait defines an item `read`, perhaps you need to implement it:
            candidate #1: `std::io::Read`
+note: method `read` not found for this struct
+  --> $DIR/call_method_unknown_referent.rs:7:1
+   |
+LL | struct SmartPtr<T>(T);
+   | ^^^^^^^^^^^^^^^^^^
 
 error: aborting due to 3 previous errors
 

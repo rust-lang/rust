@@ -11,11 +11,14 @@ note: required by an implicit `Sized` bound in `Vec`
 error: the associated type `Assoc` exists for `Foo<Tait>`, but its trait bounds were not satisfied
   --> $DIR/next-solver-unsatisfied-bounds-inherent-tait.rs:18:23
    |
-LL | struct Foo<T>(T);
-   | ------------- associated type `Assoc` not found for this struct
-...
 LL |     let _: Foo<Tait>::Assoc = 42;
    |                       ^^^^^ associated type cannot be referenced on `Foo<Tait>` due to unsatisfied trait bounds
+   |
+note: associated type `Assoc` not found for this struct
+  --> $DIR/next-solver-unsatisfied-bounds-inherent-tait.rs:7:8
+   |
+LL | struct Foo<T>(T);
+   |        ^^^
 
 error: aborting due to 2 previous errors
 

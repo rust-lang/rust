@@ -15,9 +15,6 @@ note: if you're trying to build a new `TcpStream` consider using one of the foll
 error[E0599]: the associated function or constant `new` exists for struct `Foo<u8>`, but its trait bounds were not satisfied
   --> $DIR/suggest-builder-fn.rs:57:27
    |
-LL | struct Foo<T> {
-   | ------------- associated function or constant `new` not found for this struct
-...
 LL |     let _foo = Foo::<u8>::new();
    |                           ^^^ associated function or constant cannot be called on `Foo<u8>` due to unsatisfied trait bounds
    |
@@ -28,13 +25,15 @@ LL | impl<T: SomeTrait + Default> Foo<T> {
    |         ^^^^^^^^^            ------
    |         |
    |         unsatisfied trait bound introduced here
+note: associated function or constant `new` not found for this struct
+  --> $DIR/suggest-builder-fn.rs:8:1
+   |
+LL | struct Foo<T> {
+   | ^^^^^^^^^^^^^
 
 error[E0599]: no associated function or constant named `new` found for struct `Bar` in the current scope
   --> $DIR/suggest-builder-fn.rs:62:21
    |
-LL | struct Bar;
-   | ---------- associated function or constant `new` not found for this struct
-...
 LL |     let _bar = Bar::new();
    |                     ^^^ associated function or constant not found in `Bar`
    |
@@ -50,6 +49,11 @@ LL |     impl Bar {
 LL |         // Public method. Should be suggested
 LL |         pub fn build_public() -> Self {
    |                ^^^^^^^^^^^^ SomeMod::<impl Bar>::build_public
+note: associated function or constant `new` not found for this struct
+  --> $DIR/suggest-builder-fn.rs:19:1
+   |
+LL | struct Bar;
+   | ^^^^^^^^^^
 
 error: aborting due to 3 previous errors
 

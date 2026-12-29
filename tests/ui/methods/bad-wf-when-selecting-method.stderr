@@ -19,14 +19,16 @@ LL | fn test<T: Wf>(t: T) {
 error[E0599]: the method `needs_sized` exists for struct `Wrapper<T, _>`, but its trait bounds were not satisfied
   --> $DIR/bad-wf-when-selecting-method.rs:12:16
    |
-LL | struct Wrapper<T: Wf<Assoc = U>, U>(T);
-   | ----------------------------------- method `needs_sized` not found for this struct
-...
 LL |     Wrapper(t).needs_sized();
    |                ^^^^^^^^^^^ method cannot be called on `Wrapper<T, _>` due to unsatisfied trait bounds
    |
    = note: the following trait bounds were not satisfied:
            `T: Wf`
+note: method `needs_sized` not found for this struct
+  --> $DIR/bad-wf-when-selecting-method.rs:5:1
+   |
+LL | struct Wrapper<T: Wf<Assoc = U>, U>(T);
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 help: consider restricting the type parameter to satisfy the trait bound
    |
 LL | fn test<T>(t: T) where T: Wf {

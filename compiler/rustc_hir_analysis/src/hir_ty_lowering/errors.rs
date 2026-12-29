@@ -924,8 +924,8 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
         let adt_did = self_ty.ty_adt_def().map(|def| def.did());
         let add_def_label = |err: &mut Diag<'_>| {
             if let Some(did) = adt_did {
-                err.span_label(
-                    tcx.def_span(did),
+                err.span_note(
+                    tcx.item_name_span(did),
                     format!(
                         "associated {assoc_tag_str} `{name}` not found for this {}",
                         tcx.def_descr(did)

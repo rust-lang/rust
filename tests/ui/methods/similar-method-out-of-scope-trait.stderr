@@ -1,11 +1,14 @@
 error[E0599]: no method named `writ` found for type parameter `T` in the current scope
   --> $DIR/similar-method-out-of-scope-trait.rs:25:12
    |
-LL | fn generic<T: writer::Write>(writer: T) {
-   |            - method `writ` not found for this type parameter
 LL |     writer.writ();
    |            ^^^^
    |
+note: method `writ` not found for this type parameter
+  --> $DIR/similar-method-out-of-scope-trait.rs:24:12
+   |
+LL | fn generic<T: writer::Write>(writer: T) {
+   |            ^
 help: there is a method `write` with a similar name
    |
 LL |     writer.write();
@@ -25,9 +28,6 @@ LL |     writer.write();
 error[E0599]: no method named `write_all` found for struct `Writer` in the current scope
   --> $DIR/similar-method-out-of-scope-trait.rs:36:12
    |
-LL |     pub struct Writer;
-   |     ----------------- method `write_all` not found for this struct
-...
 LL |     writer.write_all();
    |            ^^^^^^^^^ method not found in `Writer`
    |
@@ -42,6 +42,11 @@ LL |         fn write_all(&self) {}
 LL |     impl Write for Writer {}
    |     ^^^^^^^^^^^^^^^^^^^^^ the trait is implemented here
    = help: items from traits can only be used if the trait is in scope
+note: method `write_all` not found for this struct
+  --> $DIR/similar-method-out-of-scope-trait.rs:4:5
+   |
+LL |     pub struct Writer;
+   |     ^^^^^^^^^^^^^^^^^
 help: trait `Write` which provides `write_all` is implemented but not in scope; perhaps you want to import it
    |
 LL + use crate::writer::Write;
@@ -50,12 +55,14 @@ LL + use crate::writer::Write;
 error[E0599]: no method named `reed` found for struct `Writer` in the current scope
   --> $DIR/similar-method-out-of-scope-trait.rs:38:12
    |
-LL |     pub struct Writer;
-   |     ----------------- method `reed` not found for this struct
-...
 LL |     writer.reed();
    |            ^^^^
    |
+note: method `reed` not found for this struct
+  --> $DIR/similar-method-out-of-scope-trait.rs:4:5
+   |
+LL |     pub struct Writer;
+   |     ^^^^^^^^^^^^^^^^^
 help: there is a method `read` with a similar name
    |
 LL -     writer.reed();
@@ -65,12 +72,14 @@ LL +     writer.read();
 error[E0599]: no method named `flus` found for struct `Writer` in the current scope
   --> $DIR/similar-method-out-of-scope-trait.rs:40:12
    |
-LL |     pub struct Writer;
-   |     ----------------- method `flus` not found for this struct
-...
 LL |     writer.flus();
    |            ^^^^
    |
+note: method `flus` not found for this struct
+  --> $DIR/similar-method-out-of-scope-trait.rs:4:5
+   |
+LL |     pub struct Writer;
+   |     ^^^^^^^^^^^^^^^^^
 help: there is a method `flush` with a similar name
    |
 LL |     writer.flush();
@@ -79,9 +88,6 @@ LL |     writer.flush();
 error[E0599]: no method named `method` found for struct `ByValue` in the current scope
   --> $DIR/similar-method-out-of-scope-trait.rs:82:21
    |
-LL |     pub struct ByValue;
-   |     ------------------ method `method` not found for this struct
-...
 LL |     hidden::ByValue.method();
    |                     ^^^^^^
    |
@@ -95,6 +101,11 @@ LL |         fn method(&self) {}
 LL |     impl Hidden for ByValue {}
    |     ^^^^^^^^^^^^^^^^^^^^^^^ the trait is implemented here
    = help: items from traits can only be used if the trait is in scope
+note: method `method` not found for this struct
+  --> $DIR/similar-method-out-of-scope-trait.rs:46:5
+   |
+LL |     pub struct ByValue;
+   |     ^^^^^^^^^^^^^^^^^^
 help: trait `Hidden` which provides `method` is implemented but not in scope; perhaps you want to import it
    |
 LL + use crate::hidden::Hidden;
@@ -107,9 +118,6 @@ LL |     hidden::ByValue.method2();
 error[E0599]: no method named `method` found for struct `Ambiguous` in the current scope
   --> $DIR/similar-method-out-of-scope-trait.rs:84:23
    |
-LL |     pub struct Ambiguous;
-   |     -------------------- method `method` not found for this struct
-...
 LL |     hidden::Ambiguous.method();
    |                       ^^^^^^
    |
@@ -123,6 +131,11 @@ LL |         fn method(&self) {}
 LL |     impl HiddenRef for Ambiguous {}
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait is implemented here
    = help: items from traits can only be used if the trait is in scope
+note: method `method` not found for this struct
+  --> $DIR/similar-method-out-of-scope-trait.rs:47:5
+   |
+LL |     pub struct Ambiguous;
+   |     ^^^^^^^^^^^^^^^^^^^^
 help: trait `HiddenRef` which provides `method` is implemented but not in scope; perhaps you want to import it
    |
 LL + use crate::hidden::HiddenRef;
@@ -135,9 +148,6 @@ LL |     hidden::Ambiguous.method2();
 error[E0599]: no method named `method` found for struct `Inherent` in the current scope
   --> $DIR/similar-method-out-of-scope-trait.rs:86:22
    |
-LL |     pub struct Inherent;
-   |     ------------------- method `method` not found for this struct
-...
 LL |     hidden::Inherent.method();
    |                      ^^^^^^
    |
@@ -151,6 +161,11 @@ LL |         fn method(&self) {}
 LL |     impl Hidden for Inherent {}
    |     ^^^^^^^^^^^^^^^^^^^^^^^^ the trait is implemented here
    = help: items from traits can only be used if the trait is in scope
+note: method `method` not found for this struct
+  --> $DIR/similar-method-out-of-scope-trait.rs:48:5
+   |
+LL |     pub struct Inherent;
+   |     ^^^^^^^^^^^^^^^^^^^
 help: trait `Hidden` which provides `method` is implemented but not in scope; perhaps you want to import it
    |
 LL + use crate::hidden::Hidden;

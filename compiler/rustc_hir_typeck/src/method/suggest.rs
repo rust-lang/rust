@@ -1271,7 +1271,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             err.span_label(span, msg);
         }
         if let Some(span) = ty_span {
-            err.span_label(
+            err.span_note(
                 span,
                 format!(
                     "{item_kind} `{item_ident}` not found for this {}",

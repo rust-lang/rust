@@ -19,9 +19,6 @@ LL |     type Pointer<T>: Deref<Target = T> + ?Sized;
 error[E0599]: the variant, associated function, or constant `new` exists for enum `Node<i32, RcFamily>`, but its trait bounds were not satisfied
   --> $DIR/issue-119942-unsatisified-gat-bound-during-assoc-ty-selection.rs:31:35
    |
-LL | enum Node<T, P: PointerFamily> {
-   | ------------------------------ variant, associated function, or constant `new` not found for this enum
-...
 LL |     let mut list = RcNode::<i32>::new();
    |                                   ^^^ variant, associated function, or constant cannot be called on `Node<i32, RcFamily>` due to unsatisfied trait bounds
    |
@@ -33,6 +30,11 @@ LL | impl<T, P: PointerFamily> Node<T, P>
 LL | where
 LL |     P::Pointer<Node<T, P>>: Sized,
    |                             ^^^^^ unsatisfied trait bound introduced here
+note: variant, associated function, or constant `new` not found for this enum
+  --> $DIR/issue-119942-unsatisified-gat-bound-during-assoc-ty-selection.rs:14:1
+   |
+LL | enum Node<T, P: PointerFamily> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error: aborting due to 2 previous errors
 
