@@ -126,21 +126,6 @@ impl RegionTracker {
         self.reachable_placeholders.map(|pls| pls.max_universe).unwrap_or(UniverseIndex::ROOT)
     }
 
-    /// Can all reachable placeholders be named from `from`?
-    /// True vacuously in case no placeholders were reached.
-    fn placeholders_can_be_named_by(&self, from: UniverseIndex) -> bool {
-        self.reachable_placeholders.is_none_or(|pls| from.can_name(pls.max_universe))
-    }
-
-    /// Determine if we can name all the placeholders in `other`.
-    pub(crate) fn can_name_all_placeholders(&self, other: Self) -> bool {
-        // HACK: We first check whether we can name the highest existential universe
-        // of `other`. This only exists to avoid errors in case that scc already
-        // depends on a placeholder it cannot name itself.
-        self.max_nameable_universe().can_name(other.max_nameable_universe())
-            || other.placeholders_can_be_named_by(self.max_nameable_universe.0)
-    }
-
     /// If this SCC reaches a placeholder it can't name, return it.
     fn unnameable_placeholder(&self) -> Option<(UniverseIndex, RegionVid)> {
         self.reachable_placeholders
