@@ -8,6 +8,7 @@
 #![allow(missing_docs)]
 
 #[rustc_const_unstable(feature = "core_intrinsics_fallbacks", issue = "none")]
+#[rustc_const_stable_indirect]
 pub const trait CarryingMulAdd: Copy + 'static {
     type Unsigned: Copy + 'static;
     fn carrying_mul_add(
@@ -116,6 +117,7 @@ const impl CarryingMulAdd for i128 {
 }
 
 #[rustc_const_unstable(feature = "core_intrinsics_fallbacks", issue = "none")]
+#[rustc_const_stable_indirect]
 pub const trait DisjointBitOr: Copy + 'static {
     /// We just need the trait indirection to handle different types
     /// since calling intrinsics with generics doesn't work.
