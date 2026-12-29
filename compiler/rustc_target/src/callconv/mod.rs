@@ -661,6 +661,10 @@ pub struct FnAbi<'a, Ty> {
     /// The layout, type, and the way a value is returned from this function.
     pub ret: ArgAbi<'a, Ty>,
 
+    /// Map from `ParamTy` indices to the index in [`Self::args`] that holds their xtable,
+    /// if they are erased.
+    pub xtable_args_map: Box<[Option<usize>]>,
+
     /// Marks this function as variadic (accepting a variable number of arguments).
     pub c_variadic: bool,
 
@@ -678,10 +682,11 @@ pub struct FnAbi<'a, Ty> {
 // Needs to be a custom impl because of the bounds on the `TyAndLayout` debug impl.
 impl<'a, Ty: fmt::Display> fmt::Debug for FnAbi<'a, Ty> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let FnAbi { args, ret, c_variadic, fixed_count, conv, can_unwind } = self;
+        let FnAbi { args, ret, xtable_args_map, c_variadic, fixed_count, conv, can_unwind } = self;
         f.debug_struct("FnAbi")
             .field("args", args)
             .field("ret", ret)
+            .field("xtable_args_map", xtable_args_map)
             .field("c_variadic", c_variadic)
             .field("fixed_count", fixed_count)
             .field("conv", conv)
@@ -1071,6 +1076,6 @@ mod size_asserts {
     use super::*;
     // tidy-alphabetical-start
     static_assert_size!(ArgAbi<'_, usize>, 56);
-    static_assert_size!(FnAbi<'_, usize>, 80);
+    static_assert_size!(FnAbi<'_, usize>, 96);
     // tidy-alphabetical-end
 }

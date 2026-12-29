@@ -528,7 +528,7 @@ fn fn_abi_sanity_check<'tcx>(
     fn_arg_sanity_check(cx, spec_abi, &fn_abi.ret, true);
 }
 
-#[tracing::instrument(level = "debug", skip(cx, caller_location, instance, is_virtual_call))]
+#[tracing::instrument(level = "debug", skip(cx))]
 fn fn_abi_new_uncached<'tcx>(
     FnAbiDesc {
         layout_cx: ref cx,
@@ -570,6 +570,30 @@ fn fn_abi_new_uncached<'tcx>(
         extra_args
     };
 
+    let xtable_args = instance.into_iter().flat_map(|inst| {
+        inst.args.into_iter().filter_map(|arg| arg.as_type()).filter_map(|ty| match ty.kind() {
+            ty::Erased(p, _) => {
+                assert!(p.is_some());
+                Some(Ty::new_ptr(tcx, tcx.types.unit, ty::Mutability::Not))
+            }
+            _ => None,
+        })
+    });
+    let xtable_args_map = instance
+        .map(|inst| {
+            inst.args
+                .into_iter()
+                .enumerate()
+                .map(|(i, arg)| {
+                    arg.as_type().and_then(|t| t.is_erased().then_some(inputs.len() + i))
+                })
+                .collect::<Box<[_]>>()
+        })
+        .unwrap_or_default();
+    // Polymorphization is not (or should not) be supported yet with variadics,
+    // and the counting will get messed up here if they are combined naively.
+    assert!(xtable_args_map.iter().all(|x| x.is_none()) || extra_args.is_empty());
+
     let arg_of = |ty: Ty<'tcx>, arg_idx: Option<usize>| -> Result<_, &'tcx FnAbiError<'tcx>> {
         let span = tracing::debug_span!("arg_of");
         let _entered = span.enter();
@@ -596,10 +620,12 @@ fn fn_abi_new_uncached<'tcx>(
             .iter()
             .copied()
             .chain(extra_args.iter().copied())
+            .chain(xtable_args)
             .chain(caller_location)
             .enumerate()
             .map(|(i, ty)| arg_of(ty, Some(i)))
             .collect::<Result<_, _>>()?,
+        xtable_args_map,
         c_variadic: sig.c_variadic(),
         fixed_count: inputs.len() as u32,
         conv,
