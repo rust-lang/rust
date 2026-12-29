@@ -1,6 +1,8 @@
 error[E0277]: the trait bound `Self: Tr<U>` is not satisfied
   --> $DIR/type-params-in-different-spaces-2.rs:10:16
    |
+LL | trait A:    Tr<Self> {
+LL |     fn test<U>(u: U) -> Self {
 LL |         Tr::op(u)
    |         ------ ^ the trait `Tr<U>` is not implemented for `Self`
    |         |
@@ -14,6 +16,8 @@ LL |     fn test<U>(u: U) -> Self where Self: Tr<U> {
 error[E0277]: the trait bound `Self: Tr<U>` is not satisfied
   --> $DIR/type-params-in-different-spaces-2.rs:16:16
    |
+LL | trait B<T>: Tr<T> {
+LL |     fn test<U>(u: U) -> Self {
 LL |         Tr::op(u)
    |         ------ ^ the trait `Tr<U>` is not implemented for `Self`
    |         |
