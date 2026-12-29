@@ -60,29 +60,6 @@ use crate::{
     Region, TypeSuperVisitable,
 };
 
-macro_rules! generate_fold_with {
-    ($( #[$meta:meta] )* $( $final:ident )?) => {
-        /// The entry point for folding. To fold a value `t` with a folder `f`
-        /// call: `t.fold_with(f)`.
-        ///
-        /// For most types, this just traverses the value, calling `fold_with`
-        /// on each field/element.
-        ///
-        /// For types of interest (such as `Ty`), the implementation of this method
-        /// calls a folder method specifically for that type (such as
-        /// `F::fold_ty`). This is where control transfers from `TypeFoldable`
-        /// to `TypeFolder`.
-        ///
-        /// Same as [`TypeFoldable::try_fold_with`], but not fallible.
-        $( #[$meta] )*
-        #[inline]
-        $( $final )? fn fold_with<F: TypeFolder<I>>(self, folder: &mut F) -> Self {
-            let Ok(v) = self.try_fold_with(InfallibleTypeFolder::from_mut(folder));
-            v
-        }
-    };
-}
-
 /// This trait is implemented for every type that can be folded,
 /// providing the skeleton of the traversal.
 ///
@@ -107,31 +84,23 @@ pub trait TypeFoldable<I: Interner>: TypeVisitable<I> + Clone {
     /// to [`FallibleTypeFolder`].
     fn try_fold_with<F: FallibleTypeFolder<I>>(self, folder: &mut F) -> Result<Self, F::Error>;
 
-    #[cfg(feature = "nightly")]
-    generate_fold_with! { final }
-
-    #[cfg(not(feature = "nightly"))]
-    generate_fold_with! {
-        ///
-        /// <div class="warning">
-        ///
-        /// **Do not override this method** to ensure coherence with `try_fold_with`!
-        ///
-        /// </div>
+    /// The entry point for folding. To fold a value `t` with a folder `f`
+    /// call: `t.fold_with(f)`.
+    ///
+    /// For most types, this just traverses the value, calling `fold_with`
+    /// on each field/element.
+    ///
+    /// For types of interest (such as `Ty`), the implementation of this method
+    /// calls a folder method specifically for that type (such as
+    /// `F::fold_ty`). This is where control transfers from `TypeFoldable`
+    /// to `TypeFolder`.
+    ///
+    /// Same as [`TypeFoldable::try_fold_with`], but not fallible.
+    #[inline]
+    fn fold_with<F: TypeFolder<I>>(self, folder: &mut F) -> Self {
+        let Ok(v) = self.try_fold_with(InfallibleTypeFolder::from_mut(folder));
+        v
     }
-}
-
-macro_rules! generate_super_fold_with {
-    ($( #[$meta:meta] )* $( $final:ident )?) => {
-        /// A convenient alternative to `try_super_fold_with` for use with
-        /// infallible folders.
-        $( #[$meta] )*
-        #[inline]
-        $( $final )? fn super_fold_with<F: TypeFolder<I>>(self, folder: &mut F) -> Self {
-            let Ok(v) = self.try_super_fold_with(InfallibleTypeFolder::from_mut(folder));
-            v
-        }
-    };
 }
 
 // This trait is implemented for types of interest.
@@ -147,17 +116,13 @@ pub trait TypeSuperFoldable<I: Interner>: TypeFoldable<I> {
         folder: &mut F,
     ) -> Result<Self, F::Error>;
 
-    #[cfg(feature = "nightly")]
-    generate_super_fold_with! { final }
-
-    #[cfg(not(feature = "nightly"))]
-    generate_super_fold_with! {
-        ///
-        /// <div class="warning">
-        ///
-        /// **Do not override this method** to ensure coherence with `try_super_fold_with`!
-        ///
-        /// </div>
+    /// A convenient alternative to `try_super_fold_with` for use with
+    /// infallible folders. Do not override this method, to ensure coherence
+    /// with `try_super_fold_with`.
+    #[inline]
+    fn super_fold_with<F: TypeFolder<I>>(self, folder: &mut F) -> Self {
+        let Ok(v) = self.try_super_fold_with(InfallibleTypeFolder::from_mut(folder));
+        v
     }
 }
 
