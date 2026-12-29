@@ -11,6 +11,8 @@ LL |     const impl Neg for Foo {
    |                ^^^ trait is not stable as const yet
    |
    = note: see issue #143802 <https://github.com/rust-lang/rust/issues/143802> for more information
+note: marked as unstable here
+  --> $SRC_DIR/core/src/ops/arith.rs:LL:COL
 
 error: const `impl` for trait `Neg` which is not `const`
   --> $DIR/const-method-stable.rs:100:16

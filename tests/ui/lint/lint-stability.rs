@@ -64,11 +64,11 @@ mod cross_crate {
         <Foo as Trait>::trait_unstable(&foo); //~ ERROR use of unstable library feature
 
         unstable_text();
-        //~^ ERROR use of unstable library feature `unstable_test_feature`: text
+        //~^ ERROR use of unstable library feature `unstable_test_feature`
         Trait::trait_unstable_text(&foo);
-        //~^ ERROR use of unstable library feature `unstable_test_feature`: text
+        //~^ ERROR use of unstable library feature `unstable_test_feature`
         <Foo as Trait>::trait_unstable_text(&foo);
-        //~^ ERROR use of unstable library feature `unstable_test_feature`: text
+        //~^ ERROR use of unstable library feature `unstable_test_feature`
 
         stable();
         foo.method_stable();
@@ -155,9 +155,9 @@ mod cross_crate {
         Trait::trait_unstable(&foo); //~ ERROR use of unstable library feature
         <Foo as Trait>::trait_unstable(&foo); //~ ERROR use of unstable library feature
         Trait::trait_unstable_text(&foo);
-        //~^ ERROR use of unstable library feature `unstable_test_feature`: text
+        //~^ ERROR use of unstable library feature `unstable_test_feature`
         <Foo as Trait>::trait_unstable_text(&foo);
-        //~^ ERROR use of unstable library feature `unstable_test_feature`: text
+        //~^ ERROR use of unstable library feature `unstable_test_feature`
         foo.trait_stable();
         Trait::trait_stable(&foo);
         <Foo>::trait_stable(&foo);

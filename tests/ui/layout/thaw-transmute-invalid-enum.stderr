@@ -28,6 +28,8 @@ LL |     use std::mem::{Assume, TransmuteFrom};
    = note: see issue #99571 <https://github.com/rust-lang/rust/issues/99571> for more information
    = help: add `#![feature(transmutability)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/mem/transmutability.rs:LL:COL
 
 error[E0658]: use of unstable library feature `transmutability`
   --> $DIR/thaw-transmute-invalid-enum.rs:4:28
@@ -38,6 +40,8 @@ LL |     use std::mem::{Assume, TransmuteFrom};
    = note: see issue #99571 <https://github.com/rust-lang/rust/issues/99571> for more information
    = help: add `#![feature(transmutability)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/mem/transmutability.rs:LL:COL
 
 error[E0658]: use of unstable library feature `transmutability`
   --> $DIR/thaw-transmute-invalid-enum.rs:10:14
@@ -48,6 +52,8 @@ LL |         Dst: TransmuteFrom<Src>,
    = note: see issue #99571 <https://github.com/rust-lang/rust/issues/99571> for more information
    = help: add `#![feature(transmutability)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/mem/transmutability.rs:LL:COL
 
 error[E0658]: use of unstable library feature `transmutability`
   --> $DIR/thaw-transmute-invalid-enum.rs:10:14

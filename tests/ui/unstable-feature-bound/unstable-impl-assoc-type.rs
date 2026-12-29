@@ -21,8 +21,7 @@ impl Bar for Foo {}
 #[cfg_attr(pass, unstable_feature_bound(feat_foo))]
 impl Trait for Foo {
   type Assoc = Self;
-  //[fail]~^ ERROR: unstable feature `feat_foo` is used without being enabled.
-
+  //[fail]~^ ERROR: unstable feature `feat_foo` is used without being enable
 }
 
 fn main(){}
