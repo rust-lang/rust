@@ -1848,8 +1848,9 @@ impl<T> *mut [T] {
     /// that is at least `mid * size_of::<T>()` bytes long. Not upholding these
     /// requirements is *[undefined behavior]* even if the resulting pointers are not used.
     ///
-    /// Since `len` being in-bounds is not a safety invariant of `*mut [T]` the
-    /// safety requirements of this method are the same as for [`split_at_mut_unchecked`].
+    /// Since `len` being in-bounds is not a safety invariant of `*mut [T]`, the
+    /// safety requirements of this method are the same as for [`split_at_mut_unchecked`],
+    /// except that `mid <= self.len()` is checked and will panic if violated.
     /// The explicit bounds check is only as useful as `len` is correct.
     ///
     /// [`split_at_mut_unchecked`]: #method.split_at_mut_unchecked
@@ -1888,13 +1889,15 @@ impl<T> *mut [T] {
     ///
     /// # Safety
     ///
-    /// `mid` must be [in-bounds] of the underlying [allocation].
-    /// Which means `self` must be dereferenceable and span a single allocation
-    /// that is at least `mid * size_of::<T>()` bytes long. Not upholding these
-    /// requirements is *[undefined behavior]* even if the resulting pointers are not used.
+    /// * `mid` must be less than or equal to `self.len()` (`mid <= self.len()`).
+    /// * `mid` must be [in-bounds] of the underlying [allocation], which means `self`
+    ///   must be dereferenceable and span a single allocation that is at least
+    ///   `mid * size_of::<T>()` bytes long.
+    ///
+    /// Not upholding these requirements is *[undefined behavior]* even if the resulting
+    /// pointers are not used.
     ///
     /// [in-bounds]: #method.add
-    /// [out-of-bounds index]: #method.add
     /// [allocation]: crate::ptr#allocation
     /// [undefined behavior]: https://doc.rust-lang.org/reference/behavior-considered-undefined.html
     ///
