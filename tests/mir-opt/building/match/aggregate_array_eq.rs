@@ -15,10 +15,11 @@
 // EMIT_MIR aggregate_array_eq.array_match.built.after.mir
 pub fn array_match(x: [u8; 4]) -> bool {
     // CHECK-LABEL: fn array_match(
-    // CHECK-NOT: _1[
-    // CHECK: raw_eq::<[u8; 4]>(
-    // CHECK-SAME: unwind unreachable
-    // CHECK-NOT: _1[
+    // CHECK-NOT: raw_eq
+    // CHECK: switchInt(copy _1[0 of 4])
+    // CHECK: switchInt(copy _1[1 of 4])
+    // CHECK: switchInt(copy _1[2 of 4])
+    // CHECK: switchInt(copy _1[3 of 4])
     const EXPECTED: [u8; 4] = [1, 2, 3, 4];
     matches!(x, EXPECTED)
 }
@@ -68,16 +69,12 @@ pub fn custom_element_array_match(x: [Element; 4]) -> bool {
 // EMIT_MIR aggregate_array_eq.nested_array_match.built.after.mir
 pub fn nested_array_match(x: [[u8; 4]; 4]) -> bool {
     // CHECK-LABEL: fn nested_array_match(
-    // CHECK-NOT: raw_eq::<{{\[\[}}u8; 4]; 4]>
-    // CHECK: = &_1[0 of 4];
-    // CHECK: raw_eq::<[u8; 4]>(
-    // CHECK: = &_1[1 of 4];
-    // CHECK: raw_eq::<[u8; 4]>(
-    // CHECK: = &_1[2 of 4];
-    // CHECK: raw_eq::<[u8; 4]>(
-    // CHECK: = &_1[3 of 4];
-    // CHECK: raw_eq::<[u8; 4]>(
-    // CHECK-NOT: raw_eq::<{{\[\[}}u8; 4]; 4]>
+    // CHECK-NOT: raw_eq
+    // CHECK: switchInt(copy _1[0 of 4][0 of 4])
+    // CHECK: switchInt(copy _1[1 of 4][0 of 4])
+    // CHECK: switchInt(copy _1[2 of 4][0 of 4])
+    // CHECK: switchInt(copy _1[3 of 4][0 of 4])
+    // CHECK-NOT: raw_eq
     const EXPECTED: [[u8; 4]; 4] = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]];
     matches!(x, EXPECTED)
 }
@@ -88,15 +85,12 @@ pub fn slice_match(x: &[u8]) -> u32 {
     // CHECK-LABEL: fn slice_match(
     // CHECK: PtrMetadata(copy _1);
     // CHECK-NOT: PtrMetadata
-    // CHECK-NOT: (*_1)[
-    // CHECK: compare_bytes(
-    // CHECK-SAME: unwind unreachable
-    // CHECK-NOT: PtrMetadata
-    // CHECK-NOT: (*_1)[
-    // CHECK: compare_bytes(
-    // CHECK-SAME: unwind unreachable
-    // CHECK-NOT: PtrMetadata
-    // CHECK-NOT: (*_1)[
+    // CHECK-NOT: compare_bytes
+    // CHECK: switchInt(copy (*_1)[0 of 4])
+    // CHECK: switchInt(copy (*_1)[1 of 4])
+    // CHECK: switchInt(copy (*_1)[2 of 4])
+    // CHECK: switchInt(copy (*_1)[3 of 4])
+    // CHECK-NOT: compare_bytes
     match x {
         b"ABCD" => 1,
         b"EFGH" => 2,
@@ -119,8 +113,12 @@ pub fn short_slice_match(x: &[u8]) -> bool {
 // EMIT_MIR aggregate_array_eq.u16_slice_match.built.after.mir
 pub fn u16_slice_match(x: &[u16]) -> bool {
     // CHECK-LABEL: fn u16_slice_match(
-    // CHECK: [[BYTES:_[0-9]+]] = const 8_usize;
-    // CHECK: compare_bytes({{.*}}, move [[BYTES]])
+    // CHECK-NOT: compare_bytes
+    // CHECK: PtrMetadata(copy _1);
+    // CHECK: switchInt(copy (*_1)[0 of 4])
+    // CHECK: switchInt(copy (*_1)[1 of 4])
+    // CHECK: switchInt(copy (*_1)[2 of 4])
+    // CHECK: switchInt(copy (*_1)[3 of 4])
     const EXPECTED: &[u16] = &[1, 2, 3, 4];
     matches!(x, EXPECTED)
 }
@@ -128,8 +126,12 @@ pub fn u16_slice_match(x: &[u16]) -> bool {
 // EMIT_MIR aggregate_array_eq.char_slice_match.built.after.mir
 pub fn char_slice_match(x: &[char]) -> bool {
     // CHECK-LABEL: fn char_slice_match(
-    // CHECK: [[BYTES:_[0-9]+]] = const 16_usize;
-    // CHECK: compare_bytes({{.*}}, move [[BYTES]])
+    // CHECK-NOT: compare_bytes
+    // CHECK: PtrMetadata(copy _1);
+    // CHECK: switchInt(copy (*_1)[0 of 4])
+    // CHECK: switchInt(copy (*_1)[1 of 4])
+    // CHECK: switchInt(copy (*_1)[2 of 4])
+    // CHECK: switchInt(copy (*_1)[3 of 4])
     const EXPECTED: &[char] = &['a', 'b', 'c', 'd'];
     matches!(x, EXPECTED)
 }
@@ -145,10 +147,12 @@ pub enum MyEnum {
 // EMIT_MIR aggregate_array_eq.try_from_matched.built.after.mir
 pub fn try_from_matched(value: [u8; 4]) -> Result<MyEnum, ()> {
     // CHECK-LABEL: fn try_from_matched(
+    // CHECK-NOT: raw_eq
     // CHECK: [[SCRUTINEE:_[0-9]+]] = &_1;
-    // CHECK-NOT: (*[[SCRUTINEE]])[
-    // CHECK: raw_eq::<[u8; 4]>(
-    // CHECK-NOT: (*[[SCRUTINEE]])[
+    // CHECK: switchInt(copy (*[[SCRUTINEE]])[0 of 4])
+    // CHECK: switchInt(copy (*[[SCRUTINEE]])[1 of 4])
+    // CHECK: switchInt(copy (*[[SCRUTINEE]])[2 of 4])
+    // CHECK: switchInt(copy (*[[SCRUTINEE]])[3 of 4])
     match &value {
         b"ABCD" => Ok(MyEnum::A),
         b"EFGH" => Ok(MyEnum::B),
