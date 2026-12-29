@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -801,8 +801,13 @@ pub fn codegen_crate<
 
     // Output monomorphization stats per def_id
     if let SwitchWithOptPath::Enabled(ref path) = tcx.sess.opts.unstable_opts.dump_mono_stats
-        && let Err(err) =
-            dump_mono_items_and_cgu_stats(tcx, &codegen_units, path, tcx.crate_name(LOCAL_CRATE))
+        && let Err(err) = dump_mono_items_and_cgu_stats(
+            tcx,
+            &codegen_units,
+            &cgu_reuse,
+            path,
+            tcx.crate_name(LOCAL_CRATE),
+        )
     {
         tcx.dcx().emit_fatal(CouldntDumpMonoStats { error: err.to_string() });
     }
@@ -931,6 +936,7 @@ pub fn codegen_crate<
 fn dump_mono_items_and_cgu_stats<'tcx>(
     tcx: TyCtxt<'tcx>,
     codegen_units: &[&CodegenUnit<'tcx>],
+    cgu_reuse: &[CguReuse],
     output_directory: &Option<PathBuf>,
     crate_name: Symbol,
 ) -> Result<(), Box<dyn std::error::Error>> {
@@ -945,9 +951,6 @@ fn dump_mono_items_and_cgu_stats<'tcx>(
 
     let format = tcx.sess.opts.unstable_opts.dump_mono_stats_format;
     let ext = format.extension();
-    let filename = format!("{crate_name}.mono_items.{ext}");
-    let output_path = output_directory.join(&filename);
-    let mut file = File::create_buffered(&output_path)?;
 
     // Gather instantiated mono items and their CGU grouped by def_id
     let mut items_per_def_id: FxIndexMap<_, FxIndexMap<Symbol, Vec<_>>> = Default::default();
@@ -1020,6 +1023,10 @@ fn dump_mono_items_and_cgu_stats<'tcx>(
     stats.sort_unstable_by_key(|item| (cmp::Reverse(item.total_estimate), item.name.clone()));
 
     if !stats.is_empty() {
+        let filename = format!("{crate_name}.mono_items.{ext}");
+        let output_path = output_directory.join(&filename);
+        let mut file = File::create_buffered(&output_path)?;
+
         match format {
             DumpMonoStatsFormat::Json => serde_json::to_writer(file, &stats)?,
             DumpMonoStatsFormat::Markdown => {
@@ -1042,6 +1049,46 @@ fn dump_mono_items_and_cgu_stats<'tcx>(
                         "| `{name}` | {instantiation_count} | {size_estimate_max} | {total_estimate} |"
                     )?;
                 }
+            }
+        }
+    }
+
+    // Also dump CGU reuse statistics
+    let mut file =
+        File::create_buffered(&output_directory.join(&format!("{crate_name}.cgus.{ext}")))?;
+
+    #[derive(serde::Serialize)]
+    struct CguMetadata {
+        items: usize,
+        reuse: &'static str,
+    }
+
+    let cgus: BTreeMap<String, CguMetadata> = codegen_units
+        .iter()
+        .zip(cgu_reuse)
+        .map(|(cgu, reuse)| {
+            (
+                cgu.name().to_string(),
+                CguMetadata {
+                    items: cgu.items().len(),
+                    reuse: match reuse {
+                        CguReuse::No => "no",
+                        CguReuse::PreLto => "pre-lto",
+                        CguReuse::PostLto => "post-lto",
+                    },
+                },
+            )
+        })
+        .collect();
+
+    match format {
+        DumpMonoStatsFormat::Json => serde_json::to_writer(file, &cgus)?,
+        DumpMonoStatsFormat::Markdown => {
+            writeln!(file, "| CGU | Items | Reuse |")?;
+            writeln!(file, "| :--- | ----: | ---: |")?;
+
+            for (name, CguMetadata { reuse, items }) in cgus {
+                writeln!(file, "| `{name}` | {items} | {reuse} |")?;
             }
         }
     }
