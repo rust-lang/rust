@@ -56,9 +56,9 @@ dependencies = [
 
 [[package]]
 name = "gccjit"
-version = "9.0.0"
+version = "9.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "363d2cf1e29b8d5155ae925b35defb006dfee32170cc6470ce3af90fe1a260fb"
+checksum = "2d07c2b0198ef5360bb989e1753b5e08d12114466a23ec59d48a27d89c8bae19"
 dependencies = [
  "gccjit_sys",
 ]
