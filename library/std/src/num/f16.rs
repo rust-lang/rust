@@ -866,7 +866,7 @@ impl f16 {
     #[unstable(feature = "f16", issue = "116909")]
     #[must_use = "method returns a new number and does not mutate the original value"]
     pub fn atanh(self) -> f16 {
-        0.5 * ((2.0 * self) / (1.0 - self)).ln_1p()
+        cmath::atanhf(self as f32) as f16
     }
 
     /// Gamma function.

@@ -30,6 +30,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             | "atanf"
             | "acoshf"
             | "asinhf"
+            | "atanhf"
             | "log1pf"
             | "expm1f"
             | "tgammaf"
@@ -57,6 +58,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                         "atanf" => f_host.atan(),
                         "acoshf" => f_host.acosh(),
                         "asinhf" => f_host.asinh(),
+                        "atanhf" => f_host.atanh(),
                         "log1pf" => f_host.ln_1p(),
                         "expm1f" => f_host.exp_m1(),
                         "tgammaf" => f_host.gamma(),
@@ -123,6 +125,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             | "atan"
             | "acosh"
             | "asinh"
+            | "atanh"
             | "log1p"
             | "expm1"
             | "tgamma"
@@ -150,6 +153,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                         "atan" => f_host.atan(),
                         "acosh" => f_host.acosh(),
                         "asinh" => f_host.asinh(),
+                        "atanh" => f_host.atanh(),
                         "log1p" => f_host.ln_1p(),
                         "expm1" => f_host.exp_m1(),
                         "tgamma" => f_host.gamma(),

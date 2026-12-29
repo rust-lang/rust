@@ -163,6 +163,8 @@ pub mod partial_availability {
         fn atan2(x: f64, y: f64) -> f64;
         fn atan2f(a: f32, b: f32) -> f32;
         fn atanf(n: f32) -> f32;
+        fn atanh(x: f64) -> f64;
+        fn atanhf(x: f32) -> f32;
         fn cos(x: f64) -> f64;
         fn cosf(x: f32) -> f32;
         fn cosh(x: f64) -> f64;
