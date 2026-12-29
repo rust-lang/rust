@@ -11,7 +11,7 @@ LL | mod has_a_macro {
 ...
 LL |     macro_rules! a_macro { () => {} }
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
-help: consider annotating this `mod` with `#[macro_use]`
+help: consider annotating `mod has_a_macro` with `#[macro_use]`
    |
 LL + #[macro_use]
 LL | mod has_a_macro {

@@ -11,7 +11,7 @@ LL | mod macros_stay {
 ...
 LL |     macro_rules! in_mod { () => { "" } }
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
-help: consider annotating this `mod` with `#[macro_use]`
+help: consider annotating `mod macros_stay` with `#[macro_use]`
    |
 LL + #[macro_use]
 LL | mod macros_stay {
@@ -42,7 +42,7 @@ LL | #![doc = in_root!()]
 ...
 LL | macro_rules! in_root { () => { "" } }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
-help: consider annotating this `mod` with `#[macro_use]`
+help: consider annotating `mod key_value_expansion_scope` with `#[macro_use]`
    |
 LL + #[macro_use]
 LL | #![doc = in_root!()]
@@ -61,7 +61,7 @@ LL | mod macros_stay {
 ...
 LL |     macro_rules! in_mod { () => { "" } }
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
-help: consider annotating this `mod` with `#[macro_use]`
+help: consider annotating `mod macros_stay` with `#[macro_use]`
    |
 LL + #[macro_use]
 LL | mod macros_stay {
@@ -80,7 +80,7 @@ LL | mod macros_escape {
 ...
 LL |     macro_rules! in_mod_escape { () => { "" } }
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
-help: consider annotating this `mod` with `#[macro_use]`
+help: consider annotating `mod macros_escape` with `#[macro_use]`
    |
 LL + #[macro_use]
 LL | mod macros_escape {
@@ -111,7 +111,7 @@ LL | #![doc = in_root!()]
 ...
 LL | macro_rules! in_root { () => { "" } }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
-help: consider annotating this `mod` with `#[macro_use]`
+help: consider annotating `mod key_value_expansion_scope` with `#[macro_use]`
    |
 LL + #[macro_use]
 LL | #![doc = in_root!()]
@@ -130,7 +130,7 @@ LL | mod macros_stay {
 ...
 LL |     macro_rules! in_mod { () => { "" } }
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
-help: consider annotating this `mod` with `#[macro_use]`
+help: consider annotating `mod macros_stay` with `#[macro_use]`
    |
 LL + #[macro_use]
 LL | mod macros_stay {
@@ -149,7 +149,7 @@ LL | mod macros_escape {
 ...
 LL |     macro_rules! in_mod_escape { () => { "" } }
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
-help: consider annotating this `mod` with `#[macro_use]`
+help: consider annotating `mod macros_escape` with `#[macro_use]`
    |
 LL + #[macro_use]
 LL | mod macros_escape {
@@ -204,7 +204,7 @@ LL | mod macros_stay {
 ...
 LL |     macro_rules! in_mod { () => { "" } }
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
-help: consider annotating this `mod` with `#[macro_use]`
+help: consider annotating `mod macros_stay` with `#[macro_use]`
    |
 LL + #[macro_use]
 LL | mod macros_stay {
@@ -235,7 +235,7 @@ LL | mod macros_stay {
 ...
 LL |     macro_rules! in_mod { () => { "" } }
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a macro with the same name is defined here
-help: consider annotating this `mod` with `#[macro_use]`
+help: consider annotating `mod macros_stay` with `#[macro_use]`
    |
 LL + #[macro_use]
 LL | mod macros_stay {

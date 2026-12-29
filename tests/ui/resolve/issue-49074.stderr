@@ -12,7 +12,7 @@ LL | /     macro_rules! bar {
 LL | |         () => ();
 LL | |     }
    | |_____^ a macro with the same name is defined here
-help: consider annotating this `mod` with `#[macro_use]`
+help: consider annotating `mod foo` with `#[macro_use]`
    |
 LL + #[macro_use]
 LL | mod foo {
