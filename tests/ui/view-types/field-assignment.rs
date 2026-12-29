@@ -1,7 +1,4 @@
-//@ known-bug: rust-lang/rust#155938
-//@ failure-status: 101
-//@ dont-check-compiler-stderr
-//@ compile-flags: --emit link
+//@ run-pass
 
 #![feature(view_types)]
 

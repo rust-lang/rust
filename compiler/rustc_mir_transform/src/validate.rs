@@ -723,7 +723,7 @@ impl<'a, 'tcx> Visitor<'tcx> for TypeChecker<'a, 'tcx> {
                     }
                     // Debug info is allowed to project into pattern types
                     ty::Pat(base, _) => check_equal(self, location, base),
-                    ty::Adt(adt_def, args) => {
+                    ty::Adt(adt_def, args) | ty::View(adt_def, args, _) => {
                         if !adt_def.can_project_fields(self.tcx) {
                             let message =
                                 if self.tcx.is_lang_item(adt_def.did(), LangItem::DynMetadata) {
@@ -737,6 +737,16 @@ impl<'a, 'tcx> Visitor<'tcx> for TypeChecker<'a, 'tcx> {
                                     )
                                 };
                             self.fail(location, message);
+                        }
+
+                        if let ty::View(_, _, fields) = kind {
+                            if fields.encoded_field_set(self.tcx).all(|field| field.field_idx != f)
+                            {
+                                self.fail(
+                                    location,
+                                    format!("access of field {f:?} from oblject of type {ty}"),
+                                );
+                            }
                         }
 
                         let var = parent_ty.variant_index.unwrap_or(FIRST_VARIANT);
