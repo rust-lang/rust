@@ -8,6 +8,7 @@ use std::hash::Hash;
 use rustc_data_structures::fx::{FxIndexMap, IndexEntry, default};
 use rustc_data_structures::stable_hash::{StableHash, StableHashCtxt, StableHasher};
 use rustc_hir::def::DefKind;
+use rustc_hir::def_id::DefId;
 use rustc_hir::{ItemKind, Node, UseKind, UseTree};
 use rustc_macros::StableHash;
 use rustc_span::def_id::{CRATE_DEF_ID, LocalDefId};
@@ -205,6 +206,13 @@ impl EffectiveVisibilities {
                 }
             }
         }
+    }
+}
+
+impl<'tcx> TyCtxt<'tcx> {
+    /// Whether the given ID is at least as public as the given level.
+    pub fn is_public_at_level(self, id: DefId, level: Level) -> bool {
+        self.effective_visibility_level(id).is_some_and(|l| l >= level)
     }
 }
 
