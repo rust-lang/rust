@@ -1,1 +1,1 @@
-    -Z                                      polonius=val -- enable polonius-based borrow-checker (default: next)
+    -Z                                      polonius=val -- set the polonius-based borrow-checker (default: next)
