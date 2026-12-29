@@ -21,7 +21,10 @@ use crate::builder::matches::{
 /// such as every combination of `[bool; 3]`, would turn its decision tree into
 /// a chain of such comparisons, which is markedly slower, especially in debug
 /// builds.
-const AGGREGATE_EQ_MIN_LEN: usize = 4;
+// Disabled on beta due to a regression when matching an under-aligned field of
+// a packed struct against a `const` array (rust-lang/rust#168256); fixed on
+// main in rust-lang/rust#168282.
+const AGGREGATE_EQ_MIN_LEN: usize = usize::MAX;
 
 /// Whether arrays and slices with this element type may be compared as an aggregate.
 ///
@@ -57,6 +60,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
     ///
     /// Note that this deliberately does not apply to hand-written array or
     /// slice patterns, which only ever match element by element.
+    #[allow(clippy::absurd_extreme_comparisons)]
     fn aggregate_const_value(
         &self,
         pattern: &Pat<'tcx>,
