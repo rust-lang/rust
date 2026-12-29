@@ -37,11 +37,11 @@ pub(crate) struct TypeTree {
 unsafe extern "C" {
     // Enzyme
     pub(crate) safe fn LLVMRustHasMetadata<'ll>(I: Value<'ll>, KindID: MetadataKindId) -> bool;
-    pub(crate) fn LLVMRustEraseInstUntilInclusive<'ll>(BB: &'ll BasicBlock, I: Value<'ll>);
-    pub(crate) fn LLVMRustGetLastInstruction<'ll>(BB: &'ll BasicBlock) -> Option<Value<'ll>>;
+    pub(crate) fn LLVMRustEraseInstUntilInclusive<'ll>(BB: BasicBlock<'ll>, I: Value<'ll>);
+    pub(crate) fn LLVMRustGetLastInstruction<'ll>(BB: BasicBlock<'ll>) -> Option<Value<'ll>>;
     pub(crate) fn LLVMRustDIGetInstMetadata<'ll>(I: Value<'ll>) -> Option<Metadata<'ll>>;
     pub(crate) fn LLVMRustEraseInstFromParent<'ll>(V: Value<'ll>);
-    pub(crate) fn LLVMRustGetTerminator<'ll>(B: &'ll BasicBlock) -> Value<'ll>;
+    pub(crate) fn LLVMRustGetTerminator<'ll>(B: BasicBlock<'ll>) -> Value<'ll>;
     pub(crate) fn LLVMRustVerifyFunction<'ll>(
         V: Value<'ll>,
         action: LLVMRustVerifierFailureAction,
