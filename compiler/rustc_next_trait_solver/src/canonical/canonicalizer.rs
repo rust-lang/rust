@@ -359,14 +359,12 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
             | ty::CoroutineWitness(..)
             | ty::Never
             | ty::Tuple(_)
+            | ty::View(..)
             | ty::Alias(_, _)
             | ty::Bound(_, _)
             | ty::Error(_) => {
                 return t.super_fold_with(self);
             }
-
-            // FIXME(scrabsha)
-            ty::View(..) => unimplemented!(),
         };
 
         let var = self.get_or_insert_bound_var(t, kind);
