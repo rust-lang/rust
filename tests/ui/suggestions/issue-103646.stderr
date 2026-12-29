@@ -1,8 +1,6 @@
 error[E0599]: no method named `nya` found for type parameter `T` in the current scope
   --> $DIR/issue-103646.rs:6:7
    |
-LL | fn uwu<T: Cat>(c: T) {
-   |        - method `nya` not found for this type parameter
 LL |     c.nya();
    |       ^^^ this is an associated function, not a method
    |
@@ -13,6 +11,11 @@ note: the candidate is defined in the trait `Cat`
 LL | trait Cat {
 LL |     fn nya() {}
    |     ^^^^^^^^
+note: method `nya` not found for this type parameter
+  --> $DIR/issue-103646.rs:5:8
+   |
+LL | fn uwu<T: Cat>(c: T) {
+   |        ^
 help: use associated function syntax instead
    |
 LL -     c.nya();

@@ -1,9 +1,6 @@
 error[E0599]: the associated function or constant `f` exists for struct `Foo<()>`, but its trait bounds were not satisfied
   --> $DIR/issue-108132-unmet-trait-alias-bound-on-generic-impl.rs:14:16
    |
-LL | struct Foo<I>(I);
-   | ------------- associated function or constant `f` not found for this struct
-...
 LL |     Foo::<()>::f()
    |                ^ associated function or constant cannot be called on `Foo<()>` due to unsatisfied trait bounds
    |
@@ -12,6 +9,11 @@ note: trait bound `(): Iterator` was not satisfied
    |
 LL | trait IteratorAlias = Iterator;
    |       -------------   ^^^^^^^^ unsatisfied trait bound introduced here
+note: associated function or constant `f` not found for this struct
+  --> $DIR/issue-108132-unmet-trait-alias-bound-on-generic-impl.rs:7:1
+   |
+LL | struct Foo<I>(I);
+   | ^^^^^^^^^^^^^
 
 error: aborting due to 1 previous error
 

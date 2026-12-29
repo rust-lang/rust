@@ -1,12 +1,14 @@
 error[E0599]: no method named `get_ref` found for struct `F` in the current scope
   --> $DIR/missing-field-access.rs:11:15
    |
-LL | struct F(BufReader<File>);
-   | -------- method `get_ref` not found for this struct
-...
 LL |     let x = f.get_ref();
    |               ^^^^^^^ method not found in `F`
    |
+note: method `get_ref` not found for this struct
+  --> $DIR/missing-field-access.rs:7:1
+   |
+LL | struct F(BufReader<File>);
+   | ^^^^^^^^
 help: one of the expressions' fields has a method of the same name
    |
 LL |     let x = f.0.get_ref();

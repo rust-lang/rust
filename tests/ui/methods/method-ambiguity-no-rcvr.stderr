@@ -1,9 +1,6 @@
 error[E0599]: no method named `foo` found for struct `Qux` in the current scope
   --> $DIR/method-ambiguity-no-rcvr.rs:12:9
    |
-LL | struct Qux;
-   | ---------- method `foo` not found for this struct
-...
 LL |     Qux.foo();
    |         ^^^ this is an associated function, not a method
    |
@@ -20,6 +17,11 @@ note: candidate #2 is defined in the trait `FooBar`
 LL | trait FooBar {
 LL |     fn foo() {}
    |     ^^^^^^^^
+note: method `foo` not found for this struct
+  --> $DIR/method-ambiguity-no-rcvr.rs:1:1
+   |
+LL | struct Qux;
+   | ^^^^^^^^^^
 help: disambiguate the associated function for candidate #1
    |
 LL -     Qux.foo();

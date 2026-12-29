@@ -18,9 +18,6 @@ LL | struct Inline<T: ?Sized>
 error[E0599]: the associated function or constant `new` exists for struct `Inline<dyn Debug>`, but its trait bounds were not satisfied
   --> $DIR/issue-80742.rs:28:36
    |
-LL | struct Inline<T>
-   | ---------------- associated function or constant `new` not found for this struct
-...
 LL |     let dst = Inline::<dyn Debug>::new(0);
    |                                    ^^^ associated function or constant cannot be called on `Inline<dyn Debug>` due to unsatisfied trait bounds
    |
@@ -31,6 +28,11 @@ LL | impl<T> Inline<T>
    |      ^  ---------
    |      |
    |      unsatisfied trait bound introduced here
+note: associated function or constant `new` not found for this struct
+  --> $DIR/issue-80742.rs:10:1
+   |
+LL | struct Inline<T>
+   | ^^^^^^^^^^^^^^^^
 help: consider relaxing the type parameter's implicit `Sized` bound
    |
 LL | impl<T: ?Sized> Inline<T>

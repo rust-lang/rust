@@ -30,7 +30,6 @@ LL |         let _ = *opt_target > 1;
    |
 note: `std::sync::MutexGuard<'_, RefCell<i32>>` does not implement `PartialOrd<{integer}>`
   --> $SRC_DIR/std/src/sync/poison/mutex.rs:LL:COL
-  ::: $SRC_DIR/std/src/sync/poison/mutex.rs:LL:COL
    |
    = note: `std::sync::MutexGuard<'_, RefCell<i32>>` is defined in another crate
 note: this returns `std::sync::MutexGuard<'_, RefCell<i32>>`
@@ -53,7 +52,6 @@ LL |         let _ = *opt_target > (loop {});
    |
 note: `std::sync::MutexGuard<'_, RefCell<i32>>` does not implement `PartialOrd`
   --> $SRC_DIR/std/src/sync/poison/mutex.rs:LL:COL
-  ::: $SRC_DIR/std/src/sync/poison/mutex.rs:LL:COL
    |
    = note: `std::sync::MutexGuard<'_, RefCell<i32>>` is defined in another crate
 
@@ -84,10 +82,10 @@ LL |     let _ = Thing.foo() * 1u32.into();
    |             Thing
    |
 note: an implementation of `Mul<_>` might be missing for `Thing`
-  --> $DIR/method-shadowed-by-trait-in-binop.rs:37:1
+  --> $DIR/method-shadowed-by-trait-in-binop.rs:37:8
    |
 LL | struct Thing;
-   | ^^^^^^^^^^^^ must implement `Mul<_>`
+   |        ^^^^^ must implement `Mul<_>`
 note: the trait `Mul` must be implemented
   --> $SRC_DIR/core/src/ops/arith.rs:LL:COL
 

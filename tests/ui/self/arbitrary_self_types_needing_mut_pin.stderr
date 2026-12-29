@@ -1,12 +1,14 @@
 error[E0599]: no method named `x` found for struct `S` in the current scope
   --> $DIR/arbitrary_self_types_needing_mut_pin.rs:11:7
    |
-LL | struct S;
-   | -------- method `x` not found for this struct
-...
 LL |     S.x();
    |       ^ method not found in `S`
    |
+note: method `x` not found for this struct
+  --> $DIR/arbitrary_self_types_needing_mut_pin.rs:3:1
+   |
+LL | struct S;
+   | ^^^^^^^^
 help: consider pinning the expression
    |
 LL ~     let mut pinned = std::pin::pin!(S);

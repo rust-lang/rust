@@ -1,9 +1,6 @@
 error[E0599]: no method named `default_hello` found for struct `GenericAssocMethod<{integer}>` in the current scope
   --> $DIR/suggest-assoc-fn-call-with-turbofish-placeholder.rs:9:7
    |
-LL | struct GenericAssocMethod<T>(T);
-   | ---------------------------- method `default_hello` not found for this struct
-...
 LL |     x.default_hello();
    |       ^^^^^^^^^^^^^ this is an associated function, not a method
    |
@@ -14,6 +11,11 @@ note: the candidate is defined in an impl for the type `GenericAssocMethod<T>`
 LL | impl<T> GenericAssocMethod<T> {
 LL |     fn default_hello() {}
    |     ^^^^^^^^^^^^^^^^^^
+note: method `default_hello` not found for this struct
+  --> $DIR/suggest-assoc-fn-call-with-turbofish-placeholder.rs:1:1
+   |
+LL | struct GenericAssocMethod<T>(T);
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 help: use associated function syntax instead
    |
 LL -     x.default_hello();

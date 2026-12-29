@@ -10,11 +10,14 @@ LL | |     }
 error[E0599]: no associated function or constant named `new` found for struct `Point` in the current scope
   --> $DIR/issue-3973.rs:22:20
    |
-LL | struct Point {
-   | ------------ associated function or constant `new` not found for this struct
-...
 LL |     let p = Point::new(0.0, 0.0);
    |                    ^^^ associated function or constant not found in `Point`
+   |
+note: associated function or constant `new` not found for this struct
+  --> $DIR/issue-3973.rs:1:1
+   |
+LL | struct Point {
+   | ^^^^^^^^^^^^
 
 error: aborting due to 2 previous errors
 

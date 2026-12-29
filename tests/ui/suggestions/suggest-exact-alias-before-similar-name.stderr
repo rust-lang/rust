@@ -1,12 +1,14 @@
 error[E0599]: no method named `read_exact_buf` found for struct `Reader` in the current scope
   --> $DIR/suggest-exact-alias-before-similar-name.rs:12:12
    |
-LL | struct Reader;
-   | ------------- method `read_exact_buf` not found for this struct
-...
 LL |     Reader.read_exact_buf();
    |            ^^^^^^^^^^^^^^
    |
+note: method `read_exact_buf` not found for this struct
+  --> $DIR/suggest-exact-alias-before-similar-name.rs:1:1
+   |
+LL | struct Reader;
+   | ^^^^^^^^^^^^^
 help: there is a method `read_buf_exact` with a similar name
    |
 LL -     Reader.read_exact_buf();
