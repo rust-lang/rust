@@ -65,7 +65,7 @@ fn handle_indirection<'a>(
     };
     // A pointer to a slice-tailed DST is a fat pointer `{data, len}`. `RustSlice` describes both
     // LLVM arguments, while its child describes the memory reached through `data`.
-    let typing_env = ty::TypingEnv::fully_monomorphized();
+    let typing_env = ty::TypingEnv::fully_monomorphized_no_rigid_aliases();
     if let ty::Slice(element_ty) = tcx.struct_tail_for_codegen(inner_ty, typing_env).kind() {
         // `layout.size` here is the sized prefix of `inner_ty`, not the slice element size.
         // Direct slices, transparent wrappers (`OsStr`), and ZST-prefixed DSTs have no byte
@@ -114,7 +114,7 @@ fn typetree_from_ty_impl_inner<'tcx>(
     }
     visited.push(ty);
 
-    let typing_env = ty::TypingEnv::fully_monomorphized();
+    let typing_env = ty::TypingEnv::fully_monomorphized_no_rigid_aliases();
 
     let tree = match ty.kind() {
         // Direct slices are handled by `handle_indirection`. This arm describes a slice tail while

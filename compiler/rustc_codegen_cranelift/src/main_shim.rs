@@ -42,7 +42,7 @@ pub(crate) fn maybe_create_entry_wrapper(
         ignore_lang_start_wrapper: bool,
         sigpipe: u8,
     ) {
-        let typing_env = ty::TypingEnv::fully_monomorphized();
+        let typing_env = ty::TypingEnv::fully_monomorphized_no_rigid_aliases();
         let main_ret_ty = tcx.fn_sig(rust_main_def_id).no_bound_vars().unwrap().output();
         // Given that `main()` has no arguments,
         // then its return type cannot have

@@ -133,7 +133,7 @@ fn prepare_vtable_segments_inner<'tcx, T>(
                 })
                 .map(move |pred| {
                     tcx.normalize_erasing_late_bound_regions(
-                        ty::TypingEnv::fully_monomorphized(),
+                        ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
                         pred,
                     )
                     .trait_ref
@@ -236,7 +236,7 @@ fn vtable_entries<'tcx>(
     tcx: TyCtxt<'tcx>,
     trait_ref: ty::TraitRef<'tcx>,
 ) -> Result<&'tcx [VtblEntry<'tcx>], ErrorGuaranteed> {
-    let typing_env = ty::TypingEnv::fully_monomorphized();
+    let typing_env = ty::TypingEnv::fully_monomorphized_no_rigid_aliases();
     debug_assert!(!trait_ref.has_non_region_infer() && !trait_ref.has_non_region_param());
     tcx.debug_assert_fully_normalized(typing_env, trait_ref);
 
@@ -310,7 +310,7 @@ pub(crate) fn first_method_vtable_slot<'tcx>(
     key: ty::TraitRef<'tcx>,
 ) -> Option<usize> {
     debug_assert!(!key.has_non_region_infer() && !key.has_non_region_param());
-    tcx.assert_fully_normalized(ty::TypingEnv::fully_monomorphized(), key);
+    tcx.assert_fully_normalized(ty::TypingEnv::fully_monomorphized_no_rigid_aliases(), key);
 
     let ty::Dynamic(source, _) = key.self_ty().kind() else {
         bug!();
@@ -381,7 +381,7 @@ pub(crate) fn supertrait_vtable_slot<'tcx>(
     ),
 ) -> Option<usize> {
     debug_assert!(!key.has_non_region_infer() && !key.has_non_region_param());
-    tcx.debug_assert_fully_normalized(ty::TypingEnv::fully_monomorphized(), key);
+    tcx.debug_assert_fully_normalized(ty::TypingEnv::fully_monomorphized_no_rigid_aliases(), key);
 
     let (source, target) = key;
 

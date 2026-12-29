@@ -188,7 +188,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
             context.set_filename(codegen_unit.name().as_str());
         }
 
-        let typing_env = ty::TypingEnv::fully_monomorphized();
+        let typing_env = ty::TypingEnv::fully_monomorphized_no_rigid_aliases();
         let create_type = |ctype, rust_type| {
             let layout = tcx.layout_of(typing_env.as_query_input(rust_type)).unwrap();
             let align = layout.align.bytes();
@@ -683,7 +683,7 @@ impl<'gcc, 'tcx> FnAbiOfHelpers<'tcx> for CodegenCx<'gcc, 'tcx> {
 
 impl<'tcx, 'gcc> HasTypingEnv<'tcx> for CodegenCx<'gcc, 'tcx> {
     fn typing_env(&self) -> ty::TypingEnv<'tcx> {
-        ty::TypingEnv::fully_monomorphized()
+        ty::TypingEnv::fully_monomorphized_no_rigid_aliases()
     }
 }
 
