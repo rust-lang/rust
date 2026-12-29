@@ -412,12 +412,14 @@ impl Duration {
     #[must_use]
     #[inline]
     #[track_caller]
-    #[rustc_allow_const_fn_unstable(const_trait_impl, const_convert)] // for `u64::try_from`
     pub const fn from_nanos_u128(nanos: u128) -> Duration {
         const NANOS_PER_SEC: u128 = self::NANOS_PER_SEC as u128;
-        let Ok(secs) = u64::try_from(nanos / NANOS_PER_SEC) else {
+        let secs = nanos / NANOS_PER_SEC;
+        // FIXME(const-hack): should use `u64::try_from`.
+        if secs > u64::MAX as u128 {
             panic!("overflow in `Duration::from_nanos_u128`");
         };
+        let secs = secs as u64;
         let subsec_nanos = (nanos % NANOS_PER_SEC) as u32;
         // SAFETY: x % 1_000_000_000 < 1_000_000_000 also, subsec_nanos >= 0 since u128 >=0 and u32 >=0
         let subsec_nanos = unsafe { Nanoseconds::new_unchecked(subsec_nanos) };
