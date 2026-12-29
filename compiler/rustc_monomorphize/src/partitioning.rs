@@ -1283,20 +1283,27 @@ fn dump_mono_items_stats<'tcx>(
     // Gather instantiated mono items and their CGU grouped by def_id
     let mut items_per_def_id: FxIndexMap<_, FxIndexMap<Symbol, Vec<_>>> = Default::default();
     for cgu in codegen_units {
-        cgu.items().keys().for_each(|mono_item| {
+        cgu.items().iter().for_each(|(mono_item, mono_data)| {
             let cgus = items_per_def_id.entry(mono_item.def_id()).or_default();
             let items = cgus.entry(cgu.name()).or_default();
-            items.push(mono_item);
+            items.push((mono_item, mono_data));
         });
     }
 
     #[derive(serde::Serialize)]
     struct MonoItem {
         name: String,
-        // CGU -> number of instantiations
-        cgus: FxHashMap<String, usize>,
+        cgus: FxHashMap<String, Vec<MonoItemMeta>>,
+        instantiation_count: usize,
         size_estimate_max: usize,
         total_estimate: usize,
+    }
+
+    #[derive(serde::Serialize)]
+    struct MonoItemMeta {
+        inlined: bool,
+        size_estimate: usize,
+        linkage: &'static str,
     }
 
     // Output stats sorted by total instantiated size, from heaviest to lightest
@@ -1304,20 +1311,41 @@ fn dump_mono_items_stats<'tcx>(
         .into_iter()
         .map(|(def_id, cgus)| {
             let name = with_no_trimmed_paths!(tcx.def_path_str(def_id));
-            let mut cgus_counts =
+            let mut per_cgu_data: FxHashMap<String, Vec<MonoItemMeta>> =
                 FxHashMap::with_capacity_and_hasher(cgus.len(), FxBuildHasher::default());
             let mut size_estimate_max = 0;
             let mut total_estimate = 0;
+            let mut instantiation_count = 0;
             for (cgu, items) in cgus {
-                cgus_counts.insert(cgu.to_string(), items.len());
-                for item in items {
+                instantiation_count += items.len();
+                for (item, data) in items {
+                    per_cgu_data.entry(cgu.to_string()).or_default().push(MonoItemMeta {
+                        inlined: data.inlined,
+                        size_estimate: data.size_estimate,
+                        linkage: match data.linkage {
+                            Linkage::AvailableExternally => "available-externally",
+                            Linkage::ExternalWeak => "external-weak",
+                            Linkage::External => "external",
+                            Linkage::Internal => "internal",
+                            Linkage::LinkOnceAny => "link-once-any",
+                            Linkage::LinkOnceODR => "link-once-odr",
+                            Linkage::WeakAny => "weak-any",
+                            Linkage::WeakODR => "weak-odr",
+                        },
+                    });
                     let estimate = item.size_estimate(tcx);
                     size_estimate_max = size_estimate_max.max(estimate);
                     total_estimate += estimate;
                 }
             }
 
-            MonoItem { name, cgus: cgus_counts, size_estimate_max, total_estimate }
+            MonoItem {
+                name,
+                cgus: per_cgu_data,
+                instantiation_count,
+                size_estimate_max,
+                total_estimate,
+            }
         })
         .collect();
     stats.sort_unstable_by_key(|item| (cmp::Reverse(item.total_estimate), item.name.clone()));
@@ -1332,9 +1360,14 @@ fn dump_mono_items_stats<'tcx>(
                 )?;
                 writeln!(file, "| --- | ---: | ---: | ---: |")?;
 
-                for MonoItem { name, cgus, size_estimate_max, total_estimate } in stats {
-                    #[allow(rustc::potential_query_instability)]
-                    let instantiation_count: usize = cgus.values().sum();
+                for MonoItem {
+                    name,
+                    cgus: _,
+                    instantiation_count,
+                    size_estimate_max,
+                    total_estimate,
+                } in stats
+                {
                     writeln!(
                         file,
                         "| `{name}` | {instantiation_count} | {size_estimate_max} | {total_estimate} |"
