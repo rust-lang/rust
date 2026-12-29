@@ -66,8 +66,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             self.cx.context.get_target_builtin_function("__builtin_eh_pointer");
         let zero = self.cx.context.new_rvalue_zero(self.int_type);
         let eh_pointer = self.cx.context.new_call(self.location, eh_pointer_builtin, &[zero]);
-        let eh_pointer =
-            self.cx.context.new_cast(self.location, eh_pointer, exception.to_rvalue().get_type());
+        let eh_pointer = self.new_cast(self.location, eh_pointer, exception.to_rvalue().get_type());
         handler.add_assignment(self.location, exception, eh_pointer);
     }
 
@@ -86,9 +85,9 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         let alignment = self.context.new_rvalue_from_long(self.type_size_t(), align.bytes() as i64);
         let pointer_type = pointer.get_type();
         let const_void_ptr_type = self.context.new_type::<()>().make_const().make_pointer();
-        let pointer = self.context.new_cast(self.location, pointer, const_void_ptr_type);
+        let pointer = self.new_cast(self.location, pointer, const_void_ptr_type);
         let aligned = self.context.new_call(self.location, assume_aligned, &[pointer, alignment]);
-        self.context.new_cast(self.location, aligned, pointer_type)
+        self.new_cast(self.location, aligned, pointer_type)
     }
 
     /// GCC ignores a volatile qualifier on the pointers given to `memcpy`/`memmove`/`memset` and
@@ -146,21 +145,22 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             ExtremumOperation::Min => ComparisonOp::GreaterThan,
         };
 
-        let cond1 = self.context.new_comparison(
+        let cond1 = self.new_comparison(
             self.location,
             comparison_operator,
-            self.context.new_cast(self.location, previous_var.to_rvalue(), comparison_type),
-            self.context.new_cast(self.location, src, comparison_type),
+            self.new_cast(self.location, previous_var.to_rvalue(), comparison_type),
+            self.new_cast(self.location, src, comparison_type),
         );
         let compare_exchange =
             self.compare_exchange(dst, previous_var, src, order, load_ordering, false);
-        let cond2 = self.cx.context.new_unary_op(
+        // These are not stored: `&&` must skip the exchange when the first condition is false.
+        let cond2 = self.context.new_unary_op(
             self.location,
             UnaryOp::LogicalNegate,
             compare_exchange.get_type(),
             compare_exchange,
         );
-        let cond = self.cx.context.new_binary_op(
+        let cond = self.context.new_binary_op(
             self.location,
             BinaryOp::LogicalAnd,
             self.cx.bool_type,
@@ -195,13 +195,12 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
 
         let void_ptr_type = self.context.new_type::<*mut ()>();
         let volatile_void_ptr_type = void_ptr_type.make_volatile();
-        let dst = self.context.new_cast(self.location, dst, volatile_void_ptr_type);
-        let expected =
-            self.context.new_cast(self.location, cmp.get_address(self.location), void_ptr_type);
+        let dst = self.new_cast(self.location, dst, volatile_void_ptr_type);
+        let expected = self.new_cast(self.location, cmp.get_address(self.location), void_ptr_type);
 
         // NOTE: not sure why, but we have the wrong type here.
         let int_type = compare_exchange.get_param(2).to_rvalue().get_type();
-        let src = self.context.new_bitcast(self.location, src, int_type);
+        let src = self.new_bitcast(self.location, src, int_type);
         self.context.new_call(
             self.location,
             compare_exchange,
@@ -254,7 +253,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                         || (actual_ty.get_pointee().is_some()
                             && expected_ty.get_pointee().is_some())
                     {
-                        self.context.new_cast(self.location, actual_val, expected_ty)
+                        self.new_cast(self.location, actual_val, expected_ty)
                     } else if on_stack_param_indices.contains(&index) {
                         let ty = actual_val.get_type();
                         // It's possible that the value behind the pointer is actually not exactly
@@ -263,7 +262,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                         if let Some(pointee_val) = ty.get_pointee()
                             && pointee_val != expected_ty
                         {
-                            let new_val = self.context.new_cast(
+                            let new_val = self.new_cast(
                                 self.location,
                                 actual_val,
                                 expected_ty.make_pointer(),
@@ -363,7 +362,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         let func_ptr_type = {
             let func_ptr_type = func_ptr.get_type();
             if func_ptr_type != typ {
-                func_ptr = self.context.new_cast(self.location, func_ptr, typ);
+                func_ptr = self.new_cast(self.location, func_ptr, typ);
                 typ
             } else {
                 func_ptr_type
@@ -531,17 +530,6 @@ impl<'gcc, 'tcx> BackendTypes for Builder<'_, 'gcc, 'tcx> {
     type DIVariable = <CodegenCx<'gcc, 'tcx> as BackendTypes>::DIVariable;
 }
 
-fn set_rvalue_location<'a, 'gcc, 'tcx>(
-    _bx: &mut Builder<'a, 'gcc, 'tcx>,
-    rvalue: RValue<'gcc>,
-) -> RValue<'gcc> {
-    #[cfg(feature = "master")]
-    if let Some(location) = _bx.location {
-        rvalue.set_location(location);
-    }
-    rvalue
-}
-
 impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
     type CodegenCx = CodegenCx<'gcc, 'tcx>;
 
@@ -595,9 +583,9 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
             } else if self.is_native_int_type(value_type)
                 && self.is_native_int_type(expected_return_type)
             {
-                value = self.context.new_cast(self.location, value, expected_return_type);
+                value = self.new_cast(self.location, value, expected_return_type);
             } else {
-                value = self.context.new_bitcast(self.location, value, expected_return_type);
+                value = self.new_bitcast(self.location, value, expected_return_type);
             }
         }
         self.llbb().end_with_return(self.location, value);
@@ -623,7 +611,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
                 Some((var, typ)) => {
                     // Multiple GCC types can correspond to the same SSA type (e.g. pointers).
                     let value = if value.get_type() != typ {
-                        self.context.new_bitcast(self.location, value, typ)
+                        self.new_bitcast(self.location, value, typ)
                     } else {
                         value
                     };
@@ -667,7 +655,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
             for (on_val, dest) in cases {
                 let on_val = self.const_uint_big(typ, on_val);
                 let is_case =
-                    self.context.new_comparison(self.location, ComparisonOp::Equals, value, on_val);
+                    self.new_comparison(self.location, ComparisonOp::Equals, value, on_val);
                 let next_block = self.current_func().new_block("case");
                 self.block.end_with_conditional(self.location, is_case, dest, next_block);
                 self.block = next_block;
@@ -790,38 +778,32 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
     }
 
     fn add(&mut self, a: RValue<'gcc>, b: RValue<'gcc>) -> RValue<'gcc> {
-        self.assign_to_var(self.gcc_add(a, b))
+        self.gcc_add(a, b)
     }
 
     fn fadd(&mut self, a: RValue<'gcc>, b: RValue<'gcc>) -> RValue<'gcc> {
-        self.assign_to_var(a + b)
+        self.new_binary_op(self.location, BinaryOp::Plus, b.get_type(), a, b)
     }
 
     // FIXME(antoyo): should we also override the `unchecked_` versions?
     fn sub(&mut self, a: RValue<'gcc>, b: RValue<'gcc>) -> RValue<'gcc> {
-        self.assign_to_var(self.gcc_sub(a, b))
+        self.gcc_sub(a, b)
     }
 
     fn fsub(&mut self, a: RValue<'gcc>, b: RValue<'gcc>) -> RValue<'gcc> {
-        self.assign_to_var(a - b)
+        self.new_binary_op(self.location, BinaryOp::Minus, b.get_type(), a, b)
     }
 
     fn mul(&mut self, a: RValue<'gcc>, b: RValue<'gcc>) -> RValue<'gcc> {
-        self.assign_to_var(self.gcc_mul(a, b))
+        self.gcc_mul(a, b)
     }
 
     fn fmul(&mut self, a: RValue<'gcc>, b: RValue<'gcc>) -> RValue<'gcc> {
-        self.assign_to_var(self.cx.context.new_binary_op(
-            self.location,
-            BinaryOp::Mult,
-            a.get_type(),
-            a,
-            b,
-        ))
+        self.new_binary_op(self.location, BinaryOp::Mult, a.get_type(), a, b)
     }
 
     fn udiv(&mut self, a: RValue<'gcc>, b: RValue<'gcc>) -> RValue<'gcc> {
-        self.assign_to_var(self.gcc_udiv(a, b))
+        self.gcc_udiv(a, b)
     }
 
     fn exactudiv(&mut self, a: RValue<'gcc>, b: RValue<'gcc>) -> RValue<'gcc> {
@@ -830,11 +812,11 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         let a = self.gcc_int_cast(a, a_type);
         let b_type = b.get_type().to_unsigned(self);
         let b = self.gcc_int_cast(b, b_type);
-        self.assign_to_var(self.gcc_udiv(a, b))
+        self.gcc_udiv(a, b)
     }
 
     fn sdiv(&mut self, a: RValue<'gcc>, b: RValue<'gcc>) -> RValue<'gcc> {
-        self.assign_to_var(self.gcc_sdiv(a, b))
+        self.gcc_sdiv(a, b)
     }
 
     fn exactsdiv(&mut self, a: RValue<'gcc>, b: RValue<'gcc>) -> RValue<'gcc> {
@@ -843,19 +825,19 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         // should be the same.
         let typ = a.get_type().to_signed(self);
         let b = self.gcc_int_cast(b, typ);
-        self.assign_to_var(self.gcc_sdiv(a, b))
+        self.gcc_sdiv(a, b)
     }
 
     fn fdiv(&mut self, a: RValue<'gcc>, b: RValue<'gcc>) -> RValue<'gcc> {
-        self.assign_to_var(a / b)
+        self.new_binary_op(self.location, BinaryOp::Divide, b.get_type(), a, b)
     }
 
     fn urem(&mut self, a: RValue<'gcc>, b: RValue<'gcc>) -> RValue<'gcc> {
-        self.assign_to_var(self.gcc_urem(a, b))
+        self.gcc_urem(a, b)
     }
 
     fn srem(&mut self, a: RValue<'gcc>, b: RValue<'gcc>) -> RValue<'gcc> {
-        self.assign_to_var(self.gcc_srem(a, b))
+        self.gcc_srem(a, b)
     }
 
     fn frem(&mut self, a: RValue<'gcc>, b: RValue<'gcc>) -> RValue<'gcc> {
@@ -889,7 +871,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         if a_type.is_compatible_with(self.cx.float_type) {
             let fmodf = self.context.get_builtin_function("fmodf");
             // FIXME(antoyo): this seems to produce the wrong result.
-            return self.context.new_call(self.location, fmodf, &[a, b]);
+            return self.assign_to_var(self.context.new_call(self.location, fmodf, &[a, b]));
         }
 
         #[cfg(feature = "master")]
@@ -897,18 +879,18 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
             Some(abi::Float::F16) => {
                 let fmodf = self.context.get_builtin_function("fmodf");
                 let f32_type = self.type_f32();
-                let a = self.context.new_cast(self.location, a, f32_type);
-                let b = self.context.new_cast(self.location, b, f32_type);
-                let result = self.context.new_call(self.location, fmodf, &[a, b]);
-                return self.context.new_cast(self.location, result, a_type);
+                let a = self.new_cast(self.location, a, f32_type);
+                let b = self.new_cast(self.location, b, f32_type);
+                let call = self.context.new_call(self.location, fmodf, &[a, b]);
+                return self.new_cast(self.location, self.assign_to_var(call), a_type);
             }
             Some(abi::Float::F32) => {
                 let fmodf = self.context.get_builtin_function("fmodf");
-                return self.context.new_call(self.location, fmodf, &[a, b]);
+                return self.assign_to_var(self.context.new_call(self.location, fmodf, &[a, b]));
             }
             Some(abi::Float::F64) => {
                 let fmod = self.context.get_builtin_function("fmod");
-                return self.context.new_call(self.location, fmod, &[a, b]);
+                return self.assign_to_var(self.context.new_call(self.location, fmod, &[a, b]));
             }
             Some(abi::Float::F128) => {
                 // FIXME(antoyo): use get_simple_function_f128_2args.
@@ -924,7 +906,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
                     "fmodf128",
                     false,
                 );
-                return self.context.new_call(self.location, fmodf128, &[a, b]);
+                return self.assign_to_var(self.context.new_call(self.location, fmodf128, &[a, b]));
             }
             Some(float @ (abi::Float::F16B | abi::Float::X87F80 | abi::Float::PpcF128)) => {
                 bug!("frem unsupported on {float:?}")
@@ -950,7 +932,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         assert_eq!(a_type_unqualified, self.cx.double_type);
 
         let fmod = self.context.get_builtin_function("fmod");
-        self.context.new_call(self.location, fmod, &[a, b])
+        self.assign_to_var(self.context.new_call(self.location, fmod, &[a, b]))
     }
 
     fn shl(&mut self, a: RValue<'gcc>, b: RValue<'gcc>) -> RValue<'gcc> {
@@ -970,15 +952,15 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
     }
 
     fn or(&mut self, a: RValue<'gcc>, b: RValue<'gcc>) -> RValue<'gcc> {
-        self.cx.gcc_or(a, b, self.location)
+        self.gcc_or(a, b, self.location)
     }
 
     fn xor(&mut self, a: RValue<'gcc>, b: RValue<'gcc>) -> RValue<'gcc> {
-        set_rvalue_location(self, self.gcc_xor(a, b))
+        self.gcc_xor(a, b)
     }
 
     fn neg(&mut self, a: RValue<'gcc>) -> RValue<'gcc> {
-        set_rvalue_location(self, self.gcc_neg(a))
+        self.gcc_neg(a)
     }
 
     fn fneg(&mut self, a: RValue<'gcc>) -> RValue<'gcc> {
@@ -995,65 +977,56 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
             let sign_bit = self.context.new_rvalue_from_int(ty, 0x8000);
             return self.xor(a, sign_bit);
         }
-        set_rvalue_location(
-            self,
-            self.cx.context.new_unary_op(self.location, UnaryOp::Minus, ty, a),
-        )
+        self.new_unary_op(self.location, UnaryOp::Minus, ty, a)
     }
 
     fn not(&mut self, a: RValue<'gcc>) -> RValue<'gcc> {
-        set_rvalue_location(self, self.gcc_not(a))
+        self.gcc_not(a)
     }
 
     fn fadd_fast(&mut self, lhs: RValue<'gcc>, rhs: RValue<'gcc>) -> RValue<'gcc> {
         // NOTE: it seems like we cannot enable fast-mode for a single operation in GCC.
-        let result = set_rvalue_location(self, lhs + rhs);
-        self.assign_to_var(result)
+        self.fadd(lhs, rhs)
     }
 
     fn fsub_fast(&mut self, lhs: RValue<'gcc>, rhs: RValue<'gcc>) -> RValue<'gcc> {
         // NOTE: it seems like we cannot enable fast-mode for a single operation in GCC.
-        let result = set_rvalue_location(self, lhs - rhs);
-        self.assign_to_var(result)
+        self.fsub(lhs, rhs)
     }
 
     fn fmul_fast(&mut self, lhs: RValue<'gcc>, rhs: RValue<'gcc>) -> RValue<'gcc> {
         // NOTE: it seems like we cannot enable fast-mode for a single operation in GCC.
-        let result = set_rvalue_location(self, lhs * rhs);
-        self.assign_to_var(result)
+        self.fmul(lhs, rhs)
     }
 
     fn fdiv_fast(&mut self, lhs: RValue<'gcc>, rhs: RValue<'gcc>) -> RValue<'gcc> {
         // NOTE: it seems like we cannot enable fast-mode for a single operation in GCC.
-        let result = set_rvalue_location(self, lhs / rhs);
-        self.assign_to_var(result)
+        self.fdiv(lhs, rhs)
     }
 
     fn frem_fast(&mut self, lhs: RValue<'gcc>, rhs: RValue<'gcc>) -> RValue<'gcc> {
         // NOTE: it seems like we cannot enable fast-mode for a single operation in GCC.
-        let result = self.frem(lhs, rhs);
-        set_rvalue_location(self, result);
-        result
+        self.frem(lhs, rhs)
     }
 
     fn fadd_algebraic(&mut self, lhs: RValue<'gcc>, rhs: RValue<'gcc>) -> RValue<'gcc> {
         // NOTE: it seems like we cannot enable fast-mode for a single operation in GCC.
-        self.assign_to_var(lhs + rhs)
+        self.fadd(lhs, rhs)
     }
 
     fn fsub_algebraic(&mut self, lhs: RValue<'gcc>, rhs: RValue<'gcc>) -> RValue<'gcc> {
         // NOTE: it seems like we cannot enable fast-mode for a single operation in GCC.
-        self.assign_to_var(lhs - rhs)
+        self.fsub(lhs, rhs)
     }
 
     fn fmul_algebraic(&mut self, lhs: RValue<'gcc>, rhs: RValue<'gcc>) -> RValue<'gcc> {
         // NOTE: it seems like we cannot enable fast-mode for a single operation in GCC.
-        self.assign_to_var(lhs * rhs)
+        self.fmul(lhs, rhs)
     }
 
     fn fdiv_algebraic(&mut self, lhs: RValue<'gcc>, rhs: RValue<'gcc>) -> RValue<'gcc> {
         // NOTE: it seems like we cannot enable fast-mode for a single operation in GCC.
-        self.assign_to_var(lhs / rhs)
+        self.fdiv(lhs, rhs)
     }
 
     fn frem_algebraic(&mut self, lhs: RValue<'gcc>, rhs: RValue<'gcc>) -> RValue<'gcc> {
@@ -1112,7 +1085,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         let aligned_type =
             if can_skip_align { pointee_ty } else { pointee_ty.get_aligned(align.bytes()) };
 
-        let ptr = self.context.new_cast(self.location, ptr, aligned_type.make_pointer());
+        let ptr = self.new_cast(self.location, ptr, aligned_type.make_pointer());
         // NOTE: instead of returning the dereference here, we have to assign it to a variable in
         // the current basic block. Otherwise, it could be used in another basic block, causing a
         // dereference after a drop, for instance.
@@ -1124,7 +1097,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
 
     fn volatile_load(&mut self, ty: Type<'gcc>, ptr: RValue<'gcc>, _: Align) -> RValue<'gcc> {
         // FIXME(antoyo): set alignment.
-        let ptr = self.context.new_cast(self.location, ptr, ty.make_volatile().make_pointer());
+        let ptr = self.new_cast(self.location, ptr, ty.make_volatile().make_pointer());
         // (FractalFir): We insert a local here, to ensure this volatile load can't move across
         // blocks.
         let local = self.current_func().new_local(self.location, ty, "volatile_tmp");
@@ -1152,8 +1125,8 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
 
         let volatile_const_void_ptr_type =
             self.context.new_type::<()>().make_const().make_volatile().make_pointer();
-        let ptr = self.context.new_cast(self.location, ptr, volatile_const_void_ptr_type);
-        self.context.new_call(self.location, atomic_load, &[ptr, ordering])
+        let ptr = self.new_cast(self.location, ptr, volatile_const_void_ptr_type);
+        self.assign_to_var(self.context.new_call(self.location, atomic_load, &[ptr, ordering]))
     }
 
     fn load_operand(
@@ -1256,7 +1229,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
 
         let next = self
             .inbounds_ptradd(current.to_rvalue(), self.const_usize(cg_elem.layout.size.bytes()));
-        let next = self.context.new_cast(self.location, next, ptr_type);
+        let next = self.new_cast(self.location, next, ptr_type);
         self.llbb().add_assignment(self.location, current, next);
         self.br(header_bb);
 
@@ -1290,7 +1263,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         }
 
         let modified_ptr =
-            self.cx.context.new_cast(self.location, ptr, modified_destination_type.make_pointer());
+            self.new_cast(self.location, ptr, modified_destination_type.make_pointer());
         let modified_destination = modified_ptr.dereference(self.location);
         self.llbb().add_assignment(self.location, modified_destination, val);
         // FIXME(antoyo): handle `MemFlags::NONTEMPORAL`.
@@ -1316,13 +1289,13 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         let ordering = self.context.new_rvalue_from_int(self.i32_type, order.to_gcc());
         let volatile_const_void_ptr_type =
             self.context.new_type::<()>().make_volatile().make_pointer();
-        let ptr = self.context.new_cast(self.location, ptr, volatile_const_void_ptr_type);
+        let ptr = self.new_cast(self.location, ptr, volatile_const_void_ptr_type);
 
         // FIXME(antoyo): fix libgccjit to allow comparing an integer type with an aligned integer type because
         // the following cast is required to avoid this error:
         // gcc_jit_context_new_call: mismatching types for argument 2 of function "__atomic_store_4": assignment to param arg1 (type: int) from loadedValue3577 (type: unsigned int  __attribute__((aligned(4))))
         let int_type = atomic_store.get_param(1).to_rvalue().get_type();
-        let value = self.context.new_bitcast(self.location, value, int_type);
+        let value = self.new_bitcast(self.location, value, int_type);
         self.llbb().add_eval(
             self.location,
             self.context.new_call(self.location, atomic_store, &[ptr, value, ordering]),
@@ -1343,11 +1316,12 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         // NOTE: we cannot use array indexing here like in inbounds_gep because array indexing is
         // always considered in bounds in GCC (FIXME(antoyo): to be verified).
         // So, we have to cast to a number.
-        let ptr = self.context.new_bitcast(self.location, ptr, self.sizet_type);
-        let pointee_size =
-            self.context.new_rvalue_from_int(index.get_type(), stride.bytes() as i32);
-        let result = ptr + self.gcc_int_cast(index * pointee_size, self.sizet_type);
-        self.context.new_bitcast(self.location, result, ptr_type)
+        let ptr = self.new_bitcast(self.location, ptr, self.sizet_type);
+        let pointee_size = self.gcc_int(index.get_type(), stride.bytes() as i64);
+        let offset = self.gcc_int_cast(self.gcc_mul(index, pointee_size), self.sizet_type);
+        let result =
+            self.new_binary_op(self.location, BinaryOp::Plus, self.sizet_type, ptr, offset);
+        self.new_bitcast(self.location, result, ptr_type)
     }
 
     fn inbounds_gep(
@@ -1358,7 +1332,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
     ) -> RValue<'gcc> {
         let typ = self.cx.type_array(self.cx.type_i8(), stride.bytes());
         // NOTE: due to opaque pointers now being used, we need to cast here.
-        let ptr = self.context.new_cast(self.location, ptr, typ.make_pointer());
+        let ptr = self.new_cast(self.location, ptr, typ.make_pointer());
         // NOTE: array indexing is always considered in bounds in GCC (FIXME(antoyo): to be verified).
         let result = self.context.new_array_access(self.location, ptr, index);
         result.get_address(self.location)
@@ -1376,42 +1350,42 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
             // FIXME(antoyo): nothing to do as it is only for LLVM?
             return value;
         }
-        self.context.new_cast(self.location, value, dest_ty)
+        self.new_cast(self.location, value, dest_ty)
     }
 
     fn fptoui(&mut self, value: RValue<'gcc>, dest_ty: Type<'gcc>) -> RValue<'gcc> {
-        set_rvalue_location(self, self.gcc_float_to_uint_cast(value, dest_ty))
+        self.gcc_float_to_uint_cast(value, dest_ty)
     }
 
     fn fptosi(&mut self, value: RValue<'gcc>, dest_ty: Type<'gcc>) -> RValue<'gcc> {
-        set_rvalue_location(self, self.gcc_float_to_int_cast(value, dest_ty))
+        self.gcc_float_to_int_cast(value, dest_ty)
     }
 
     fn uitofp(&mut self, value: RValue<'gcc>, dest_ty: Type<'gcc>) -> RValue<'gcc> {
-        set_rvalue_location(self, self.gcc_uint_to_float_cast(value, dest_ty))
+        self.gcc_uint_to_float_cast(value, dest_ty)
     }
 
     fn sitofp(&mut self, value: RValue<'gcc>, dest_ty: Type<'gcc>) -> RValue<'gcc> {
-        set_rvalue_location(self, self.gcc_int_to_float_cast(value, dest_ty))
+        self.gcc_int_to_float_cast(value, dest_ty)
     }
 
     fn fptrunc(&mut self, value: RValue<'gcc>, dest_ty: Type<'gcc>) -> RValue<'gcc> {
         // FIXME(antoyo): make sure it truncates.
-        set_rvalue_location(self, self.context.new_cast(self.location, value, dest_ty))
+        self.new_cast(self.location, value, dest_ty)
     }
 
     fn fpext(&mut self, value: RValue<'gcc>, dest_ty: Type<'gcc>) -> RValue<'gcc> {
-        set_rvalue_location(self, self.context.new_cast(self.location, value, dest_ty))
+        self.new_cast(self.location, value, dest_ty)
     }
 
     fn ptrtoint(&mut self, value: RValue<'gcc>, dest_ty: Type<'gcc>) -> RValue<'gcc> {
-        let usize_value = self.cx.context.new_cast(None, value, self.cx.type_isize());
+        let usize_value = self.new_cast(None, value, self.cx.type_isize());
         self.intcast(usize_value, dest_ty, Signedness::Unsigned)
     }
 
     fn inttoptr(&mut self, value: RValue<'gcc>, dest_ty: Type<'gcc>) -> RValue<'gcc> {
         let usize_value = self.intcast(value, self.cx.type_isize(), Signedness::Unsigned);
-        self.cx.context.new_cast(None, usize_value, dest_ty)
+        self.new_cast(None, usize_value, dest_ty)
     }
 
     fn bitcast(&mut self, value: RValue<'gcc>, dest_ty: Type<'gcc>) -> RValue<'gcc> {
@@ -1442,17 +1416,14 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
             (false, true) => {
                 // NOTE: Projecting a field of a pointer type will attempt a cast from a signed char to
                 // a pointer, which is not supported by gccjit.
-                self.cx.context.new_cast(
-                    self.location,
-                    self.inttoptr(value, val_type.make_pointer()),
-                    dest_ty,
-                )
+                let pointer = self.inttoptr(value, val_type.make_pointer());
+                self.new_cast(self.location, pointer, dest_ty)
             }
             (false, false) => {
                 // When they are not pointers, we want a transmute (or reinterpret_cast).
                 self.bitcast(value, dest_ty)
             }
-            (true, true) => self.cx.context.new_cast(self.location, value, dest_ty),
+            (true, true) => self.new_cast(self.location, value, dest_ty),
             (true, false) => unimplemented!(),
         }
     }
@@ -1485,25 +1456,19 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
             RealPredicate::RealPredicateTrue => unreachable!(),
         };
 
-        let cmp = self.context.new_comparison(self.location, op.to_gcc_comparison(), lhs, rhs);
+        let cmp = self.new_comparison(self.location, op.to_gcc_comparison(), lhs, rhs);
 
         if must_handle_nan {
-            let is_nan = self.context.new_binary_op(
+            let is_nan = self.new_binary_op(
                 self.location,
                 BinaryOp::LogicalOr,
                 self.cx.bool_type,
                 // compare a value to itself to check whether it is NaN
-                self.context.new_comparison(self.location, ComparisonOp::NotEquals, lhs, lhs),
-                self.context.new_comparison(self.location, ComparisonOp::NotEquals, rhs, rhs),
+                self.new_comparison(self.location, ComparisonOp::NotEquals, lhs, lhs),
+                self.new_comparison(self.location, ComparisonOp::NotEquals, rhs, rhs),
             );
 
-            self.context.new_binary_op(
-                self.location,
-                BinaryOp::LogicalOr,
-                self.cx.bool_type,
-                is_nan,
-                cmp,
-            )
+            self.new_binary_op(self.location, BinaryOp::LogicalOr, self.cx.bool_type, is_nan, cmp)
         } else {
             cmp
         }
@@ -1574,7 +1539,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         let ptr = self.pointercast(ptr, self.type_i8p());
         let ptr = self.assume_aligned(ptr, align);
         let memset = self.context.get_builtin_function("memset");
-        let fill_byte = self.context.new_cast(self.location, fill_byte, self.i32_type);
+        let fill_byte = self.new_cast(self.location, fill_byte, self.i32_type);
         let size = self.intcast(size, self.type_size_t(), Signedness::Unsigned);
         self.block.add_eval(
             self.location,
@@ -1606,7 +1571,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         then_block.end_with_jump(self.location, after_block);
 
         if !then_val.get_type().is_compatible_with(else_val.get_type()) {
-            else_val = self.context.new_cast(self.location, else_val, then_val.get_type());
+            else_val = self.new_cast(self.location, else_val, then_val.get_type());
         }
         else_block.add_assignment(self.location, variable, else_val);
         else_block.end_with_jump(self.location, after_block);
@@ -1636,7 +1601,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         let vec_num_units = vector_type.get_num_units();
         let array_type =
             new_array_type(self.context, self.location, element_type, vec_num_units as u64);
-        let array = self.context.new_bitcast(self.location, vec, array_type).to_rvalue();
+        let array = self.new_bitcast(self.location, vec, array_type).to_rvalue();
         self.context.new_array_access(self.location, array, idx).to_rvalue()
     }
 
@@ -1696,7 +1661,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         let value =
             // NOTE: sometimes, rustc will create a value with the wrong type.
             if lvalue_type != value.get_type() {
-                self.context.new_cast(self.location, value, lvalue_type)
+                self.new_cast(self.location, value, lvalue_type)
             }
             else {
                 value
@@ -1747,7 +1712,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
     fn resume(&mut self, exn0: RValue<'gcc>, _exn1: RValue<'gcc>) {
         let unwind_resume = self.cx.unwind_resume();
         let void_pointer = self.type_void().make_pointer();
-        let exception = self.context.new_cast(self.location, exn0, void_pointer);
+        let exception = self.new_cast(self.location, exn0, void_pointer);
         self.block.add_eval(
             self.location,
             self.context.new_call_through_ptr(self.location, unwind_resume, &[exception]),
@@ -1884,13 +1849,14 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         // GCC does not currently seems to support that.
         let void_ptr_type = self.context.new_type::<*mut ()>();
         let volatile_void_ptr_type = void_ptr_type.make_volatile();
-        let dst = self.context.new_cast(self.location, dst, volatile_void_ptr_type);
+        let dst = self.new_cast(self.location, dst, volatile_void_ptr_type);
         // FIXME(antoyo): not sure why, but we have the wrong type here.
         let new_src_type = atomic_function.get_param(1).to_rvalue().get_type();
-        let src = self.context.new_bitcast(self.location, src, new_src_type);
-        let res = self.context.new_call(self.location, atomic_function, &[dst, src, order]);
+        let src = self.new_bitcast(self.location, src, new_src_type);
+        let call = self.context.new_call(self.location, atomic_function, &[dst, src, order]);
+        let res = self.assign_to_var(call);
         let res_type = if ret_ptr { void_ptr_type } else { src.get_type() };
-        self.context.new_cast(self.location, res, res_type)
+        self.new_cast(self.location, res, res_type)
     }
 
     fn atomic_fence(&mut self, order: AtomicOrdering, scope: SynchronizationScope) {
@@ -2223,11 +2189,8 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             let mut mask_elements = vec![];
             for i in 0..mask_num_units {
                 let index = self.context.new_rvalue_from_long(self.cx.type_u32(), i as _);
-                mask_elements.push(self.context.new_cast(
-                    self.location,
-                    self.extract_element(mask, index).to_rvalue(),
-                    mask_element_type,
-                ));
+                let element = self.extract_element(mask, index);
+                mask_elements.push(self.new_cast(self.location, element, mask_element_type));
             }
             mask_elements
         } else {
@@ -2236,7 +2199,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             let mut mask_elements = vec![];
             for i in 0..mask_num_units {
                 let field = struct_type.get_field(i as i32);
-                mask_elements.push(self.context.new_cast(
+                mask_elements.push(self.new_cast(
                     self.location,
                     mask.access_field(self.location, field).to_rvalue(),
                     mask_element_type,
@@ -2472,25 +2435,25 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         // Mask out the NaNs (both QNaN and SNaN) in b and replace them with the corresponding lane
         // in a, so when a and b get compared & spliced together, we get the numeric values instead
         // of NaNs.
-        let b_nan_mask = self.context.new_comparison(self.location, ComparisonOp::NotEquals, b, b);
+        let b_nan_mask = self.new_comparison(self.location, ComparisonOp::NotEquals, b, b);
         let mask_type = b_nan_mask.get_type();
         let b_nan_mask_inverted =
-            self.context.new_unary_op(self.location, UnaryOp::BitwiseNegate, mask_type, b_nan_mask);
-        let a_cast = self.context.new_bitcast(self.location, a, mask_type);
-        let b_cast = self.context.new_bitcast(self.location, b, mask_type);
+            self.new_unary_op(self.location, UnaryOp::BitwiseNegate, mask_type, b_nan_mask);
+        let a_cast = self.new_bitcast(self.location, a, mask_type);
+        let b_cast = self.new_bitcast(self.location, b, mask_type);
         let res = (b_nan_mask & a_cast) | (b_nan_mask_inverted & b_cast);
-        let b = self.context.new_bitcast(self.location, res, vector_type);
+        let b = self.new_bitcast(self.location, res, vector_type);
 
         // now do the actual comparison
         let comparison_op = match direction {
             ExtremumOperation::Min => ComparisonOp::LessThan,
             ExtremumOperation::Max => ComparisonOp::GreaterThan,
         };
-        let cmp = self.context.new_comparison(self.location, comparison_op, a, b);
+        let cmp = self.new_comparison(self.location, comparison_op, a, b);
         let cmp_inverted =
-            self.context.new_unary_op(self.location, UnaryOp::BitwiseNegate, cmp.get_type(), cmp);
+            self.new_unary_op(self.location, UnaryOp::BitwiseNegate, cmp.get_type(), cmp);
         let res = (cmp & a_cast) | (cmp_inverted & res);
-        self.context.new_bitcast(self.location, res, vector_type)
+        self.new_bitcast(self.location, res, vector_type)
     }
 
     pub fn vector_minimum_number_nsz(&mut self, a: RValue<'gcc>, b: RValue<'gcc>) -> RValue<'gcc> {
@@ -2540,8 +2503,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
 
         let result_type = then_val.get_type();
 
-        let masks =
-            self.context.new_comparison(self.location, ComparisonOp::NotEquals, cond, zeros);
+        let masks = self.new_comparison(self.location, ComparisonOp::NotEquals, cond, zeros);
         // NOTE: masks is a vector of integers, but the values can be vectors of floats, so use bitcast to make
         // the & operation work.
         let then_val = self.bitcast_if_needed(then_val, masks.get_type());
@@ -2554,7 +2516,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         // libgccjit (vector of int vs vector of int32_t), but they should be the same for the AND
         // operation to work.
         // FIXME: remove bitcast now that vector types can be compared?
-        let else_val = self.context.new_bitcast(self.location, else_val, then_val.get_type());
+        let else_val = self.new_bitcast(self.location, else_val, then_val.get_type());
         let else_vals = inverted_masks & else_val;
 
         let res = then_vals | else_vals;
@@ -2581,15 +2543,6 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         }
     }
 
-    // GCC doesn't like deeply nested expressions.
-    // By assigning intermediate expressions to a variable, this allow us to avoid deeply nested
-    // expressions and GCC will use much less RAM.
-    fn assign_to_var(&self, value: RValue<'gcc>) -> RValue<'gcc> {
-        let var = self.new_temp(self.current_func(), self.location, value.get_type());
-        self.llbb().add_assignment(self.location, var, value);
-        var.to_rvalue()
-    }
-
     /// Converts a pair between the struct of its layout, used by cg_ssa, and the padded struct
     /// that GCC returns in two registers. A bitcast cannot, since the padding changes the size.
     fn copy_pair(&mut self, pair: RValue<'gcc>, typ: Type<'gcc>) -> RValue<'gcc> {
@@ -2604,7 +2557,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             let value = if field_type.is_compatible_with(value.get_type()) {
                 value
             } else {
-                self.context.new_cast(self.location, value, field_type)
+                self.new_cast(self.location, value, field_type)
             };
             self.llbb().add_assignment(self.location, field, value);
         }
@@ -2624,8 +2577,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                 // Cast the opaque return slot to the exact return type, so that GCC stores the
                 // result there directly, without a conversion or an intermediate copy.
                 let return_type = call.get_type();
-                let sret_ptr =
-                    self.context.new_cast(self.location, sret_ptr, return_type.make_pointer());
+                let sret_ptr = self.new_cast(self.location, sret_ptr, return_type.make_pointer());
                 self.llbb().add_assignment(
                     self.location,
                     sret_ptr.dereference(self.location),

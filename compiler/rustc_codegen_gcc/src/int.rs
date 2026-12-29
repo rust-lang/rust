@@ -34,18 +34,13 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         if self.is_native_int_type_or_bool(typ) {
             let operation =
                 if typ.is_bool() { UnaryOp::LogicalNegate } else { UnaryOp::BitwiseNegate };
-            self.cx.context.new_unary_op(self.location, operation, typ, a)
+            self.new_unary_op(self.location, operation, typ, a)
         } else {
             let element_type = typ.dyncast_array().expect("element type");
             self.concat_low_high_rvalues(
                 typ,
-                self.cx.context.new_unary_op(
-                    self.location,
-                    UnaryOp::BitwiseNegate,
-                    element_type,
-                    self.low(a),
-                ),
-                self.cx.context.new_unary_op(
+                self.new_unary_op(self.location, UnaryOp::BitwiseNegate, element_type, self.low(a)),
+                self.new_unary_op(
                     self.location,
                     UnaryOp::BitwiseNegate,
                     element_type,
@@ -58,14 +53,14 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
     pub fn gcc_neg(&self, a: RValue<'gcc>) -> RValue<'gcc> {
         let a_type = a.get_type();
         if self.is_native_int_type(a_type) || a_type.is_vector() {
-            self.cx.context.new_unary_op(self.location, UnaryOp::Minus, a.get_type(), a)
+            self.new_unary_op(self.location, UnaryOp::Minus, a.get_type(), a)
         } else {
             self.gcc_add(self.gcc_not(a), self.gcc_int(a_type, 1))
         }
     }
 
     pub fn gcc_and(&self, a: RValue<'gcc>, b: RValue<'gcc>) -> RValue<'gcc> {
-        self.cx.bitwise_operation(BinaryOp::BitwiseAnd, a, b, self.location)
+        self.bitwise_operation(BinaryOp::BitwiseAnd, a, b, self.location)
     }
 
     pub fn gcc_lshr(&mut self, a: RValue<'gcc>, b: RValue<'gcc>) -> RValue<'gcc> {
@@ -87,30 +82,32 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             let shift_type =
                 if arithmetic { a_type.to_signed(self) } else { a_type.to_unsigned(self) };
             if !shift_type.is_compatible_with(a_type) {
-                let a = self.context.new_cast(self.location, a, shift_type);
+                let a = self.new_cast(self.location, a, shift_type);
                 let result = self.gcc_shr(a, b, arithmetic);
-                return self.context.new_cast(self.location, result, a_type);
+                return self.new_cast(self.location, result, a_type);
             }
             // FIXME(antoyo): remove the casts when libgccjit can shift an unsigned number by a signed number.
             if a_type.is_signed(self) != b_type.is_signed(self) {
-                let b = self.context.new_cast(self.location, b, a_type);
-                a >> b
+                let b = self.new_cast(self.location, b, a_type);
+                self.new_binary_op(self.location, BinaryOp::RShift, b.get_type(), a, b)
             } else {
                 let a_size = a_type.get_size();
                 let b_size = b_type.get_size();
                 match a_size.cmp(&b_size) {
-                    std::cmp::Ordering::Equal => a >> b,
+                    std::cmp::Ordering::Equal => {
+                        self.new_binary_op(self.location, BinaryOp::RShift, b.get_type(), a, b)
+                    }
                     _ => {
                         // NOTE: it is OK to cast even if b has a type bigger than a because b has
                         // been masked by codegen_ssa before calling Builder::lshr or
                         // Builder::ashr.
-                        let b = self.context.new_cast(self.location, b, a_type);
-                        a >> b
+                        let b = self.new_cast(self.location, b, a_type);
+                        self.new_binary_op(self.location, BinaryOp::RShift, b.get_type(), a, b)
                     }
                 }
             }
         } else if a_type.is_vector() && b_type.is_vector() {
-            a >> b
+            self.new_binary_op(self.location, BinaryOp::RShift, b.get_type(), a, b)
         } else if a_native && !b_native {
             self.gcc_shr(a, self.gcc_int_cast(b, a_type), arithmetic)
         } else {
@@ -135,41 +132,53 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             let condition = self.gcc_icmp(IntPredicate::IntNE, self.gcc_and(b, sixty_four), zero);
             self.llbb().end_with_conditional(self.location, condition, then_block, else_block);
 
-            let shift_value = self.gcc_sub(b, sixty_four);
-            let high = self.high(a);
             let high_shift_type = if arithmetic {
                 native_int_type.to_signed(self.cx)
             } else {
                 native_int_type.to_unsigned(self.cx)
             };
-            let context = self.context;
-            let location = self.location;
-            let shift_high = |shift: RValue<'gcc>| {
-                let high = context.new_cast(location, high, high_shift_type);
-                let shift = context.new_cast(location, shift, high_shift_type);
-                context.new_cast(location, high >> shift, native_int_type)
-            };
-            let sign = if arithmetic { shift_high(sixty_three) } else { zero };
-            let array_value = self.concat_low_high_rvalues(a_type, shift_high(shift_value), sign);
+
+            // NOTE: values are stored in the current block, so switch to the block using them first.
+            self.switch_to_block(then_block);
+            let shift_value = self.gcc_sub(b, sixty_four);
+            let sign =
+                if arithmetic { self.shift_high(a, sixty_three, high_shift_type) } else { zero };
+            let shifted_high = self.shift_high(a, shift_value, high_shift_type);
+            let array_value = self.concat_low_high_rvalues(a_type, shifted_high, sign);
             then_block.add_assignment(self.location, result, array_value);
             then_block.end_with_jump(self.location, after_block);
 
+            self.switch_to_block(else_block);
             let condition = self.gcc_icmp(IntPredicate::IntEQ, b, zero);
-            else_block.end_with_conditional(self.location, condition, b0_block, actual_else_block);
+            self.llbb().end_with_conditional(self.location, condition, b0_block, actual_else_block);
 
             b0_block.add_assignment(self.location, result, a);
             b0_block.end_with_jump(self.location, after_block);
 
+            self.switch_to_block(actual_else_block);
             let shift_value = self.gcc_sub(sixty_four, b);
             // NOTE: cast low to its unsigned type in order to perform a logical right shift.
             let unsigned_type = native_int_type.to_unsigned(self.cx);
-            let casted_low = self.context.new_cast(self.location, self.low(a), unsigned_type);
-            let shifted_low = casted_low >> self.context.new_cast(self.location, b, unsigned_type);
-            let shifted_low = self.context.new_cast(self.location, shifted_low, native_int_type);
+            let casted_low = self.new_cast(self.location, self.low(a), unsigned_type);
+            let shifted_low = self.new_binary_op(
+                self.location,
+                BinaryOp::RShift,
+                unsigned_type,
+                casted_low,
+                self.new_cast(self.location, b, unsigned_type),
+            );
+            let shifted_low = self.new_cast(self.location, shifted_low, native_int_type);
+            let high_low = self.new_binary_op(
+                self.location,
+                BinaryOp::LShift,
+                native_int_type,
+                self.high(a),
+                shift_value,
+            );
             let array_value = self.concat_low_high_rvalues(
                 a_type,
-                (high << shift_value) | shifted_low,
-                shift_high(b),
+                self.gcc_or(high_low, shifted_low, self.location),
+                self.shift_high(a, b, high_shift_type),
             );
             actual_else_block.add_assignment(self.location, result, array_value);
             actual_else_block.end_with_jump(self.location, after_block);
@@ -180,6 +189,25 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
 
             result.to_rvalue()
         }
+    }
+
+    /// Shifts the high half of a non-native integer right, as `shift_type`, which decides whether
+    /// the shift is arithmetic.
+    fn shift_high(
+        &self,
+        value: RValue<'gcc>,
+        shift: RValue<'gcc>,
+        shift_type: Type<'gcc>,
+    ) -> RValue<'gcc> {
+        let high = self.high(value);
+        let shifted = self.new_binary_op(
+            self.location,
+            BinaryOp::RShift,
+            shift_type,
+            self.new_cast(self.location, high, shift_type),
+            self.new_cast(self.location, shift, shift_type),
+        );
+        self.new_cast(self.location, shifted, high.get_type())
     }
 
     fn additive_operation(
@@ -197,12 +225,12 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                 if a_type.is_vector() {
                     // Vector types need to be bitcast.
                     // FIXME(antoyo): perhaps use __builtin_convertvector for vector casting.
-                    b = self.context.new_bitcast(self.location, b, a_type);
+                    b = self.new_bitcast(self.location, b, a_type);
                 } else {
-                    b = self.context.new_cast(self.location, b, a_type);
+                    b = self.new_cast(self.location, b, a_type);
                 }
             }
-            self.context.new_binary_op(self.location, operation, a_type, a, b)
+            self.new_binary_op(self.location, operation, a_type, a, b)
         } else {
             debug_assert!(a_type.dyncast_array().is_some());
             debug_assert!(b_type.dyncast_array().is_some());
@@ -227,7 +255,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                 func_name,
                 false,
             );
-            self.context.new_call(self.location, func, &[a, b])
+            self.assign_to_var(self.context.new_call(self.location, func, &[a, b]))
         }
     }
 
@@ -255,10 +283,10 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         if self.is_native_int_type(a_type) && self.is_native_int_type(b.get_type()) {
             let typ = if signed { a_type.to_signed(self.cx) } else { a_type.to_unsigned(self.cx) };
             if !typ.is_compatible_with(a_type) {
-                a = self.context.new_cast(self.location, a, typ);
+                a = self.new_cast(self.location, a, typ);
             }
             if !typ.is_compatible_with(b.get_type()) {
-                b = self.context.new_cast(self.location, b, typ);
+                b = self.new_cast(self.location, b, typ);
             }
         }
         self.multiplicative_operation(operation, operation_name, signed, a, b)
@@ -281,12 +309,12 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                 if a_type.is_vector() {
                     // Vector types need to be bitcast.
                     // FIXME(antoyo): perhaps use __builtin_convertvector for vector casting.
-                    b = self.context.new_bitcast(self.location, b, a_type);
+                    b = self.new_bitcast(self.location, b, a_type);
                 } else {
-                    b = self.context.new_cast(self.location, b, a_type);
+                    b = self.new_cast(self.location, b, a_type);
                 }
             }
-            self.context.new_binary_op(self.location, operation, a_type, a, b)
+            self.new_binary_op(self.location, operation, a_type, a, b)
         } else {
             debug_assert!(a_type.dyncast_array().is_some());
             debug_assert!(b_type.dyncast_array().is_some());
@@ -305,7 +333,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                 func_name,
                 false,
             );
-            self.context.new_call(self.location, func, &[a, b])
+            self.assign_to_var(self.context.new_call(self.location, func, &[a, b]))
         }
     }
 
@@ -375,9 +403,9 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             .get_address(self.location);
         let new_type = type_kind_to_gcc_type(new_kind);
         let new_type = self.context.new_c_type(new_type);
-        let lhs = self.context.new_cast(self.location, lhs, new_type);
-        let rhs = self.context.new_cast(self.location, rhs, new_type);
-        let res = self.context.new_cast(self.location, res, new_type.make_pointer());
+        let lhs = self.new_cast(self.location, lhs, new_type);
+        let rhs = self.new_cast(self.location, rhs, new_type);
+        let res = self.new_cast(self.location, res, new_type.make_pointer());
         let overflow = self.overflow_call(intrinsic, &[lhs, rhs, res], None);
         (res.dereference(self.location).to_rvalue(), overflow)
     }
@@ -467,7 +495,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
 
         (
             result.to_rvalue(),
-            self.context.new_cast(self.location, overflow_value, self.bool_type).to_rvalue(),
+            self.new_cast(self.location, overflow_value, self.bool_type).to_rvalue(),
         )
     }
 
@@ -498,8 +526,8 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             // the sign is only on high).
             let unsigned_type = native_int_type.to_unsigned(self.cx);
 
-            let lhs_low = self.context.new_cast(self.location, self.low(lhs), unsigned_type);
-            let rhs_low = self.context.new_cast(self.location, self.low(rhs), unsigned_type);
+            let lhs_low = self.new_cast(self.location, self.low(lhs), unsigned_type);
+            let rhs_low = self.new_cast(self.location, self.low(rhs), unsigned_type);
 
             let mut lhs_high = self.high(lhs);
             let mut rhs_high = self.high(rhs);
@@ -509,29 +537,25 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                 | IntPredicate::IntUGE
                 | IntPredicate::IntULT
                 | IntPredicate::IntULE => {
-                    lhs_high = self.context.new_cast(self.location, lhs_high, unsigned_type);
-                    rhs_high = self.context.new_cast(self.location, rhs_high, unsigned_type);
+                    lhs_high = self.new_cast(self.location, lhs_high, unsigned_type);
+                    rhs_high = self.new_cast(self.location, rhs_high, unsigned_type);
                 }
                 IntPredicate::IntSGT
                 | IntPredicate::IntSGE
                 | IntPredicate::IntSLT
                 | IntPredicate::IntSLE => {
                     let signed_type = native_int_type.to_signed(self.cx);
-                    lhs_high = self.context.new_cast(self.location, lhs_high, signed_type);
-                    rhs_high = self.context.new_cast(self.location, rhs_high, signed_type);
+                    lhs_high = self.new_cast(self.location, lhs_high, signed_type);
+                    rhs_high = self.new_cast(self.location, rhs_high, signed_type);
                 }
                 IntPredicate::IntEQ | IntPredicate::IntNE => {
-                    lhs_high = self.context.new_cast(self.location, lhs_high, unsigned_type);
-                    rhs_high = self.context.new_cast(self.location, rhs_high, unsigned_type);
+                    lhs_high = self.new_cast(self.location, lhs_high, unsigned_type);
+                    rhs_high = self.new_cast(self.location, rhs_high, unsigned_type);
                 }
             }
 
-            let condition = self.context.new_comparison(
-                self.location,
-                ComparisonOp::LessThan,
-                lhs_high,
-                rhs_high,
-            );
+            let condition =
+                self.new_comparison(self.location, ComparisonOp::LessThan, lhs_high, rhs_high);
             self.llbb().end_with_conditional(self.location, condition, block1, block2);
 
             block1.add_assignment(
@@ -541,12 +565,9 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             );
             block1.end_with_jump(self.location, after);
 
-            let condition = self.context.new_comparison(
-                self.location,
-                ComparisonOp::GreaterThan,
-                lhs_high,
-                rhs_high,
-            );
+            self.switch_to_block(block2);
+            let condition =
+                self.new_comparison(self.location, ComparisonOp::GreaterThan, lhs_high, rhs_high);
             block2.end_with_conditional(self.location, condition, block3, block4);
 
             block3.add_assignment(
@@ -556,12 +577,9 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             );
             block3.end_with_jump(self.location, after);
 
-            let condition = self.context.new_comparison(
-                self.location,
-                ComparisonOp::LessThan,
-                lhs_low,
-                rhs_low,
-            );
+            self.switch_to_block(block4);
+            let condition =
+                self.new_comparison(self.location, ComparisonOp::LessThan, lhs_low, rhs_low);
             block4.end_with_conditional(self.location, condition, block5, block6);
 
             block5.add_assignment(
@@ -571,12 +589,9 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             );
             block5.end_with_jump(self.location, after);
 
-            let condition = self.context.new_comparison(
-                self.location,
-                ComparisonOp::GreaterThan,
-                lhs_low,
-                rhs_low,
-            );
+            self.switch_to_block(block6);
+            let condition =
+                self.new_comparison(self.location, ComparisonOp::GreaterThan, lhs_low, rhs_low);
             block6.end_with_conditional(self.location, condition, block7, block8);
 
             block7.add_assignment(
@@ -600,7 +615,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             let cmp = result.to_rvalue();
             let (op, limit) = match op {
                 IntPredicate::IntEQ => {
-                    return self.context.new_comparison(
+                    return self.new_comparison(
                         self.location,
                         ComparisonOp::Equals,
                         cmp,
@@ -608,7 +623,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                     );
                 }
                 IntPredicate::IntNE => {
-                    return self.context.new_comparison(
+                    return self.new_comparison(
                         self.location,
                         ComparisonOp::NotEquals,
                         cmp,
@@ -625,7 +640,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                 IntPredicate::IntSLT => (ComparisonOp::Equals, 0),
                 IntPredicate::IntSLE => (ComparisonOp::LessThanEquals, 1),
             };
-            self.context.new_comparison(
+            self.new_comparison(
                 self.location,
                 op,
                 cmp,
@@ -633,21 +648,21 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             )
         } else if a_type.get_pointee().is_some() && b_type.get_pointee().is_some() {
             // NOTE: gcc cannot compare pointers to different objects, but rustc does that, so cast them to usize.
-            lhs = self.context.new_bitcast(self.location, lhs, self.usize_type);
-            rhs = self.context.new_bitcast(self.location, rhs, self.usize_type);
-            self.context.new_comparison(self.location, op.to_gcc_comparison(), lhs, rhs)
+            lhs = self.new_bitcast(self.location, lhs, self.usize_type);
+            rhs = self.new_bitcast(self.location, rhs, self.usize_type);
+            self.new_comparison(self.location, op.to_gcc_comparison(), lhs, rhs)
         } else {
             if a_type != b_type {
                 // NOTE: because libgccjit cannot compare function pointers.
                 if a_type.dyncast_function_ptr_type().is_some()
                     && b_type.dyncast_function_ptr_type().is_some()
                 {
-                    lhs = self.context.new_cast(self.location, lhs, self.usize_type.make_pointer());
-                    rhs = self.context.new_cast(self.location, rhs, self.usize_type.make_pointer());
+                    lhs = self.new_cast(self.location, lhs, self.usize_type.make_pointer());
+                    rhs = self.new_cast(self.location, rhs, self.usize_type.make_pointer());
                 }
                 // NOTE: hack because we try to cast a vector type to the same vector type.
                 else if format!("{:?}", a_type) != format!("{:?}", b_type) {
-                    rhs = self.context.new_cast(self.location, rhs, a_type);
+                    rhs = self.new_cast(self.location, rhs, a_type);
                 }
             }
             match op {
@@ -657,8 +672,8 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                 | IntPredicate::IntULE => {
                     if !a_type.is_vector() {
                         let unsigned_type = a_type.to_unsigned(self.cx);
-                        lhs = self.context.new_cast(self.location, lhs, unsigned_type);
-                        rhs = self.context.new_cast(self.location, rhs, unsigned_type);
+                        lhs = self.new_cast(self.location, lhs, unsigned_type);
+                        rhs = self.new_cast(self.location, rhs, unsigned_type);
                     }
                 }
                 IntPredicate::IntSGT
@@ -667,38 +682,18 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                 | IntPredicate::IntSLE => {
                     if !a_type.is_vector() {
                         let signed_type = a_type.to_signed(self.cx);
-                        lhs = self.context.new_cast(self.location, lhs, signed_type);
-                        rhs = self.context.new_cast(self.location, rhs, signed_type);
+                        lhs = self.new_cast(self.location, lhs, signed_type);
+                        rhs = self.new_cast(self.location, rhs, signed_type);
                     }
                 }
                 IntPredicate::IntEQ | IntPredicate::IntNE => (),
             }
-            self.context.new_comparison(self.location, op.to_gcc_comparison(), lhs, rhs)
+            self.new_comparison(self.location, op.to_gcc_comparison(), lhs, rhs)
         }
     }
 
-    pub fn gcc_xor(&self, a: RValue<'gcc>, mut b: RValue<'gcc>) -> RValue<'gcc> {
-        let a_type = a.get_type();
-        let b_type = b.get_type();
-        if a_type.is_vector() && b_type.is_vector() {
-            let b = self.bitcast_if_needed(b, a_type);
-            a ^ b
-        } else if self.is_native_int_type_or_bool(a_type) && self.is_native_int_type_or_bool(b_type)
-        {
-            if !a_type.is_compatible_with(b_type) {
-                b = self.context.new_cast(self.location, b, a_type);
-            }
-            a ^ b
-        } else {
-            if a_type != b_type {
-                b = self.gcc_int_cast(b, a_type);
-            }
-            self.concat_low_high_rvalues(
-                a_type,
-                self.low(a) ^ self.low(b),
-                self.high(a) ^ self.high(b),
-            )
-        }
+    pub fn gcc_xor(&self, a: RValue<'gcc>, b: RValue<'gcc>) -> RValue<'gcc> {
+        self.bitwise_operation(BinaryOp::BitwiseXor, a, b, self.location)
     }
 
     pub fn gcc_shl(&mut self, a: RValue<'gcc>, b: RValue<'gcc>) -> RValue<'gcc> {
@@ -709,27 +704,30 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         if a_native && b_native {
             // FIXME(antoyo): remove the casts when libgccjit can shift an unsigned number by an unsigned number.
             if a_type.is_unsigned(self) && b_type.is_signed(self) {
-                let a = self.context.new_cast(self.location, a, b_type);
-                let result = a << b;
-                self.context.new_cast(self.location, result, a_type)
+                let a = self.new_cast(self.location, a, b_type);
+                let result =
+                    self.new_binary_op(self.location, BinaryOp::LShift, b.get_type(), a, b);
+                self.new_cast(self.location, result, a_type)
             } else if a_type.is_signed(self) && b_type.is_unsigned(self) {
-                let b = self.context.new_cast(self.location, b, a_type);
-                a << b
+                let b = self.new_cast(self.location, b, a_type);
+                self.new_binary_op(self.location, BinaryOp::LShift, b.get_type(), a, b)
             } else {
                 let a_size = a_type.get_size();
                 let b_size = b_type.get_size();
                 match a_size.cmp(&b_size) {
-                    std::cmp::Ordering::Equal => a << b,
+                    std::cmp::Ordering::Equal => {
+                        self.new_binary_op(self.location, BinaryOp::LShift, b.get_type(), a, b)
+                    }
                     _ => {
                         // NOTE: it is OK to cast even if b has a type bigger than a because b has
                         // been masked by codegen_ssa before calling Builder::shl.
-                        let b = self.context.new_cast(self.location, b, a_type);
-                        a << b
+                        let b = self.new_cast(self.location, b, a_type);
+                        self.new_binary_op(self.location, BinaryOp::LShift, b.get_type(), a, b)
                     }
                 }
             }
         } else if a_type.is_vector() && b_type.is_vector() {
-            a << b
+            self.new_binary_op(self.location, BinaryOp::LShift, b.get_type(), a, b)
         } else if a_native && !b_native {
             self.gcc_shl(a, self.gcc_int_cast(b, a_type))
         } else {
@@ -751,30 +749,48 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             let condition = self.gcc_icmp(IntPredicate::IntNE, self.gcc_and(b, sixty_four), zero);
             self.llbb().end_with_conditional(self.location, condition, then_block, else_block);
 
-            let array_value =
-                self.concat_low_high_rvalues(a_type, zero, self.low(a) << (b - sixty_four));
+            // NOTE: values are stored in the current block, so switch to the block using them first.
+            self.switch_to_block(then_block);
+            let shift_value = self.gcc_sub(b, sixty_four);
+            let array_value = self.concat_low_high_rvalues(
+                a_type,
+                zero,
+                self.new_binary_op(
+                    self.location,
+                    BinaryOp::LShift,
+                    native_int_type,
+                    self.low(a),
+                    shift_value,
+                ),
+            );
             then_block.add_assignment(self.location, result, array_value);
             then_block.end_with_jump(self.location, after_block);
 
+            self.switch_to_block(else_block);
             let condition = self.gcc_icmp(IntPredicate::IntEQ, b, zero);
-            else_block.end_with_conditional(self.location, condition, b0_block, actual_else_block);
+            self.llbb().end_with_conditional(self.location, condition, b0_block, actual_else_block);
 
             b0_block.add_assignment(self.location, result, a);
             b0_block.end_with_jump(self.location, after_block);
 
+            self.switch_to_block(actual_else_block);
             // NOTE: cast low to its unsigned type in order to perform a logical right shift.
             // FIXME(antoyo): adjust this ^ comment.
             let unsigned_type = native_int_type.to_unsigned(self.cx);
-            let casted_low = self.context.new_cast(self.location, self.low(a), unsigned_type);
-            let shift_value = self.context.new_cast(self.location, sixty_four - b, unsigned_type);
-            let high_low =
-                self.context.new_cast(self.location, casted_low >> shift_value, native_int_type);
-
-            let array_value = self.concat_low_high_rvalues(
-                a_type,
-                self.low(a) << b,
-                (self.high(a) << b) | high_low,
+            let shift_value = self.gcc_sub(sixty_four, b);
+            let high_low = self.new_binary_op(
+                self.location,
+                BinaryOp::RShift,
+                unsigned_type,
+                self.new_cast(self.location, self.low(a), unsigned_type),
+                self.new_cast(self.location, shift_value, unsigned_type),
             );
+            let high_low = self.new_cast(self.location, high_low, native_int_type);
+            let shift_left = |value| {
+                self.new_binary_op(self.location, BinaryOp::LShift, native_int_type, value, b)
+            };
+            let high = self.gcc_or(shift_left(self.high(a)), high_low, self.location);
+            let array_value = self.concat_low_high_rvalues(a_type, shift_left(self.low(a)), high);
             actual_else_block.add_assignment(self.location, result, array_value);
             actual_else_block.end_with_jump(self.location, after_block);
 
@@ -792,10 +808,10 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             let native_int_type = arg_type.dyncast_array().expect("get element type");
             let lsb = self.low(arg);
             let swapped_lsb = self.gcc_bswap(lsb, width / 2);
-            let swapped_lsb = self.context.new_cast(self.location, swapped_lsb, native_int_type);
+            let swapped_lsb = self.new_cast(self.location, swapped_lsb, native_int_type);
             let msb = self.high(arg);
             let swapped_msb = self.gcc_bswap(msb, width / 2);
-            let swapped_msb = self.context.new_cast(self.location, swapped_msb, native_int_type);
+            let swapped_msb = self.new_cast(self.location, swapped_msb, native_int_type);
 
             // NOTE: we also need to swap the two elements here, in addition to swapping inside
             // the elements themselves like done above.
@@ -811,14 +827,15 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         if param_type != arg_type {
             arg = self.bitcast(arg, param_type);
         }
-        self.cx.context.new_call(self.location, bswap, &[arg])
+        self.assign_to_var(self.context.new_call(self.location, bswap, &[arg]))
     }
 }
 
 impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
     pub fn gcc_int(&self, typ: Type<'gcc>, int: i64) -> RValue<'gcc> {
         if self.is_native_int_type_or_bool(typ) {
-            self.context.new_rvalue_from_long(typ, int)
+            let constant = self.context.new_rvalue_from_long(typ, int);
+            self.remember_integer_constant(constant, int as i128 as u128)
         } else {
             // NOTE: set the sign in high.
             self.concat_low_high(typ, int, -(int.is_negative() as i64))
@@ -826,44 +843,37 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
     }
 
     pub fn gcc_uint(&self, typ: Type<'gcc>, int: u64) -> RValue<'gcc> {
-        if typ.is_u128(self) {
-            // FIXME(antoyo): libgccjit cannot create 128-bit values yet.
-            let num = self.context.new_rvalue_from_long(self.u64_type, int as i64);
-            self.gcc_int_cast(num, typ)
-        } else if self.is_native_int_type_or_bool(typ) {
-            self.context.new_rvalue_from_long(typ, int as i64)
-        } else {
-            self.concat_low_high(typ, int as i64, 0)
-        }
+        self.gcc_uint_big(typ, int as u128)
     }
 
     pub fn gcc_uint_big(&self, typ: Type<'gcc>, num: u128) -> RValue<'gcc> {
-        let low = num as u64;
-        let high = (num >> 64) as u64;
-        if num >> 64 != 0 {
-            // FIXME(antoyo): use a new function new_rvalue_from_unsigned_long()?
-            if self.is_native_int_type(typ) {
-                let low = self.context.new_rvalue_from_long(self.u64_type, low as i64);
-                let high = self.context.new_rvalue_from_long(typ, high as i64);
-
-                let sixty_four = self.context.new_rvalue_from_long(typ, 64);
-                let shift = high << sixty_four;
-                shift | self.context.new_cast(None, low, typ)
-            } else {
-                self.concat_low_high(typ, low as i64, high as i64)
-            }
-        } else if typ.is_i128(self) {
-            // FIXME(antoyo): libgccjit cannot create 128-bit values yet.
-            let num = self.context.new_rvalue_from_long(self.u64_type, num as u64 as i64);
-            self.gcc_int_cast(num, typ)
-        } else {
-            self.gcc_uint(typ, num as u64)
+        let low = num as u64 as i64;
+        let high = (num >> 64) as u64 as i64;
+        if !self.is_native_int_type_or_bool(typ) {
+            return self.concat_low_high(typ, low, high);
         }
+        let constant = if typ.is_u128(self) || typ.is_i128(self) {
+            // FIXME(antoyo): libgccjit cannot create 128-bit values yet.
+            let low = self.context.new_rvalue_from_long(self.u64_type, low);
+            let low = self.new_cast(None, low, typ);
+            if high == 0 {
+                low
+            } else {
+                let high = self.context.new_rvalue_from_long(typ, high);
+                let sixty_four = self.context.new_rvalue_from_long(typ, 64);
+                let high =
+                    self.context.new_binary_op(None, BinaryOp::LShift, typ, high, sixty_four);
+                self.context.new_binary_op(None, BinaryOp::BitwiseOr, typ, high, low)
+            }
+        } else {
+            self.context.new_rvalue_from_long(typ, low)
+        };
+        self.remember_integer_constant(constant, num)
     }
 
     pub fn gcc_zero(&self, typ: Type<'gcc>) -> RValue<'gcc> {
         if self.is_native_int_type_or_bool(typ) {
-            self.context.new_rvalue_zero(typ)
+            self.remember_integer_constant(self.context.new_rvalue_zero(typ), 0)
         } else {
             self.concat_low_high(typ, 0, 0)
         }
@@ -878,6 +888,22 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         }
     }
 
+    fn concat_low_high(&self, typ: Type<'gcc>, low: i64, high: i64) -> RValue<'gcc> {
+        let (first, last) = match self.sess().target.options.endian {
+            Endian::Little => (low, high),
+            Endian::Big => (high, low),
+        };
+
+        let native_int_type = typ.dyncast_array().expect("get element type");
+        let values = [
+            self.context.new_rvalue_from_long(native_int_type, first),
+            self.context.new_rvalue_from_long(native_int_type, last),
+        ];
+        self.context.new_array_constructor(None, typ, &values)
+    }
+}
+
+impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
     fn bitwise_operation(
         &self,
         operation: BinaryOp,
@@ -891,12 +917,12 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         let b_native = self.is_native_int_type_or_bool(b_type);
         if a_type.is_vector() && b_type.is_vector() {
             let b = self.bitcast_if_needed(b, a_type);
-            self.context.new_binary_op(loc, operation, a_type, a, b)
+            self.new_binary_op(loc, operation, a_type, a, b)
         } else if a_native && b_native {
             if a_type != b_type {
-                b = self.context.new_cast(loc, b, a_type);
+                b = self.new_cast(loc, b, a_type);
             }
-            self.context.new_binary_op(loc, operation, a_type, a, b)
+            self.new_binary_op(loc, operation, a_type, a, b)
         } else {
             assert!(
                 !a_native && !b_native,
@@ -908,20 +934,8 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
             let native_int_type = a_type.dyncast_array().expect("get element type");
             self.concat_low_high_rvalues(
                 a_type,
-                self.context.new_binary_op(
-                    loc,
-                    operation,
-                    native_int_type,
-                    self.low(a),
-                    self.low(b),
-                ),
-                self.context.new_binary_op(
-                    loc,
-                    operation,
-                    native_int_type,
-                    self.high(a),
-                    self.high(b),
-                ),
+                self.new_binary_op(loc, operation, native_int_type, self.low(a), self.low(b)),
+                self.new_binary_op(loc, operation, native_int_type, self.high(a), self.high(b)),
             )
         }
     }
@@ -940,29 +954,28 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         let value_type = value.get_type();
         if self.is_native_int_type_or_bool(dest_typ) && self.is_native_int_type_or_bool(value_type)
         {
-            // FIXME: use self.location.
-            self.context.new_cast(None, value, dest_typ)
+            self.new_cast(self.location, value, dest_typ)
         } else if self.is_native_int_type_or_bool(dest_typ) {
-            self.context.new_cast(None, self.low(value), dest_typ)
+            self.new_cast(self.location, self.low(value), dest_typ)
         } else if self.is_native_int_type_or_bool(value_type) {
             let dest_element_type = dest_typ.dyncast_array().expect("get element type");
 
             // NOTE: set the sign of the value.
             let zero = self.context.new_rvalue_zero(value_type);
             let is_negative =
-                self.context.new_comparison(None, ComparisonOp::LessThan, value, zero);
+                self.new_comparison(self.location, ComparisonOp::LessThan, value, zero);
             let is_negative = self.gcc_int_cast(is_negative, dest_element_type);
             self.concat_low_high_rvalues(
                 dest_typ,
-                self.context.new_cast(None, value, dest_element_type),
-                self.context.new_unary_op(None, UnaryOp::Minus, dest_element_type, is_negative),
+                self.new_cast(self.location, value, dest_element_type),
+                self.new_unary_op(self.location, UnaryOp::Minus, dest_element_type, is_negative),
             )
         } else {
             // Since u128 and i128 are the only types that can be unsupported, we know the type of
             // value and the destination type have the same size, so a bitcast is fine.
 
             // FIXME(antoyo): perhaps use __builtin_convertvector for vector casting.
-            self.context.new_bitcast(None, value, dest_typ)
+            self.new_bitcast(self.location, value, dest_typ)
         }
     }
 
@@ -974,14 +987,14 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
     ) -> RValue<'gcc> {
         let value_type = value.get_type();
         if self.is_native_int_type_or_bool(value_type) {
-            return self.context.new_cast(None, value, dest_typ);
+            return self.new_cast(self.location, value, dest_typ);
         }
 
         debug_assert!(value_type.dyncast_array().is_some());
         let name_suffix = match self.float_type(dest_typ) {
             Some(Float::F16) => {
                 let value = self.int_to_float_cast(signed, value, self.float_type);
-                return self.context.new_cast(None, value, dest_typ);
+                return self.new_cast(self.location, value, dest_typ);
             }
             Some(Float::F32) => "tisf",
             Some(Float::F64) => "tidf",
@@ -1001,7 +1014,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
             func_name,
             false,
         );
-        self.context.new_call(None, func, &[value])
+        self.assign_to_var(self.context.new_call(self.location, func, &[value]))
     }
 
     pub fn gcc_int_to_float_cast(&self, value: RValue<'gcc>, dest_typ: Type<'gcc>) -> RValue<'gcc> {
@@ -1024,7 +1037,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
     ) -> RValue<'gcc> {
         let value_type = value.get_type();
         if self.is_native_int_type_or_bool(dest_typ) {
-            return self.context.new_cast(None, value, dest_typ);
+            return self.new_cast(self.location, value, dest_typ);
         }
 
         debug_assert!(dest_typ.dyncast_array().is_some());
@@ -1053,9 +1066,9 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
             false,
         );
         if let Some(dest_type) = dest_type {
-            value = self.context.new_cast(None, value, dest_type);
+            value = self.new_cast(self.location, value, dest_type);
         }
-        self.context.new_call(None, func, &[value])
+        self.assign_to_var(self.context.new_call(self.location, func, &[value]))
     }
 
     pub fn gcc_float_to_int_cast(&self, value: RValue<'gcc>, dest_typ: Type<'gcc>) -> RValue<'gcc> {
@@ -1102,21 +1115,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         };
 
         let values = [first, last];
-        self.context.new_array_constructor(None, typ, &values)
-    }
-
-    fn concat_low_high(&self, typ: Type<'gcc>, low: i64, high: i64) -> RValue<'gcc> {
-        let (first, last) = match self.sess().target.options.endian {
-            Endian::Little => (low, high),
-            Endian::Big => (high, low),
-        };
-
-        let native_int_type = typ.dyncast_array().expect("get element type");
-        let values = [
-            self.context.new_rvalue_from_long(native_int_type, first),
-            self.context.new_rvalue_from_long(native_int_type, last),
-        ];
-        self.context.new_array_constructor(None, typ, &values)
+        self.assign_to_var(self.context.new_array_constructor(self.location, typ, &values))
     }
 }
 

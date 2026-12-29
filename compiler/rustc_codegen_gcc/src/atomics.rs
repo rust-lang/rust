@@ -153,8 +153,8 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         let dst = self.context.new_cast(self.location, dst, pointer_type);
         let int_type = fetch_and_op.get_param(1).to_rvalue().get_type();
         let src = self.context.new_cast(self.location, src, int_type);
-        let result = self.context.new_call(self.location, fetch_and_op, &[dst, src]);
-        self.context.new_cast(self.location, result, src_type)
+        let call = self.context.new_call(self.location, fetch_and_op, &[dst, src]);
+        self.new_cast(self.location, self.assign_to_var(call), src_type)
     }
 
     /// Min/max: keeps the current value if `current keep_current_operator src` holds, with both

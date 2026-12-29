@@ -100,6 +100,9 @@ pub struct CodegenCx<'gcc, 'tcx> {
     /// field types, so without this two equal byte runs would yield two distinct anonymous structs.
     pub byte_array_types: RefCell<FxHashMap<usize, Type<'gcc>>>,
 
+    /// The values of the integer constants, keyed by the constant.
+    pub integer_constants: RefCell<FxHashMap<RValue<'gcc>, u128>>,
+
     /// Cache of the return types of the pairs returned in two registers, keyed by the types of the
     /// two scalars.
     pub two_register_pair_types: RefCell<FxHashMap<(Type<'gcc>, Type<'gcc>), Type<'gcc>>>,
@@ -333,6 +336,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
             tcx,
             struct_types: Default::default(),
             byte_array_types: Default::default(),
+            integer_constants: Default::default(),
             two_register_pair_types: Default::default(),
             two_register_pair_type_set: Default::default(),
             local_gen_sym_counter: Cell::new(0),
@@ -476,7 +480,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         expected_type: Type<'gcc>,
     ) -> RValue<'gcc> {
         if value.get_type() != expected_type {
-            self.context.new_bitcast(None, value, expected_type)
+            self.new_bitcast(None, value, expected_type)
         } else {
             value
         }
