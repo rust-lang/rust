@@ -1486,11 +1486,7 @@ fn link_natively(
                 output.extend_from_slice(&prog.stdout);
                 let escaped_output = escape_linker_output(&output, flavor);
 
-                let mut unexpected_error = false;
-                let mut link_exe_status_stack_buffer_overrun = false;
-                let mut is_vs_installed = false;
-                let mut has_linker = false;
-
+                let mut unexpected_error = None;
                 // If MSVC's `link.exe` was expected but the return code
                 // is not a Microsoft LNK error then suggest a way to fix or
                 // install the Visual Studio build tools.
@@ -1498,16 +1494,20 @@ fn link_natively(
                     // All Microsoft `link.exe` linking error codes are
                     // four digit numbers in the range 1000 to 9999 inclusive
                     if is_msvc_link_exe(sess) && (code < 1000 || code > 9999) {
-                        is_vs_installed = find_msvc_tools::find_vs_version().is_ok();
-                        has_linker =
-                            find_msvc_tools::find_tool(sess.target.arch.desc(), "link.exe")
-                                .is_some();
-                        unexpected_error = true;
-
-                        // STATUS_STACK_BUFFER_OVERRUN is also used for fast abnormal program termination, e.g. abort().
-                        // Emit a special diagnostic to let people know that this most likely doesn't indicate a stack buffer overrun.
+                        // STATUS_STACK_BUFFER_OVERRUN is also used for fast abnormal program
+                        // termination, e.g. abort().
+                        // Emit a special diagnostic to let people know that this most likely
+                        // doesn't indicate a stack buffer overrun.
                         const STATUS_STACK_BUFFER_OVERRUN: i32 = 0xc0000409u32 as _;
-                        link_exe_status_stack_buffer_overrun = code == STATUS_STACK_BUFFER_OVERRUN;
+                        unexpected_error = Some(diagnostics::UnexpectedLinkError {
+                            is_vs_installed: find_msvc_tools::find_vs_version().is_ok(),
+                            has_linker: find_msvc_tools::find_tool(
+                                sess.target.arch.desc(),
+                                "link.exe",
+                            )
+                            .is_some(),
+                            status_stack_buffer_overrun: code == STATUS_STACK_BUFFER_OVERRUN,
+                        });
                     }
                 }
 
@@ -1519,9 +1519,6 @@ fn link_natively(
                     verbose: sess.opts.verbose,
                     sysroot_dir: sess.opts.sysroot.path().to_owned(),
                     unexpected_error,
-                    link_exe_status_stack_buffer_overrun,
-                    is_vs_installed,
-                    has_linker,
                 });
             }
 

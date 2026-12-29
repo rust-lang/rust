@@ -1,27 +1,19 @@
-// Test various msvc's link.exe error scenarios.
+// Test msvc's link.exe not present.
 
-//@ only-x86_64-pc-windows-msvc
-//@ ignore-cross-compile: the built binary is executed
+//@ only-msvc
 
 use run_make_support::{diff, rustc};
 
 fn main() {
     // Ok
-    rustc()
-        .input("foo.rs")
-        .crate_type("bin")
-        .arg("-Clto=thin")
-        .opt()
-        .arg(&format!("-Clinker=link"))
-        .run();
+    rustc().input("foo.rs").crate_type("bin").linker("link.exe").linker_flavor("msvc").run();
 
     // linker not found
     let out = rustc()
         .input("foo.rs")
         .crate_type("bin")
-        .arg("-Clto=thin")
-        .opt()
-        .arg(&format!("-Clinker=link_"))
+        .linker("link_.exe")
+        .linker_flavor("msvc")
         .run_fail();
     diff().expected_file("missing_link.stderr").actual_text("(linker)", out.stderr()).run();
 }

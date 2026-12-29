@@ -335,8 +335,11 @@ pub(crate) struct LinkingFailed<'a> {
     pub escaped_output: String,
     pub verbose: bool,
     pub sysroot_dir: PathBuf,
-    pub unexpected_error: bool,
-    pub link_exe_status_stack_buffer_overrun: bool,
+    pub unexpected_error: Option<UnexpectedLinkError>,
+}
+
+pub(crate) struct UnexpectedLinkError {
+    pub status_stack_buffer_overrun: bool,
     pub is_vs_installed: bool,
     pub has_linker: bool,
 }
@@ -353,7 +356,7 @@ impl Diagnostic<'_> for LinkingFailed<'_> {
         if self.verbose {
             diag.note(format!("executed command:\n{:?}", self.command));
             diag.note(format!("command output:\n{}", self.escaped_output));
-        } else if !self.unexpected_error {
+        } else if self.unexpected_error.is_none() {
             // We only print the entire command and its output if the linker is present. If it
             // isn't, then all of this is just noise.
             self.command.env_clear();
@@ -450,16 +453,17 @@ impl Diagnostic<'_> for LinkingFailed<'_> {
                 }
             }));
 
-            diag.note(
-                format!(
-                    "executed command:\n{}",
-                    format!("{:?}", self.command).trim_start_matches("env -i ")
-                )
-                .to_owned(),
-            );
+            diag.note(format!(
+                "executed command:\n{}",
+                format!("{:?}", self.command).trim_start_matches("env -i "),
+            ));
             diag.note("some arguments are omitted; use `--verbose` to show all linker arguments");
 
-            diag.note(format!("command output:\n{}", self.escaped_output));
+            if self.escaped_output.trim().is_empty() {
+                diag.note("command had no output");
+            } else {
+                diag.note(format!("command output:\n{}", self.escaped_output));
+            }
         } else {
             diag.note("linker command and its output are omitted; use `--verbose` to show them");
         }
@@ -474,22 +478,22 @@ impl Diagnostic<'_> for LinkingFailed<'_> {
                 diag.note(msg!("use the `cargo:rustc-link-lib` directive to specify the native libraries to link with Cargo (see https://doc.rust-lang.org/cargo/reference/build-scripts.html#rustc-link-lib)"));
             }
         }
-        if self.unexpected_error {
+        if let Some(unexpected_error) = self.unexpected_error {
             diag.note(msg!("`link.exe` returned an unexpected error"));
-            if self.link_exe_status_stack_buffer_overrun {
+            if unexpected_error.status_stack_buffer_overrun {
                 diag.note(msg!("0xc0000409 is `STATUS_STACK_BUFFER_OVERRUN`"));
                 diag.note(msg!(
                     "this may have been caused by a program abort and not a stack buffer overrun"
                 ));
                 diag.note(msg!("consider checking the Application Event Log for Windows Error Reporting events to see the fail fast error code"));
             }
-            if self.is_vs_installed && self.has_linker {
+            if unexpected_error.is_vs_installed && unexpected_error.has_linker {
                 // the linker is broken
                 diag.note(msg!("the Visual Studio build tools may need to be repaired using the Visual Studio installer"));
                 diag.note(msg!(
                     "or a necessary component may be missing from the \"C++ build tools\" workload"
                 ));
-            } else if self.is_vs_installed {
+            } else if unexpected_error.is_vs_installed {
                 // the linker is not installed
                 diag.note(msg!("in the Visual Studio installer, ensure the \"C++ build tools\" workload is selected"));
             } else {
@@ -511,10 +515,10 @@ pub(crate) struct LinkerNotFound {
     #[note(
         "please ensure that Visual Studio 2017 or later, or Build Tools for Visual Studio were installed with the Visual C++ option"
     )]
-    #[help(
-        "you can obtain \"Build Tools for Visual Studio\" from <https://visualstudio.microsoft.com/downloads/#build-tools-for-visual-studio-2026>"
-    )]
     #[note("VS Code is a different product, and is not sufficient")]
+    #[help(
+        "you can obtain \"Build Tools for Visual Studio\" from <https://visualstudio.microsoft.com/visual-cpp-build-tools/>"
+    )]
     pub msvc: bool,
 }
 
