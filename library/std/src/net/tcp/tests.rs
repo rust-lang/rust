@@ -884,6 +884,12 @@ fn keepalive() {
     ignore
 )]
 fn keepalive_options() {
+    #[cfg(windows)]
+    if !crate::test_helpers::is_windows_10_v1709_or_greater() {
+        println!("Not running this test on too-old Windows.");
+        return;
+    }
+
     let listener = t!(TcpListener::bind(LOCALHOST_IP4));
     let stream = t!(TcpStream::connect(t!(listener.local_addr())));
 
