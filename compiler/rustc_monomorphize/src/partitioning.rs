@@ -101,7 +101,7 @@ use std::path::{Path, PathBuf};
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_attr_ir::{InlineAttr, Linkage};
 use rustc_data_structures::either::Either;
-use rustc_data_structures::fx::{FxIndexMap, FxIndexSet};
+use rustc_data_structures::fx::{FxBuildHasher, FxHashMap, FxIndexMap, FxIndexSet};
 use rustc_data_structures::sync::{par_join, par_map};
 use rustc_data_structures::unord::{UnordMap, UnordSet};
 use rustc_hir::def::DefKind;
@@ -1280,38 +1280,47 @@ fn dump_mono_items_stats<'tcx>(
     let output_path = output_directory.join(&filename);
     let mut file = File::create_buffered(&output_path)?;
 
-    // Gather instantiated mono items grouped by def_id
-    let mut items_per_def_id: FxIndexMap<_, Vec<_>> = Default::default();
+    // Gather instantiated mono items and their CGU grouped by def_id
+    let mut items_per_def_id: FxIndexMap<_, FxIndexMap<Symbol, Vec<_>>> = Default::default();
     for cgu in codegen_units {
-        cgu.items()
-            .keys()
-            // Avoid variable-sized compiler-generated shims
-            .filter(|mono_item| mono_item.is_user_defined())
-            .for_each(|mono_item| {
-                items_per_def_id.entry(mono_item.def_id()).or_default().push(mono_item);
-            });
+        cgu.items().keys().for_each(|mono_item| {
+            let cgus = items_per_def_id.entry(mono_item.def_id()).or_default();
+            let items = cgus.entry(cgu.name()).or_default();
+            items.push(mono_item);
+        });
     }
 
     #[derive(serde::Serialize)]
     struct MonoItem {
         name: String,
-        instantiation_count: usize,
-        size_estimate: usize,
+        // CGU -> number of instantiations
+        cgus: FxHashMap<String, usize>,
+        size_estimate_max: usize,
         total_estimate: usize,
     }
 
     // Output stats sorted by total instantiated size, from heaviest to lightest
-    let mut stats: Vec<_> = items_per_def_id
+    let mut stats: Vec<MonoItem> = items_per_def_id
         .into_iter()
-        .map(|(def_id, items)| {
+        .map(|(def_id, cgus)| {
             let name = with_no_trimmed_paths!(tcx.def_path_str(def_id));
-            let instantiation_count = items.len();
-            let size_estimate = items[0].size_estimate(tcx);
-            let total_estimate = instantiation_count * size_estimate;
-            MonoItem { name, instantiation_count, size_estimate, total_estimate }
+            let mut cgus_counts =
+                FxHashMap::with_capacity_and_hasher(cgus.len(), FxBuildHasher::default());
+            let mut size_estimate_max = 0;
+            let mut total_estimate = 0;
+            for (cgu, items) in cgus {
+                cgus_counts.insert(cgu.to_string(), items.len());
+                for item in items {
+                    let estimate = item.size_estimate(tcx);
+                    size_estimate_max = size_estimate_max.max(estimate);
+                    total_estimate += estimate;
+                }
+            }
+
+            MonoItem { name, cgus: cgus_counts, size_estimate_max, total_estimate }
         })
         .collect();
-    stats.sort_unstable_by_key(|item| cmp::Reverse(item.total_estimate));
+    stats.sort_unstable_by_key(|item| (cmp::Reverse(item.total_estimate), item.name.clone()));
 
     if !stats.is_empty() {
         match format {
@@ -1319,14 +1328,16 @@ fn dump_mono_items_stats<'tcx>(
             DumpMonoStatsFormat::Markdown => {
                 writeln!(
                     file,
-                    "| Item | Instantiation count | Estimated Cost Per Instantiation | Total Estimated Cost |"
+                    "| Item | Instantiation count | Max. Estimated Cost Per Instantiation | Total Estimated Cost |"
                 )?;
                 writeln!(file, "| --- | ---: | ---: | ---: |")?;
 
-                for MonoItem { name, instantiation_count, size_estimate, total_estimate } in stats {
+                for MonoItem { name, cgus, size_estimate_max, total_estimate } in stats {
+                    #[allow(rustc::potential_query_instability)]
+                    let instantiation_count: usize = cgus.values().sum();
                     writeln!(
                         file,
-                        "| `{name}` | {instantiation_count} | {size_estimate} | {total_estimate} |"
+                        "| `{name}` | {instantiation_count} | {size_estimate_max} | {total_estimate} |"
                     )?;
                 }
             }
