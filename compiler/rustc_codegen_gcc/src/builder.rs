@@ -4,8 +4,7 @@ use std::convert::TryFrom;
 use std::ops::Deref;
 
 use gccjit::{
-    BinaryOp, Block, ComparisonOp, Context, Function, LValue, Location, RValue, ToRValue, Type,
-    UnaryOp,
+    BinaryOp, Block, ComparisonOp, Function, LValue, Location, RValue, ToRValue, Type, UnaryOp,
 };
 use rustc_abi as abi;
 use rustc_abi::{Align, HasDataLayout, Signedness, Size, TargetDataLayout, WrappingRange};
@@ -2293,7 +2292,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
     #[cfg(feature = "master")]
     pub fn vector_reduce<F>(&mut self, src: RValue<'gcc>, op: F) -> RValue<'gcc>
     where
-        F: Fn(RValue<'gcc>, RValue<'gcc>, &'gcc Context<'gcc>) -> RValue<'gcc>,
+        F: Fn(RValue<'gcc>, RValue<'gcc>, &Self) -> RValue<'gcc>,
     {
         let vector_type = src.get_type().unqualified().dyncast_vector().expect("vector type");
         let element_type = vector_type.get_element_type();
@@ -2324,7 +2323,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                 self.context.new_rvalue_from_vector(self.location, mask_type, &vector_elements);
             let shifted = self.context.new_rvalue_vector_perm(self.location, res, res, mask);
             shift *= 2;
-            self.block.add_assignment(self.location, result, op(res, shifted, self.context));
+            self.block.add_assignment(self.location, result, op(res, shifted, self));
         }
         self.context
             .new_vector_access(self.location, res, self.context.new_rvalue_zero(self.int_type))
@@ -2334,14 +2333,15 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
     #[cfg(not(feature = "master"))]
     pub fn vector_reduce<F>(&mut self, _src: RValue<'gcc>, _op: F) -> RValue<'gcc>
     where
-        F: Fn(RValue<'gcc>, RValue<'gcc>, &'gcc Context<'gcc>) -> RValue<'gcc>,
+        F: Fn(RValue<'gcc>, RValue<'gcc>, &Self) -> RValue<'gcc>,
     {
         unimplemented!();
     }
 
     pub fn vector_reduce_op(&mut self, src: RValue<'gcc>, op: BinaryOp) -> RValue<'gcc> {
-        let loc = self.location;
-        self.vector_reduce(src, |a, b, context| context.new_binary_op(loc, op, a.get_type(), a, b))
+        self.vector_reduce(src, |a, b, builder| {
+            builder.new_binary_op(builder.location, op, a.get_type(), a, b)
+        })
     }
 
     pub fn vector_reduce_fadd_reassoc(
@@ -2366,7 +2366,9 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                     )
                     .to_rvalue()
             })
-            .fold(acc, |x, i| x + i)
+            .fold(acc, |sum, element| {
+                self.new_binary_op(self.location, BinaryOp::Plus, element.get_type(), sum, element)
+            })
     }
 
     #[cfg(not(feature = "master"))]
@@ -2396,7 +2398,15 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                     )
                     .to_rvalue()
             })
-            .fold(acc, |x, i| x * i)
+            .fold(acc, |product, element| {
+                self.new_binary_op(
+                    self.location,
+                    BinaryOp::Mult,
+                    element.get_type(),
+                    product,
+                    element,
+                )
+            })
     }
 
     #[cfg(not(feature = "master"))]
@@ -2406,20 +2416,25 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
 
     // Inspired by Hacker's Delight min implementation.
     pub fn vector_reduce_min(&mut self, src: RValue<'gcc>) -> RValue<'gcc> {
-        let loc = self.location;
-        self.vector_reduce(src, |a, b, context| {
-            let differences_or_zeros = difference_or_zero(loc, a, b, context);
-            context.new_binary_op(loc, BinaryOp::Plus, b.get_type(), b, differences_or_zeros)
+        self.vector_reduce(src, |a, b, builder| {
+            let differences_or_zeros = builder.difference_or_zero(a, b);
+            builder.gcc_add(b, differences_or_zeros)
         })
     }
 
     // Inspired by Hacker's Delight max implementation.
     pub fn vector_reduce_max(&mut self, src: RValue<'gcc>) -> RValue<'gcc> {
-        let loc = self.location;
-        self.vector_reduce(src, |a, b, context| {
-            let differences_or_zeros = difference_or_zero(loc, a, b, context);
-            context.new_binary_op(loc, BinaryOp::Minus, a.get_type(), a, differences_or_zeros)
+        self.vector_reduce(src, |a, b, builder| {
+            let differences_or_zeros = builder.difference_or_zero(a, b);
+            builder.gcc_sub(a, differences_or_zeros)
         })
+    }
+
+    fn difference_or_zero(&self, a: RValue<'gcc>, b: RValue<'gcc>) -> RValue<'gcc> {
+        let difference = self.gcc_sub(a, b);
+        let masks = self.new_comparison(self.location, ComparisonOp::GreaterThanEquals, b, a);
+        // NOTE: `gcc_and` bitcasts the mask, which is a vector of signed integers.
+        self.gcc_and(difference, masks)
     }
 
     /// Emits a SIMD min/max operation for floats. The semantics for each lane are: if one
@@ -2441,7 +2456,11 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             self.new_unary_op(self.location, UnaryOp::BitwiseNegate, mask_type, b_nan_mask);
         let a_cast = self.new_bitcast(self.location, a, mask_type);
         let b_cast = self.new_bitcast(self.location, b, mask_type);
-        let res = (b_nan_mask & a_cast) | (b_nan_mask_inverted & b_cast);
+        let res = self.gcc_or(
+            self.gcc_and(b_nan_mask, a_cast),
+            self.gcc_and(b_nan_mask_inverted, b_cast),
+            self.location,
+        );
         let b = self.new_bitcast(self.location, res, vector_type);
 
         // now do the actual comparison
@@ -2452,7 +2471,8 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         let cmp = self.new_comparison(self.location, comparison_op, a, b);
         let cmp_inverted =
             self.new_unary_op(self.location, UnaryOp::BitwiseNegate, cmp.get_type(), cmp);
-        let res = (cmp & a_cast) | (cmp_inverted & res);
+        let res =
+            self.gcc_or(self.gcc_and(cmp, a_cast), self.gcc_and(cmp_inverted, res), self.location);
         self.new_bitcast(self.location, res, vector_type)
     }
 
@@ -2507,19 +2527,19 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         // NOTE: masks is a vector of integers, but the values can be vectors of floats, so use bitcast to make
         // the & operation work.
         let then_val = self.bitcast_if_needed(then_val, masks.get_type());
-        let then_vals = masks & then_val;
+        let then_vals = self.gcc_and(masks, then_val);
 
         let minus_ones = vec![self.context.new_rvalue_from_int(element_type, -1); num_units];
         let minus_ones = self.context.new_rvalue_from_vector(self.location, cond_type, &minus_ones);
-        let inverted_masks = masks ^ minus_ones;
+        let inverted_masks = self.gcc_xor(masks, minus_ones);
         // NOTE: sometimes, the type of else_val can be different than the type of then_val in
         // libgccjit (vector of int vs vector of int32_t), but they should be the same for the AND
         // operation to work.
         // FIXME: remove bitcast now that vector types can be compared?
         let else_val = self.new_bitcast(self.location, else_val, then_val.get_type());
-        let else_vals = inverted_masks & else_val;
+        let else_vals = self.gcc_and(inverted_masks, else_val);
 
-        let res = then_vals | else_vals;
+        let res = self.gcc_or(then_vals, else_vals, self.location);
         self.bitcast_if_needed(res, result_type)
     }
 
@@ -2598,22 +2618,6 @@ fn set_return_slot_optimization<'gcc>(call: RValue<'gcc>, return_slot: &ReturnSl
     }
     #[cfg(not(feature = "master"))]
     let _ = (call, return_slot);
-}
-
-fn difference_or_zero<'gcc>(
-    loc: Option<Location<'gcc>>,
-    a: RValue<'gcc>,
-    b: RValue<'gcc>,
-    context: &'gcc Context<'gcc>,
-) -> RValue<'gcc> {
-    let difference = a - b;
-    let masks = context.new_comparison(loc, ComparisonOp::GreaterThanEquals, b, a);
-    // NOTE: masks is a vector of integers, but the values can be vectors of floats, so use bitcast to make
-    // the & operation work.
-    let a_type = a.get_type();
-    let masks =
-        if masks.get_type() != a_type { context.new_bitcast(loc, masks, a_type) } else { masks };
-    difference & masks
 }
 
 impl<'a, 'gcc, 'tcx> StaticBuilderMethods for Builder<'a, 'gcc, 'tcx> {

@@ -1,4 +1,4 @@
-use gccjit::{GlobalKind, LValue, RValue, ToRValue, Type};
+use gccjit::{BinaryOp, GlobalKind, LValue, RValue, ToRValue, Type};
 use rustc_abi::Primitive::Pointer;
 use rustc_abi::{self as abi, HasDataLayout};
 use rustc_codegen_ssa::traits::{
@@ -326,7 +326,14 @@ impl<'gcc, 'tcx> ConstCodegenMethods for CodegenCx<'gcc, 'tcx> {
                 let base_addr = self.new_cast(None, base_addr, self.usize_type);
                 let offset =
                     self.context.new_rvalue_from_long(self.usize_type, offset.bytes() as i64);
-                let ptr = self.new_cast(None, base_addr + offset, ptr_type);
+                let address = self.context.new_binary_op(
+                    None,
+                    BinaryOp::Plus,
+                    self.usize_type,
+                    base_addr,
+                    offset,
+                );
+                let ptr = self.new_cast(None, address, ptr_type);
                 if !matches!(layout.primitive(), Pointer(_)) {
                     self.const_bitcast(ptr.dereference(None).to_rvalue(), ty)
                 } else {

@@ -371,7 +371,7 @@ impl<'a, 'gcc, 'tcx> AsmBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tcx> {
                         // FIXME: We should remove this when switching to "untyped" pointers
                         let value = value.immediate();
                         let value = if value.get_type() != ty {
-                            self.context.new_cast(None, value, ty)
+                            self.new_cast(None, value, ty)
                         } else {
                             value
                         };

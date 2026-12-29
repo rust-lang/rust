@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use gccjit::{CType, Context, Field, Function, FunctionPtrType, RValue, ToRValue, Type};
+use gccjit::{BinaryOp, CType, Context, Field, Function, FunctionPtrType, RValue, ToRValue, Type};
 use rustc_codegen_ssa::traits::BuilderMethods;
 #[cfg(feature = "master")]
 use rustc_target::spec::Arch;
@@ -535,9 +535,16 @@ pub fn adjust_intrinsic_arguments<'a, 'b, 'gcc, 'tcx>(
             | "__builtin_ia32_xsaveopt64" => {
                 let new_args = args.to_vec();
                 let thirty_two = builder.context.new_rvalue_from_int(new_args[1].get_type(), 32);
-                let arg2 = (new_args[1] << thirty_two) | new_args[2];
+                let arg2 = builder.new_binary_op(
+                    builder.location,
+                    BinaryOp::LShift,
+                    thirty_two.get_type(),
+                    new_args[1],
+                    thirty_two,
+                );
+                let arg2 = builder.gcc_or(arg2, new_args[2], builder.location);
                 let arg2_type = gcc_func.get_param_type(1);
-                let arg2 = builder.context.new_cast(None, arg2, arg2_type);
+                let arg2 = builder.new_cast(None, arg2, arg2_type);
                 args = vec![new_args[0], arg2].into();
             }
             // These builtins are sent one more argument than needed.
@@ -678,7 +685,7 @@ pub fn adjust_intrinsic_arguments<'a, 'b, 'gcc, 'tcx>(
                 builder.llbb().add_assignment(None, array, input);
                 let input_ptr = array.get_address(None);
                 let arg2_type = gcc_func.get_param_type(1);
-                let input_ptr = builder.context.new_cast(None, input_ptr, arg2_type);
+                let input_ptr = builder.new_cast(None, input_ptr, arg2_type);
                 new_args.push(input_ptr);
 
                 new_args.push(handle);
@@ -698,9 +705,9 @@ pub fn adjust_intrinsic_arguments<'a, 'b, 'gcc, 'tcx>(
             | "__builtin_ia32_reducesh_mask_round" => {
                 let new_args = args.to_vec();
                 let arg3_type = gcc_func.get_param_type(2);
-                let arg3 = builder.context.new_cast(None, new_args[4], arg3_type);
+                let arg3 = builder.new_cast(None, new_args[4], arg3_type);
                 let arg4_type = gcc_func.get_param_type(3);
-                let arg4 = builder.context.new_bitcast(None, new_args[2], arg4_type);
+                let arg4 = builder.new_bitcast(None, new_args[2], arg4_type);
                 args = vec![new_args[0], new_args[1], arg3, arg4, new_args[3], new_args[5]].into();
             }
             // NOTE: the LLVM intrinsics receive 3 floats, but the GCC builtin requires 3 vectors.
@@ -731,7 +738,7 @@ pub fn adjust_intrinsic_arguments<'a, 'b, 'gcc, 'tcx>(
                 // so dereference the pointer.
                 let mut new_args = args.to_vec();
                 let uint_ptr_type = builder.uint_type.make_pointer();
-                let arg1 = builder.context.new_cast(None, args[0], uint_ptr_type);
+                let arg1 = builder.new_cast(None, args[0], uint_ptr_type);
                 new_args[0] = arg1.dereference(None).to_rvalue();
                 args = new_args.into();
             }
@@ -788,9 +795,9 @@ pub fn adjust_intrinsic_arguments<'a, 'b, 'gcc, 'tcx>(
             }
             "fma" => {
                 let mut new_args = args.to_vec();
-                new_args[0] = builder.context.new_cast(None, new_args[0], builder.double_type);
-                new_args[1] = builder.context.new_cast(None, new_args[1], builder.double_type);
-                new_args[2] = builder.context.new_cast(None, new_args[2], builder.double_type);
+                new_args[0] = builder.new_cast(None, new_args[0], builder.double_type);
+                new_args[1] = builder.new_cast(None, new_args[1], builder.double_type);
+                new_args[2] = builder.new_cast(None, new_args[2], builder.double_type);
                 args = new_args.into();
             }
             "__builtin_ia32_sqrtsh_mask_round"
@@ -810,7 +817,7 @@ pub fn adjust_intrinsic_arguments<'a, 'b, 'gcc, 'tcx>(
                 // NOTE: without this cast to u8 (and it needs to be a u8 to fix the issue), we
                 // would get the following error:
                 // the last argument must be an 8-bit immediate
-                new_args[2] = builder.context.new_cast(None, new_args[2], builder.cx.type_u8());
+                new_args[2] = builder.new_cast(None, new_args[2], builder.cx.type_u8());
                 args = new_args.into();
             }
             _ => (),
@@ -867,7 +874,7 @@ pub fn adjust_intrinsic_return_value<'a, 'gcc, 'tcx>(
             // We removed the argument since __builtin_ia32_stmxcsr takes no arguments, so we need
             // to get back the original argument to get the pointer we need to write the result to.
             let uint_ptr_type = builder.uint_type.make_pointer();
-            let ptr = builder.context.new_cast(None, orig_args[0], uint_ptr_type);
+            let ptr = builder.new_cast(None, orig_args[0], uint_ptr_type);
             builder.llbb().add_assignment(None, ptr.dereference(None), return_value);
             // The return value was assigned to the result pointer above. In order to not call the
             // builtin twice, we overwrite the return value with a dummy value.
@@ -911,7 +918,7 @@ pub fn adjust_intrinsic_return_value<'a, 'gcc, 'tcx>(
         }
         "fma" => {
             let f16_type = builder.context.new_c_type(CType::Float16);
-            return_value = builder.context.new_cast(None, return_value, f16_type);
+            return_value = builder.new_cast(None, return_value, f16_type);
         }
         "__builtin_ia32_encodekey128_u32" => {
             // The builtin __builtin_ia32_encodekey128_u32 writes the result in its pointer argument while
@@ -925,9 +932,9 @@ pub fn adjust_intrinsic_return_value<'a, 'gcc, 'tcx>(
             let field2 = result.access_field(None, field2);
             let field2_type = field2.to_rvalue().get_type();
             let array_type = new_array_type(builder.context, None, field2_type, 6);
-            let ptr = builder.context.new_cast(None, args[2], array_type.make_pointer());
+            let ptr = builder.new_cast(None, args[2], array_type.make_pointer());
             let field2_ptr =
-                builder.context.new_cast(None, field2.get_address(None), array_type.make_pointer());
+                builder.new_cast(None, field2.get_address(None), array_type.make_pointer());
             builder.llbb().add_assignment(
                 None,
                 field2_ptr.dereference(None),
@@ -947,9 +954,9 @@ pub fn adjust_intrinsic_return_value<'a, 'gcc, 'tcx>(
             let field2 = result.access_field(None, field2);
             let field2_type = field2.to_rvalue().get_type();
             let array_type = new_array_type(builder.context, None, field2_type, 7);
-            let ptr = builder.context.new_cast(None, args[3], array_type.make_pointer());
+            let ptr = builder.new_cast(None, args[3], array_type.make_pointer());
             let field2_ptr =
-                builder.context.new_cast(None, field2.get_address(None), array_type.make_pointer());
+                builder.new_cast(None, field2.get_address(None), array_type.make_pointer());
             builder.llbb().add_assignment(
                 None,
                 field2_ptr.dereference(None),
@@ -970,11 +977,7 @@ pub fn adjust_intrinsic_return_value<'a, 'gcc, 'tcx>(
             let field1 = result.access_field(None, field1);
             builder.llbb().add_assignment(None, field1, return_value);
             let field2 = result.access_field(None, field2);
-            let ptr = builder.context.new_cast(
-                None,
-                args[0],
-                field2.to_rvalue().get_type().make_pointer(),
-            );
+            let ptr = builder.new_cast(None, args[0], field2.to_rvalue().get_type().make_pointer());
             builder.llbb().add_assignment(None, field2, ptr.dereference(None));
             return_value = result.to_rvalue();
         }
@@ -993,9 +996,9 @@ pub fn adjust_intrinsic_return_value<'a, 'gcc, 'tcx>(
             let field2 = result.access_field(None, field2);
             let field2_type = field2.to_rvalue().get_type();
             let array_type = new_array_type(builder.context, None, field2_type, 8);
-            let ptr = builder.context.new_cast(None, args[0], array_type.make_pointer());
+            let ptr = builder.new_cast(None, args[0], array_type.make_pointer());
             let field2_ptr =
-                builder.context.new_cast(None, field2.get_address(None), array_type.make_pointer());
+                builder.new_cast(None, field2.get_address(None), array_type.make_pointer());
             builder.llbb().add_assignment(
                 None,
                 field2_ptr.dereference(None),

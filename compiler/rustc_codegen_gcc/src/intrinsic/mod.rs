@@ -115,9 +115,9 @@ fn f16_builtin<'gcc, 'tcx>(
 
     let func = cx.context.get_builtin_function(builtin_name);
     let args: Vec<_> =
-        args.iter().map(|arg| cx.context.new_cast(None, arg.immediate(), f32_type)).collect();
+        args.iter().map(|arg| cx.new_cast(None, arg.immediate(), f32_type)).collect();
     let result = cx.context.new_call(None, func, &args);
-    cx.context.new_cast(None, result, cx.type_f16())
+    cx.new_cast(None, result, cx.type_f16())
 }
 
 impl<'a, 'gcc, 'tcx> IntrinsicCallBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tcx> {
@@ -326,11 +326,10 @@ impl<'a, 'gcc, 'tcx> IntrinsicCallBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tc
                     // `f16` can't go through `f16_builtin` due to the integer argument.
                     (sym::powi, F16) => {
                         let func = self.cx.context.get_builtin_function("__builtin_powif");
-                        let arg0 =
-                            self.cx.context.new_cast(None, args[0].immediate(), self.cx.type_f32());
+                        let arg0 = self.new_cast(None, args[0].immediate(), self.cx.type_f32());
                         let args = [arg0, args[1].immediate()];
                         let result = self.cx.context.new_call(None, func, &args);
-                        break 'float_op self.cx.context.new_cast(None, result, self.cx.type_f16());
+                        break 'float_op self.new_cast(None, result, self.cx.type_f16());
                     }
 
                     (sym::floor, F32) => self.context.get_builtin_function("floorf"),
@@ -422,7 +421,7 @@ impl<'a, 'gcc, 'tcx> IntrinsicCallBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tc
                     let void_ptr_type = self.context.new_type::<*const ()>();
                     let a_ptr = self.bitcast(a, void_ptr_type);
                     let b_ptr = self.bitcast(b, void_ptr_type);
-                    let n = self.context.new_cast(
+                    let n = self.new_cast(
                         None,
                         self.const_usize(layout.size().bytes()),
                         self.sizet_type,
@@ -439,7 +438,7 @@ impl<'a, 'gcc, 'tcx> IntrinsicCallBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tc
                 // MIR values can carry an integer type different from C size_t
                 // (for example, a signed integer loaded from an aggregate).
                 // Match memcmp's parameter type, as in raw_eq above.
-                let n = self.context.new_cast(None, args[2].immediate(), self.sizet_type);
+                let n = self.new_cast(None, args[2].immediate(), self.sizet_type);
 
                 let void_ptr_type = self.context.new_type::<*const ()>();
                 let a_ptr = self.bitcast(a, void_ptr_type);
@@ -643,7 +642,7 @@ impl<'a, 'gcc, 'tcx> IntrinsicCallBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tc
         let func = self.context.get_builtin_function("__builtin_va_start");
 
         let va_list_type = self.context.new_c_type(CType::VaList);
-        let va_list = self.context.new_cast(self.location, va_list, va_list_type.make_pointer());
+        let va_list = self.new_cast(self.location, va_list, va_list_type.make_pointer());
 
         // Pre-C23 requires that the last "normal" argument was passed to va_start.
         // Just pass 0, this appears to be handled correctly.
@@ -952,13 +951,13 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             expected_type: gccjit::Type<'gcc>,
         ) -> RValue<'gcc> {
             let arg = if arg_type != expected_type {
-                builder.context.new_cast(builder.location, arg, expected_type)
+                builder.new_cast(builder.location, arg, expected_type)
             } else {
                 arg
             };
             let builtin = builder.context.get_builtin_function(builtin);
             let res = builder.context.new_call(builder.location, builtin, &[arg]);
-            builder.context.new_cast(builder.location, res, builder.u32_type)
+            builder.new_cast(builder.location, res, builder.u32_type)
         }
 
         // FIXME(antoyo): use width?
@@ -1030,28 +1029,26 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         } else {
             let byte_diff = self.ulonglong_type.get_size() as i64 - arg_type.get_size() as i64;
             let diff = self.context.new_rvalue_from_long(self.int_type, byte_diff * 8);
-            let ull_arg = self.context.new_cast(self.location, arg, self.ulonglong_type);
+            let ull_arg = self.new_cast(self.location, arg, self.ulonglong_type);
 
             let res = if count_leading {
                 let count_leading_zeroes = self.context.get_builtin_function("__builtin_clzll");
-                self.context.new_call(self.location, count_leading_zeroes, &[ull_arg]) - diff
+                let count = self.context.new_call(self.location, count_leading_zeroes, &[ull_arg]);
+                self.gcc_sub(count, diff)
             } else {
                 let count_trailing_zeroes = self.context.get_builtin_function("__builtin_ctzll");
                 let mask = self.context.new_rvalue_from_long(arg_type, -1); // To get the value with all bits set.
-                let masked = mask
-                    & self.context.new_unary_op(
-                        self.location,
-                        UnaryOp::BitwiseNegate,
-                        arg_type,
-                        arg,
-                    );
-                let cond =
-                    self.context.new_comparison(self.location, ComparisonOp::Equals, masked, mask);
-                let diff = diff * self.context.new_cast(self.location, cond, self.int_type);
+                let masked = self.gcc_and(
+                    mask,
+                    self.new_unary_op(self.location, UnaryOp::BitwiseNegate, arg_type, arg),
+                );
+                let cond = self.new_comparison(self.location, ComparisonOp::Equals, masked, mask);
+                let diff = self.gcc_mul(diff, self.new_cast(self.location, cond, self.int_type));
 
-                self.context.new_call(self.location, count_trailing_zeroes, &[ull_arg]) - diff
+                let count = self.context.new_call(self.location, count_trailing_zeroes, &[ull_arg]);
+                self.gcc_sub(count, diff)
             };
-            self.context.new_cast(self.location, res, result_type)
+            self.new_cast(self.location, res, result_type)
         }
     }
 
@@ -1091,7 +1088,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             let high = self.pop_count(high);
             let low = self.gcc_int_cast(value, self.cx.ulonglong_type);
             let low = self.pop_count(low);
-            let res = high + low;
+            let res = self.gcc_add(high, low);
             return self.gcc_int_cast(res, result_type);
         }
 

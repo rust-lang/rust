@@ -112,9 +112,10 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
         let mut elements = vec![];
         let one = bx.context.new_rvalue_one(mask.get_type());
         for _ in 0..len {
-            let element = bx.context.new_cast(None, mask & one, mask_element_type);
+            let bit = bx.new_binary_op(None, BinaryOp::BitwiseAnd, mask.get_type(), mask, one);
+            let element = bx.new_cast(None, bit, mask_element_type);
             elements.push(element);
-            mask = mask >> one;
+            mask = bx.new_binary_op(None, BinaryOp::RShift, mask.get_type(), mask, one);
         }
         let vector_mask = bx.context.new_rvalue_from_vector(None, vector_mask_type, &elements);
 
@@ -199,7 +200,7 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
         // NOTE: we get different vector types for the same vector type and libgccjit doesn't
         // compare them as equal, so bitcast.
         // FIXME(antoyo): allow comparing vector types as equal in libgccjit.
-        let arg2 = bx.context.new_bitcast(None, args[1].immediate(), arg1.get_type());
+        let arg2 = bx.new_bitcast(None, args[1].immediate(), arg1.get_type());
         return Ok(compare_simd_types(bx, arg1, arg2, in_elem, llret_ty, cmp_op));
     }
 
@@ -215,7 +216,7 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
         let type_size_bytes = elem_size_bytes as u64 * in_len;
         let shuffle_indices = Vec::from_iter(0..type_size_bytes);
         let byte_vector_type = bx.context.new_vector_type(bx.type_u8(), type_size_bytes);
-        let byte_vector = bx.context.new_bitcast(None, args[0].immediate(), byte_vector_type);
+        let byte_vector = bx.new_bitcast(None, args[0].immediate(), byte_vector_type);
 
         #[cfg(not(feature = "master"))]
         let shuffled = {
@@ -241,7 +242,7 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
             let mask = bx.context.new_rvalue_from_vector(None, byte_vector_type, &indices);
             bx.context.new_rvalue_vector_perm(None, byte_vector, byte_vector, mask)
         };
-        bx.context.new_bitcast(None, shuffled, v_type)
+        bx.new_bitcast(None, shuffled, v_type)
     };
 
     if matches!(name, sym::simd_bswap | sym::simd_bitreverse | sym::simd_ctpop) {
@@ -283,7 +284,8 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
         for i in 0..in_len {
             let index = bx.context.new_rvalue_from_long(bx.ulong_type, i as i64);
             let element = bx.extract_element(vector, index).to_rvalue();
-            let result = bx.context.new_cast(None, bx.pop_count(element), elem_ty);
+            let count = bx.pop_count(element);
+            let result = bx.new_cast(None, count, elem_ty);
             vector_elements.push(result);
         }
         bx.context.new_rvalue_from_vector(None, llret_ty, &vector_elements)
@@ -347,7 +349,7 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
 
         // Step 2: Byte-swap the input.
         let swapped = simd_bswap(bx, args[0].immediate());
-        let byte_vector = bx.context.new_bitcast(None, swapped, byte_vector_type);
+        let byte_vector = bx.new_bitcast(None, swapped, byte_vector_type);
 
         // We're going to need to extend the vector with zeros to make sure that the types are the
         // same, since that's what new_rvalue_vector_perm expects.
@@ -363,25 +365,26 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
             }
             bx.context.new_rvalue_from_vector(None, long_byte_vector_type, &byte_vector_elements)
         } else {
-            bx.context.new_bitcast(None, byte_vector, long_byte_vector_type)
+            bx.new_bitcast(None, byte_vector, long_byte_vector_type)
         };
 
         // Step 3: Mask off the low and high nibbles of each byte in the byte-swapped input.
-        let masked_hi = (byte_vector >> four_vec) & mask;
-        let masked_lo = byte_vector & mask;
+        let high_nibbles = bx.gcc_lshr(byte_vector, four_vec);
+        let masked_hi = bx.gcc_and(high_nibbles, mask);
+        let masked_lo = bx.gcc_and(byte_vector, mask);
 
         // Step 4: Shuffle the pre-reversed low and high-nibbles using the masked nibbles as a shuffle mask.
         let hi = bx.context.new_rvalue_vector_perm(None, hi_nibble, hi_nibble, masked_lo);
         let lo = bx.context.new_rvalue_vector_perm(None, lo_nibble, lo_nibble, masked_hi);
 
         // Step 5: Combine the results of the shuffle back together and cast back to the original type.
-        let result = hi | lo;
+        let result = bx.gcc_or(hi, lo, bx.location);
         let cast_ty =
             bx.context.new_vector_type(elem_type, byte_vector_type_size / (elem_size_bytes as u64));
 
         // we might need to truncate if sizeof(v_type) < sizeof(cast_type)
         if type_size_bytes < byte_vector_type_size {
-            let cast_result = bx.context.new_bitcast(None, result, cast_ty);
+            let cast_result = bx.new_bitcast(None, result, cast_ty);
             let elems: Vec<_> = (0..in_len)
                 .map(|i| {
                     let idx = bx.context.new_rvalue_from_int(bx.u32_type, i as _);
@@ -391,7 +394,7 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
             return Ok(bx.context.new_rvalue_from_vector(None, v_type, &elems));
         }
         // avoid the unnecessary truncation as an optimization.
-        return Ok(bx.context.new_bitcast(None, result, v_type));
+        return Ok(bx.new_bitcast(None, result, v_type));
     }
     // since gcc doesn't have vector shuffle methods available in non-patched builds, fallback to
     // component-wise bitreverses if they're not available.
@@ -427,7 +430,7 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
                 } else {
                     bx.count_trailing_zeroes(value_type.get_size() as u64 * 8, value)
                 };
-                bx.context.new_cast(None, element, value_type)
+                bx.new_cast(None, element, value_type)
             })
             .collect();
         return Ok(bx.context.new_rvalue_from_vector(None, vector.get_type(), &elements));
@@ -804,11 +807,16 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
         for i in 0..in_len {
             let elem =
                 bx.extract_element(vector, bx.context.new_rvalue_from_int(bx.int_type, i as i32));
-            let shifted = elem >> sign_shift;
-            let masked = shifted & one;
-            result = result
-                | (bx.context.new_cast(None, masked, result_type)
-                    << bx.context.new_rvalue_from_int(result_type, i as i32));
+            let shifted = bx.new_binary_op(None, BinaryOp::RShift, elem_type, elem, sign_shift);
+            let masked = bx.new_binary_op(None, BinaryOp::BitwiseAnd, elem_type, shifted, one);
+            let bit = bx.new_binary_op(
+                None,
+                BinaryOp::LShift,
+                result_type,
+                bx.new_cast(None, masked, result_type),
+                bx.context.new_rvalue_from_int(result_type, i as i32),
+            );
+            result = bx.new_binary_op(None, BinaryOp::BitwiseOr, result_type, result, bit);
         }
 
         match ret_ty.kind() {
@@ -925,13 +933,13 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
                 // FIXME: it would probably be better to not have casts here and use the proper
                 // instructions.
                 if let Some(typ) = cast_type {
-                    element = bx.context.new_cast(None, element, typ);
+                    element = bx.new_cast(None, element, typ);
                 }
                 arguments.push(element);
             }
             let mut result = bx.context.new_call(None, function, &arguments);
             if cast_type.is_some() {
-                result = bx.context.new_cast(None, result, elem_ty);
+                result = bx.new_cast(None, result, elem_ty);
             }
             vector_elements.push(result);
         }
@@ -982,11 +990,11 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
         for i in 0..in_len {
             let index = bx.context.new_rvalue_from_long(bx.i32_type, i as i64);
             let int = bx.context.new_vector_access(None, pointers, index).to_rvalue();
-            let ptr = bx.context.new_bitcast(None, int, ptr_type);
+            let ptr = bx.new_bitcast(None, int, ptr_type);
 
             let mask_value = bx.context.new_vector_access(None, mask, index).to_rvalue();
             let is_enabled =
-                bx.context.new_comparison(None, ComparisonOp::NotEquals, mask_value, mask_zero);
+                bx.new_comparison(None, ComparisonOp::NotEquals, mask_value, mask_zero);
 
             let then_val = ptr.dereference(None).to_rvalue();
             let else_val = bx.context.new_vector_access(None, default, index).to_rvalue();
@@ -1236,7 +1244,7 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
 
             let mask_value = bx.context.new_vector_access(None, mask, index).to_rvalue();
             let is_enabled =
-                bx.context.new_comparison(None, ComparisonOp::NotEquals, mask_value, mask_zero);
+                bx.new_comparison(None, ComparisonOp::NotEquals, mask_value, mask_zero);
 
             let after_block = bx.current_func().new_block("after");
             let then_block = bx.current_func().new_block("then");
@@ -1244,7 +1252,7 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
 
             bx.switch_to_block(then_block);
             let int = bx.context.new_vector_access(None, pointers, index).to_rvalue();
-            let ptr = bx.context.new_bitcast(None, int, ptr_type);
+            let ptr = bx.new_bitcast(None, int, ptr_type);
             bx.llbb().add_assignment(None, ptr.dereference(None), value);
             bx.llbb().end_with_jump(None, after_block);
 
@@ -1310,9 +1318,9 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
 
         let result = match (signed, is_add) {
             (false, true) => {
-                let res = lhs + rhs;
-                let cmp = bx.context.new_comparison(None, ComparisonOp::LessThan, res, lhs);
-                res | cmp
+                let res = bx.gcc_add(lhs, rhs);
+                let cmp = bx.new_comparison(None, ComparisonOp::LessThan, res, lhs);
+                bx.gcc_or(res, cmp, bx.location)
             }
             (true, true) => {
                 // Algorithm from: https://codereview.stackexchange.com/questions/115869/saturated-signed-addition
@@ -1320,41 +1328,41 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
                 // FIXME(antoyo): dyncast_vector should not require a call to unqualified.
                 let arg_type = lhs.get_type().unqualified();
                 // FIXME(antoyo): convert lhs and rhs to unsigned.
-                let sum = lhs + rhs;
+                let sum = bx.gcc_add(lhs, rhs);
                 let vector_type = arg_type.dyncast_vector().expect("vector type");
                 let unit = vector_type.get_num_units();
                 let a = bx.context.new_rvalue_from_int(elem_ty, ((elem_width as i32) << 3) - 1);
                 let width = bx.context.new_rvalue_from_vector(None, lhs.get_type(), &vec![a; unit]);
 
-                let xor1 = lhs ^ rhs;
-                let xor2 = lhs ^ sum;
+                let xor1 = bx.gcc_xor(lhs, rhs);
+                let xor2 = bx.gcc_xor(lhs, sum);
                 let and =
-                    bx.context.new_unary_op(None, UnaryOp::BitwiseNegate, arg_type, xor1) & xor2;
-                let mask = and >> width;
+                    bx.gcc_and(bx.new_unary_op(None, UnaryOp::BitwiseNegate, arg_type, xor1), xor2);
+                let mask = bx.gcc_ashr(and, width);
 
                 let one = bx.context.new_rvalue_one(elem_ty);
                 let ones =
                     bx.context.new_rvalue_from_vector(None, lhs.get_type(), &vec![one; unit]);
-                let shift1 = ones << width;
-                let shift2 = sum >> width;
-                let mask_min = shift1 ^ shift2;
+                let shift1 = bx.gcc_shl(ones, width);
+                let shift2 = bx.gcc_ashr(sum, width);
+                let mask_min = bx.gcc_xor(shift1, shift2);
 
                 let and1 =
-                    bx.context.new_unary_op(None, UnaryOp::BitwiseNegate, arg_type, mask) & sum;
-                let and2 = mask & mask_min;
+                    bx.gcc_and(bx.new_unary_op(None, UnaryOp::BitwiseNegate, arg_type, mask), sum);
+                let and2 = bx.gcc_and(mask, mask_min);
 
-                and1 + and2
+                bx.gcc_add(and1, and2)
             }
             (false, false) => {
-                let res = lhs - rhs;
-                let cmp = bx.context.new_comparison(None, ComparisonOp::LessThanEquals, res, lhs);
-                res & cmp
+                let res = bx.gcc_sub(lhs, rhs);
+                let cmp = bx.new_comparison(None, ComparisonOp::LessThanEquals, res, lhs);
+                bx.gcc_and(res, cmp)
             }
             (true, false) => {
                 // FIXME(antoyo): dyncast_vector should not require a call to unqualified.
                 let arg_type = lhs.get_type().unqualified();
                 // FIXME(antoyo): convert lhs and rhs to unsigned.
-                let difference = lhs - rhs;
+                let difference = bx.gcc_sub(lhs, rhs);
                 let vector_type = arg_type.dyncast_vector().expect("vector type");
                 let unit = vector_type.get_num_units();
                 let a = bx.context.new_rvalue_from_int(elem_ty, ((elem_width as i32) << 3) - 1);
@@ -1362,22 +1370,25 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
 
                 // The subtraction overflows when the operands have different signs and the result
                 // has a different sign than the left operand.
-                let xor1 = lhs ^ rhs;
-                let xor2 = lhs ^ difference;
-                let mask = (xor1 & xor2) >> width;
+                let xor1 = bx.gcc_xor(lhs, rhs);
+                let xor2 = bx.gcc_xor(lhs, difference);
+                let and = bx.gcc_and(xor1, xor2);
+                let mask = bx.gcc_ashr(and, width);
 
                 let one = bx.context.new_rvalue_one(elem_ty);
                 let ones =
                     bx.context.new_rvalue_from_vector(None, lhs.get_type(), &vec![one; unit]);
-                let shift1 = ones << width;
-                let shift2 = difference >> width;
-                let mask_min = shift1 ^ shift2;
+                let shift1 = bx.gcc_shl(ones, width);
+                let shift2 = bx.gcc_ashr(difference, width);
+                let mask_min = bx.gcc_xor(shift1, shift2);
 
-                let and1 = bx.context.new_unary_op(None, UnaryOp::BitwiseNegate, arg_type, mask)
-                    & difference;
-                let and2 = mask & mask_min;
+                let and1 = bx.gcc_and(
+                    bx.new_unary_op(None, UnaryOp::BitwiseNegate, arg_type, mask),
+                    difference,
+                );
+                let and2 = bx.gcc_and(mask, mask_min);
 
-                and1 + and2
+                bx.gcc_add(and1, and2)
             }
         };
 
@@ -1614,7 +1625,7 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
         let value_type = vector_type.get_element_type();
         let new_pointer_type = value_type.make_pointer();
 
-        let pointer = bx.context.new_cast(None, pointer, new_pointer_type);
+        let pointer = bx.new_cast(None, pointer, new_pointer_type);
 
         let mask_vector_type = mask.get_type().unqualified().dyncast_vector().expect("vector type");
         let elem_type = mask_vector_type.get_element_type();
@@ -1623,7 +1634,7 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
         for i in 0..mask_len {
             let i = bx.context.new_rvalue_from_int(bx.int_type, i as i32);
             let mask = bx.context.new_vector_access(None, mask, i).to_rvalue();
-            let mask = bx.context.new_comparison(None, ComparisonOp::NotEquals, mask, zero);
+            let mask = bx.new_comparison(None, ComparisonOp::NotEquals, mask, zero);
             let then_val = bx.context.new_array_access(None, pointer, i).to_rvalue();
             let else_val = bx.context.new_vector_access(None, default, i).to_rvalue();
             let element = bx.select(mask, then_val, else_val);
@@ -1705,7 +1716,7 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
         let value_type = vector_type.get_element_type();
         let new_pointer_type = value_type.make_pointer();
 
-        let pointer = bx.context.new_cast(None, pointer, new_pointer_type);
+        let pointer = bx.new_cast(None, pointer, new_pointer_type);
 
         let vector_type = mask.get_type().unqualified().dyncast_vector().expect("vector type");
         let elem_type = vector_type.get_element_type();
@@ -1713,7 +1724,7 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
         for i in 0..mask_len {
             let i = bx.context.new_rvalue_from_int(bx.int_type, i as i32);
             let mask = bx.context.new_vector_access(None, mask, i).to_rvalue();
-            let mask = bx.context.new_comparison(None, ComparisonOp::NotEquals, mask, zero);
+            let mask = bx.new_comparison(None, ComparisonOp::NotEquals, mask, zero);
 
             let after_block = bx.current_func().new_block("after");
             let then_block = bx.current_func().new_block("then");
@@ -1775,19 +1786,24 @@ fn simd_funnel_shift<'a, 'gcc, 'tcx>(
     for i in 0..num_units {
         let index = bx.context.new_rvalue_from_int(bx.int_type, i as i32);
         let a_val = bx.context.new_vector_access(None, a, index).to_rvalue();
-        let a_val = bx.context.new_bitcast(None, a_val, unsigned_type);
+        let a_val = bx.new_bitcast(None, a_val, unsigned_type);
         let a_val = bx.gcc_int_cast(a_val, new_int_type);
         let b_val = bx.context.new_vector_access(None, b, index).to_rvalue();
-        let b_val = bx.context.new_bitcast(None, b_val, unsigned_type);
+        let b_val = bx.new_bitcast(None, b_val, unsigned_type);
         let b_val = bx.gcc_int_cast(b_val, new_int_type);
         let shift_val = bx.context.new_vector_access(None, shift, index).to_rvalue();
         let shift_val = bx.gcc_int_cast(shift_val, new_int_type);
-        let mut val = a_val << int_shift_val | b_val;
-        if shift_left {
-            val = (val << shift_val) >> int_shift_val;
+        let operation =
+            |operation, left, right| bx.new_binary_op(None, operation, new_int_type, left, right);
+        let high_bits = operation(BinaryOp::LShift, a_val, int_shift_val);
+        let both = operation(BinaryOp::BitwiseOr, high_bits, b_val);
+        let val = if shift_left {
+            let shifted = operation(BinaryOp::LShift, both, shift_val);
+            operation(BinaryOp::RShift, shifted, int_shift_val)
         } else {
-            val = (val >> shift_val) & int_mask;
-        }
+            let shifted = operation(BinaryOp::RShift, both, shift_val);
+            operation(BinaryOp::BitwiseAnd, shifted, int_mask)
+        };
         let val = bx.gcc_int_cast(val, elem_type);
         elements.push(val);
     }

@@ -389,7 +389,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         // `_Unwind_Resume` stubs of `no_std` programs.
         let pointer_type =
             self.context.new_function_pointer_type(None, self.type_void(), &[void_pointer], false);
-        self.context.new_cast(None, function.get_address(None), pointer_type)
+        self.new_cast(None, function.get_address(None), pointer_type)
     }
 
     /// Create a block requested by `rustc_codegen_ssa`, through `append_block` and
