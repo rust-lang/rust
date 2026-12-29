@@ -4,7 +4,7 @@ use rustc_ast::parser::AssocOp;
 use rustc_ast::{BinOpKind, Block, Expr, ExprKind, Path, QSelf, StmtKind, UnOp, token};
 use rustc_ast_pretty::pprust;
 use rustc_errors::{Applicability, Diag, PResult};
-use rustc_span::{ParentlessSpan, Span, Spanned, respan, sym};
+use rustc_span::{ErrorGuaranteed, Ident, ParentlessSpan, Span, Spanned, respan, sym};
 
 use crate::parser::{AttrWrapper, Parser, Restrictions, SeqSep, token_descr};
 use crate::{diagnostics, exp};
@@ -65,7 +65,7 @@ impl<'a> Parser<'a> {
             diagnostics::NotAsNegationOperatorSub::SuggestNotDefault
         };
 
-        self.dcx().emit_err(crate::diagnostics::NotAsNegationOperator {
+        self.dcx().emit_err(diagnostics::NotAsNegationOperator {
             negated: negated_token.span,
             negated_desc: token_descr(&negated_token),
             // Span the `not` plus trailing whitespace to avoid
@@ -458,7 +458,7 @@ impl<'a> Parser<'a> {
                 //        we're not under `Restriction::STMT_EXPR` isn't sufficient by the way since
                 //        we could still be part of a match arm body *and* it would prevent us from
                 //        suggesting a `;` in cases like `let x = y[z, w];`.
-                Err(self.dcx().create_err(crate::diagnostics::MissingSemicolonBeforeArray {
+                Err(self.dcx().create_err(diagnostics::MissingSemicolonBeforeArray {
                     open_delim: open_delim_span,
                     semicolon: prev_span.shrink_to_hi(),
                 }))
@@ -549,6 +549,95 @@ impl<'a> Parser<'a> {
             }
         }
     }
+
+    pub(super) fn deny_named_args(&self, args: &[Argument]) -> Option<ErrorGuaranteed> {
+        let named_args: Vec<_> = args
+            .iter()
+            .filter_map(|arg| match arg {
+                Argument::Named(ident, arg) => Some(ident.span.to(arg.span)),
+                _ => None,
+            })
+            .collect();
+        if named_args.is_empty() {
+            return None;
+        }
+        Some(
+            self.dcx().emit_err(diagnostics::NamedArguments {
+                span: named_args.into(),
+                sugg: diagnostics::NamedArgumentRemoval {
+                    spans: args
+                        .iter()
+                        .filter_map(|arg| match arg {
+                            Argument::Named(ident, arg) => Some(ident.span.until(arg.span)),
+                            _ => None,
+                        })
+                        .collect(),
+                },
+            }),
+        )
+    }
+
+    pub(super) fn deny_named_args_in_fn_call(
+        &self,
+        args: &[Argument],
+        fun: &Expr,
+        lo: Span,
+        open_paren: Span,
+    ) -> Option<ErrorGuaranteed> {
+        let close_paren = self.prev_token.span;
+        let span = lo.to(self.prev_token.span);
+        let named_args: Vec<_> = args
+            .iter()
+            .filter_map(|arg| match arg {
+                Argument::Named(ident, arg) => Some(ident.span.to(arg.span)),
+                _ => None,
+            })
+            .collect();
+        if named_args.is_empty() {
+            return None;
+        }
+        let struct_spans: Vec<Span> = args
+            .iter()
+            .filter_map(|arg| match arg {
+                Argument::Named(ident, arg) => Some(ident.span.to(arg.span)),
+                Argument::Positional(arg)
+                    if let ExprKind::Path(None, path) = &arg.kind
+                        && path.segments.len() == 1 =>
+                {
+                    Some(arg.span)
+                }
+                _ => None,
+            })
+            .collect();
+        if struct_spans.len() == args.len()
+            && let ExprKind::Path(None, path) = &fun.kind
+        {
+            let name =
+                path.segments.iter().map(|s| s.ident.to_string()).collect::<Vec<_>>().join("::");
+            Some(
+                self.dcx().emit_err(diagnostics::ParenthesesWithStructFields {
+                    span,
+                    braces_for_struct: diagnostics::BracesForStructLiteral {
+                        first: open_paren,
+                        second: close_paren,
+                        r#type: name.clone(),
+                    },
+                    no_fields_for_fn: diagnostics::NoFieldsForFnCall {
+                        r#type: name,
+                        fields: args
+                            .iter()
+                            .filter_map(|arg| match arg {
+                                Argument::Named(ident, arg) => Some(ident.span.until(arg.span)),
+                                _ => None,
+                            })
+                            .collect(),
+                    },
+                }),
+            )
+        } else {
+            self.deny_named_args(args)
+        }
+    }
 }
 
 /// Whether this operator could be used to follow a complete statement expression unambiguously
@@ -588,4 +677,10 @@ pub(super) enum IncOrDec {
 pub(super) enum UnaryFixity {
     Pre,
     Post,
+}
+
+/// Function and method call argument expression, accounting for *unsupported* named parameters.
+pub(super) enum Argument {
+    Positional(Box<Expr>),
+    Named(Ident, Box<Expr>),
 }
