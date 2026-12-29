@@ -135,6 +135,10 @@ struct PlacedMonoItems<'tcx> {
     /// The codegen units, sorted by name to make things deterministic.
     codegen_units: Vec<CodegenUnit<'tcx>>,
 
+    /// Stable `(def_path_hash, is_volatile)` identity per initial CGU,
+    /// independent of `-Z human-readable-cgu-names` and `size_estimate()`.
+    cgu_identities: UnordMap<Symbol, ((u64, u64), bool)>,
+
     internalization_candidates: UnordSet<MonoItem<'tcx>>,
 }
 
@@ -150,7 +154,7 @@ fn partition<'tcx>(
 
     // Place all mono items into a codegen unit. `place_mono_items` is
     // responsible for initializing the CGU size estimates.
-    let PlacedMonoItems { mut codegen_units, internalization_candidates } = {
+    let PlacedMonoItems { mut codegen_units, cgu_identities, internalization_candidates } = {
         let _prof_timer = tcx.prof.generic_activity("cgu_partitioning_place_items");
         let placed = place_mono_items(cx, mono_items);
 
@@ -164,7 +168,7 @@ fn partition<'tcx>(
     // estimates.
     {
         let _prof_timer = tcx.prof.generic_activity("cgu_partitioning_merge_cgus");
-        merge_codegen_units(cx, &mut codegen_units);
+        merge_codegen_units(cx, &mut codegen_units, &cgu_identities);
         debug_dump(tcx, "MERGE", &codegen_units);
     }
 
@@ -199,6 +203,7 @@ fn place_mono_items<'tcx>(
     mono_items: &[MonoItem<'tcx>],
 ) -> PlacedMonoItems<'tcx> {
     let mut codegen_units = UnordMap::default();
+    let mut cgu_identities = UnordMap::default();
     let is_incremental_build = cx.tcx.sess.opts.incremental.is_some();
     let mut internalization_candidates = UnordSet::default();
 
@@ -226,12 +231,15 @@ fn place_mono_items<'tcx>(
         let characteristic_def_id = characteristic_def_id_of_mono_item(cx.tcx, mono_item);
         let is_volatile = is_incremental_build && mono_item.is_generic_fn();
 
-        let cgu_name = match characteristic_def_id {
+        let (cgu_name, cgu_stable_hash) = match characteristic_def_id {
             Some(def_id) => compute_codegen_unit_name(cx.tcx, def_id, is_volatile, cgu_name_cache),
-            None => fallback_cgu_name,
+            None => (fallback_cgu_name, (0, 0)),
         };
 
-        let cgu = codegen_units.entry(cgu_name).or_insert_with(|| CodegenUnit::new(cgu_name));
+        let cgu = codegen_units.entry(cgu_name).or_insert_with(|| {
+            cgu_identities.insert(cgu_name, (cgu_stable_hash, is_volatile));
+            CodegenUnit::new(cgu_name)
+        });
 
         let mut can_be_internalized = true;
         let (linkage, visibility) = mono_item_linkage_and_visibility(
@@ -275,6 +283,7 @@ fn place_mono_items<'tcx>(
     // crate with just types (for example), we could wind up with no CGU.
     if codegen_units.is_empty() {
         codegen_units.insert(fallback_cgu_name, CodegenUnit::new(fallback_cgu_name));
+        cgu_identities.insert(fallback_cgu_name, ((0, 0), false));
     }
 
     let mut codegen_units: Vec<_> = cx.tcx.with_stable_hashing_context(|mut hcx| {
@@ -285,7 +294,7 @@ fn place_mono_items<'tcx>(
         cgu.compute_size_estimate();
     }
 
-    return PlacedMonoItems { codegen_units, internalization_candidates };
+    return PlacedMonoItems { codegen_units, cgu_identities, internalization_candidates };
 
     fn get_reachable_inlined_items<'tcx>(
         tcx: TyCtxt<'tcx>,
@@ -307,6 +316,7 @@ fn place_mono_items<'tcx>(
 fn merge_codegen_units<'tcx>(
     cx: &PartitioningCx<'_, 'tcx>,
     codegen_units: &mut Vec<CodegenUnit<'tcx>>,
+    cgu_identities: &UnordMap<Symbol, ((u64, u64), bool)>,
 ) {
     assert!(cx.tcx.sess.codegen_units().as_usize() >= 1);
 
@@ -332,43 +342,65 @@ fn merge_codegen_units<'tcx>(
     // then at least one of the biggest N will have to grow. codegen_units[N-1]
     // is the smallest of those, and so has the most room to grow.
     let max_codegen_units = cx.tcx.sess.codegen_units().as_usize();
-    while codegen_units.len() > max_codegen_units {
-        // Sort small CGUs to the back.
-        codegen_units.sort_by_key(|cgu| cmp::Reverse(cgu.size_estimate()));
-
-        let cgu_dst = &codegen_units[max_codegen_units - 1];
-
-        // Find the CGU that overlaps the most with `cgu_dst`. In the case of a
-        // tie, favour the earlier (bigger) CGU.
-        let mut max_overlap = 0;
-        let mut max_overlap_i = max_codegen_units;
-        for (i, cgu_src) in codegen_units.iter().enumerate().skip(max_codegen_units) {
-            if cgu_src.size_estimate() <= max_overlap {
-                // None of the remaining overlaps can exceed `max_overlap`, so
-                // stop looking.
-                break;
-            }
-
-            let overlap = compute_inlined_overlap(cgu_dst, cgu_src);
-            if overlap > max_overlap {
-                max_overlap = overlap;
-                max_overlap_i = i;
-            }
+    if cx.tcx.sess.opts.incremental.is_some() {
+        // For incremental builds, merge CGUs by stable hash bucketing on each
+        // CGU's module `DefPathHash`, keeping volatile (generic) CGUs separated
+        // from non-volatile CGUs.
+        //
+        // Size-based merging causes a single function-body edit in a crate with
+        // more than `max_codegen_units` modules to change one CGU's size rank,
+        // cascading into different merge pairs and invalidating many unrelated
+        // `.rcgu.o` objects. Hash-bucketing on `DefPathHash` is independent of
+        // `size_estimate()` and `-Z human-readable-cgu-names`, so body edits
+        // only invalidate the edited CGU and adding/removing a module only
+        // affects its single bucket.
+        if codegen_units.len() > max_codegen_units {
+            merge_incremental_codegen_units(
+                codegen_units,
+                cgu_identities,
+                &mut cgu_contents,
+                max_codegen_units,
+            );
         }
+    } else {
+        while codegen_units.len() > max_codegen_units {
+            // Sort small CGUs to the back.
+            codegen_units.sort_by_key(|cgu| cmp::Reverse(cgu.size_estimate()));
 
-        let mut cgu_src = codegen_units.swap_remove(max_overlap_i);
-        let cgu_dst = &mut codegen_units[max_codegen_units - 1];
+            let cgu_dst = &codegen_units[max_codegen_units - 1];
 
-        // Move the items from `cgu_src` to `cgu_dst`. Some of them may be
-        // duplicate inlined items, in which case the destination CGU is
-        // unaffected. Recalculate size estimates afterwards.
-        cgu_dst.items_mut().append(cgu_src.items_mut());
-        cgu_dst.compute_size_estimate();
+            // Find the CGU that overlaps the most with `cgu_dst`. In the case of a
+            // tie, favour the earlier (bigger) CGU.
+            let mut max_overlap = 0;
+            let mut max_overlap_i = max_codegen_units;
+            for (i, cgu_src) in codegen_units.iter().enumerate().skip(max_codegen_units) {
+                if cgu_src.size_estimate() <= max_overlap {
+                    // None of the remaining overlaps can exceed `max_overlap`, so
+                    // stop looking.
+                    break;
+                }
 
-        // Record that `cgu_dst` now contains all the stuff that was in
-        // `cgu_src` before.
-        let mut consumed_cgu_names = cgu_contents.remove(&cgu_src.name()).unwrap();
-        cgu_contents.get_mut(&cgu_dst.name()).unwrap().append(&mut consumed_cgu_names);
+                let overlap = compute_inlined_overlap(cgu_dst, cgu_src);
+                if overlap > max_overlap {
+                    max_overlap = overlap;
+                    max_overlap_i = i;
+                }
+            }
+
+            let mut cgu_src = codegen_units.swap_remove(max_overlap_i);
+            let cgu_dst = &mut codegen_units[max_codegen_units - 1];
+
+            // Move the items from `cgu_src` to `cgu_dst`. Some of them may be
+            // duplicate inlined items, in which case the destination CGU is
+            // unaffected. Recalculate size estimates afterwards.
+            cgu_dst.items_mut().append(cgu_src.items_mut());
+            cgu_dst.compute_size_estimate();
+
+            // Record that `cgu_dst` now contains all the stuff that was in
+            // `cgu_src` before.
+            let mut consumed_cgu_names = cgu_contents.remove(&cgu_src.name()).unwrap();
+            cgu_contents.get_mut(&cgu_dst.name()).unwrap().append(&mut consumed_cgu_names);
+        }
     }
 
     // Having multiple CGUs can drastically speed up compilation. But for
@@ -494,6 +526,98 @@ fn merge_codegen_units<'tcx>(
             )));
         }
     }
+}
+
+/// Merge CGUs for incremental builds using stable `DefPathHash` bucketing,
+/// keeping volatile (generic) CGUs separated from non-volatile CGUs whenever
+/// `max_codegen_units >= 2`.
+fn merge_incremental_codegen_units<'tcx>(
+    codegen_units: &mut Vec<CodegenUnit<'tcx>>,
+    cgu_identities: &UnordMap<Symbol, ((u64, u64), bool)>,
+    cgu_contents: &mut UnordMap<Symbol, Vec<Symbol>>,
+    max_codegen_units: usize,
+) {
+    let mut stable_cgus = Vec::new();
+    let mut volatile_cgus = Vec::new();
+    for cgu in std::mem::take(codegen_units) {
+        let (_, is_volatile) = cgu_identities[&cgu.name()];
+        if is_volatile {
+            volatile_cgus.push(cgu);
+        } else {
+            stable_cgus.push(cgu);
+        }
+    }
+
+    if volatile_cgus.is_empty() {
+        *codegen_units =
+            merge_into_hash_buckets(stable_cgus, cgu_identities, cgu_contents, max_codegen_units);
+    } else if stable_cgus.is_empty() {
+        *codegen_units =
+            merge_into_hash_buckets(volatile_cgus, cgu_identities, cgu_contents, max_codegen_units);
+    } else if max_codegen_units == 1 {
+        let mut all = stable_cgus;
+        all.extend(volatile_cgus);
+        *codegen_units = merge_into_hash_buckets(all, cgu_identities, cgu_contents, 1);
+    } else {
+        // Reserve a fixed fraction of buckets for volatile CGUs derived solely
+        // from `max_codegen_units` so adding/removing a module never shifts the
+        // bucket counts of unrelated CGUs.
+        let volatile_buckets = (max_codegen_units / 4).max(1);
+        let stable_buckets = max_codegen_units - volatile_buckets;
+        let mut merged =
+            merge_into_hash_buckets(stable_cgus, cgu_identities, cgu_contents, stable_buckets);
+        merged.extend(merge_into_hash_buckets(
+            volatile_cgus,
+            cgu_identities,
+            cgu_contents,
+            volatile_buckets,
+        ));
+        *codegen_units = merged;
+    }
+}
+
+fn merge_into_hash_buckets<'tcx>(
+    mut cgus: Vec<CodegenUnit<'tcx>>,
+    cgu_identities: &UnordMap<Symbol, ((u64, u64), bool)>,
+    cgu_contents: &mut UnordMap<Symbol, Vec<Symbol>>,
+    num_buckets: usize,
+) -> Vec<CodegenUnit<'tcx>> {
+    if cgus.len() <= num_buckets {
+        return cgus;
+    }
+
+    // Sort by stable `DefPathHash` so bucket representative selection does not
+    // depend on `-Z human-readable-cgu-names`.
+    cgus.sort_by_key(|cgu| cgu_identities[&cgu.name()]);
+
+    let mut buckets: Vec<Option<(CodegenUnit<'tcx>, bool)>> =
+        (0..num_buckets).map(|_| None).collect();
+    for mut cgu in cgus {
+        let ((krate_hash, local_hash), _) = cgu_identities[&cgu.name()];
+        let bucket_hash = krate_hash ^ local_hash;
+        let bucket = (bucket_hash % (num_buckets as u64)) as usize;
+        match &mut buckets[bucket] {
+            None => buckets[bucket] = Some((cgu, false)),
+            Some((dst, merged)) => {
+                let dst_name = dst.name();
+                dst.items_mut().append(cgu.items_mut());
+                let mut src_contents = cgu_contents.remove(&cgu.name()).unwrap();
+                cgu_contents.get_mut(&dst_name).unwrap().append(&mut src_contents);
+                *merged = true;
+            }
+        }
+    }
+
+    buckets
+        .into_iter()
+        .flatten()
+        .map(|(mut cgu, merged)| {
+            if merged {
+                cgu.compute_size_estimate();
+            }
+            cgu
+        })
+        .collect()
 }
 
 /// Compute the combined size of all inlined items that appear in both `cgu1`
@@ -705,7 +829,7 @@ fn compute_codegen_unit_name(
     def_id: DefId,
     volatile: bool,
     cache: &mut CguNameCache,
-) -> Symbol {
+) -> (Symbol, (u64, u64)) {
     // Find the innermost module that is not nested within a function.
     let mut current_def_id = def_id;
     let mut cgu_def_id = None;
@@ -742,8 +866,16 @@ fn compute_codegen_unit_name(
         });
 
         let volatile_suffix = volatile.then_some("volatile");
-
-        tcx.build_cgu_name(def_path.krate, components, volatile_suffix)
+        let name = tcx.build_cgu_name(def_path.krate, components, volatile_suffix);
+        let def_path_hash = tcx.def_path_hash(cgu_def_id);
+        // For local modules, omit the crate disambiguator so bucket assignment
+        // stays identical across `-C metadata` / target variations; include it
+        // for external-crate modules so identically-named upstream modules
+        // spread across buckets.
+        let krate_hash =
+            if cgu_def_id.is_local() { 0 } else { def_path_hash.stable_crate_id().as_u64() };
+        let local_hash = def_path_hash.local_hash().as_u64();
+        (name, (krate_hash, local_hash))
     })
 }
 
@@ -772,7 +904,7 @@ fn mono_item_linkage_and_visibility<'tcx>(
     (Linkage::External, vis)
 }
 
-type CguNameCache = UnordMap<(DefId, bool), Symbol>;
+type CguNameCache = UnordMap<(DefId, bool), (Symbol, (u64, u64))>;
 
 fn static_visibility<'tcx>(
     tcx: TyCtxt<'tcx>,
