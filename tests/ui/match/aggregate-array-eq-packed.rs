@@ -37,10 +37,15 @@ struct Packed2 {
 
 const PACKED2: Packed2 = Packed2 { tag: 1, u16s: U16S, u32s: U32S };
 
+// Direct match on an under-aligned field; taking a reference to `x.u16s` for
+// an aggregate comparison is rejected as an unaligned packed reference.
 fn field(x: &Packed) -> bool {
     matches!(x.u16s, U16S)
 }
 
+// Match guards emit a fake borrow of the tested place (`FakeBorrowKind::Deep`
+// for aggregate equality); `check_packed_ref` ignores fake borrows, so only
+// the comparison itself could trigger an unaligned-reference error.
 fn field_with_guard(x: &Packed, guard: bool) -> bool {
     match x.u16s {
         U16S if guard => true,
@@ -48,23 +53,32 @@ fn field_with_guard(x: &Packed, guard: bool) -> bool {
     }
 }
 
+// Aggregate comparisons are enabled in closures (`is_fn_or_closure()`), where
+// `x.u16s` is reached through a captured upvar rather than a direct local.
 fn field_in_closure(x: Packed) -> bool {
     let check = || matches!(x.u16s, U16S);
     check()
 }
 
+// `[[u16; 4]; 2]` is not itself bytewise-comparable, so only the inner
+// `[u16; 4]` elements use aggregate comparison, indexed off a packed field.
 fn nested_field(x: &Packed) -> bool {
     matches!(x.nested, NESTED)
 }
 
+// Destructuring creates the `x.u16s` field projection inside MIR match
+// building alongside another test (`tag: 1`), rather than in the scrutinee.
 fn destructured(x: &Packed) -> bool {
     matches!(x, Packed { tag: 1, u16s: U16S, .. })
 }
 
+// Matching against a `const` packed struct expands its fields via
+// `const_to_pat`, producing aggregate array subpatterns on packed fields.
 fn whole_struct(x: Packed) -> bool {
     matches!(x, PACKED)
 }
 
+// `packed(2)` still under-aligns `[u32; 4]` (align 4 > 2).
 fn packed2_field(x: &Packed2) -> bool {
     matches!(x.u32s, U32S)
 }
@@ -79,14 +93,20 @@ fn packed2_aligned_field(x: &Packed2) -> bool {
     matches!(x.u16s, U16S)
 }
 
+// Hand-written array patterns are always compared element by element rather
+// than as an aggregate.
 fn inline(x: &Packed) -> bool {
     matches!(x.u16s, [1, 2, 3, 0x1234])
 }
 
+// Arrays shorter than `AGGREGATE_EQ_MIN_LEN` (4) are compared element by
+// element even when expanded from a constant.
 fn short_field(x: &Packed) -> bool {
     matches!(x.short, SHORT)
 }
 
+// Aggregate comparisons are disabled in `const fn`, so these always fall back
+// to element-by-element matching (both at runtime and in const evaluation).
 const fn field_in_const_fn(x: &Packed) -> bool {
     matches!(x.u16s, U16S)
 }
