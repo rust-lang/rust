@@ -165,6 +165,20 @@ impl AllocDecodingState {
 
         Self { decoding_state, data_offsets }
     }
+
+    #[inline]
+    pub fn data_offsets(&self) -> &[u64] {
+        &self.data_offsets
+    }
+
+    /// Returns `(AllocId, prev_index)` pairs for all allocations decoded from
+    /// this state so far.
+    pub fn decoded_alloc_indices(&self) -> impl Iterator<Item = (AllocId, usize)> + '_ {
+        self.decoding_state.iter().enumerate().filter_map(|(idx, state)| match *state.lock() {
+            State::Done(alloc_id) => Some((alloc_id, idx)),
+            State::Empty => None,
+        })
+    }
 }
 
 #[derive(Copy, Clone)]
