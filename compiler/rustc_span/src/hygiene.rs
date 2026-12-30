@@ -33,7 +33,7 @@ use std::{fmt, iter, mem};
 use rustc_data_structures::fingerprint::Fingerprint;
 use rustc_data_structures::fx::{FxHashMap, FxHashSet};
 use rustc_data_structures::stable_hash::{
-    StableHash, StableHashCtxt, StableHasher, ToStableHashKey,
+    DummyStableHashCtxt, StableHash, StableHashCtxt, StableHasher, ToStableHashKey,
 };
 use rustc_data_structures::sync::Lock;
 use rustc_data_structures::unhash::UnhashMap;
@@ -83,7 +83,7 @@ struct SyntaxContextData {
     opaque_and_semiopaque: SyntaxContext,
     /// Name of the crate to which `$crate` with this context would resolve.
     dollar_crate_name: Symbol,
-    hash: Option<Fingerprint>,
+    stable_hash: Fingerprint,
 }
 
 impl SyntaxContextData {
@@ -95,7 +95,7 @@ impl SyntaxContextData {
             opaque: SyntaxContext::root(),
             opaque_and_semiopaque: SyntaxContext::root(),
             dollar_crate_name: kw::DollarCrate,
-            hash: None,
+            stable_hash: Fingerprint::ZERO,
         }
     }
 
@@ -771,6 +771,20 @@ impl HygieneData {
             ),
         };
 
+        let stable_hash = {
+            let hcx = &mut DummyStableHashCtxt;
+            let mut hasher = StableHasher::new();
+
+            const TAG_EXPANSION: u8 = 0;
+            TAG_EXPANSION.stable_hash(hcx, &mut hasher);
+
+            self.syntax_context_data[parent].stable_hash.stable_hash(hcx, &mut hasher);
+            self.expn_hash(expn_id).0.stable_hash(hcx, &mut hasher);
+            transparency.stable_hash(hcx, &mut hasher);
+
+            hasher.finish::<Fingerprint>()
+        };
+
         // Fill the full data, now that we have it.
         self.syntax_context_data[ctxt] = SyntaxContextData {
             outer_expn: expn_id,
@@ -779,8 +793,9 @@ impl HygieneData {
             opaque,
             opaque_and_semiopaque,
             dollar_crate_name: kw::DollarCrate,
-            hash: None,
+            stable_hash,
         };
+
         ctxt
     }
 }
@@ -1709,7 +1724,7 @@ impl SyntaxContext {
     #[inline]
     fn stable_hash_internal(
         self,
-        data: Option<&mut HygieneData>,
+        data: Option<&HygieneData>,
         hcx: &mut impl StableHashCtxt,
         hasher: &mut StableHasher,
     ) {
@@ -1717,44 +1732,20 @@ impl SyntaxContext {
             const TAG_NO_EXPANSION: u8 = 1;
             TAG_NO_EXPANSION.stable_hash(hcx, hasher);
         } else {
+            hcx.assert_default_stable_hash_controls("SyntaxContext");
+
             let hash = match data {
-                Some(data) => self.get_or_calculate_hash(data, hcx),
-                None => HygieneData::with(|data| self.get_or_calculate_hash(data, hcx)),
+                Some(data) => self.get_stable_hash(data),
+                None => HygieneData::with(|data| self.get_stable_hash(data)),
             };
 
             hash.stable_hash(hcx, hasher);
         }
     }
 
-    fn get_or_calculate_hash(
-        self,
-        data: &mut HygieneData,
-        hcx: &mut impl StableHashCtxt,
-    ) -> Fingerprint {
-        let hash = {
-            let self_data = &data.syntax_context_data[self];
-            if let Some(hash) = self_data.hash {
-                return hash;
-            }
-
-            let mut hasher = StableHasher::new();
-
-            hcx.assert_default_stable_hash_controls("SyntaxContext");
-
-            const TAG_EXPANSION: u8 = 0;
-            TAG_EXPANSION.stable_hash(hcx, &mut hasher);
-
-            self_data.parent.stable_hash_internal(Some(data), hcx, &mut hasher);
-            let (expn_id, transparency) = data.outer_mark(self);
-            data.expn_hash(expn_id).0.stable_hash(hcx, &mut hasher);
-            transparency.stable_hash(hcx, &mut hasher);
-
-            hasher.finish()
-        };
-
-        data.syntax_context_data[self].hash = Some(hash);
-
-        hash
+    #[inline(always)]
+    fn get_stable_hash(self, data: &HygieneData) -> Fingerprint {
+        data.syntax_context_data[self].stable_hash
     }
 }
 
