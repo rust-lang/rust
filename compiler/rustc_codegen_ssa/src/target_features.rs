@@ -4,9 +4,8 @@ use rustc_data_structures::unord::{UnordMap, UnordSet};
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, LOCAL_CRATE, LocalDefId, LocalModId};
 use rustc_lint_defs::builtin::{
-    AARCH64_SOFTFLOAT_NEON, WASM_PROBLEMATIC_TARGET_FEATURE, X86_SOFTFLOAT_SSE,
+    AARCH64_SOFTFLOAT_NEON, WASM_SAFE_TARGET_FEATURE, X86_SOFTFLOAT_SSE,
 };
-use rustc_macros::Diagnostic;
 use rustc_middle::middle::codegen_fn_attrs::{TargetFeature, TargetFeatureKind};
 use rustc_middle::query::Providers;
 use rustc_middle::ty::TyCtxt;
@@ -193,10 +192,6 @@ pub(crate) fn check_target_feature_trait_unsafe(tcx: TyCtxt<'_>, id: LocalDefId,
     //
     // Note that this is also allowed if `actually_rustdoc` so if a target is
     // documenting some wasm-specific code then it's not spuriously denied.
-    //
-    // Now that `#[target_feature]` is permitted on safe functions, this
-    // exception must still exist for allowing the attribute on `main`, `start`,
-    // and other functions that are not usually allowed.
     if tcx.sess.opts.actually_rustdoc {
         return;
     }
@@ -205,15 +200,11 @@ pub(crate) fn check_target_feature_trait_unsafe(tcx: TyCtxt<'_>, id: LocalDefId,
         let parent_id = tcx.local_parent(id);
         if let DefKind::Trait | DefKind::Impl { of_trait: true } = tcx.def_kind(parent_id) {
             if tcx.sess.target.is_like_wasm {
-                #[derive(Diagnostic)]
-                #[diag("problematic `#[target_feature]` usage on a safe trait method")]
-                struct WasmTargetFeatureOnSafe;
-
                 tcx.emit_node_span_lint(
-                    WASM_PROBLEMATIC_TARGET_FEATURE,
+                    WASM_SAFE_TARGET_FEATURE,
                     tcx.local_def_id_to_hir_id(LocalModId::new_unchecked(id)),
                     attr_span,
-                    WasmTargetFeatureOnSafe,
+                    diagnostics::TargetFeatureSafeTrait { span: attr_span, def: tcx.def_span(id) },
                 );
             } else {
                 tcx.dcx().emit_err(diagnostics::TargetFeatureSafeTrait {

@@ -9,7 +9,7 @@ trait A {
     fn foo(&self);
 
     #[cfg_attr(wasm, target_feature(enable = "bulk-memory"))]
-    //[WASM]~^ WARN problematic `#[target_feature]` usage on a safe trait method
+    //[WASM]~^ WARN `#[target_feature(..)]` cannot be applied to safe trait method
     //[WASM]~| WARN this was previously accepted by the compiler but is being phased out
     #[cfg_attr(not(wasm), target_feature(enable = "adx"))]
     //[x86_64]~^ ERROR `#[target_feature(..)]` cannot be applied to safe trait method
@@ -20,7 +20,7 @@ struct B;
 
 impl A for B {
     #[cfg_attr(wasm, target_feature(enable = "bulk-memory"))]
-    //[WASM]~^ WARN problematic `#[target_feature]` usage on a safe trait method
+    //[WASM]~^ WARN `#[target_feature(..)]` cannot be applied to safe trait method
     //[WASM]~| WARN this was previously accepted by the compiler but is being phased out
     #[cfg_attr(not(wasm), target_feature(enable = "adx"))]
     //[x86_64]~^ ERROR `#[target_feature(..)]` cannot be applied to safe trait method

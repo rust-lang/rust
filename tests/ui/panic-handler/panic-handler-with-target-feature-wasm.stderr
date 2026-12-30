@@ -1,12 +1,17 @@
-warning: problematic `#[target_feature]` usage on a `#[panic_handler]` function
+warning: `#[target_feature]` cannot be applied to a `#[panic_handler]` function
   --> $DIR/panic-handler-with-target-feature-wasm.rs:10:1
    |
-LL | #[target_feature(enable = "bulk-memory")]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |   #[target_feature(enable = "bulk-memory")]
+   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+LL | / fn panic(info: &PanicInfo) -> ! {
+LL | |     unimplemented!();
+LL | | }
+   | |_- `#[panic_handler]` function is not allowed to have `#[target_feature]`
    |
    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
    = note: for more information, see issue #167941 <https://github.com/rust-lang/rust/issues/167941>
-   = note: `#[warn(wasm_problematic_target_feature)]` (part of `#[warn(future_incompatible)]`) on by default
+   = note: `#[warn(wasm_safe_target_feature)]` (part of `#[warn(future_incompatible)]`) on by default
 
 warning: 1 warning emitted
 

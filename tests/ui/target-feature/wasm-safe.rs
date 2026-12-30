@@ -26,11 +26,11 @@ impl B {
 
 impl A for B {
     #[target_feature(enable = "nontrapping-fptoint")]
-    //~^ WARN problematic `#[target_feature]` usage on a safe trait method
+    //~^ WARN `#[target_feature(..)]` cannot be applied to safe trait method
     //~| WARN this was previously accepted by the compiler but is being phased out
     fn foo() {}
     #[target_feature(enable = "nontrapping-fptoint")]
-    //~^ WARN problematic `#[target_feature]` usage on a safe trait method
+    //~^ WARN `#[target_feature(..)]` cannot be applied to safe trait method
     //~| WARN this was previously accepted by the compiler but is being phased out
     fn bar(&self) {}
 }
@@ -45,6 +45,6 @@ fn no_features_enabled_on_this_function() {
 }
 
 #[target_feature(enable = "nontrapping-fptoint")]
-//~^ WARN problematic `#[target_feature]` usage on the `main` function
-//~| WARN this was previously accepted by the compiler but is being phased out
 fn main() {}
+//~^ WARN `main` function is not allowed to have `#[target_feature]`
+//~| WARN this was previously accepted by the compiler but is being phased out

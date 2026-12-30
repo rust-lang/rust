@@ -2,8 +2,7 @@ use rustc_attr_ir::{
     CoverageAttrKind, InstrumentFnAttr, OptimizeAttr, RtsanSetting, UsedBy, find_attr,
 };
 use rustc_feature::AttributeStability;
-use rustc_lint_defs::builtin::WASM_PROBLEMATIC_TARGET_FEATURE;
-use rustc_macros::Diagnostic;
+use rustc_lint_defs::builtin::WASM_SAFE_TARGET_FEATURE;
 use rustc_session::diagnostics::feature_err;
 use rustc_span::edition::Edition::Edition2024;
 use rustc_structures::SanitizerSet;
@@ -702,15 +701,10 @@ impl CombineAttributeParser for TargetFeatureParser {
                 if cx.sess().target.is_like_wasm {
                     // FCW for #[target_feature] on WASM panic handlers, see #167941.
                     if kind == sym::panic_handler {
-                        #[derive(Diagnostic)]
-                        #[diag(
-                            "problematic `#[target_feature]` usage on a `#[panic_handler]` function"
-                        )]
-                        struct WasmTargetFeatureOnPanicHandler;
-
+                        let item_span = cx.target_span;
                         cx.emit_lint(
-                            WASM_PROBLEMATIC_TARGET_FEATURE,
-                            WasmTargetFeatureOnPanicHandler,
+                            WASM_SAFE_TARGET_FEATURE,
+                            TargetFeatureOnLangItem { attr_span, kind, item_span },
                             attr_span,
                         );
                     }
