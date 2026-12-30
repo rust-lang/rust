@@ -34,3 +34,11 @@ pub fn print_error_once(a: &str, b: &str) {
         Err(e) => eprintln!("{e}"),
     }
 }
+
+// Regression test for <https://github.com/rust-lang/rust/issues/99791>
+
+pub fn no_type_error_suggestion() {
+    let _ = try {
+        Err::<(), _>("lol")?
+    };
+}

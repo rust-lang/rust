@@ -1,5 +1,5 @@
 //@ revisions: stock hr
-//@[hr] compile-flags: -Zhigher-ranked-assumptions
+//@[hr] compile-flags: -Znext-solver=coherence -Zhigher-ranked-assumptions
 //@ edition: 2024
 //@ check-pass
 
