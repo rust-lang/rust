@@ -1,0 +1,88 @@
+#![feature(prelude_import)]
+#![no_std]
+//! Regression tests for #168318: derive(Clone) fails to collapse into a copy in
+//! the presence of ZST
+extern crate std;
+#[prelude_import]
+use ::std::prelude::rust_2015::*;
+//@ check-pass
+//@ compile-flags: -Z unpretty=expanded
+
+pub enum HasUnit { A, B(u8), }
+#[automatically_derived]
+impl ::core::clone::Clone for HasUnit {
+    #[inline]
+    #[rustc_trivial_field_reads]
+    fn clone(&self) -> Self {
+        match self {
+            Self::A => HasUnit::A,
+            Self::B(__self_0) =>
+                HasUnit::B(::core::clone::Clone::clone(__self_0)),
+        }
+    }
+}
+
+pub enum HasEmptyTuple { A(), B(u8), }
+#[automatically_derived]
+impl ::core::clone::Clone for HasEmptyTuple {
+    #[inline]
+    #[rustc_trivial_field_reads]
+    fn clone(&self) -> Self {
+        match self {
+            Self::A() => HasEmptyTuple::A(),
+            Self::B(__self_0) =>
+                HasEmptyTuple::B(::core::clone::Clone::clone(__self_0)),
+        }
+    }
+}
+
+pub enum HasTupleWithZST { A(()), B(u8), }
+#[automatically_derived]
+impl ::core::clone::Clone for HasTupleWithZST {
+    #[inline]
+    #[rustc_trivial_field_reads]
+    fn clone(&self) -> Self {
+        match self {
+            Self::A(__self_0) =>
+                HasTupleWithZST::A(::core::clone::Clone::clone(__self_0)),
+            Self::B(__self_0) =>
+                HasTupleWithZST::B(::core::clone::Clone::clone(__self_0)),
+        }
+    }
+}
+
+pub enum HasEmptyStruct { A {}, B(u8), }
+#[automatically_derived]
+impl ::core::clone::Clone for HasEmptyStruct {
+    #[inline]
+    #[rustc_trivial_field_reads]
+    fn clone(&self) -> Self {
+        match self {
+            Self::A {} => HasEmptyStruct::A {},
+            Self::B(__self_0) =>
+                HasEmptyStruct::B(::core::clone::Clone::clone(__self_0)),
+        }
+    }
+}
+
+pub enum HasStructWithZST {
+    A {
+        f: (),
+    },
+    B(u8),
+}
+#[automatically_derived]
+impl ::core::clone::Clone for HasStructWithZST {
+    #[inline]
+    #[rustc_trivial_field_reads]
+    fn clone(&self) -> Self {
+        match self {
+            Self::A { f: __self_0 } =>
+                HasStructWithZST::A {
+                    f: ::core::clone::Clone::clone(__self_0),
+                },
+            Self::B(__self_0) =>
+                HasStructWithZST::B(::core::clone::Clone::clone(__self_0)),
+        }
+    }
+}
