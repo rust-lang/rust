@@ -14,4 +14,13 @@ impl Foo {
         self;
     }
 }
+fn bar(_: &mut i32) {}
+macro_rules! expand {
+    ($e:expr) => {
+        bar(&mut $e) //~ ERROR: cannot borrow
+    };
+}
+fn foo(x: &mut i32) {
+    expand!(x);
+}
 fn main() {}

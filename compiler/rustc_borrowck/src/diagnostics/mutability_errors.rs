@@ -399,7 +399,9 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                             .iter()
                             .any(|adj| matches!(adj.kind, ty::adjustment::Adjust::Deref(_)));
 
-                        if let hir::ExprKind::AddrOf(_kind, _mutbl, inner_expr) = expr.kind {
+                        if let hir::ExprKind::AddrOf(_kind, _mutbl, inner_expr) = expr.kind
+                            && expr.span.ctxt() == inner_expr.span.ctxt()
+                        {
                             if !in_pat_scrutinee && is_deref_coerced {
                                 let mut suggestion =
                                     vec![(expr.span.until(inner_expr.span), String::new())];

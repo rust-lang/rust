@@ -21,7 +21,25 @@ help: reborrow the mutable reference
 LL |         use_val(&mut Wrapper(&mut *self));
    |                                   +
 
-error: aborting due to 2 previous errors
+error[E0596]: cannot borrow `x` as mutable, as it is not declared as mutable
+  --> $DIR/mut-reborrowing-mut-self.rs:20:13
+   |
+LL | macro_rules! expand {
+LL |     ($e:expr) => {
+LL |         bar(&mut $e)
+   |             ^^^^^^^ cannot borrow as mutable
+...
+LL | fn foo(x: &mut i32) {
+   |           -------- the binding is already a mutable borrow
+LL |     expand!(x);
+   |     ---------- in this macro invocation
+   |
+help: consider making the binding mutable if you need to reborrow multiple times
+   |
+LL | fn foo(mut x: &mut i32) {
+   |        +++
+
+error: aborting due to 3 previous errors
 
 Some errors have detailed explanations: E0382, E0596.
 For more information about an error, try `rustc --explain E0382`.
