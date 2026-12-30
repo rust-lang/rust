@@ -3309,12 +3309,6 @@ impl<'a> Parser<'a> {
         self.token.is_keyword(kw::Async) && self.is_gen_block(kw::Gen, 1)
     }
 
-    fn is_likely_struct_lit(&self) -> bool {
-        // `{ ident, ` and `{ ident: ` cannot start a block.
-        self.look_ahead(1, |t| t.is_ident())
-            && self.look_ahead(2, |t| t == &token::Comma || t == &token::Colon)
-    }
-
     fn maybe_parse_struct_expr(
         &mut self,
         qself: &Option<Box<ast::QSelf>>,
@@ -3330,43 +3324,6 @@ impl<'a> Parser<'a> {
         }
 
         self.recover_from_non_shorthand_struct_literal_in_invalid_place(qself, path)
-    }
-
-    fn maybe_recover_bad_struct_literal_path(
-        &mut self,
-        is_underscore_entry_point: bool,
-    ) -> PResult<'a, Option<Box<Expr>>> {
-        if self.may_recover()
-            && self.check_noexpect(&token::OpenBrace)
-            && (!self.restrictions.contains(Restrictions::NO_STRUCT_LITERAL)
-                && self.is_likely_struct_lit())
-        {
-            let span = if is_underscore_entry_point {
-                self.prev_token.span
-            } else {
-                self.token.span.shrink_to_lo()
-            };
-
-            self.bump(); // {
-            let expr = self.parse_expr_struct(
-                None,
-                Path::from_ident(Ident::new(kw::Underscore, span)),
-                false,
-            )?;
-
-            let guar = if is_underscore_entry_point {
-                self.dcx().emit_err(crate::diagnostics::StructLiteralPlaceholderPath { span })
-            } else {
-                self.dcx().emit_err(crate::diagnostics::StructLiteralWithoutPathLate {
-                    span: expr.span,
-                    suggestion_span: expr.span.shrink_to_lo(),
-                })
-            };
-
-            Ok(Some(self.mk_expr_err(expr.span, guar)))
-        } else {
-            Ok(None)
-        }
     }
 
     pub(super) fn parse_struct_fields(
