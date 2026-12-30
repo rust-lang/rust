@@ -709,13 +709,11 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
                 | ty::UnsafeBinder(_)
                 | ty::Never
                 | ty::Tuple(_)
+                | ty::View(_, _, _)
                 | ty::Error(_) => return true,
                 // FIXME: Function definitions could actually implement `FnPtr` by
                 // casting the ZST function def to a function pointer.
                 ty::FnDef(_, _) => return true,
-
-                // FIXME(scrabsha)
-                ty::View(..) => unimplemented!(),
             }
 
             // Generic params can implement `FnPtr` if the predicate
@@ -891,6 +889,7 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
                 | ty::CoroutineClosure(..)
                 | ty::Never
                 | ty::Tuple(_)
+                | ty::View(_, _, _)
                 | ty::UnsafeBinder(_) => {
                     // Only consider auto impls of unsafe traits when there are
                     // no unsafe fields.
@@ -905,9 +904,6 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
                 ty::Error(_) => {
                     candidates.vec.push(AutoImplCandidate);
                 }
-
-                // FIXME(scrabsha)
-                ty::View(..) => unimplemented!(),
             }
         }
     }
@@ -1363,15 +1359,13 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
             | ty::Coroutine(_, _)
             | ty::CoroutineWitness(..)
             | ty::Never
+            | ty::View(_, _, _)
             | ty::Alias(..)
             | ty::Param(_)
             | ty::Bound(_, _)
             | ty::Error(_)
             | ty::Infer(_)
             | ty::Placeholder(_) => {}
-
-            // FIXME(scrabsha)
-            ty::View(..) => unimplemented!(),
         }
     }
 
@@ -1407,6 +1401,7 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
             | ty::UnsafeBinder(_)
             | ty::Never
             | ty::Tuple(..)
+            | ty::View(_, _, _)
             | ty::Alias(..)
             | ty::Param(..)
             | ty::Bound(..)
@@ -1420,9 +1415,6 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
             ty::Infer(ty::InferTy::TyVar(_) | ty::InferTy::FreshTy(_)) => {
                 candidates.ambiguous = true;
             }
-
-            // FIXME(scrabsha)
-            ty::View(..) => unimplemented!(),
         }
     }
 
@@ -1542,16 +1534,14 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
             | ty::Coroutine(..)
             | ty::UnsafeBinder(_)
             | ty::CoroutineWitness(..)
-            | ty::Bound(..) => {
+            | ty::Bound(..)
+            | ty::View(..) => {
                 candidates.vec.push(BikeshedGuaranteedNoDropCandidate);
             }
 
             ty::Infer(ty::TyVar(_) | ty::FreshTy(_) | ty::FreshIntTy(_) | ty::FreshFloatTy(_)) => {
                 candidates.ambiguous = true;
             }
-
-            // FIXME(scrabsha)
-            ty::View(..) => unimplemented!(),
         }
     }
 

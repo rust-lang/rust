@@ -1270,7 +1270,11 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
             | ty::Coroutine(..)
             | ty::UnsafeBinder(_)
             | ty::CoroutineWitness(..)
-            | ty::Bound(..) => {
+            | ty::Bound(..)
+            // FIXME(view-types): view types can't be Copy for now, since they are not Sized. This
+            // will silently break the rule on top of this function when/if we make view types
+            // Sized.
+            | ty::View(_, _, _) => {
                 obligations.push(obligation.with(
                     tcx,
                     self_ty.map_bound(|ty| {
@@ -1286,9 +1290,6 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
             ty::Infer(ty::TyVar(_) | ty::FreshTy(_) | ty::FreshIntTy(_) | ty::FreshFloatTy(_)) => {
                 panic!("unexpected type `{self_ty:?}`")
             }
-
-            // FIXME(scrabsha)
-            ty::View(..) => unimplemented!(),
         }
 
         ImplSource::Builtin(BuiltinImplSource::Misc, obligations)
