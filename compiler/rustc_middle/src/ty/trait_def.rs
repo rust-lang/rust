@@ -413,10 +413,16 @@ pub(super) fn trait_impl_trivially_ground_self_tys_provider<'tcx>(
 
 /// Query provider for `incoherent_impls`.
 pub(super) fn incoherent_impls_provider(tcx: TyCtxt<'_>, simp: SimplifiedType) -> &[DefId] {
-    if let Some(def_id) = simp.def()
-        && !find_attr!(tcx, def_id, RustcHasIncoherentInherentImpls)
-    {
-        return &[];
+    // There may be incoherent impls if either the type is marked
+    // `#[rustc_has_incoherent_impls]` or the crate is in a coherence domain
+    // (in which case there may be other crates in the domain that have inherent
+    // impls).
+    if let Some(def_id) = simp.def() {
+        let may_have_impls = find_attr!(tcx, def_id, RustcHasIncoherentInherentImpls)
+            || tcx.coherence_domain(def_id.krate).is_some();
+        if !may_have_impls {
+            return &[];
+        }
     }
 
     let mut impls = Vec::new();

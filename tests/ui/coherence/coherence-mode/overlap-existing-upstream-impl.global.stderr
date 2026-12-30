@@ -1,0 +1,12 @@
+error[E0119]: conflicting implementations of trait `Existing` for type `u8`
+  --> $DIR/overlap-existing-upstream-impl.rs:11:1
+   |
+LL | impl domain_base::Existing for u8 {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: conflicting implementation in crate `domain_base`:
+           - impl Existing for u8;
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0119`.
