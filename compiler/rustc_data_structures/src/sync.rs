@@ -24,6 +24,7 @@
 
 use std::collections::HashMap;
 use std::hash::{BuildHasher, Hash};
+use std::sync::nonpoison::{RwLockReadGuard, RwLockWriteGuard};
 
 pub use parking_lot::{
     MappedRwLockReadGuard as MappedReadGuard, MappedRwLockWriteGuard as MappedWriteGuard,
@@ -35,7 +36,8 @@ pub use self::freeze::{FreezeLock, FreezeReadGuard, FreezeWriteGuard};
 #[doc(no_inline)]
 pub use self::lock::{Lock, LockGuard, Mode};
 pub use self::mode::{
-    FromDyn, check_dyn_thread_safe, is_dyn_thread_safe, set_dyn_thread_safe_mode,
+    FromDyn, check_dyn_thread_safe, is_dyn_thread_safe, is_dyn_thread_safe_no_throw,
+    set_dyn_thread_safe_mode,
 };
 pub use self::parallel::{
     broadcast, par_fns, par_for_each_in, par_for_each_slice, par_join, par_map, par_range,
@@ -78,6 +80,11 @@ mod mode {
     #[inline]
     pub fn check_dyn_thread_safe() -> Option<FromDyn<()>> {
         is_dyn_thread_safe().then_some(FromDyn(()))
+    }
+
+    #[inline]
+    pub fn is_dyn_thread_safe_no_throw() -> bool {
+        DYN_THREAD_SAFE_MODE.load(Ordering::Relaxed) == DYN_THREAD_SAFE
     }
 
     // Whether thread safety is enabled (due to running under multiple threads).
@@ -170,12 +177,12 @@ impl<K: Eq + Hash, V: Eq, S: BuildHasher> HashMapExt<K, V> for HashMap<K, V, S> 
 }
 
 #[derive(Debug, Default)]
-pub struct RwLock<T>(parking_lot::RwLock<T>);
+pub struct RwLock<T>(std::sync::nonpoison::RwLock<T>);
 
 impl<T> RwLock<T> {
     #[inline(always)]
     pub fn new(inner: T) -> Self {
-        RwLock(parking_lot::RwLock::new(inner))
+        RwLock(std::sync::nonpoison::RwLock::new(inner))
     }
 
     #[inline(always)]
@@ -189,7 +196,7 @@ impl<T> RwLock<T> {
     }
 
     #[inline(always)]
-    pub fn read(&self) -> ReadGuard<'_, T> {
+    pub fn read(&self) -> RwLockReadGuard<'_, T> {
         if ERROR_CHECKING {
             self.0.try_read().expect("lock was already held")
         } else {
@@ -198,12 +205,12 @@ impl<T> RwLock<T> {
     }
 
     #[inline(always)]
-    pub fn try_write(&self) -> Result<WriteGuard<'_, T>, ()> {
-        self.0.try_write().ok_or(())
+    pub fn try_write(&self) -> Result<RwLockWriteGuard<'_, T>, ()> {
+        self.0.try_write().map_err(|_| ())
     }
 
     #[inline(always)]
-    pub fn write(&self) -> WriteGuard<'_, T> {
+    pub fn write(&self) -> RwLockWriteGuard<'_, T> {
         if ERROR_CHECKING {
             self.0.try_write().expect("lock was already held")
         } else {
@@ -213,13 +220,13 @@ impl<T> RwLock<T> {
 
     #[inline(always)]
     #[track_caller]
-    pub fn borrow(&self) -> ReadGuard<'_, T> {
+    pub fn borrow(&self) -> RwLockReadGuard<'_, T> {
         self.read()
     }
 
     #[inline(always)]
     #[track_caller]
-    pub fn borrow_mut(&self) -> WriteGuard<'_, T> {
+    pub fn borrow_mut(&self) -> RwLockWriteGuard<'_, T> {
         self.write()
     }
 }

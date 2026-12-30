@@ -15,6 +15,7 @@
 #![feature(default_field_values)]
 #![feature(deref_patterns)]
 #![feature(iter_intersperse)]
+#![feature(nonpoison_rwlock)]
 #![feature(option_into_flat_iter)]
 #![feature(register_tool)]
 #![feature(rustc_attrs)]

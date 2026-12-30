@@ -14,7 +14,8 @@ use rustc_crate_store::Untracked;
 use rustc_data_structures::indexmap::IndexMap;
 use rustc_data_structures::steal::Steal;
 use rustc_data_structures::sync::{
-    AppendOnlyIndexVec, DynSend, DynSync, FreezeLock, WorkerLocal, par_fns,
+    AppendOnlyIndexVec, DynSend, DynSync, FreezeLock, WorkerLocal, is_dyn_thread_safe, par_fns,
+    par_range,
 };
 use rustc_data_structures::thousands;
 use rustc_errors::timings::TimingSection;
@@ -22,8 +23,8 @@ use rustc_errors::{Diag, DiagCtxtHandle, Diagnostic, Level};
 use rustc_expand::base::{ExtCtxt, LintStoreExpand};
 use rustc_feature::Features;
 use rustc_fs_util::try_canonicalize;
-use rustc_hir::def_id::{LOCAL_CRATE, StableCrateId, StableCrateIdMap};
-use rustc_hir::definitions::Definitions;
+use rustc_hir::def_id::{DefIndex, LOCAL_CRATE, LocalDefId, StableCrateId, StableCrateIdMap};
+use rustc_hir::definitions::DefinitionsHolder;
 use rustc_incremental::setup_dep_graph;
 use rustc_lint::{BufferedEarlyLint, EarlyCheckNode, LintStore, unerased_lint_store};
 use rustc_metadata::EncodedMetadata;
@@ -961,7 +962,7 @@ pub fn create_and_enter_global_ctxt<T, F: for<'tcx> FnOnce(TyCtxt<'tcx>) -> T>(
 
     let cstore =
         FreezeLock::new(Box::new(CStore::new(compiler.codegen_backend.metadata_loader())) as _);
-    let definitions = FreezeLock::new(Definitions::new(stable_crate_id));
+    let definitions = DefinitionsHolder::new(stable_crate_id);
 
     let stable_crate_ids = FreezeLock::new(StableCrateIdMap::default());
     let untracked = Untracked {
@@ -1103,6 +1104,28 @@ pub fn emit_delayed_lints(tcx: TyCtxt<'_>) {
 /// Runs all analyses that we guarantee to run, even if errors were reported in earlier analyses.
 /// This function never fails.
 fn run_required_analyses(tcx: TyCtxt<'_>, (): ()) {
+    tcx.untracked().definitions.commit_end_of_determinism();
+
+    // There is no point in prefetching hir owners when parallel compiler is
+    // disabled, `print_hir_stats`, `check_crate` or `hir_crate_items` below will do it.
+    if is_dyn_thread_safe() {
+        // Prefetch this as it is invoked in each `lower_to_hir`.
+        tcx.ensure_done().resolve_type_relative_delegations(());
+
+        let index = tcx.index_ast(());
+
+        par_range(0..index.len(), |idx| {
+            let id = LocalDefId { local_def_index: DefIndex::from_usize(idx) };
+
+            // FIXME: one can try to eliminate this filter in future,
+            // but it didn't lead to significant improvements at the moment
+            // of writing.
+            if index[id].is_some() {
+                tcx.ensure_done().lower_to_hir(id);
+            }
+        });
+    }
+
     if tcx.sess.opts.unstable_opts.input_stats {
         rustc_passes::input_stats::print_hir_stats(tcx);
     }
@@ -1115,8 +1138,6 @@ fn run_required_analyses(tcx: TyCtxt<'_>, (): ()) {
     // This is needed since the `hir_id_validator::check_crate` call above is not guaranteed
     // to use `hir_crate_items`.
     tcx.ensure_done().hir_crate_items(());
-
-    tcx.untracked().definitions.write().commit_end_of_determinism();
 
     rustc_passes::delegation::check_glob_and_list_delegations_target_expr(tcx);
 

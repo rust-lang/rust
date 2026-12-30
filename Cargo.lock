@@ -332,6 +332,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "boxcar"
+version = "0.2.14"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "36f64beae40a84da1b4b26ff2761a5b895c12adc41dc25aaee1c4f2bbfe97a6e"
+
+[[package]]
 name = "bstr"
 version = "1.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4162,6 +4168,7 @@ dependencies = [
 name = "rustc_hir_id"
 version = "0.0.0"
 dependencies = [
+ "boxcar",
  "odht",
  "rustc_data_structures",
  "rustc_hashes",
@@ -4838,6 +4845,7 @@ version = "0.0.0"
 dependencies = [
  "bitflags",
  "blake3",
+ "boxcar",
  "indexmap",
  "itoa",
  "md-5",

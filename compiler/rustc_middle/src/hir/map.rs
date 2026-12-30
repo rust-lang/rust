@@ -1266,7 +1266,7 @@ fn legacy_crate_hash(tcx: TyCtxt<'_>) -> Svh {
         source_file_names.stable_hash(&mut hcx, &mut stable_hasher);
         debugger_visualizers.stable_hash(&mut hcx, &mut stable_hasher);
         if tcx.sess.opts.incremental.is_some() {
-            let definitions = tcx.untracked().definitions.freeze();
+            let definitions = tcx.definitions();
             let mut owner_spans: Vec<_> = tcx
                 .hir_crate_items(())
                 .definitions()

@@ -1,5 +1,9 @@
+use std::sync::nonpoison::{
+    MappedRwLockReadGuard, MappedRwLockWriteGuard, RwLockReadGuard, RwLockWriteGuard,
+};
+
 use crate::stable_hash::{StableHash, StableHashCtxt, StableHasher};
-use crate::sync::{MappedReadGuard, MappedWriteGuard, ReadGuard, RwLock, WriteGuard};
+use crate::sync::RwLock;
 
 /// The `Steal` struct is intended to used as the value for a query.
 /// Specifically, we sometimes have queries (*cough* MIR *cough*)
@@ -32,12 +36,12 @@ impl<T> Steal<T> {
     }
 
     #[track_caller]
-    pub fn borrow(&self) -> MappedReadGuard<'_, T> {
+    pub fn borrow(&self) -> MappedRwLockReadGuard<'_, T> {
         let borrow = self.value.borrow();
         if borrow.is_none() {
             panic!("attempted to read from stolen value: {}", std::any::type_name::<T>());
         }
-        ReadGuard::map(borrow, |opt| opt.as_ref().unwrap())
+        RwLockReadGuard::map(borrow, |opt| opt.as_ref().unwrap())
     }
 
     /// An escape hatch for rustc drivers to mutate `Steal` caches.
@@ -45,12 +49,12 @@ impl<T> Steal<T> {
     /// Use at your own risk. This can badly break incremental compilation
     /// and anything else that relies on the immutability of query caches.
     #[track_caller]
-    pub fn risky_hack_borrow_mut(&self) -> MappedWriteGuard<'_, T> {
+    pub fn risky_hack_borrow_mut(&self) -> MappedRwLockWriteGuard<'_, T> {
         let borrow = self.value.borrow_mut();
         if borrow.is_none() {
             panic!("attempted to read from stolen value: {}", std::any::type_name::<T>());
         }
-        WriteGuard::map(borrow, |opt| opt.as_mut().unwrap())
+        RwLockWriteGuard::map(borrow, |opt| opt.as_mut().unwrap())
     }
 
     #[track_caller]

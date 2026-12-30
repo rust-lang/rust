@@ -10,7 +10,7 @@ use rustc_abi::ExternAbi;
 use rustc_attr_ir::{CfgEntry, PeImportNameType};
 use rustc_data_structures::svh::Svh;
 use rustc_data_structures::sync::{self, AppendOnlyIndexVec, FreezeLock};
-use rustc_hir_id::definitions::{DefKey, DefPath, Definitions};
+use rustc_hir_id::definitions::{DefKey, DefPath, DefinitionsHolder};
 use rustc_macros::{BlobDecodable, Decodable, Encodable, StableHash};
 use rustc_span::def_id::{
     CrateNum, DefId, DefPathHash, LOCAL_CRATE, LocalDefId, StableCrateId, StableCrateIdMap,
@@ -254,7 +254,7 @@ pub struct Untracked {
     pub cstore: FreezeLock<Box<CrateStoreDyn>>,
     /// Reference span for definitions.
     pub source_span: AppendOnlyIndexVec<LocalDefId, Span>,
-    pub definitions: FreezeLock<Definitions>,
+    pub definitions: DefinitionsHolder,
     /// The interned [StableCrateId]s.
     pub stable_crate_ids: FreezeLock<StableCrateIdMap>,
     /// The hash of the local crate as computed in metadata encoding.

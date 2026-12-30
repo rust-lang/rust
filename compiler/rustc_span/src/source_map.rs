@@ -11,9 +11,10 @@
 
 use std::fs::File;
 use std::io::{self, BorrowedBuf, Read};
+use std::sync::nonpoison::{MappedRwLockReadGuard, RwLockReadGuard};
 use std::{fs, path};
 
-use rustc_data_structures::sync::{IntoDynSyncSend, MappedReadGuard, ReadGuard, RwLock};
+use rustc_data_structures::sync::{IntoDynSyncSend, RwLock};
 use rustc_data_structures::unhash::UnhashMap;
 use rustc_lexer::{FrontmatterAllowed, TokenKind, tokenize};
 use tracing::{debug, instrument, trace};
@@ -312,8 +313,8 @@ impl SourceMap {
 
     // By returning a `MonotonicVec`, we ensure that consumers cannot invalidate
     // any existing indices pointing into `files`.
-    pub fn files(&self) -> MappedReadGuard<'_, monotonic::MonotonicVec<Arc<SourceFile>>> {
-        ReadGuard::map(self.files.borrow(), |files| &files.source_files)
+    pub fn files(&self) -> MappedRwLockReadGuard<'_, monotonic::MonotonicVec<Arc<SourceFile>>> {
+        RwLockReadGuard::map(self.files.borrow(), |files| &files.source_files)
     }
 
     pub fn source_file_by_stable_id(
