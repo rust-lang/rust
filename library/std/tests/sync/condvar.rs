@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;
 use std::thread;
 use std::time::Duration;
@@ -410,39 +409,25 @@ fn nonpoison_wait_timeout_while_wake() {
 fn poison_wait_timeout_wake() {
     use std::sync::poison::{Condvar, Mutex};
 
-    let m = Arc::new(Mutex::new(()));
-    let c = Arc::new(Condvar::new());
+    let m = Mutex::new(false);
+    let c = Condvar::new();
 
-    loop {
-        let g = m.lock().unwrap();
+    thread::scope(|s| {
+        let mut g = m.lock().unwrap();
 
-        let c2 = c.clone();
-        let m2 = m.clone();
-
-        let notified = Arc::new(AtomicBool::new(false));
-        let notified_copy = notified.clone();
-
-        let t = thread::spawn(move || {
-            let _g = m2.lock().unwrap();
+        s.spawn(|| {
+            let mut g = m.lock().unwrap();
             thread::sleep(Duration::from_millis(1));
-            notified_copy.store(true, Ordering::Relaxed);
-            c2.notify_one();
+            *g = true;
+            c.notify_one();
         });
 
-        let (g, timeout_res) = c.wait_timeout(g, Duration::from_millis(u64::MAX)).unwrap();
-        assert!(!timeout_res.timed_out());
-        // spurious wakeups mean this isn't necessarily true
-        // so execute test again, if not notified
-        if !notified.load(Ordering::Relaxed) {
-            t.join().unwrap();
-            continue;
+        while !*g {
+            let (g2, timeout_res) = c.wait_timeout(g, Duration::from_millis(u64::MAX)).unwrap();
+            assert!(!timeout_res.timed_out());
+            g = g2;
         }
-        drop(g);
-
-        t.join().unwrap();
-
-        break;
-    }
+    });
 }
 
 #[test]
@@ -450,39 +435,24 @@ fn poison_wait_timeout_wake() {
 fn nonpoison_wait_timeout_wake() {
     use std::sync::nonpoison::{Condvar, Mutex};
 
-    let m = Arc::new(Mutex::new(()));
-    let c = Arc::new(Condvar::new());
+    let m = Mutex::new(false);
+    let c = Condvar::new();
 
-    loop {
+    thread::scope(|s| {
         let mut g = m.lock();
 
-        let c2 = c.clone();
-        let m2 = m.clone();
-
-        let notified = Arc::new(AtomicBool::new(false));
-        let notified_copy = notified.clone();
-
-        let t = thread::spawn(move || {
-            let _g = m2.lock();
+        s.spawn(|| {
+            let mut g = m.lock();
             thread::sleep(Duration::from_millis(1));
-            notified_copy.store(true, Ordering::Relaxed);
-            c2.notify_one();
+            *g = true;
+            c.notify_one();
         });
 
-        let timeout_res = c.wait_timeout(&mut g, Duration::from_millis(u64::MAX));
-        assert!(!timeout_res.timed_out());
-        // spurious wakeups mean this isn't necessarily true
-        // so execute test again, if not notified
-        if !notified.load(Ordering::Relaxed) {
-            t.join().unwrap();
-            continue;
+        while !*g {
+            let timeout_res = c.wait_timeout(&mut g, Duration::from_millis(u64::MAX));
+            assert!(!timeout_res.timed_out());
         }
-        drop(g);
-
-        t.join().unwrap();
-
-        break;
-    }
+    });
 }
 
 // Some platforms internally cast the timeout duration into nanoseconds.
