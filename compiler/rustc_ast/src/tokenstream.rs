@@ -18,7 +18,6 @@ use rustc_span::{DUMMY_SP, Span, SpanDecoder, SpanEncoder, Symbol, sym};
 use thin_vec::ThinVec;
 
 use crate::ast::AttrStyle;
-use crate::ast_traits::HasTokens;
 use crate::token::{self, Delimiter, Token, TokenKind};
 use crate::tokenarena::{
     AbsoluteTokenTreeIndex, ArenaTokenStream, ArenaTokenStreamBuilder, ArenaTokenTree,
@@ -158,8 +157,8 @@ impl LazyTokenStream {
         &self,
         configure: &mut ConfigureFn<'_>,
         res: &mut ArenaTokenStreamBuilder,
-    ) {
-        self.0.append_token_trees_to2(configure, res);
+    ) -> bool {
+        self.0.append_token_trees_to2(configure, res)
     }
 }
 
@@ -371,9 +370,12 @@ impl LazyTokenStreamInner {
         &self,
         configure: &mut ConfigureFn<'_>,
         res: &mut ArenaTokenStreamBuilder,
-    ) {
+    ) -> bool {
         match self {
-            LazyTokenStreamInner::Direct(stream) => res.push_token_stream(&stream),
+            LazyTokenStreamInner::Direct(stream) => {
+                res.push_token_stream(&stream);
+                false
+            }
             LazyTokenStreamInner::Pending {
                 start_token,
                 cursor_snapshot,
@@ -396,7 +398,7 @@ impl LazyTokenStreamInner {
                         *break_last_token,
                         configure,
                         res,
-                    );
+                    )
                 } else {
                     let mut tokens: Vec<_> = tokens.collect();
                     let mut node_replacements = node_replacements.to_vec();
@@ -455,7 +457,7 @@ impl LazyTokenStreamInner {
                         *break_last_token,
                         configure,
                         res,
-                    );
+                    )
                 }
             }
         }
@@ -559,6 +561,8 @@ fn append_flat_tokens_as_token_trees_to(
             panic!("Unexpected last token {last_token:?}")
         }
     }
+
+    *res = stack_top.inner;
 }
 
 // Converts multiple attributes and the tokens for a target AST node into token trees, and appends
@@ -755,13 +759,6 @@ impl TokenStream {
     /// `Spacing::Alone`.
     pub fn token_alone(kind: TokenKind, span: Span) -> TokenStream {
         TokenStream::new(vec![TokenTree::token_alone(kind, span)])
-    }
-
-    pub fn from_ast(node: &(impl HasTokens + fmt::Debug)) -> TokenStream {
-        let tokens = node.tokens().unwrap_or_else(|| panic!("missing tokens for node: {:?}", node));
-        let mut tts = vec![];
-        append_attrs_and_stream_as_token_trees_to(node.attrs(), tokens, &mut keep_all, &mut tts);
-        TokenStream::new(tts)
     }
 
     // If `vec` is not empty, try to glue `tt` onto its last token. The return

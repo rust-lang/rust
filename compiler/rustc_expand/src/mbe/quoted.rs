@@ -229,7 +229,7 @@ fn parse_tree(
             let ArenaTokenTree::DelimitedStart(bounds, data) = parser.parse_token_tree() else {
                 unreachable!()
             };
-            let stream = parser.token_stream().iter_delimited(&bounds);
+            let stream = parser.token_stream().iter_delimited_contents(&bounds);
             match MetaVarExpr::parse(stream, data.span.entire(), &sess.psess) {
                 Err(err) => {
                     err.emit();

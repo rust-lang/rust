@@ -17,7 +17,7 @@ use rustc_ast_pretty::pprust;
 use rustc_attr_ir::diagnostic::Directive;
 use rustc_attr_ir::{self as attrs, find_attr};
 use rustc_data_structures::fx::{FxHashMap, FxIndexMap};
-use rustc_errors::{Applicability, Diag, ErrorGuaranteed, MultiSpan};
+use rustc_errors::{Applicability, Diag, ErrorGuaranteed, MultiSpan, StringPart};
 use rustc_feature::Features;
 use rustc_hir::def::MacroKinds;
 use rustc_lint_defs::builtin::{
@@ -828,11 +828,12 @@ pub fn compile_declarative_macro(
             let args = tt.to_delimited_data();
             check_args_parens(sess, sym::attr, args);
             let args = parse_one_tt(
-                &mut parser_from_cx(
+                &mut Parser::new(
                     p.psess,
                     ArenaTokenStream::new_reparented(&[tt], p.token_stream()),
-                    p.recovery,
-                ),
+                    rustc_parse::MACRO_ARGUMENTS,
+                )
+                .recovery(p.recovery),
                 RulePart::Pattern,
                 sess,
                 features,
@@ -888,11 +889,12 @@ pub fn compile_declarative_macro(
         };
         let lhs_tt = p.parse_token_tree();
         let lhs_tt = parse_one_tt(
-            &mut parser_from_cx(
+            &mut Parser::new(
                 p.psess,
                 ArenaTokenStream::new_reparented(&[lhs_tt], p.token_stream()),
-                p.recovery,
-            ),
+                rustc_parse::MACRO_ARGUMENTS,
+            )
+            .recovery(p.recovery),
             RulePart::Pattern,
             sess,
             features,
@@ -907,11 +909,12 @@ pub fn compile_declarative_macro(
         }
         let rhs = p.parse_token_tree();
         let rhs = parse_one_tt(
-            &mut parser_from_cx(
+            &mut Parser::new(
                 p.psess,
                 ArenaTokenStream::new_reparented(&[rhs], p.token_stream()),
-                p.recovery,
-            ),
+                rustc_parse::MACRO_ARGUMENTS,
+            )
+            .recovery(p.recovery),
             RulePart::Body,
             sess,
             features,
@@ -1679,7 +1682,7 @@ fn check_matcher_core<'tt>(
                                     name,
                                     kind: NonterminalKind::Pat(PatParam { inferred: false }),
                                 });
-                                err.span_suggestion(
+                                err.span_suggestion_verbose(
                                     span,
                                     "try a `pat_param` fragment specifier instead",
                                     suggestion,
@@ -1687,21 +1690,32 @@ fn check_matcher_core<'tt>(
                                 );
                             }
 
-                            let msg = "allowed there are: ";
                             match possible {
                                 &[] => {}
                                 &[t] => {
-                                    err.note(format!(
-                                        "only {t} is allowed after `{kind}` fragments",
-                                    ));
+                                    err.highlighted_note(vec![
+                                        StringPart::normal("only "),
+                                        StringPart::highlighted(t),
+                                        StringPart::normal(format!(
+                                            " is allowed after `{kind}` fragments"
+                                        )),
+                                    ]);
                                 }
                                 ts => {
-                                    err.note(format!(
-                                        "{}{} or {}",
-                                        msg,
-                                        ts[..ts.len() - 1].to_vec().join(", "),
-                                        ts[ts.len() - 1],
-                                    ));
+                                    let mut msg_parts =
+                                        vec![StringPart::normal("allowed there are: ")];
+
+                                    for (i, &t) in ts.iter().enumerate() {
+                                        if i == ts.len() - 1 {
+                                            msg_parts.push(StringPart::normal(" or "));
+                                        } else if i > 0 {
+                                            msg_parts.push(StringPart::normal(", "));
+                                        }
+
+                                        msg_parts.push(StringPart::highlighted(t));
+                                    }
+
+                                    err.highlighted_note(msg_parts);
                                 }
                             }
                             errored = Err(err.emit_err());
