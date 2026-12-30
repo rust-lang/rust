@@ -2584,6 +2584,13 @@ rustc_queries! {
         separate_provide_extern
     }
 
+    /// A stable hash of the trait impls of another crate. `implementations_of_trait` depends on
+    /// it instead of the crate hash, so its results stay green while the impls are the same.
+    query trait_impls_fingerprint(_: CrateNum) -> Fingerprint {
+        desc { "hashing the trait impls of a crate" }
+        separate_provide_extern
+    }
+
     query stable_order_of_exportable_impls(_: CrateNum) -> &'tcx FxIndexMap<DefId, usize> {
         desc { "fetching the stable impl's order" }
         separate_provide_extern

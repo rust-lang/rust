@@ -1064,6 +1064,24 @@ impl DepGraphData {
         }
     }
 
+    /// Push mode: marks a node green whose value has the same hash as before, as the metadata of
+    /// another crate says. Its dependencies must have a color already.
+    fn mark_green_by_hash<'tcx>(
+        &self,
+        tcx: TyCtxt<'tcx>,
+        prev_index: SerializedDepNodeIndex,
+    ) -> bool {
+        let index = DepNodeIndex::from_u32(prev_index.as_u32());
+        match self.colors.try_set_color(prev_index, DesiredColor::Green { index }) {
+            TrySetColorResult::Success => {
+                self.replay_side_effects_of(tcx, prev_index);
+                true
+            }
+            TrySetColorResult::AlreadyGreen { .. } => true,
+            TrySetColorResult::AlreadyRed => false,
+        }
+    }
+
     /// Replays the side effects of a clean node and of everything that it depends on. They must not
     /// wait until the session is finished: lint expectations and used features are checked before.
     fn replay_side_effects_below<'tcx>(
@@ -2066,7 +2084,23 @@ fn can_run_early(tcx: TyCtxt<'_>, node: &DepNode) -> bool {
                         && tcx.def_kind(def_id) == DefKind::Closure
                         && is_body(def_id))
         }
-        _ => false,
+        // Decoded from the metadata of another crate. Running them decides whether what was read
+        // from a changed crate is the same, instead of making everything that read it a suspect.
+        // A definition that is gone can't be recovered, and one whose entry is missing now would
+        // panic: both stay suspects.
+        _ => {
+            if tcx.key_fingerprint_style(node.kind) != super::KeyFingerprintStyle::DefPathHash {
+                return false;
+            }
+            // Crates that are loaded later in the session can't be looked up yet.
+            let crate_id =
+                rustc_hir::def_id::DefPathHash(node.key_fingerprint.into()).stable_crate_id();
+            crate_id != tcx.stable_crate_id(rustc_hir::def_id::LOCAL_CRATE)
+                && tcx.untracked().stable_crate_ids.read().contains_key(&crate_id)
+                && node
+                    .extract_def_id(tcx)
+                    .is_some_and(|def_id| tcx.extern_query_decodes(node.kind, def_id))
+        }
     }
 }
 
@@ -2228,8 +2262,11 @@ impl DepGraph {
         enqueue_dependents(1, &deps, prev, &data.colors, &mut queued, &mut queue);
 
         let (mut red, mut forced_green, mut forced_red, mut already_green) = (0, 0, 0, 0);
+        let mut hash_green = 0;
         let mut suspect_list = Vec::new();
         let mut unresolved: FxHashMap<DepKind, usize> = FxHashMap::default();
+        // Suspects with a red dependency: where deciding nodes stopped.
+        let mut frontier: FxHashMap<DepKind, usize> = FxHashMap::default();
         while let Some(d) = queue.pop_front() {
             let d = d as usize;
             let di = idx(d);
@@ -2258,9 +2295,11 @@ impl DepGraph {
                     | DepKind::mono_item_partitions_incr
                     | DepKind::codegen_unit_list
                     | DepKind::codegen_unit
-                    | DepKind::exported_generic_symbols
                     | DepKind::exported_generic_keys
-            );
+            ) || node.kind == DepKind::exported_generic_symbols
+                // The ones of other crates are decoded from their metadata.
+                && rustc_hir::def_id::DefPathHash(node.key_fingerprint.into()).stable_crate_id()
+                    == tcx.stable_crate_id(rustc_hir::def_id::LOCAL_CRATE);
             let forceable = has_red_dep
                 && !late
                 && !pending[d]
@@ -2271,6 +2310,22 @@ impl DepGraph {
                     pending[t.as_usize()] && matches!(data.colors.get(t), DepNodeColor::Unknown)
                 })
                 && can_run_early(tcx, &node);
+            // The metadata of the crate may have the hash of the value: if it is the same as before,
+            // the node is green without decoding the value.
+            if forceable
+                && let Some(def_id) = node.extract_def_id(tcx)
+                && !def_id.is_local()
+                && let Some(hash) = tcx.extern_query_fingerprint(node.kind, def_id)
+                && hash == prev.value_fingerprint_for_index(di)
+                // Then nothing below it needs its side effects replayed.
+                && prev
+                    .edge_targets_from(di)
+                    .all(|t| !matches!(data.colors.get(t), DepNodeColor::Unknown))
+                && data.mark_green_by_hash(tcx, di)
+            {
+                hash_green += 1;
+                continue;
+            }
             if forceable {
                 let frame = MarkFrame { index: di, parent: None };
                 let t = std::time::Instant::now();
@@ -2307,6 +2362,9 @@ impl DepGraph {
             suspect[d] = true;
             suspect_list.push(d as u32);
             *unresolved.entry(node.kind).or_default() += 1;
+            if has_red_dep {
+                *frontier.entry(node.kind).or_default() += 1;
+            }
             enqueue_dependents(d, &deps, prev, &data.colors, &mut queued, &mut queue);
         }
 
@@ -2345,12 +2403,13 @@ impl DepGraph {
                 "PUSH-DG propagate: {:?} (reverse edges {built:?}); seeds: red {seeds_red}, \
                  pending inputs {seeds_pending} {}; reached: red {red}, already green \
                  {already_green}, re-executed green {forced_green}, re-executed red \
-                 {forced_red}; suspect (unresolved) {}",
+                 {forced_red}, green by stored hash {hash_green}; suspect (unresolved) {}",
                 start.elapsed(),
                 fmt(pending_kinds),
                 fmt(unresolved),
             );
             eprintln!("PUSH-DG red seeds by kind: {}", fmt(red_kinds));
+            eprintln!("PUSH-DG suspect frontier by kind: {}", fmt(frontier));
             let mut ft: Vec<_> = forced_time.into_iter().collect();
             ft.sort_by(|a, b| b.1.1.cmp(&a.1.1));
             eprintln!(

@@ -13,6 +13,7 @@ use rustc_crate_store::{CrateSource, ExternCrate};
 use rustc_data_structures::fingerprint::Fingerprint;
 use rustc_data_structures::fx::FxIndexMap;
 use rustc_data_structures::owned_slice::OwnedSlice;
+use rustc_data_structures::stable_hash::{StableHash, StableHasher};
 use rustc_data_structures::sync::Lock;
 use rustc_data_structures::unhash::UnhashMap;
 use rustc_expand::base::{SyntaxExtension, SyntaxExtensionKind};
@@ -1739,6 +1740,28 @@ impl CrateMetadata {
         } else {
             &[]
         }
+    }
+
+    /// A stable hash of the trait impls that `get_implementations_of_trait` reads.
+    fn trait_impls_fingerprint(&self, tcx: TyCtxt<'_>) -> Fingerprint {
+        tcx.with_stable_hashing_context(|mut hcx| {
+            let mut hasher = StableHasher::new();
+            self.trait_impls.len().stable_hash(&mut hcx, &mut hasher);
+            for (&trait_id, impls) in &self.trait_impls {
+                tcx.def_path_hash(trait_id.decode((self, tcx))).stable_hash(&mut hcx, &mut hasher);
+                let impls: Vec<_> = impls
+                    .decode((self, tcx))
+                    .map(|(id, simplified_self_ty)| {
+                        (
+                            tcx.def_path_hash(self.local_def_id(id.local_def_index)),
+                            simplified_self_ty,
+                        )
+                    })
+                    .collect();
+                impls.stable_hash(&mut hcx, &mut hasher);
+            }
+            hasher.finish()
+        })
     }
 
     fn get_implementations_of_trait<'tcx>(

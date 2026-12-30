@@ -74,6 +74,18 @@ declare_hooks! {
     /// to trigger this manually when decoding a foreign `Span`
     hook import_source_files(key: CrateNum) -> ();
 
+    /// Whether the provider of the query of `kind` for `def_id`, a definition of another crate,
+    /// can decode its value from the current metadata. It only looks at the tables, without
+    /// decoding. `false` for queries that are not decoded from metadata.
+    hook extern_query_decodes(kind: crate::dep_graph::DepKind, def_id: DefId) -> bool;
+
+    /// The hash of the value of a query of another crate, when its metadata has it: comparing it
+    /// with the previous one is cheaper than decoding the value.
+    hook extern_query_fingerprint(
+        kind: crate::dep_graph::DepKind,
+        def_id: DefId
+    ) -> Option<rustc_data_structures::fingerprint::Fingerprint>;
+
     hook expn_hash_to_expn_id(
         cnum: CrateNum,
         index_guess: u32,

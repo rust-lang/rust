@@ -25,12 +25,20 @@ use rustc_span::{Span, Symbol, bug, kw};
 
 use super::{Decodable, DecodeIterator};
 use crate::creader::{CStore, LoadedMacro};
-use crate::rmeta::AttrFlags;
 use crate::rmeta::table::IsDefault;
+use crate::rmeta::{AttrFlags, CRATE_DEF_INDEX};
 use crate::{eii, foreign_modules, native_libs};
 
 trait ProcessQueryValue<'tcx, T> {
+    /// Whether `process_decoded` fails for a missing table entry.
+    const FAILS_ON_NONE: bool = false;
+
     fn process_decoded(self, _tcx: TyCtxt<'tcx>, _err: impl Fn() -> !) -> T;
+
+    /// Whether `process_decoded` would fail.
+    fn fails(&self) -> bool {
+        false
+    }
 }
 
 impl<T> ProcessQueryValue<'_, T> for T {
@@ -49,6 +57,12 @@ impl<'tcx, T: TypeVisitable<TyCtxt<'tcx>>> ProcessQueryValue<'tcx, ty::EarlyBind
 }
 
 impl<T> ProcessQueryValue<'_, T> for Option<T> {
+    const FAILS_ON_NONE: bool = true;
+
+    fn fails(&self) -> bool {
+        self.is_none()
+    }
+
     #[inline(always)]
     fn process_decoded(self, _tcx: TyCtxt<'_>, err: impl Fn() -> !) -> T {
         if let Some(value) = self { value } else { err() }
@@ -56,6 +70,12 @@ impl<T> ProcessQueryValue<'_, T> for Option<T> {
 }
 
 impl<'tcx, T: ArenaAllocatable<'tcx>> ProcessQueryValue<'tcx, &'tcx T> for Option<T> {
+    const FAILS_ON_NONE: bool = true;
+
+    fn fails(&self) -> bool {
+        self.is_none()
+    }
+
     #[inline(always)]
     fn process_decoded(self, tcx: TyCtxt<'tcx>, err: impl Fn() -> !) -> &'tcx T {
         if let Some(value) = self { tcx.arena.alloc(value) } else { err() }
@@ -72,6 +92,12 @@ impl<T, E> ProcessQueryValue<'_, Result<Option<T>, E>> for Option<T> {
 impl<'tcx, D: Decoder, T: Copy + Decodable<D>> ProcessQueryValue<'tcx, &'tcx [T]>
     for Option<DecodeIterator<T, D>>
 {
+    const FAILS_ON_NONE: bool = true;
+
+    fn fails(&self) -> bool {
+        self.is_none()
+    }
+
     #[inline(always)]
     fn process_decoded(self, tcx: TyCtxt<'tcx>, err: impl Fn() -> !) -> &'tcx [T] {
         if let Some(iter) = self { tcx.arena.alloc_from_iter(iter) } else { err() }
@@ -150,7 +176,10 @@ macro_rules! provide_one {
             // on the crate metadata. The exception is `crate_hash` itself, which obviously
             // doesn't need to do this (and can't, as it would cause a query cycle).
             use rustc_middle::dep_graph::DepKind;
-            if DepKind::$name != DepKind::crate_hash && $tcx.dep_graph.is_fully_enabled() {
+            if DepKind::$name != DepKind::crate_hash
+                && DepKind::$name != DepKind::implementations_of_trait
+                && $tcx.dep_graph.is_fully_enabled()
+            {
                 $tcx.ensure_ok().crate_hash($def_id.krate);
             }
 
@@ -162,9 +191,53 @@ macro_rules! provide_one {
     };
 }
 
+/// Whether a value of type `V` from the tables makes `process_decoded` fail when it is missing.
+fn fails_on_none<'tcx, T, V: ProcessQueryValue<'tcx, T>>(_: &V) -> bool {
+    V::FAILS_ON_NONE
+}
+
+/// Whether the provider of `$name` can decode the value for `$def_id`, by looking at the tables.
+/// Providers that compute their value in other ways are not checked.
+macro_rules! decodes_one {
+    ($tcx:ident, $def_id:ident, $name:ident => { table }) => {{
+        let cstore = CStore::from_tcx($tcx);
+        let cdata = cstore.get_crate_data($def_id.krate);
+        let entry = cdata.root.tables.$name.get(cdata, $def_id.index);
+        let present = entry.is_some();
+        // Only for its type: nothing is decoded.
+        let value = if false { entry.map(|lazy| lazy.decode((cdata, $tcx))) } else { None };
+        present || !fails_on_none::<rustc_middle::queries::$name::ProvidedValue<'_>, _>(&value)
+    }};
+    ($tcx:ident, $def_id:ident, $name:ident => { table_defaulted_array }) => {
+        true
+    };
+    ($tcx:ident, $def_id:ident, $name:ident => { table_direct }) => {{
+        let cstore = CStore::from_tcx($tcx);
+        let cdata = cstore.get_crate_data($def_id.krate);
+        let value = cdata.root.tables.$name.get(cdata, $def_id.index);
+        !ProcessQueryValue::<rustc_middle::queries::$name::ProvidedValue<'_>>::fails(&value)
+    }};
+    ($tcx:ident, $def_id:ident, $name:ident => { $($compute:tt)* }) => {
+        false
+    };
+}
+
 macro_rules! provide {
     ($tcx:ident, $def_id:ident, $other:ident, $cdata:ident,
       $($name:ident => { $($compute:tt)* })*) => {
+        fn extern_query_decodes_from_tables(
+            tcx: TyCtxt<'_>,
+            kind: rustc_middle::dep_graph::DepKind,
+            def_id: DefId,
+        ) -> bool {
+            $(
+                if kind == rustc_middle::dep_graph::DepKind::$name {
+                    return decodes_one!(tcx, def_id, $name => { $($compute)* });
+                }
+            )*
+            false
+        }
+
         fn provide_extern(providers: &mut ExternProviders) {
             $(provide_one! {
                 $tcx, $def_id, $other, $cdata, $name => { $($compute)* }
@@ -387,7 +460,13 @@ provide! { tcx, def_id, other, cdata,
 
     traits => { tcx.arena.alloc_from_iter(cdata.get_traits(tcx)) }
     trait_impls_in_crate => { tcx.arena.alloc_from_iter(cdata.get_trait_impls(tcx)) }
-    implementations_of_trait => { cdata.get_implementations_of_trait(tcx, other) }
+    implementations_of_trait => {
+        // Instead of the crate hash: its key can't be recovered from the dep node, so it can only
+        // be green if what it depends on is.
+        tcx.ensure_ok().trait_impls_fingerprint(def_id.krate);
+        cdata.get_implementations_of_trait(tcx, other)
+    }
+    trait_impls_fingerprint => { cdata.trait_impls_fingerprint(tcx) }
     crate_incoherent_impls => { cdata.get_incoherent_impls(tcx, other) }
 
     crate_dep_kind => { cdata.dep_kind }
@@ -775,6 +854,95 @@ impl CrateStore for CStore {
 }
 
 fn provide_cstore_hooks(providers: &mut Providers) {
+    providers.hooks.extern_query_fingerprint = |tcx, kind, def_id| {
+        use rustc_middle::dep_graph::DepKind;
+        let cstore = CStore::from_tcx(tcx);
+        let cdata = cstore.get_crate_data(def_id.krate);
+        match kind {
+            DepKind::exported_generic_symbols if def_id.index == CRATE_DEF_INDEX => {
+                Some(cdata.root.exported_generic_symbols_hash)
+            }
+            _ => None,
+        }
+    };
+    providers.hooks.extern_query_decodes = |tcx, kind, def_id| {
+        use rustc_middle::dep_graph::DepKind;
+        let cstore = CStore::from_tcx(tcx);
+        let cdata = cstore.get_crate_data(def_id.krate);
+        let tables = &cdata.root.tables;
+        let index = def_id.index;
+        let def_kind = || tables.def_kind.get(cdata, index);
+        match kind {
+            DepKind::def_kind => def_kind().is_some(),
+            DepKind::visibility => tables.visibility.get(cdata, index).is_some(),
+            DepKind::expn_that_defined => tables.expn_that_defined.get(cdata, index).is_some(),
+            DepKind::associated_item => {
+                matches!(
+                    def_kind(),
+                    Some(DefKind::AssocConst | DefKind::AssocFn | DefKind::AssocTy)
+                ) && tables.assoc_container.get(cdata, index).is_some()
+            }
+            DepKind::associated_item_def_ids => {
+                tables.associated_item_or_field_def_ids.get(cdata, index).is_some()
+            }
+            DepKind::adt_def => {
+                matches!(def_kind(), Some(DefKind::Enum | DefKind::Struct | DefKind::Union))
+                    && tables.repr_options.get(cdata, index).is_some()
+            }
+            // These don't fail.
+            DepKind::attrs_for_def
+            | DepKind::is_mir_available
+            | DepKind::is_doc_hidden
+            | DepKind::intrinsic_raw
+            | DepKind::inherent_impls
+            | DepKind::foreign_span_parent => true,
+            // Keyed by the crate, which exists, and read from its root.
+            DepKind::is_private_dep
+            | DepKind::is_panic_runtime
+            | DepKind::is_compiler_builtins
+            | DepKind::has_global_allocator
+            | DepKind::has_alloc_error_handler
+            | DepKind::has_panic_handler
+            | DepKind::is_profiler_runtime
+            | DepKind::required_panic_strategy
+            | DepKind::panic_in_drop_strategy
+            | DepKind::extern_crate
+            | DepKind::is_no_builtins
+            | DepKind::symbol_mangling_version
+            | DepKind::specialization_enabled_in
+            | DepKind::reachable_non_generics
+            | DepKind::native_libraries
+            | DepKind::foreign_modules
+            | DepKind::crate_host_hash
+            | DepKind::crate_name
+            | DepKind::num_extern_def_ids
+            | DepKind::extra_filename
+            | DepKind::traits
+            | DepKind::trait_impls_in_crate
+            | DepKind::crate_dep_kind
+            | DepKind::lib_features
+            | DepKind::stability_implications
+            | DepKind::defined_lang_items
+            | DepKind::diagnostic_items
+            | DepKind::missing_lang_items
+            | DepKind::missing_extern_crate_item
+            | DepKind::used_crate_source
+            | DepKind::used_crate_source_flags
+            | DepKind::debugger_visualizers
+            | DepKind::exported_non_generic_symbols
+            | DepKind::exported_generic_symbols
+            | DepKind::dylib_dependency_formats
+            | DepKind::crate_extern_paths
+            | DepKind::externally_implementable_items
+            | DepKind::stripped_cfg_items
+            | DepKind::canonical_symbols
+            | DepKind::fake_doc_items
+            | DepKind::exportable_items
+            | DepKind::stable_order_of_exportable_impls
+            | DepKind::trait_impls_fingerprint => index == CRATE_DEF_INDEX,
+            _ => extern_query_decodes_from_tables(tcx, kind, def_id),
+        }
+    };
     providers.hooks.def_path_hash_to_def_id_extern = |tcx, hash, stable_crate_id| {
         // If this is a DefPathHash from an upstream crate, let the CrateStore map
         // it to a DefId.

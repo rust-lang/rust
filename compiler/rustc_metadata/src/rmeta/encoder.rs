@@ -971,6 +971,9 @@ impl<'tcx> EncodeContext<'tcx> {
                 stable_order_of_exportable_impls,
                 exported_non_generic_symbols,
                 exported_generic_symbols,
+                exported_generic_symbols_hash: stat!("exported-symbols", || {
+                    self.exported_generic_symbols_hash()
+                }),
                 interpret_alloc_index,
                 tables,
                 syntax_contexts,
@@ -2673,6 +2676,33 @@ impl<'tcx> EncodeContext<'tcx> {
         // They are in a link table instead.
         self.link_exports(keys);
         LazyArray::default()
+    }
+
+    /// The hash that other crates get for the value of `exported_generic_symbols`.
+    fn exported_generic_symbols_hash(&self) -> Fingerprint {
+        let tcx = self.tcx;
+        let hash = |symbols: &[(ExportedSymbol<'tcx>, SymbolExportInfo)]| {
+            tcx.with_stable_hashing_context(|mut hcx| {
+                rustc_middle::dep_graph::hash_result(&mut hcx, &symbols)
+            })
+        };
+        if self.is_proc_macro {
+            return hash(&[]);
+        }
+        if !exports_by_key(tcx) {
+            return hash(tcx.exported_generic_symbols(LOCAL_CRATE));
+        }
+        // They are decoded from the export table, which is ordered by key, and each is decoded
+        // from its mono item.
+        tcx.dep_graph.with_ignore(|| {
+            let keys = tcx.exported_generic_keys(());
+            let items = &tcx.mono_item_graph(()).items;
+            let node_of: FxHashMap<Fingerprint, u32> =
+                items.keys().iter().enumerate().map(|(node, &key)| (key, node as u32)).collect();
+            let symbols: Vec<_> =
+                keys.iter().map(|key| items.get(node_of[key]).exported_generic_symbol()).collect();
+            hash(&symbols)
+        })
     }
 
     fn encode_dylib_dependency_formats(&mut self) -> LazyArray<Option<LinkagePreference>> {

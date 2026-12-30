@@ -316,6 +316,9 @@ pub(crate) struct CrateRoot {
     stable_order_of_exportable_impls: LazyArray<(LocalDefId, usize)>,
     exported_non_generic_symbols: LazyArray<(ExportedSymbol<'static>, SymbolExportInfo)>,
     exported_generic_symbols: LazyArray<(ExportedSymbol<'static>, SymbolExportInfo)>,
+    /// The hash of `exported_generic_symbols` as other crates decode it, so that they can find
+    /// out whether it changed without decoding it.
+    exported_generic_symbols_hash: Fingerprint,
 
     syntax_contexts: SyntaxContextTable,
     expn_data: ExpnDataTable,
