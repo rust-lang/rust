@@ -4,21 +4,19 @@ use std::sync::Arc;
 use rustc_codegen_ssa::traits::CodegenBackend;
 use rustc_codegen_ssa::{CompiledModules, CrateInfo};
 use rustc_errors::timings::TimingSection;
-use rustc_hir::def_id::LOCAL_CRATE;
 use rustc_incremental::prepare_session_directory;
 use rustc_metadata::EncodedMetadata;
 use rustc_middle::dep_graph::{IncrCompSession, WorkProduct};
 use rustc_middle::ty::TyCtxt;
+use rustc_session::Session;
 use rustc_session::config::{self, OutputFilenames};
 use rustc_session::output::OutputType;
-use rustc_session::{Session, StableCrateId};
 
 use crate::diagnostics::FailedWritingFile;
 use crate::passes;
 
 pub struct Linker {
     output_filenames: Arc<OutputFilenames>,
-    local_crate_id: StableCrateId,
     crate_info: CrateInfo,
     metadata: EncodedMetadata,
     ongoing_codegen: Box<dyn Any>,
@@ -34,7 +32,6 @@ impl Linker {
 
         Linker {
             output_filenames: Arc::clone(tcx.output_filenames(())),
-            local_crate_id: tcx.stable_crate_id(LOCAL_CRATE),
             crate_info,
             metadata,
             ongoing_codegen,
@@ -104,7 +101,7 @@ impl Linker {
                         prepare_session_directory(
                             sess,
                             self.crate_info.local_crate_name,
-                            self.local_crate_id,
+                            self.crate_info.local_crate_id,
                             "lto",
                         )
                     });
@@ -114,6 +111,7 @@ impl Linker {
                         sess,
                         lto_incr_comp_session.as_mut(),
                         &self.crate_info,
+                        &self.output_filenames,
                     );
 
                     if let Some(lto_incr_comp_session) = lto_incr_comp_session {
