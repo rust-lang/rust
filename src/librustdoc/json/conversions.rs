@@ -527,11 +527,19 @@ impl FromClean<ExternAbi> for Abi {
             ExternAbi::Cdecl { unwind } => Abi::Cdecl { unwind },
             ExternAbi::Stdcall { unwind } => Abi::Stdcall { unwind },
             ExternAbi::Fastcall { unwind } => Abi::Fastcall { unwind },
+            ExternAbi::Thiscall { unwind } => Abi::Thiscall { unwind },
             ExternAbi::Aapcs { unwind } => Abi::Aapcs { unwind },
             ExternAbi::Win64 { unwind } => Abi::Win64 { unwind },
             ExternAbi::SysV64 { unwind } => Abi::SysV64 { unwind },
             ExternAbi::System { unwind } => Abi::System { unwind },
-            _ => Abi::Other(a.to_string()),
+            ExternAbi::EfiApi => Abi::EfiApi,
+            ExternAbi::Custom => Abi::Custom,
+            _ => {
+                // Use `.as_str().to_owned()` to avoid quoting:
+                // we want `Other("rust-cold")` not `Other("\"rust-cold\"")`.
+                // Using `.to_string()` calls the `Display` impl which adds the wrapping quotes.
+                Abi::Other(a.as_str().to_owned())
+            }
         }
     }
 }

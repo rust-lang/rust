@@ -114,8 +114,8 @@ pub type FxHashMap<K, V> = HashMap<K, V>; // re-export for use in src/librustdoc
 // will instead cause conflicts. See #94591 for more. (This paragraph and the "Latest feature" line
 // are deliberately not in a doc comment, because they need not be in public docs.)
 //
-// Latest feature: Add `extern_abi` on `Static` and `ExternType`.
-pub const FORMAT_VERSION: u32 = 62;
+// Latest feature: Add missing stable ABIs, remove quotes from Abi::Other.
+pub const FORMAT_VERSION: u32 = 63;
 
 /// The root of the emitted JSON blob.
 ///
@@ -1183,7 +1183,7 @@ pub struct FunctionHeader {
 #[cfg_attr(feature = "rkyv_0_8", rkyv(derive(Debug)))]
 pub enum Abi {
     // We only have a concrete listing here for stable ABI's because there are so many
-    // See rustc_ast_passes::feature_gate::PostExpansionVisitor::check_abi for the list
+    // See rustc_ast_lowering::stability::extern_abi_stability for the list
     /// The default ABI, but that can also be written explicitly with `extern "Rust"`.
     Rust,
     /// Can be specified as `extern "C"` or, as a shorthand, just `extern`.
@@ -1194,6 +1194,8 @@ pub enum Abi {
     Stdcall { unwind: bool },
     /// Can be specified as `extern "fastcall"`.
     Fastcall { unwind: bool },
+    /// Can be specified as `extern "thiscall"`.
+    Thiscall { unwind: bool },
     /// Can be specified as `extern "aapcs"`.
     Aapcs { unwind: bool },
     /// Can be specified as `extern "win64"`.
@@ -1202,7 +1204,11 @@ pub enum Abi {
     SysV64 { unwind: bool },
     /// Can be specified as `extern "system"`.
     System { unwind: bool },
-    /// Any other ABI, including unstable ones.
+    /// Can be specified as `extern "efiapi"`.
+    EfiApi,
+    /// Can be specified as `extern "custom"`.
+    Custom,
+    /// Any other ABI, including unstable ones. Contains only the ABI name, without quotes.
     Other(String),
 }
 
