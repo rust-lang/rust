@@ -268,7 +268,7 @@ fn load_binary_file(
     original_path: &Path,
     macro_span: Span,
     path_span: Span,
-    with_span: bool,
+    register_source_file: bool,
 ) -> Result<(Arc<[u8]>, Span), Box<dyn MacResult>> {
     let resolved_path = match cx.sess.resolve_path(original_path, macro_span) {
         Ok(path) => path,
@@ -278,8 +278,8 @@ fn load_binary_file(
         }
     };
     let source_map = cx.source_map();
-    let loaded = if with_span {
-        source_map.load_binary_file_with_span(&resolved_path)
+    let loaded = if register_source_file {
+        source_map.load_text_file(&resolved_path)
     } else {
         source_map.load_binary_file(&resolved_path).map(|bytes| (bytes, macro_span))
     };
