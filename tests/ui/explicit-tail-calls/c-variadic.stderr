@@ -3,6 +3,12 @@ error: c-variadic functions can't be tail-called
    |
 LL |     unsafe { become foo(1, 2, 3) }
    |              ^^^^^^^^^^^^^^^^^^^
+   |
+note: signature of the c-variadic function
+  --> $DIR/c-variadic.rs:5:1
+   |
+LL | unsafe extern "C" fn foo(mut ap: ...) -> u32 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error: aborting due to 1 previous error
 
