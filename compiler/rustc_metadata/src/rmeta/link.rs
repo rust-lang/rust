@@ -28,7 +28,7 @@ use rustc_data_structures::fingerprint::Fingerprint;
 use rustc_data_structures::fx::{FxHashMap, FxIndexMap, FxIndexSet};
 use rustc_data_structures::memmap::Mmap;
 use rustc_data_structures::stable_hash::{StableHash, StableHasher};
-use rustc_hir::def_id::{CrateNum, DefIndex, DefPathHash, LOCAL_CRATE, LocalDefId};
+use rustc_hir::def_id::{CrateNum, DefId, DefIndex, DefPathHash, LOCAL_CRATE, LocalDefId};
 use rustc_middle::dep_graph::{DepKind, DepNode, Phases};
 use rustc_middle::mir::interpret::{self, AllocId};
 use rustc_middle::mono::MonoItem;
@@ -36,7 +36,7 @@ use rustc_middle::ty::{self, Ty, TyCtxt};
 use rustc_serialize::opaque::FileEncoder;
 use rustc_serialize::{Encodable, Encoder};
 use rustc_span::hygiene::ExpnHash;
-use rustc_span::{ByteSymbol, ExpnId, ExternalSource, SourceFile, Span, Symbol, SyntaxContext};
+use rustc_span::{ByteSymbol, ExpnId, SourceFile, Span, Symbol, SyntaxContext};
 
 use super::LazyArray;
 use super::encoder::EncodeContext;
@@ -47,7 +47,7 @@ pub(super) const REF_LEN: usize = 3;
 const SPAN_LEN: usize = 13;
 /// Crate number, index of the source file, `lo` of the owner in the file, index of the owner
 /// definition or `NONE` (4 bytes each).
-const OWNER_LEN: usize = 16;
+const OWNER_LEN: usize = 20;
 /// The owner of dummy spans. They only have a context.
 const NO_OWNER: u32 = 0xff_ffff;
 
@@ -389,8 +389,14 @@ enum Owner {
     Item(LocalDefId),
     /// Index of the file in the `SourceMap`.
     File(usize),
-    /// A file of another crate, with its index in the metadata of that crate.
-    ForeignFile(CrateNum, u32),
+    /// A line in a file of another crate, with the first 8 bytes of the file's stable id: its
+    /// position in the metadata of that crate changes when files are added or removed there.
+    /// Spans in it are stored as the column, like the query cache does: then they are right when
+    /// their stable hash, which has the line and the column, is the same.
+    ForeignFile(CrateNum, u64, u32),
+    /// A definition of another crate that spans are relative to. It is referred to by its hash,
+    /// and where it starts is in the metadata of its crate.
+    ForeignItem(DefId),
 }
 
 /// The owner, the file and where the owner starts in the file.
@@ -416,6 +422,10 @@ impl SpanEntry {
 
 /// Stands for "none" in lists of indices.
 const NONE: u32 = u32::MAX;
+/// The definition column of an owner row for `Owner::ForeignItem`.
+const FOREIGN_ITEM: u32 = u32::MAX - 1;
+/// The definition column of an owner row for `Owner::ForeignFile`. The smallest of these markers.
+const FOREIGN_FILE: u32 = u32::MAX - 2;
 
 /// The entries of one of the `ENTRY_TABLES` that new data refers to.
 #[derive(Default)]
@@ -660,11 +670,24 @@ impl<'tcx> EncodeContext<'tcx> {
         let len = span.hi.0 - span.lo.0;
 
         if file.is_imported() && !self.is_proc_macro {
-            let ExternalSource::Foreign { metadata_index, .. } = *file.external_src.read() else {
-                panic!("unexpected external source")
-            };
-            let owner = Owner::ForeignFile(file.cnum, metadata_index);
-            let lo = (span.lo.0 - file.start_pos.0) as i32;
+            // Relative to a definition of the other crate, like spans relative to a local one:
+            // then a block with this span is still right when the definition moves.
+            if let Some(parent) = span.parent
+                && parent.as_local().is_none()
+                && let (def_id, parent_lo) = parent.foreign()
+                && file.contains(parent_lo)
+            {
+                let lo = span.lo.0.wrapping_sub(parent_lo.0) as i32;
+                let place = (Owner::ForeignItem(def_id), file_index, 0);
+                let owner = self.links().span_owners.insert_full(place).0 as u32;
+                return SpanEntry { owner, lo, len, ctxt };
+            }
+            let id = u64::from_le_bytes(file.stable_id.to_le_bytes()[..8].try_into().unwrap());
+            let cnum = file.cnum;
+            let line = file.lookup_line(file.relative_position(span.lo)).unwrap();
+            let lo = (span.lo - file.line_bounds(line).start).0 as i32;
+            let line = line as u32;
+            let owner = Owner::ForeignFile(cnum, id, line);
             let owner = self.links().span_owners.insert_full((owner, file_index, 0)).0 as u32;
             return SpanEntry { owner, lo, len, ctxt };
         }
@@ -687,8 +710,31 @@ impl<'tcx> EncodeContext<'tcx> {
         SpanEntry { owner, lo, len, ctxt }
     }
 
+    /// The owner for a line in a file of another crate in an old owner row, if the file still
+    /// exists. The line exists if a block with spans in it is green: their stable hash has it.
+    fn foreign_file_owner(&self, cnum: u32, lo: u32, hi: u32, line: u32) -> Option<Owner> {
+        let cnum = CrateNum::from_u32(cnum);
+        let id = lo as u64 | (hi as u64) << 32;
+        let cstore = crate::creader::CStore::from_tcx(self.tcx);
+        cstore.get_crate_data(cnum).source_file_by_id(id)?;
+        Some(Owner::ForeignFile(cnum, id, line))
+    }
+
+    /// The owner for a definition of another crate in an old owner row, if it still exists and
+    /// spans are still relative to it.
+    fn foreign_item_owner(&self, cnum: u32, lo: u32, hi: u32) -> Option<Owner> {
+        let tcx = self.tcx;
+        let cnum = CrateNum::from_u32(cnum);
+        let hash = rustc_hashes::Hash64::new(lo as u64 | (hi as u64) << 32);
+        let def_id =
+            tcx.def_path_hash_to_def_id(DefPathHash::new(tcx.stable_crate_id(cnum), hash))?;
+        let cstore = crate::creader::CStore::from_tcx(tcx);
+        cstore.get_crate_data(cnum).foreign_span_parent(tcx, def_id.index)?;
+        Some(Owner::ForeignItem(def_id))
+    }
+
     fn require_source_file(&mut self, (owner, index, _): OwnerPlace) {
-        if !matches!(owner, Owner::ForeignFile(..)) {
+        if !matches!(owner, Owner::ForeignFile(..) | Owner::ForeignItem(..)) {
             self.required_source_files.as_mut().expect("Already encoded SourceMap!").insert(index);
         }
     }
@@ -700,14 +746,12 @@ impl<'tcx> EncodeContext<'tcx> {
         let mut phases = Phases::start();
         let tcx = self.tcx;
         let defs: Vec<LocalDefId> = self.local_defs_remapping.iter_sorted_local_ids().collect();
-        // Crate numbers, and everything that refers to the content of other crates by position,
-        // are only valid for the same crates.
+        // Crate numbers are only valid for the same crates. Everything else in blocks refers to
+        // other crates by hashes, or, for spans in their files, by line and column like the query
+        // cache: then a green block is right when other crates changed.
         let crates: Fingerprint = {
-            let crates: Vec<_> = tcx
-                .crates(())
-                .iter()
-                .map(|&cnum| (tcx.stable_crate_id(cnum), tcx.crate_hash(cnum).as_fingerprint()))
-                .collect();
+            let crates: Vec<_> =
+                tcx.crates(()).iter().map(|&cnum| tcx.stable_crate_id(cnum)).collect();
             fingerprint(tcx, &crates)
         };
         let old = old.and_then(|(data, side)| self.load_old(data, side, crates, &defs));
@@ -813,7 +857,7 @@ impl<'tcx> EncodeContext<'tcx> {
         }
         let refs = std::array::from_fn(|t| side.numbers(Section::Refs as usize + t).to_vec());
         let owner_refs =
-            side.numbers(Section::Owners as usize).chunks_exact(4).map(|owner| owner[3]).collect();
+            side.numbers(Section::Owners as usize).chunks_exact(5).map(|owner| owner[4]).collect();
         let reused = vec![false; side.block_count()];
         Some(Old {
             files: Arc::new(OldFiles { data, tables, side, entry_base }),
@@ -1221,10 +1265,10 @@ impl<'tcx> EncodeContext<'tcx> {
 
         let keys = side.numbers(Section::Owners as usize);
         // Whether positions relative to the owner, or the owner itself, can have changed.
-        let mut owner_moved = vec![false; keys.len() / 4];
+        let mut owner_moved = vec![false; keys.len() / 5];
         let rows = &files.data[files.tables.owners..];
-        for (i, key) in keys.chunks_exact(4).enumerate() {
-            let (kind, a, b) = (key[0], key[1], key[2]);
+        for (i, key) in keys.chunks_exact(5).enumerate() {
+            let (kind, a, b) = (key[0] & 3, key[1], key[2]);
             let place = match kind {
                 0 => {
                     let number = old.defs[a as usize];
@@ -1250,7 +1294,18 @@ impl<'tcx> EncodeContext<'tcx> {
                     let file = old.files_by_number[a as usize];
                     (file != usize::MAX).then_some((Owner::File(file), file, 0))
                 }
-                _ => Some((Owner::ForeignFile(CrateNum::from_u32(a), b), 0, 0)),
+                2 => {
+                    // The file is gone: the spans in it are outdated.
+                    let place = self.foreign_file_owner(a, b, key[3], key[0] >> 2);
+                    owner_moved[i] = place.is_none();
+                    place.map(|owner| (owner, 0, 0))
+                }
+                _ => {
+                    // Gone, or no longer a parent of spans: the spans relative to it are outdated.
+                    let place = self.foreign_item_owner(a, b, key[3]);
+                    owner_moved[i] = place.is_none();
+                    place.map(|owner| (owner, 0, 0))
+                }
             };
             old.owners.push(place);
         }
@@ -1815,8 +1870,12 @@ impl<'tcx> EncodeContext<'tcx> {
             directory.push(merged[SPANS].len as u64);
             directory.push(owners.len() as u64);
             if stats_enabled() {
+                let foreign_items = owners.iter().filter(|owner| owner.key.0 == 3).count();
+                let foreign_lines = owners.iter().filter(|owner| owner.key.0 & 3 == 2).count();
                 eprintln!(
-                    "RMETA-LINK spans {}, references in them patched {patched}, owners {}",
+                    "RMETA-LINK spans {}, references in them patched {patched}, owners {} \
+                     (definitions of other crates {foreign_items}, lines in files of other crates \
+                     {foreign_lines})",
                     merged[SPANS].len,
                     owners.len()
                 );
@@ -1836,7 +1895,9 @@ impl<'tcx> EncodeContext<'tcx> {
                 side.refs = refs;
                 side.owners = owners
                     .iter()
-                    .flat_map(|owner| [owner.key.0, owner.key.1, owner.key.2, owner.refs])
+                    .flat_map(|owner| {
+                        [owner.key.0, owner.key.1, owner.key.2, owner.key.3, owner.refs]
+                    })
                     .collect();
                 if rustc_data_structures::incr_experiments::verify() {
                     side.verify(out, base);
@@ -1900,19 +1961,28 @@ impl<'tcx> EncodeContext<'tcx> {
         refs: &mut [Vec<u32>],
     ) -> MergedSpans {
         let files = old.map(|old| &*old.files);
-        let key_and_row = |(owner, file, start): OwnerPlace| -> (OwnerKey, [u32; 4]) {
+        let key_and_row = |(owner, file, start): OwnerPlace| -> (OwnerKey, [u32; 5]) {
             match owner {
                 Owner::Item(def_id) => {
                     let index = self.local_defs_remapping.map_local_def_id(def_id).index.as_u32();
-                    let row = [LOCAL_CRATE.as_u32(), links.file_order[&file], start, index];
-                    ((0, index, 0), row)
+                    let row = [LOCAL_CRATE.as_u32(), links.file_order[&file], start, index, 0];
+                    ((0, index, 0, 0), row)
                 }
                 Owner::File(file) => {
                     let file = links.file_order[&file];
-                    ((1, file, 0), [LOCAL_CRATE.as_u32(), file, 0, NONE])
+                    ((1, file, 0, 0), [LOCAL_CRATE.as_u32(), file, 0, NONE, 0])
                 }
-                Owner::ForeignFile(cnum, file) => {
-                    ((2, cnum.as_u32(), file), [cnum.as_u32(), file, 0, NONE])
+                Owner::ForeignFile(cnum, id, line) => {
+                    let (lo, hi) = (id as u32, (id >> 32) as u32);
+                    // The kinds of keys are the low 2 bits of the first number.
+                    let key = (2 | line << 2, cnum.as_u32(), lo, hi);
+                    (key, [cnum.as_u32(), lo, hi, FOREIGN_FILE, line])
+                }
+                Owner::ForeignItem(def_id) => {
+                    let hash = self.tcx.def_path_hash(def_id).local_hash().as_u64();
+                    let (lo, hi) = (hash as u32, (hash >> 32) as u32);
+                    let cnum = def_id.krate.as_u32();
+                    ((3, cnum, lo, hi), [cnum, lo, hi, FOREIGN_ITEM, 0])
                 }
             }
         };
@@ -1989,7 +2059,7 @@ impl<'tcx> EncodeContext<'tcx> {
         let mut is_loose = vec![!in_order; owner_numbers.len()];
         let mut events: Vec<(u32, Event)> = Vec::new();
         if let Some(old) = old {
-            let file_keys = old.files.side.numbers(Section::Owners as usize).chunks_exact(4);
+            let file_keys = old.files.side.numbers(Section::Owners as usize).chunks_exact(5);
             for (owner, key) in file_keys.enumerate() {
                 if key[0] == 1 && old.file_changed[key[1] as usize] {
                     is_loose[owner] = true;
@@ -2236,13 +2306,13 @@ impl OldTables<'_> {
     }
 }
 
-type OwnerKey = (u32, u32, u32);
+type OwnerKey = (u32, u32, u32, u32);
 /// Number of the owner, `lo`, length, context.
 type RawSpanKey = (u32, i32, u32, u32);
 
 struct FinalOwner {
     key: OwnerKey,
-    row: [u32; 4],
+    row: [u32; 5],
     /// Number of spans.
     refs: u32,
     /// Its number in the previous session, or `NONE`.
@@ -2541,7 +2611,7 @@ impl SideBuilder {
             let (table, index) = unpack_table_and_index(reference);
             counts[table][index as usize] += 1;
         }
-        let mut owners = vec![0; self.owners.len() / 4];
+        let mut owners = vec![0; self.owners.len() / 5];
         for i in 0..at(SPANS * 3 + 2) {
             let span = &data[at(SPANS * 3) + i * SPAN_LEN..];
             let (owner, ctxt) = (read_ref(span), read_ref(&span[10..]));
@@ -2560,7 +2630,7 @@ impl SideBuilder {
                 );
             }
         }
-        assert!(owners.iter().eq(self.owners.iter().skip(3).step_by(4)), "wrong owner counts");
+        assert!(owners.iter().eq(self.owners.iter().skip(4).step_by(5)), "wrong owner counts");
         eprintln!("RMETA-LINK reference counts verified");
     }
 
@@ -2646,6 +2716,12 @@ pub(super) struct LinkedSpan {
     pub(super) place: Option<(u32, u32, u32)>,
     /// The index of the definition of this crate that the span is relative to.
     pub(super) parent: Option<u32>,
+    /// Crate number in the metadata and local hash of the definition of another crate that the
+    /// span is relative to, and `lo` relative to its start. `place` is `None` then.
+    pub(super) foreign_parent: Option<(u32, u64, u32)>,
+    /// Crate number in the metadata and stable id of a file of another crate that the span is
+    /// in, the line and the column. `place` is `None` then.
+    pub(super) foreign_file: Option<(u32, u64, u32, u32)>,
     pub(super) len: u32,
     pub(super) ctxt: u32,
 }
@@ -2742,13 +2818,29 @@ impl LinkTables {
     pub(super) fn span(&self, data: &[u8], number: u32) -> LinkedSpan {
         let span = self.raw_span(data, number);
         let mut parent = None;
-        let place = (span.owner != NO_OWNER).then(|| {
+        let mut foreign_parent = None;
+        let mut foreign_file = None;
+        let mut place = None;
+        if span.owner != NO_OWNER {
             let owner = self.owners + span.owner as usize * OWNER_LEN;
-            let start = read_u32(data, owner + 8);
-            parent = Some(read_u32(data, owner + 12)).filter(|&def| def != NONE);
-            (read_u32(data, owner), read_u32(data, owner + 4), start.wrapping_add(span.lo))
-        });
-        LinkedSpan { place, parent, len: span.len, ctxt: span.ctxt }
+            let (cnum, file, start) =
+                (read_u32(data, owner), read_u32(data, owner + 4), read_u32(data, owner + 8));
+            match read_u32(data, owner + 12) {
+                FOREIGN_ITEM => {
+                    let hash = file as u64 | (start as u64) << 32;
+                    foreign_parent = Some((cnum, hash, span.lo));
+                }
+                FOREIGN_FILE => {
+                    let id = file as u64 | (start as u64) << 32;
+                    foreign_file = Some((cnum, id, read_u32(data, owner + 16), span.lo));
+                }
+                def => {
+                    parent = Some(def).filter(|&def| def != NONE);
+                    place = Some((cnum, file, start.wrapping_add(span.lo)));
+                }
+            }
+        }
+        LinkedSpan { place, parent, foreign_parent, foreign_file, len: span.len, ctxt: span.ctxt }
     }
 
     /// Definition, file and start of every definition that spans are relative to, sorted.
@@ -2759,7 +2851,7 @@ impl LinkTables {
             .map(|row| {
                 (read_u32(data, row + 12), (read_u32(data, row + 4), read_u32(data, row + 8)))
             })
-            .take_while(|&(def, _)| def != NONE)
+            .take_while(|&(def, _)| def < FOREIGN_FILE)
             .collect()
     }
 }

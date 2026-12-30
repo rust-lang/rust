@@ -329,6 +329,10 @@ pub(crate) struct CrateRoot {
     def_path_hash_map: LazyValue<DefPathHashMapRef<'static>>,
 
     source_map: LazyTable<u32, u32, Option<LazyValue<rustc_span::SourceFile>>>,
+    /// The first 8 bytes of the stable id of each file in `source_map`, in the same order. Other
+    /// crates refer to the files by them in linked metadata, as their positions change when files
+    /// are added or removed.
+    source_file_ids: LazyArray<[u8; 8]>,
     target_modifiers: LazyArray<TargetModifier>,
     denied_partial_mitigations: LazyArray<DeniedPartialMitigation>,
 

@@ -133,6 +133,8 @@ pub(crate) struct CrateMetadata {
     def_path_hash_map: DefPathHashMapRef<'static>,
     /// Likewise for ExpnHash.
     expn_hash_map: OnceLock<UnhashMap<ExpnHash, ExpnIndex>>,
+    /// The index in `source_map` of each id in `source_file_ids`.
+    source_files_by_id: OnceLock<FxHashMap<u64, u32>>,
     /// The `SpanParent` plus one of every definition that decoded spans are relative to, zero for
     /// the others.
     span_parents: OnceLock<Box<[OnceLock<(SpanParent, u32, u32)>]>>,
@@ -424,6 +426,31 @@ impl<'a, 'tcx> MetadataDecodeContext<'a, 'tcx> {
             &cdata.hygiene_context,
             |_, ctxt| cdata.linked_context(tcx, ctxt),
         );
+        if let Some((cnum, id, line, col)) = span.foreign_file {
+            // In a file of another crate, see `span_entry`.
+            let cnum = self.map_encoded_cnum_to_current(CrateNum::from_u32(cnum));
+            let cstore = CStore::from_tcx(tcx);
+            let cdata = cstore.get_crate_data(cnum);
+            let index = cdata
+                .source_file_by_id(id)
+                .unwrap_or_else(|| bug!("no source file with the id {id:x} in {cnum:?}"));
+            let file = cdata.imported_source_file(tcx, index);
+            let file = &file.translated_source_file;
+            let lo = file.line_bounds(line as usize).start + BytePos(col);
+            return SpanData { lo, hi: lo + BytePos(span.len), ctxt, parent: None }.span();
+        }
+        if let Some((cnum, hash, lo)) = span.foreign_parent {
+            // Relative to a definition of another crate, see `span_entry`.
+            let cnum = self.map_encoded_cnum_to_current(CrateNum::from_u32(cnum));
+            let hash = DefPathHash::new(tcx.stable_crate_id(cnum), rustc_hashes::Hash64::new(hash));
+            let def_id = tcx
+                .def_path_hash_to_def_id(hash)
+                .unwrap_or_else(|| bug!("no definition with the hash {hash:?} in {cnum:?}"));
+            let cstore = CStore::from_tcx(tcx);
+            let (parent, ..) = cstore.get_crate_data(cnum).span_parent(tcx, def_id.index.as_u32());
+            let lo = BytePos(parent.foreign().1.0.wrapping_add(lo));
+            return SpanData { lo, hi: lo + BytePos(span.len), ctxt, parent: Some(parent) }.span();
+        }
         let Some((cnum, file, lo)) = span.place else {
             return DUMMY_SP.with_ctxt(ctxt);
         };
@@ -1953,6 +1980,16 @@ impl CrateMetadata {
         self.def_path_hash_map.def_path_hash_to_def_index(&hash)
     }
 
+    /// The index in the source map of the file whose stable id starts with these 8 bytes (see
+    /// `CrateRoot::source_file_ids`).
+    pub(crate) fn source_file_by_id(&self, id: u64) -> Option<u32> {
+        let map = self.source_files_by_id.get_or_init(|| {
+            let ids = self.root.source_file_ids.decode(&self.blob);
+            ids.enumerate().map(|(i, id)| (u64::from_le_bytes(id), i as u32)).collect()
+        });
+        map.get(&id).copied()
+    }
+
     /// The index of the expansion with this hash. The map is built when it is first needed.
     fn expn_index_of_hash(&self, tcx: TyCtxt<'_>, hash: ExpnHash) -> ExpnIndex {
         let map = self.expn_hash_map.get_or_init(|| {
@@ -2296,6 +2333,7 @@ impl CrateMetadata {
             source_map_import_info: Lock::new(Vec::new()),
             def_path_hash_map,
             expn_hash_map: Default::default(),
+            source_files_by_id: Default::default(),
             span_parents: Default::default(),
             span_parent_places: Default::default(),
             alloc_decoding_state,

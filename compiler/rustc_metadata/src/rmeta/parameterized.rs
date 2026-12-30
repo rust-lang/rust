@@ -73,6 +73,7 @@ trivially_parameterized_over_tcx! {
     u32,
     u64,
     usize,
+    [u8; 8],
     std::string::String,
     // tidy-alphabetical-start
     crate::rmeta::AttrFlags,

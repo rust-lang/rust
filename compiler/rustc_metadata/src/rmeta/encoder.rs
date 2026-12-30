@@ -681,9 +681,11 @@ impl<'tcx> EncodeContext<'tcx> {
         self.lazy(DefPathHashMapRef::BorrowedFromTcx(self.tcx.def_path_hash_to_def_index_map()))
     }
 
+    /// The table of source files, and the first 8 bytes of their stable ids in the same order
+    /// (see `CrateRoot::source_file_ids`).
     fn encode_source_map(
         &mut self,
-    ) -> LazyTable<u32, u32, Option<LazyValue<rustc_span::SourceFile>>> {
+    ) -> (LazyTable<u32, u32, Option<LazyValue<rustc_span::SourceFile>>>, LazyArray<[u8; 8]>) {
         let source_map = self.tcx.sess.source_map();
         let all_source_files = source_map.files();
 
@@ -699,6 +701,7 @@ impl<'tcx> EncodeContext<'tcx> {
         }
 
         let mut adapted = TableBuilder::default();
+        let mut ids: Vec<[u8; 8]> = Vec::with_capacity(required_source_files.len());
 
         let local_crate_stable_id = self.tcx.stable_crate_id(LOCAL_CRATE);
 
@@ -753,10 +756,12 @@ impl<'tcx> EncodeContext<'tcx> {
 
             let on_disk_index: u32 =
                 on_disk_index.try_into().expect("cannot export more than U32_MAX files");
+            ids.push(adapted_source_file.stable_id.to_le_bytes()[..8].try_into().unwrap());
             adapted.set_some(on_disk_index, self.lazy(adapted_source_file));
         }
 
-        adapted.encode(&mut self.opaque)
+        let table = adapted.encode(&mut self.opaque);
+        (table, self.lazy_array(ids))
     }
 
     /// Finds out whether parts of the metadata of the previous session can be reused.
@@ -927,7 +932,7 @@ impl<'tcx> EncodeContext<'tcx> {
 
         // Encode source_map. This needs to be done last, because encoding `Span`s tells us which
         // `SourceFiles` we actually need to encode.
-        let source_map = stat!("source-map", || self.encode_source_map());
+        let (source_map, source_file_ids) = stat!("source-map", || self.encode_source_map());
         let target_modifiers = stat!("target-modifiers", || self.encode_target_modifiers());
         let denied_partial_mitigations = stat!("denied-partial-mitigations", || self
             .encode_enabled_denied_partial_mitigations());
@@ -974,6 +979,7 @@ impl<'tcx> EncodeContext<'tcx> {
                 native_libraries,
                 foreign_modules,
                 source_map,
+                source_file_ids,
                 target_modifiers,
                 denied_partial_mitigations,
                 traits,
