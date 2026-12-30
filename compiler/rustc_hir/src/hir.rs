@@ -1497,7 +1497,7 @@ pub struct Block<'hir> {
 }
 
 impl<'hir> Block<'hir> {
-    pub fn innermost_block(&self) -> &Block<'hir> {
+    pub fn innermost_block_for_suggestion(&self) -> &Block<'hir> {
         let mut block = self;
         while let Some(Expr { kind: ExprKind::Block(inner_block, _), .. }) = block.expr
             && inner_block.expr.is_some()

@@ -1106,8 +1106,14 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         }
         let Some(init) = stmt.init else { return };
         let expr = match init.kind {
-            hir::ExprKind::Block(block, _) if let Some(expr) = block.innermost_block().expr => expr,
-            hir::ExprKind::Block(block, None) if let [.., last] = block.innermost_block().stmts => {
+            hir::ExprKind::Block(block, _)
+                if let Some(expr) = block.innermost_block_for_suggestion().expr =>
+            {
+                expr
+            }
+            hir::ExprKind::Block(block, None)
+                if let [.., last] = block.innermost_block_for_suggestion().stmts =>
+            {
                 if let hir::StmtKind::Semi(expr) = last.kind
                     && let Some(ty) = self.typeck_results.borrow().expr_ty_adjusted_opt(expr)
                     && let Ok(_pick) = self.probe_for_name(
