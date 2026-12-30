@@ -2335,8 +2335,11 @@ impl<'tcx> SelectionContext<'_, 'tcx> {
                 }
             }
 
-            // FIXME(scrabsha)
-            ty::View(..) => unimplemented!(),
+            // Only the viewed fields can be accessed.
+            ty::View(_, _, fields) => ty::Binder::dummy(AutoImplConstituents {
+                types: fields.encoded_field_set(self.tcx()).map(|field| field.ty).collect(),
+                assumptions: vec![],
+            }),
         })
     }
 

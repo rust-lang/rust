@@ -1622,18 +1622,7 @@ impl<'tcx> Ty<'tcx> {
         self,
         tcx: TyCtxt<'tcx>,
     ) -> impl Iterator<Item = FieldInfo<TyCtxt<'tcx>>> {
-        let Tuple(fields) = self.kind() else {
-            bug!("`encoded_field_set` called on a non-tuple: {self:?}")
-        };
-
-        fields.iter().map(move |field| match field.kind() {
-            Adt(def, args)
-                if let Some(field_infos) = def.field_representing_type_info(tcx, args) =>
-            {
-                field_infos
-            }
-            _ => bug!("encoded field is not an FRT: {field}"),
-        })
+        rustc_type_ir::inherent::Ty::encoded_field_set(self, tcx)
     }
 
     /// Returns the type of `ty[i]`.

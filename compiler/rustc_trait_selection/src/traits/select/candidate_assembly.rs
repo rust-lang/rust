@@ -906,8 +906,8 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
                     candidates.vec.push(AutoImplCandidate);
                 }
 
-                // FIXME(scrabsha)
-                ty::View(..) => unimplemented!(),
+                // FIXME(scrabsha): no check for manual impls yet, they ICE in coherence anyway
+                ty::View(..) => candidates.vec.push(AutoImplCandidate),
             }
         }
     }
