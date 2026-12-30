@@ -473,11 +473,15 @@ impl<'a> Parser<'a> {
 
     /// Recover from `Path { ident: … }` / `Path { ident, … }` in a position that doesn't allow
     /// struct literals, e.g. `match foo { bar:` or `if foo == Foo { x: 1 } {`.
-    pub(super) fn recover_from_non_shorthand_struct_literal(
+    pub(super) fn recover_from_non_shorthand_struct_literal_in_invalid_place(
         &mut self,
         qself: &Option<Box<QSelf>>,
         path: &Path,
     ) -> Option<PResult<'a, Box<Expr>>> {
+        if !self.is_likely_struct_lit() {
+            return None;
+        }
+
         let snapshot = self.create_snapshot_for_diagnostic();
         if let Err(err) = self.expect(exp!(OpenBrace)) {
             return Some(Err(err));

@@ -1397,9 +1397,7 @@ impl<'a> Parser<'a> {
             let lo = path.span;
             let mac = Box::new(MacCall { path, args: self.parse_delim_args()? });
             (lo.to(self.prev_token.span), ExprKind::MacCall(mac))
-        } else if self.check(exp!(OpenBrace))
-            && let Some(expr) = self.maybe_parse_struct_expr(&qself, &path)
-        {
+        } else if let Some(expr) = self.maybe_parse_struct_expr(&qself, &path) {
             if qself.is_some() {
                 self.psess.gated_spans.gate(sym::more_qualified_paths, path.span);
             }
@@ -3322,24 +3320,16 @@ impl<'a> Parser<'a> {
         qself: &Option<Box<ast::QSelf>>,
         path: &ast::Path,
     ) -> Option<PResult<'a, Box<Expr>>> {
-        let struct_allowed = !self.restrictions.contains(Restrictions::NO_STRUCT_LITERAL);
-        match (struct_allowed, self.is_likely_struct_lit()) {
-            // A struct literal isn't expected and one is pretty much assured not to be present. The
-            // only situation that isn't detected is when a struct with a single field was attempted
-            // in a place where a struct literal wasn't expected, but regular parser errors apply.
-            // Happy path.
-            (false, false) => None,
-            (true, _) => {
-                // A struct is accepted here, try to parse it and rely on `parse_expr_struct` for
-                // any kind of recovery. Happy path.
-                if let Err(err) = self.expect(exp!(OpenBrace)) {
-                    return Some(Err(err));
-                }
-                Some(self.parse_expr_struct(qself.clone(), path.clone(), true))
-            }
-            // Purely error recovery.
-            (false, true) => self.recover_from_non_shorthand_struct_literal(qself, path),
+        if !self.check(exp!(OpenBrace)) {
+            return None;
         }
+
+        if !self.restrictions.contains(Restrictions::NO_STRUCT_LITERAL) {
+            self.bump(); // `{`
+            return Some(self.parse_expr_struct(qself.clone(), path.clone(), true));
+        }
+
+        self.recover_from_non_shorthand_struct_literal_in_invalid_place(qself, path)
     }
 
     fn maybe_recover_bad_struct_literal_path(
