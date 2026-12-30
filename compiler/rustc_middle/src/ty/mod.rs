@@ -133,6 +133,7 @@ pub mod layout;
 pub mod normalize_erasing_regions;
 pub mod offload_meta;
 pub mod pattern;
+pub mod polymorphize;
 pub mod print;
 pub mod relate;
 pub mod significant_drop_order;

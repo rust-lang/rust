@@ -224,6 +224,7 @@ use rustc_middle::mono::{CollectionMode, InstantiationMode, MonoItem, Normalizat
 use rustc_middle::query::TyCtxtAt;
 use rustc_middle::ty::adjustment::{CustomCoerceUnsized, PointerCoercion};
 use rustc_middle::ty::layout::ValidityRequirement;
+use rustc_middle::ty::polymorphize::sanitize_erased_params;
 use rustc_middle::ty::{
     self, GenericArgs, GenericParamDefKind, Instance, InstanceKind, Intrinsic, ShimKind, Ty,
     TyCtxt, TypeFoldable, TypeVisitable, TypeVisitableExt, TypeVisitor, Unnormalized, VtblEntry,
@@ -797,6 +798,7 @@ impl<'a, 'tcx> MirVisitor<'tcx> for MirUsedCollector<'a, 'tcx> {
                 self.used_mentioned_items.insert(MentionedItem::Closure(source_ty));
                 let source_ty = self.monomorphize(source_ty);
                 if let ty::Closure(def_id, args) = source_ty.kind() {
+                    let args = sanitize_erased_params(self.tcx, args);
                     let instance =
                         Instance::resolve_closure(self.tcx, def_id, args, ty::ClosureKind::FnOnce);
                     if self.tcx.should_codegen_locally(instance) {
@@ -958,6 +960,7 @@ fn visit_drop_use<'tcx>(
     source: Span,
     output: &mut MonoItems<'tcx>,
 ) {
+    // TODO: need to canonicalize params instead of erasing them for drop glue
     let instance = Instance::resolve_drop_glue(tcx, ty);
     visit_instance_use(tcx, instance, is_direct_call, source, output);
 }
@@ -973,7 +976,8 @@ fn visit_fn_use<'tcx>(
 ) {
     let typing_env = ty::TypingEnv::fully_monomorphized();
     if let ty::FnDef(def_id, args) = ty.kind() {
-        let args = args.no_bound_vars().unwrap();
+        let supplied_args = args.no_bound_vars().unwrap();
+        let args = sanitize_erased_params(tcx, supplied_args);
         let instance = match is_direct_call {
             DirectCall::Yes => ty::Instance::expect_resolve(tcx, typing_env, def_id, args, source),
             DirectCall::No => match ty::Instance::resolve_for_fn_ptr(tcx, typing_env, def_id, args)
@@ -983,6 +987,16 @@ fn visit_fn_use<'tcx>(
             },
         };
 
+        // TODO: need to re-add erase_escaping to all places that call create_fn_mono_item.
+        // (also need to figure out more principled approach than that)
+        for (i, arg) in instance.args.into_iter().enumerate() {
+            if arg.as_type().is_some_and(|t| t.is_erased()) {
+                let supplied_ty = supplied_args[i].expect_ty();
+                if !supplied_ty.is_erased() {
+                    create_mono_items_for_xtable_methods(tcx, supplied_ty, source, output);
+                }
+            }
+        }
         visit_instance_use(tcx, instance, is_direct_call, source, output);
     }
 }
@@ -1056,19 +1070,7 @@ fn visit_instance_use<'tcx>(
             }
         }
         ty::InstanceKind::Item(..) => {
-            // TODO: need to re-add erase_escaping to all places that call create_fn_mono_item.
-            // (also need to figure out more principled approach than that)
-            let poly_instance = tcx.polymorphize_instance(instance.erase_escaping(tcx));
-            for (i, arg) in poly_instance.args.into_iter().enumerate() {
-                if arg.as_type().is_some_and(|t| t.is_erased()) {
-                    let supplied_ty = instance.args[i].expect_ty();
-                    if !supplied_ty.is_erased() {
-                        create_mono_items_for_xtable_methods(tcx, supplied_ty, source, output);
-                    }
-                }
-            }
-
-            output.push(create_fn_mono_item(tcx, poly_instance, source));
+            output.push(create_fn_mono_item(tcx, instance, source));
         }
         ty::InstanceKind::Shim(ty::ShimKind::DropGlue(_, Some(_)))
         | ty::InstanceKind::Shim(ty::ShimKind::FutureDropPoll(..))
@@ -1114,13 +1116,7 @@ fn should_codegen_locally<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>) -> 
         return true;
     }
 
-    // TODO: polymorphize should not be ad hoc like this
-    if tcx.is_reachable_non_generic(def_id)
-        || tcx
-            .polymorphize_instance(instance.erase_escaping(tcx))
-            .upstream_monomorphization(tcx)
-            .is_some()
-    {
+    if tcx.is_reachable_non_generic(def_id) || instance.upstream_monomorphization(tcx).is_some() {
         // We can link to the item in question, no instance needed in this crate.
         return false;
     }
@@ -1750,7 +1746,11 @@ impl<'v> RootCollector<'_, 'v> {
                         ty::Closure(def_id, args)
                         | ty::Coroutine(def_id, args)
                         | ty::CoroutineClosure(def_id, args) => {
-                            Instance::new_raw(def_id, self.tcx.erase_and_anonymize_regions(args))
+                            let args = sanitize_erased_params(
+                                self.tcx,
+                                self.tcx.erase_and_anonymize_regions(args),
+                            );
+                            Instance::new_raw(def_id, args)
                         }
                         _ => unreachable!(),
                     };

@@ -104,6 +104,7 @@ fn resolve_instance_raw<'tcx>(
 
         Ok(Some(Instance { def, args }))
     };
+    let result = result.map(|r| r.map(|i| tcx.polymorphize_instance(i)));
     debug!("resolve_instance: result={:?}", result);
     result
 }

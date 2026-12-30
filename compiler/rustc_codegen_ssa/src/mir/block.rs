@@ -1023,14 +1023,13 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
         let (instance_and_supplied_args, mut llfn) = match callee.layout.ty.kind() {
             ty::FnDef(def_id, generic_args) => {
                 let generic_args = generic_args.no_bound_vars().unwrap();
-                // TODO: don't use polymorphize_instance so ad-hocly
-                let instance = self.cx.tcx().polymorphize_instance(ty::Instance::expect_resolve(
+                let instance = ty::Instance::expect_resolve(
                     bx.tcx(),
                     bx.typing_env(),
                     def_id,
                     generic_args,
                     fn_span,
-                ));
+                );
 
                 match instance.def {
                     // We don't need AsyncDropGlueCtorShim here because it is not `noop func`,
