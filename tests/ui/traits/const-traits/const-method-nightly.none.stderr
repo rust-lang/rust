@@ -57,6 +57,8 @@ LL |     const impl Neg for Foo {
    = note: see issue #143802 <https://github.com/rust-lang/rust/issues/143802> for more information
    = help: add `#![feature(const_ops)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/ops/arith.rs:LL:COL
 
 error: const `impl` for trait `Neg` which is not `const`
   --> $DIR/const-method-nightly.rs:96:16
