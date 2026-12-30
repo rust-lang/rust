@@ -360,6 +360,7 @@ provide! { tcx, def_id, other, cdata,
     is_no_builtins => { cdata.root.no_builtins }
     symbol_mangling_version => { cdata.root.symbol_mangling_version }
     specialization_enabled_in => { cdata.root.specialization_enabled_in }
+    coherence_domain => { cdata.root.coherence_domain }
     reachable_non_generics => {
         let reachable_non_generics = tcx
             .exported_non_generic_symbols(cdata.cnum)
@@ -389,6 +390,7 @@ provide! { tcx, def_id, other, cdata,
     implementations_of_trait => { cdata.get_implementations_of_trait(tcx, other) }
     crate_incoherent_impls => { cdata.get_incoherent_impls(tcx, other) }
 
+    crate_dependencies => { tcx.arena.alloc_from_iter(cdata.dependencies()) }
     crate_dep_kind => { cdata.dep_kind }
     module_children => {
         tcx.arena.alloc_from_iter(cdata.get_module_children(tcx, def_id.index))

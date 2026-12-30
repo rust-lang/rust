@@ -1,0 +1,51 @@
+error[E0117]: only traits defined in the current crate can be implemented for types defined outside of the crate
+  --> $DIR/orphan-domain.rs:18:1
+   |
+LL | impl DomainTrait for Vec<u32> {}
+   | ^^^^^^^^^^^^^^^^^^^^^--------
+   |                      |
+   |                      `Vec` is not defined in the current crate
+   |
+   = note: impl doesn't have any local type before any uncovered type parameters
+   = note: for more information see https://doc.rust-lang.org/reference/items/implementations.html#orphan-rules
+   = note: define and implement a trait or new type instead
+
+error[E0117]: only traits defined in the current crate can be implemented for types defined outside of the crate
+  --> $DIR/orphan-domain.rs:30:1
+   |
+LL | impl DomainTrait for DomainType {}
+   | ^^^^^^^^^^^^^^^^^^^^^----------
+   |                      |
+   |                      `DomainType` is not defined in the current crate
+   |
+   = note: impl doesn't have any local type before any uncovered type parameters
+   = note: for more information see https://doc.rust-lang.org/reference/items/implementations.html#orphan-rules
+   = note: define and implement a trait or new type instead
+
+error[E0117]: only traits defined in the current crate can be implemented for arbitrary types
+  --> $DIR/orphan-domain.rs:33:1
+   |
+LL | impl<T> DomainTrait for (T,) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^----
+   |                         |
+   |                         this is not defined in the current crate because tuples are always foreign
+   |
+   = note: impl doesn't have any local type before any uncovered type parameters
+   = note: for more information see https://doc.rust-lang.org/reference/items/implementations.html#orphan-rules
+   = note: define and implement a trait or new type instead
+
+error[E0117]: only traits defined in the current crate can be implemented for types defined outside of the crate
+  --> $DIR/orphan-domain.rs:22:1
+   |
+LL | impl std::fmt::Debug for DomainType {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^----------
+   |                          |
+   |                          `DomainType` is not defined in the current crate
+   |
+   = note: impl doesn't have any local type before any uncovered type parameters
+   = note: for more information see https://doc.rust-lang.org/reference/items/implementations.html#orphan-rules
+   = note: define and implement a trait or new type instead
+
+error: aborting due to 4 previous errors
+
+For more information about this error, try `rustc --explain E0117`.

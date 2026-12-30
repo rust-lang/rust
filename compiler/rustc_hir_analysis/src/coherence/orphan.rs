@@ -309,9 +309,10 @@ fn orphan_check<'tcx>(
     let trait_ref = tcx.impl_trait_ref(impl_def_id);
     debug!(trait_ref = ?trait_ref.skip_binder());
 
-    // If the *trait* is local to the crate, ok.
-    if let Some(def_id) = trait_ref.skip_binder().def_id.as_local() {
-        debug!("trait {def_id:?} is local to current crate");
+    // If the *trait* is local to the coherence domain, ok.
+    let trait_def_id = trait_ref.skip_binder().def_id;
+    if tcx.is_coherence_local(trait_def_id) {
+        debug!("trait {trait_def_id:?} is local to the coherence domain");
         return Ok(());
     }
 

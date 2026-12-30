@@ -1,0 +1,9 @@
+error[E0321]: cross-crate traits with a default impl, like `Auto`, can only be implemented for a struct/enum type defined in the current crate
+  --> $DIR/auto-trait-locality.rs:14:1
+   |
+LL | impl !domain_base::Auto for domain_base::Key {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can't implement cross-crate trait for type in another crate
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0321`.

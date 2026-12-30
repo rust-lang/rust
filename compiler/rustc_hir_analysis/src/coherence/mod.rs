@@ -19,6 +19,7 @@ use crate::check::always_applicable;
 use crate::diagnostics;
 
 mod builtin;
+pub(crate) mod domains;
 mod inherent_impls;
 mod inherent_impls_overlap;
 mod orphan;

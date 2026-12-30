@@ -159,6 +159,7 @@ pub fn check_crate(tcx: TyCtxt<'_>) {
         // these queries are executed for side-effects (error reporting):
         let _: R = tcx.ensure_result().crate_inherent_impls_validity_check(());
         let _: R = tcx.ensure_result().crate_inherent_impls_overlap_check(());
+        coherence::domains::check(tcx);
     });
 
     tcx.par_hir_body_owners(|item_def_id| {

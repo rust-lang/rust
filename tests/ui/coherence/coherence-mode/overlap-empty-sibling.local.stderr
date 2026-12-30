@@ -1,0 +1,25 @@
+error[E0119]: conflicting implementations of trait `ByTrait` for type `u8`
+  --> $DIR/auxiliary/conditional_impls.rs:15:1
+   |
+LL | impl ByTrait for u8 {}
+   | ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: conflicting implementation in crate `conditional_impls`:
+           - impl<T> ByTrait for T
+             where T: domain_base::DomainTrait;
+   = note: upstream crates may add a new impl of trait `domain_base::DomainTrait` for type `u8` in future versions
+
+error[E0119]: conflicting implementations of trait `ByType` for type `domain_base::DomainType`
+  --> $DIR/auxiliary/conditional_impls.rs:19:1
+   |
+LL | impl ByType for DomainType {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: conflicting implementation in crate `conditional_impls`:
+           - impl<T> ByType for T
+             where T: std::fmt::Display;
+   = note: upstream crates may add a new impl of trait `std::fmt::Display` for type `domain_base::DomainType` in future versions
+
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0119`.

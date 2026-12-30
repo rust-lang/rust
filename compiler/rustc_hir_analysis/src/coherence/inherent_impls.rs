@@ -76,6 +76,17 @@ impl<'tcx> InherentCollect<'tcx> {
             return Ok(());
         }
 
+        // When a type is in the same coherence domain as the current crate,
+        // then we are allowed to write inherent impls for that type locally.
+        if self.tcx.is_coherence_local(ty_def_id) {
+            let Some(simp) = simplify_type(self.tcx, self_ty, TreatParams::InstantiateWithInfer)
+            else {
+                bug!("unexpected self type: {:?}", self_ty);
+            };
+            self.impls_map.incoherent_impls.entry(simp).or_default().push(impl_def_id);
+            return Ok(());
+        }
+
         if self.tcx.features().rustc_attrs() {
             if !find_attr!(self.tcx, ty_def_id, RustcHasIncoherentInherentImpls) {
                 let impl_span = self.tcx.def_span(impl_def_id);

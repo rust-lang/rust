@@ -42,7 +42,7 @@ use rustc_lint_defs::Lint;
 use rustc_lint_defs::builtin::UNUSED_FEATURES;
 use rustc_macros::Diagnostic;
 use rustc_session::Session;
-use rustc_session::config::NextSolverConfig;
+use rustc_session::config::{CoherenceMode, NextSolverConfig};
 use rustc_span::def_id::{CRATE_DEF_ID, DefPathHash, StableCrateId};
 use rustc_span::{DUMMY_SP, Ident, Span, Symbol, bug, kw, sym};
 use rustc_structures::{CrateType, Limit};
@@ -3222,6 +3222,23 @@ impl<'tcx> TyCtxt<'tcx> {
         self.intrinsic(def_id).is_some_and(|i| i.must_be_overridden)
     }
 
+    // What the current coherence domain is set as, by `-Zcoherence-mode`.
+    pub fn coherence_mode(self) -> &'tcx CoherenceMode {
+        &self.sess.opts.unstable_opts.coherence_mode
+    }
+
+    /// Whether `def_id` counts as local for the orphan check. This is typically
+    /// only whether `def_id` is in the current crate, unless `-Zcoherence-mode`
+    /// is used.
+    pub fn is_coherence_local(self, def_id: DefId) -> bool {
+        let cnum = def_id.krate;
+        if cnum == LOCAL_CRATE {
+            return true;
+        }
+        let Some(ours) = self.coherence_mode().domain() else { return false };
+        self.coherence_domain(cnum).is_some_and(|theirs| ours == theirs.as_str())
+    }
+
     pub fn next_trait_solver_globally(self) -> bool {
         self.sess.opts.unstable_opts.next_solver == NextSolverConfig::Globally
             && !self.sess.opts.unstable_opts.higher_ranked_assumptions
@@ -3372,6 +3389,8 @@ impl<'tcx> TyCtxt<'tcx> {
 }
 
 pub fn provide(providers: &mut Providers) {
+    providers.coherence_domain =
+        |tcx, LocalCrate| tcx.coherence_mode().domain().map(Symbol::intern);
     providers.is_panic_runtime = |tcx, LocalCrate| find_attr!(tcx, crate, PanicRuntime);
     providers.is_compiler_builtins = |tcx, LocalCrate| find_attr!(tcx, crate, CompilerBuiltins);
     providers.has_panic_handler = |tcx, LocalCrate| {

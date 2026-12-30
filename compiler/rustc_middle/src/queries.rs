@@ -1932,6 +1932,11 @@ rustc_queries! {
         separate_provide_extern
     }
 
+    query coherence_domain(cnum: CrateNum) -> Option<Symbol> {
+        desc { "getting the coherence domain of a crate" }
+        separate_provide_extern
+    }
+
     query specializes(_: (DefId, DefId)) -> bool {
         desc { "computing whether impls specialize one another" }
     }
@@ -2452,6 +2457,12 @@ rustc_queries! {
 
     query upvars_mentioned(def_id: DefId) -> Option<&'tcx FxIndexMap<hir::HirId, hir::Upvar>> {
         desc { "collecting upvars mentioned in `{}`", tcx.def_path_str(def_id) }
+    }
+
+    /// The crates visible when this dependency was compiled, including itself.
+    query crate_dependencies(cnum: CrateNum) -> &'tcx [CrateNum] {
+        desc { "getting the dependencies of a crate" }
+        separate_provide_extern
     }
 
     /// All available crates in the graph, including those that should not be user-facing

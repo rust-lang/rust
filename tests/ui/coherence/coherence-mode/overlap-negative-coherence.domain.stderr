@@ -1,0 +1,14 @@
+error[E0119]: conflicting implementations of trait `Foo` for type `&_`
+  --> $DIR/auxiliary/negative_coherence.rs:13:1
+   |
+LL | impl<T> Foo for &T {}
+   | ^^^^^^^^^^^^^^^^^^
+   |
+   = note: conflicting implementation in crate `negative_coherence`:
+           - impl<T> Foo for T
+             where T: DerefMut;
+   = note: downstream crates may implement trait `std::ops::DerefMut` for type `&_`
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0119`.

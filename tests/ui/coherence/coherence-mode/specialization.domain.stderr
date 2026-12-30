@@ -1,0 +1,12 @@
+error[E0119]: conflicting implementations of trait `Value`
+  --> $DIR/specialization.rs:34:1
+   |
+LL | impl<T> Value for T {
+   | ------------------- first implementation here
+...
+LL | impl<T: Marker> Value for T {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^ conflicting implementation
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0119`.

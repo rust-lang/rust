@@ -14,7 +14,7 @@ pub mod specialization_graph;
 use rustc_data_structures::fx::FxIndexSet;
 use rustc_errors::Diag;
 use rustc_errors::codes::*;
-use rustc_hir::def_id::{DefId, DefIdMap, LocalDefId};
+use rustc_hir::def_id::{DefId, DefIdMap};
 use rustc_infer::traits::Obligation;
 use rustc_lint_defs::builtin::COHERENCE_LEAK_CHECK;
 use rustc_middle::query::LocalCrate;
@@ -251,6 +251,14 @@ pub(super) fn specializes(
         }
     }
 
+    // Another member of the domain can enable a specialization after a
+    // call has been compiled. Outside the domain we require complete visibility.
+    if tcx.coherence_domain(specializing_impl_def_id.krate).is_some()
+        || tcx.coherence_domain(parent_impl_def_id.krate).is_some()
+    {
+        return false;
+    }
+
     let specializing_impl_trait_header = tcx.impl_trait_header(specializing_impl_def_id);
 
     // We determine whether there's a subset relationship by:
@@ -381,8 +389,30 @@ pub(super) fn specialization_graph_provider(
     tcx: TyCtxt<'_>,
     trait_id: DefId,
 ) -> Result<&'_ specialization_graph::Graph, ErrorGuaranteed> {
-    let mut sg = specialization_graph::Graph::new();
     let overlap_mode = specialization_graph::OverlapMode::get(tcx, trait_id);
+    let sg = build_specialization_graph(tcx, trait_id, overlap_mode, |impl_def_id| {
+        impl_def_id.is_local().then_some(ImplRole::Check).unwrap_or(ImplRole::Record)
+    })?;
+    Ok(tcx.arena.alloc(sg))
+}
+
+#[derive(Copy, Clone)]
+pub enum ImplRole {
+    Record,
+    Check,
+    Skip,
+}
+
+/// Check the selected impls against one another and against the impls
+/// recorded from metadata. The latter already have specialization parents.
+/// Skip impls selected by neither predicate.
+pub fn build_specialization_graph(
+    tcx: TyCtxt<'_>,
+    trait_id: DefId,
+    overlap_mode: specialization_graph::OverlapMode,
+    impl_role: impl Fn(DefId) -> ImplRole,
+) -> Result<specialization_graph::Graph, ErrorGuaranteed> {
+    let mut sg = specialization_graph::Graph::new();
 
     // Skip foreign non-blanket impls whose simplified-self bucket holds no
     // local impl. This is sound because:
@@ -398,15 +428,22 @@ pub(super) fn specialization_graph_provider(
     //   revision).
     let all_impls = tcx.trait_impls_of(trait_id);
     let mut trait_impls: Vec<DefId> = all_impls.blanket_impls().to_vec();
-    let has_local_blanket_impl =
-        all_impls.blanket_impls().iter().any(|impl_def_id| impl_def_id.is_local());
+    let has_local_blanket_impl = all_impls
+        .blanket_impls()
+        .iter()
+        .any(|&impl_def_id| matches!(impl_role(impl_def_id), ImplRole::Check));
 
     // Record any trivially ground self tys from large buckets in advance. This is an optimization
     // for ADTs like `Foo<N>` instantiated with many values of `N`.
     let mut trivially_ground_self_tys_map = DefIdMap::default();
 
     for (&simplified_self, bucket) in all_impls.non_blanket_impls() {
-        if has_local_blanket_impl || bucket.iter().any(|impl_def_id| impl_def_id.is_local()) {
+        if has_local_blanket_impl
+            || bucket
+                .iter()
+                .copied()
+                .any(|impl_def_id| matches!(impl_role(impl_def_id), ImplRole::Check))
+        {
             trait_impls.extend(bucket.iter().copied());
 
             if bucket.len() >= TRIVIALLY_GROUND_THRESHOLD {
@@ -438,42 +475,31 @@ pub(super) fn specialization_graph_provider(
     // negated `CrateNum` (so remote definitions are visited first) and then
     // by a flattened version of the `DefIndex`.
     trait_impls
-        .sort_unstable_by_key(|def_id| (-(def_id.krate.as_u32() as i64), def_id.index.index()));
+        .sort_unstable_by_key(|&def_id| (-(def_id.krate.as_u32() as i64), def_id.index.index()));
+
+    trait_impls.retain(|&impl_def_id| match impl_role(impl_def_id) {
+        ImplRole::Record => {
+            let parent = tcx.impl_parent(impl_def_id).unwrap_or(trait_id);
+            sg.record_impl_from_cstore(tcx, parent, impl_def_id);
+            false
+        }
+        ImplRole::Check => true,
+        ImplRole::Skip => false,
+    });
 
     let mut errored = Ok(());
-
     for impl_def_id in trait_impls {
-        if let Some(impl_def_id) = impl_def_id.as_local() {
-            // This is where impl overlap checking happens:
-            let insert_result = sg.insert(
-                tcx,
-                impl_def_id.to_def_id(),
-                overlap_mode,
-                &trivially_ground_self_tys_map,
-            );
-            // Report error if there was one.
-            let (overlap, used_to_be_allowed) = match insert_result {
-                Err(overlap) => (Some(overlap), None),
-                Ok(Some(overlap)) => (Some(overlap.error), Some(overlap.kind)),
-                Ok(None) => (None, None),
+        let (overlap, used_to_be_allowed) =
+            match sg.insert(tcx, impl_def_id, overlap_mode, &trivially_ground_self_tys_map) {
+                Err(overlap) => (overlap, None),
+                Ok(Some(overlap)) => (overlap.error, Some(overlap.kind)),
+                Ok(None) => continue,
             };
-
-            if let Some(overlap) = overlap {
-                errored = errored.and(report_overlap_conflict(
-                    tcx,
-                    overlap,
-                    impl_def_id,
-                    used_to_be_allowed,
-                ));
-            }
-        } else {
-            let parent = tcx.impl_parent(impl_def_id).unwrap_or(trait_id);
-            sg.record_impl_from_cstore(tcx, parent, impl_def_id)
-        }
+        errored =
+            errored.and(report_overlap_conflict(tcx, overlap, impl_def_id, used_to_be_allowed));
     }
-    errored?;
 
-    Ok(tcx.arena.alloc(sg))
+    errored.map(|()| sg)
 }
 
 // This function is only used when
@@ -484,10 +510,10 @@ pub(super) fn specialization_graph_provider(
 fn report_overlap_conflict<'tcx>(
     tcx: TyCtxt<'tcx>,
     overlap: OverlapError<'tcx>,
-    impl_def_id: LocalDefId,
+    impl_def_id: DefId,
     used_to_be_allowed: Option<FutureCompatOverlapErrorKind>,
 ) -> Result<(), ErrorGuaranteed> {
-    let impl_polarity = tcx.impl_polarity(impl_def_id.to_def_id());
+    let impl_polarity = tcx.impl_polarity(impl_def_id);
     let other_polarity = tcx.impl_polarity(overlap.with_impl);
     match (impl_polarity, other_polarity) {
         (ty::ImplPolarity::Negative, ty::ImplPolarity::Positive) => {
@@ -495,7 +521,7 @@ fn report_overlap_conflict<'tcx>(
                 tcx,
                 &overlap,
                 impl_def_id,
-                impl_def_id.to_def_id(),
+                impl_def_id,
                 overlap.with_impl,
             ))
         }
@@ -506,7 +532,7 @@ fn report_overlap_conflict<'tcx>(
                 &overlap,
                 impl_def_id,
                 overlap.with_impl,
-                impl_def_id.to_def_id(),
+                impl_def_id,
             ))
         }
 
@@ -517,12 +543,12 @@ fn report_overlap_conflict<'tcx>(
 fn report_negative_positive_conflict<'tcx>(
     tcx: TyCtxt<'tcx>,
     overlap: &OverlapError<'tcx>,
-    local_impl_def_id: LocalDefId,
+    impl_def_id: DefId,
     negative_impl_def_id: DefId,
     positive_impl_def_id: DefId,
 ) -> ErrorGuaranteed {
     let mut diag = tcx.dcx().create_err(NegativePositiveConflict {
-        impl_span: tcx.def_span(local_impl_def_id),
+        impl_span: tcx.def_span(impl_def_id),
         trait_desc: overlap.trait_ref,
         self_ty: overlap.self_ty,
         negative_impl_span: tcx.span_of_impl(negative_impl_def_id),
@@ -539,7 +565,7 @@ fn report_negative_positive_conflict<'tcx>(
 fn report_conflicting_impls<'tcx>(
     tcx: TyCtxt<'tcx>,
     overlap: OverlapError<'tcx>,
-    impl_def_id: LocalDefId,
+    impl_def_id: DefId,
     used_to_be_allowed: Option<FutureCompatOverlapErrorKind>,
 ) -> Result<(), ErrorGuaranteed> {
     let impl_span = tcx.def_span(impl_def_id);
@@ -609,7 +635,9 @@ fn report_conflicting_impls<'tcx>(
     match used_to_be_allowed {
         None => {
             let reported = if overlap.with_impl.is_local()
-                || tcx.ensure_result().orphan_check_impl(impl_def_id).is_ok()
+                || impl_def_id
+                    .as_local()
+                    .is_none_or(|id| tcx.ensure_result().orphan_check_impl(id).is_ok())
             {
                 let mut err = tcx.dcx().struct_span_err(impl_span, msg());
                 err.code(E0119);
@@ -621,6 +649,8 @@ fn report_conflicting_impls<'tcx>(
             Err(reported)
         }
         Some(kind) => {
+            // The executable's lint levels don't apply to impls in dependencies.
+            let Some(impl_def_id) = impl_def_id.as_local() else { return Ok(()) };
             let lint = match kind {
                 FutureCompatOverlapErrorKind::LeakCheck => COHERENCE_LEAK_CHECK,
             };
