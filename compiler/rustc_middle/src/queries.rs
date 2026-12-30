@@ -645,7 +645,6 @@ rustc_queries! {
     query params_in_repr(key: DefId) -> &'tcx rustc_index::bit_set::DenseBitSet<u32> {
         desc { "finding type parameters in the representation" }
         arena_cache
-        no_hash
         separate_provide_extern
     }
 
@@ -2223,6 +2222,13 @@ rustc_queries! {
     /// This query is only used to get the data necessary for that query.
     query crate_incoherent_impls(key: (CrateNum, SimplifiedType)) -> &'tcx [DefId] {
         desc { "collecting all impls for a type in a crate" }
+        separate_provide_extern
+    }
+
+    /// A stable hash of the incoherent impls of another crate. `crate_incoherent_impls` depends
+    /// on it instead of the crate hash, so its results stay green while the impls are the same.
+    query incoherent_impls_fingerprint(_: CrateNum) -> Fingerprint {
+        desc { "hashing the incoherent impls of a crate" }
         separate_provide_extern
     }
 

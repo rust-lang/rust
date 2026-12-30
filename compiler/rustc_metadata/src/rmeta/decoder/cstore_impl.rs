@@ -178,6 +178,7 @@ macro_rules! provide_one {
             use rustc_middle::dep_graph::DepKind;
             if DepKind::$name != DepKind::crate_hash
                 && DepKind::$name != DepKind::implementations_of_trait
+                && DepKind::$name != DepKind::crate_incoherent_impls
                 && $tcx.dep_graph.is_fully_enabled()
             {
                 $tcx.ensure_ok().crate_hash($def_id.krate);
@@ -467,7 +468,12 @@ provide! { tcx, def_id, other, cdata,
         cdata.get_implementations_of_trait(tcx, other)
     }
     trait_impls_fingerprint => { cdata.trait_impls_fingerprint(tcx) }
-    crate_incoherent_impls => { cdata.get_incoherent_impls(tcx, other) }
+    crate_incoherent_impls => {
+        // Like `implementations_of_trait`.
+        tcx.ensure_ok().incoherent_impls_fingerprint(def_id.krate);
+        cdata.get_incoherent_impls(tcx, other)
+    }
+    incoherent_impls_fingerprint => { cdata.incoherent_impls_fingerprint(tcx) }
 
     crate_dep_kind => { cdata.dep_kind }
     module_children => {
@@ -939,7 +945,8 @@ fn provide_cstore_hooks(providers: &mut Providers) {
             | DepKind::fake_doc_items
             | DepKind::exportable_items
             | DepKind::stable_order_of_exportable_impls
-            | DepKind::trait_impls_fingerprint => index == CRATE_DEF_INDEX,
+            | DepKind::trait_impls_fingerprint
+            | DepKind::incoherent_impls_fingerprint => index == CRATE_DEF_INDEX,
             _ => extern_query_decodes_from_tables(tcx, kind, def_id),
         }
     };

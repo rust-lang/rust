@@ -1764,6 +1764,23 @@ impl CrateMetadata {
         })
     }
 
+    /// A stable hash of the impls that `get_incoherent_impls` reads.
+    fn incoherent_impls_fingerprint(&self, tcx: TyCtxt<'_>) -> Fingerprint {
+        tcx.with_stable_hashing_context(|mut hcx| {
+            let mut hasher = StableHasher::new();
+            self.incoherent_impls.len().stable_hash(&mut hcx, &mut hasher);
+            for (simplified, impls) in &self.incoherent_impls {
+                simplified.stable_hash(&mut hcx, &mut hasher);
+                let impls: Vec<_> = impls
+                    .decode((self, tcx))
+                    .map(|id| tcx.def_path_hash(self.local_def_id(id.local_def_index)))
+                    .collect();
+                impls.stable_hash(&mut hcx, &mut hasher);
+            }
+            hasher.finish()
+        })
+    }
+
     fn get_implementations_of_trait<'tcx>(
         &self,
         tcx: TyCtxt<'tcx>,
