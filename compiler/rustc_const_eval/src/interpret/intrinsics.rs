@@ -100,7 +100,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
             tcx.types.u128,
             None,
         )?;
-        self.copy_op_allow_transmute(&op, dest, RetagMode::Default)?;
+        self.copy_op_allow_transmute(&op, dest)?;
 
         // Give the each pointer-sized chunk provenance that knows about the type id.
         // Here we rely on `TypeId` being a newtype around an array of pointers, so we
@@ -759,7 +759,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
 
                 // Copy the argument, allowing a transmute and relying on the compatibility check
                 // rejecting conversions between types of different size.
-                self.copy_op_allow_transmute(&arg_mplace, dest, RetagMode::Default)?;
+                self.copy_op_allow_transmute(&arg_mplace, dest)?;
 
                 // Update the VaList pointer.
                 let new_key = self.va_list_ptr(varargs);

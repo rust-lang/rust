@@ -224,7 +224,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 }
 
                 // This does validation at `src` and `dest` type.
-                self.copy_op_allow_transmute(src, dest, RetagMode::Default)?;
+                self.copy_op_allow_transmute(src, dest)?;
             }
         }
         interp_ok(())

@@ -246,7 +246,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 if mutability.is_not() {
                     // Shared generic reborrows use `CoerceShared`: a bitwise copy into a
                     // distinct same-layout target ADT.
-                    self.copy_op_allow_transmute(&op, &dest, RetagMode::Default)?;
+                    self.copy_op_allow_transmute(&op, &dest)?;
                 } else {
                     self.copy_op(&op, &dest)?;
                 }
@@ -294,7 +294,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 // Constructing an unsafe binder acts like a transmute
                 // since the operand's layout does not change.
                 let op = self.eval_operand(op, None)?;
-                self.copy_op_allow_transmute(&op, &dest, RetagMode::Default)?;
+                self.copy_op_allow_transmute(&op, &dest)?;
             }
         }
 
