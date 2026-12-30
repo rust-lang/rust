@@ -576,7 +576,18 @@ impl<'a, 'tcx> SpanDecoder for MetadataDecodeContext<'a, 'tcx> {
     }
 
     fn decode_def_id(&mut self) -> DefId {
-        DefId { krate: Decodable::decode(self), index: Decodable::decode(self) }
+        let krate: CrateNum = Decodable::decode(self);
+        if krate != self.cdata.cnum && self.blob_decoder.blob.links().is_some() {
+            // See `encode_def_id`: definitions of other crates are referred to by their hash.
+            let hash = u64::from_le_bytes(self.blob_decoder.opaque.read_array());
+            let tcx = self.tcx;
+            let hash =
+                DefPathHash::new(tcx.stable_crate_id(krate), rustc_hashes::Hash64::new(hash));
+            return tcx
+                .def_path_hash_to_def_id(hash)
+                .unwrap_or_else(|| bug!("no definition with the hash {hash:?} in {krate:?}"));
+        }
+        DefId { krate, index: Decodable::decode(self) }
     }
 
     fn decode_syntax_context(&mut self) -> SyntaxContext {

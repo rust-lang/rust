@@ -193,7 +193,12 @@ impl<'tcx> SpanEncoder for EncodeContext<'tcx> {
         if def_id.is_local() {
             self.emit_def_index(def_id.index);
         } else if self.links.is_some() {
-            self.opaque.write_array(link::ref_bytes(def_id.index.as_u32()));
+            // The position of a definition in another crate changes when definitions are added or
+            // removed there, its hash does not: then blocks that refer to it can be reused. The
+            // crate is already known, so only the local part of the hash is needed. It is written
+            // as is, LEB128 would make it longer.
+            let hash = self.tcx.def_path_hash(def_id).local_hash().as_u64();
+            self.opaque.write_array(hash.to_le_bytes());
         } else {
             self.emit_u32(def_id.index.as_u32());
         }
