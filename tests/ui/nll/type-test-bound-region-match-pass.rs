@@ -38,4 +38,38 @@ where
     require_outlives::<'a, _>(x);
 }
 
+trait GatTrait {
+    type Assoc<'a, 'b>
+    where
+        Self: 'b;
+
+    fn get<'b>(&'b mut self) -> for<'a> fn(Self::Assoc<'a, 'b>);
+}
+
+fn escaping_bound_var_in_test_ty<T: GatTrait>(mut t: T)
+where
+    for<'a, 'b> T::Assoc<'a, 'b>: 'static,
+{
+    let f = t.get();
+    let _g = t.get();
+    let _copy = f;
+}
+
+trait NestedGatTrait {
+    type Assoc<'b, F, G>;
+}
+
+fn get_nested<'b, T: NestedGatTrait>(_: &'b mut T) -> for<'a> fn(T::Assoc<'b, fn(&'a ()), &'a ()>) {
+    loop {}
+}
+
+fn escaping_bound_var_under_binder<T: NestedGatTrait>(mut t: T)
+where
+    for<'a, 'b> T::Assoc<'b, fn(&'a ()), &'a ()>: 'static,
+{
+    let f = get_nested(&mut t);
+    let _g = get_nested(&mut t);
+    let _copy = f;
+}
+
 fn main() {}

@@ -42,7 +42,6 @@ pub fn extract_verify_if_eq<'tcx>(
     test_ty: Ty<'tcx>,
 ) -> Option<ty::Region<'tcx>> {
     assert!(!verify_if_eq_b.has_escaping_bound_vars());
-    assert!(!test_ty.has_escaping_bound_vars());
     let mut m = MatchAgainstHigherRankedOutlives::new(tcx);
     let verify_if_eq = verify_if_eq_b.skip_binder();
     debug_assert!(
@@ -82,7 +81,6 @@ pub(super) fn can_match_erased_ty<'tcx>(
     erased_ty: Ty<'tcx>,
 ) -> bool {
     assert!(!outlives_clause.has_escaping_bound_vars());
-    assert!(!erased_ty.has_escaping_bound_vars());
     let erased_outlives_clause = tcx.erase_and_anonymize_regions(outlives_clause);
     let outlives_ty = erased_outlives_clause.skip_binder().0;
     if outlives_ty == erased_ty {
@@ -123,20 +121,33 @@ impl<'tcx> MatchAgainstHigherRankedOutlives<'tcx> {
         br: ty::BoundRegion<'tcx>,
         value: ty::Region<'tcx>,
     ) -> RelateResult<'tcx, ty::Region<'tcx>> {
-        if matches!(value.kind(), ty::RegionKind::ReBound(..)) {
-            return self.no_match();
-        }
+        let shifted_value = match value.kind() {
+            ty::RegionKind::ReBound(ty::BoundVarIndexKind::Bound(depth), value_br) => {
+                if depth < self.pattern_depth {
+                    return self.no_match();
+                }
+                ty::Region::new_bound(
+                    self.tcx,
+                    depth.shifted_out_to_binder(self.pattern_depth),
+                    value_br,
+                )
+            }
+            ty::RegionKind::ReBound(ty::BoundVarIndexKind::Canonical, _) => {
+                return self.no_match();
+            }
+            _ => value,
+        };
 
         match self.map.entry(br) {
             Entry::Occupied(entry) => {
-                if *entry.get() == value {
+                if *entry.get() == shifted_value {
                     Ok(value)
                 } else {
                     self.no_match()
                 }
             }
             Entry::Vacant(entry) => {
-                entry.insert(value);
+                entry.insert(shifted_value);
                 Ok(value)
             }
         }
