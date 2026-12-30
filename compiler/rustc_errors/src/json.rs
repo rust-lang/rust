@@ -18,7 +18,6 @@ use anstream::{AutoStream, ColorChoice};
 use rustc_data_structures::sync::IntoDynSyncSend;
 use rustc_error_messages::DiagArgMap;
 use rustc_lint_defs::Applicability;
-use rustc_macros::Setters;
 use rustc_span::hygiene::ExpnData;
 use rustc_span::source_map::{FilePathMapping, SourceMap};
 use rustc_span::{FileName, RealFileName, Span};
@@ -37,23 +36,18 @@ use crate::{CodeSuggestion, MultiSpan, SpanLabel, Subdiag, Suggestions, Terminal
 #[cfg(test)]
 mod tests;
 
-#[derive(Setters)]
 pub struct JsonEmitter {
-    #[setters(skip)]
-    dst: IntoDynSyncSend<Box<dyn Write + Send>>,
-    #[setters(skip)]
-    sm: Option<Arc<SourceMap>>,
-    #[setters(skip)]
-    pretty: bool,
-    ui_testing: bool,
-    ignored_directories_in_source_blocks: Vec<String>,
-    #[setters(skip)]
-    json_rendered: HumanReadableErrorType,
-    color_config: ColorConfig,
-    diagnostic_width: Option<usize>,
-    macro_backtrace: bool,
-    track_diagnostics: bool,
-    terminal_url: TerminalUrl,
+    pub dst: IntoDynSyncSend<Box<dyn Write + Send>>,
+    pub sm: Option<Arc<SourceMap>>,
+    pub pretty: bool,
+    pub ui_testing: bool = false,
+    pub ignored_directories_in_source_blocks: Vec<String> = Vec::new(),
+    pub json_rendered: HumanReadableErrorType,
+    pub color_config: ColorConfig,
+    pub diagnostic_width: Option<usize> = None,
+    pub macro_backtrace: bool = false,
+    pub track_diagnostics: bool = false,
+    pub terminal_url: TerminalUrl = TerminalUrl::No,
 }
 
 impl JsonEmitter {

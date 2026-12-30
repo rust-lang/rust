@@ -5,7 +5,6 @@ use rustc_data_structures::fx::{FxHashMap, FxHashSet, FxIndexMap};
 use rustc_data_structures::sync::IntoDynSyncSend;
 use rustc_data_structures::unord::UnordSet;
 use rustc_driver::USING_INTERNAL_FEATURES;
-use rustc_errors::TerminalUrl;
 use rustc_errors::annotate_snippet_emitter_writer::AnnotateSnippetEmitter;
 use rustc_errors::codes::*;
 use rustc_errors::emitter::{DynEmitter, HumanReadableErrorType, OutputTheme, stderr_destination};
@@ -190,19 +189,17 @@ pub(crate) fn new_dcx(
             let source_map = source_map.unwrap_or_else(|| {
                 Arc::new(source_map::SourceMap::new(source_map::FilePathMapping::empty()))
             });
-            Box::new(
-                JsonEmitter::new(
-                    Box::new(io::BufWriter::new(io::stderr())),
-                    Some(source_map),
-                    pretty,
-                    json_rendered,
-                    color_config,
-                )
-                .ui_testing(unstable_opts.ui_testing)
-                .diagnostic_width(diagnostic_width)
-                .track_diagnostics(unstable_opts.track_diagnostics)
-                .terminal_url(TerminalUrl::No),
-            )
+            Box::new(JsonEmitter {
+                dst: IntoDynSyncSend(Box::new(io::BufWriter::new(io::stderr()))),
+                sm: Some(source_map),
+                pretty,
+                json_rendered,
+                color_config,
+                ui_testing: unstable_opts.ui_testing,
+                diagnostic_width,
+                track_diagnostics: unstable_opts.track_diagnostics,
+                ..
+            })
         }
     };
 

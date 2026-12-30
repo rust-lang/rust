@@ -1340,23 +1340,22 @@ fn default_emitter(sopts: &config::Options, source_map: Arc<SourceMap>) -> Box<D
                 Box::new(emitter)
             }
         },
-        ErrorOutputType::Json { pretty, json_rendered, color_config } => Box::new(
-            JsonEmitter::new(
-                Box::new(io::BufWriter::new(io::stderr())),
-                source_map,
-                pretty,
-                json_rendered,
-                color_config,
-            )
-            .ui_testing(sopts.unstable_opts.ui_testing)
-            .ignored_directories_in_source_blocks(
-                sopts.unstable_opts.ignore_directory_in_diagnostics_source_blocks.clone(),
-            )
-            .diagnostic_width(sopts.diagnostic_width)
-            .macro_backtrace(macro_backtrace)
-            .track_diagnostics(track_diagnostics)
-            .terminal_url(terminal_url),
-        ),
+        ErrorOutputType::Json { pretty, json_rendered, color_config } => Box::new(JsonEmitter {
+            dst: IntoDynSyncSend(Box::new(io::BufWriter::new(io::stderr()))),
+            sm: source_map,
+            pretty,
+            json_rendered,
+            color_config,
+            ui_testing: sopts.unstable_opts.ui_testing,
+            ignored_directories_in_source_blocks: sopts
+                .unstable_opts
+                .ignore_directory_in_diagnostics_source_blocks
+                .clone(),
+            diagnostic_width: sopts.diagnostic_width,
+            macro_backtrace,
+            track_diagnostics,
+            terminal_url,
+        }),
     }
 }
 
