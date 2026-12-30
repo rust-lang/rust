@@ -4,12 +4,12 @@ features! {
     @TARGET: arm;
     @CFG: target_arch = "arm";
     @MACRO_NAME: is_arm_feature_detected;
-    @MACRO_ATTRS:
-    /// Check for the presence of a CPU feature at runtime.
-    ///
-    /// When the feature is known to be enabled at compile time (e.g. via `-Ctarget-feature`)
-    /// the macro expands to `true`.
-    #[unstable(feature = "stdarch_arm_feature_detection", issue = "111190")]
+    @MACRO_STABILITY: #[unstable(feature = "stdarch_arm_feature_detection", issue = "111190")]
+    @PRE_TABLE_DOCS:
+    @POST_TABLE_DOCS:
+    @EXAMPLE_FEATURE: "neon";
+    @SHOW_LINUX_COLUMN: false;
+
     @NO_RUNTIME_DETECTION: "v7";
     @NO_RUNTIME_DETECTION: "vfp2";
     @NO_RUNTIME_DETECTION: "vfp3";

@@ -4,12 +4,12 @@ features! {
     @TARGET: s390x;
     @CFG: target_arch = "s390x";
     @MACRO_NAME: is_s390x_feature_detected;
-    @MACRO_ATTRS:
-    /// Check for the presence of a CPU feature at runtime.
-    ///
-    /// When the feature is known to be enabled at compile time (e.g. via `-Ctarget-feature`)
-    /// the macro expands to `true`.
-    #[stable(feature = "stdarch_s390x_feature_detection", since = "1.93.0")]
+    @MACRO_STABILITY: #[stable(feature = "stdarch_s390x_feature_detection", since = "1.93.0")]
+    @PRE_TABLE_DOCS:
+    @POST_TABLE_DOCS:
+    @EXAMPLE_FEATURE: "vector";
+    @SHOW_LINUX_COLUMN: false;
+
     @FEATURE: #[unstable(feature = "s390x_target_feature", issue = "150259")] concurrent_functions: "concurrent-functions";
     /// s390x concurrent-functions facility
     @FEATURE: #[unstable(feature = "s390x_target_feature", issue = "150259")] deflate_conversion: "deflate-conversion";
