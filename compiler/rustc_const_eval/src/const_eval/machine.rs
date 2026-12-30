@@ -1,6 +1,6 @@
 use std::borrow::{Borrow, Cow};
+use std::fmt;
 use std::hash::Hash;
-use std::{fmt, mem};
 
 use rustc_abi::{Align, Size};
 use rustc_ast::Mutability;
@@ -69,9 +69,6 @@ pub struct CompileTimeMachine<'tcx> {
 
     /// A cache of "data range" computations for unions (i.e., the offsets of non-padding bytes).
     union_data_ranges: FxHashMap<Ty<'tcx>, RangeSet>,
-
-    /// The current retag mode.
-    retag_mode: RetagMode,
 }
 
 #[derive(Copy, Clone)]
@@ -107,7 +104,6 @@ impl<'tcx> CompileTimeMachine<'tcx> {
             check_alignment,
             static_root_ids: None,
             union_data_ranges: FxHashMap::default(),
-            retag_mode: RetagMode::Default,
         }
     }
 }
@@ -708,8 +704,9 @@ impl<'tcx> interpret::Machine<'tcx> for CompileTimeMachine<'tcx> {
         ecx: &mut InterpCx<'tcx, Self>,
         val: &ImmTy<'tcx, CtfeProvenance>,
         _ty: Ty<'tcx>,
+        retag_mode: RetagMode,
     ) -> InterpResult<'tcx, Option<ImmTy<'tcx, CtfeProvenance>>> {
-        if matches!(ecx.machine.retag_mode, RetagMode::None | RetagMode::Raw) {
+        if matches!(retag_mode, RetagMode::None | RetagMode::Raw) {
             return interp_ok(None);
         }
         // If it's a frozen shared reference that's not already immutable, potentially make it immutable.
@@ -737,17 +734,6 @@ impl<'tcx> interpret::Machine<'tcx> for CompileTimeMachine<'tcx> {
         } else {
             interp_ok(None)
         }
-    }
-
-    fn with_retag_mode<T>(
-        ecx: &mut InterpCx<'tcx, Self>,
-        mode: RetagMode,
-        f: impl FnOnce(&mut InterpCx<'tcx, Self>) -> InterpResult<'tcx, T>,
-    ) -> InterpResult<'tcx, T> {
-        let old_mode = mem::replace(&mut ecx.machine.retag_mode, mode);
-        let ret = f(ecx);
-        ecx.machine.retag_mode = old_mode;
-        ret
     }
 
     fn before_memory_write(

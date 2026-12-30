@@ -1715,21 +1715,13 @@ impl<'tcx> Machine<'tcx> for MiriMachine<'tcx> {
         ecx: &mut InterpCx<'tcx, Self>,
         val: &ImmTy<'tcx>,
         ty: Ty<'tcx>,
+        retag_mode: RetagMode,
     ) -> InterpResult<'tcx, Option<ImmTy<'tcx>>> {
         if ecx.machine.borrow_tracker.is_some() {
-            ecx.retag_ptr_value(val, ty)
+            ecx.retag_ptr_value(val, ty, retag_mode)
         } else {
             interp_ok(None)
         }
-    }
-
-    #[inline(always)]
-    fn with_retag_mode<T>(
-        ecx: &mut InterpCx<'tcx, Self>,
-        mode: RetagMode,
-        f: impl FnOnce(&mut InterpCx<'tcx, Self>) -> InterpResult<'tcx, T>,
-    ) -> InterpResult<'tcx, T> {
-        if ecx.machine.borrow_tracker.is_some() { ecx.with_retag_mode(mode, f) } else { f(ecx) }
     }
 
     fn protect_in_place_function_argument(

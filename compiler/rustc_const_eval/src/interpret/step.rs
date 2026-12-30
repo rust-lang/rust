@@ -185,7 +185,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 // Avoid recomputing the layout
                 let op = self.eval_operand(operand, Some(dest.layout))?;
                 let mode = if with_retag.yes() { RetagMode::Default } else { RetagMode::None };
-                M::with_retag_mode(self, mode, |ecx| ecx.copy_op(&op, &dest))?;
+                self.copy_op_with_retag_mode(&op, &dest, mode)?;
             }
 
             CopyForDeref(_) => bug!("`CopyForDeref` in runtime MIR"),
@@ -228,19 +228,17 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 } else {
                     RetagMode::Default
                 };
-                M::with_retag_mode(self, mode, |ecx| {
-                    // If validation is disabled, we still want to do this retag. This is because
-                    // const-eval disables validation for performance reasons but wants to retag
-                    // shared references. So we add a bit of a hack here to do the retag manually
-                    // if the write would not incur validation.
-                    if !M::enforce_validity(ecx, val.layout) {
-                        if let Some(new_val) = M::retag_ptr_value(ecx, &val, val.layout.ty)? {
-                            val = new_val;
-                        }
+                // If validation is disabled, we still want to do this retag. This is because
+                // const-eval disables validation for performance reasons but wants to retag
+                // shared references. So we add a bit of a hack here to do the retag manually
+                // if the write would not incur validation.
+                if !M::enforce_validity(self, val.layout) {
+                    if let Some(new_val) = M::retag_ptr_value(self, &val, val.layout.ty, mode)? {
+                        val = new_val;
                     }
-                    // Now do the actual write.
-                    ecx.write_immediate(*val, &dest)
-                })?;
+                }
+                // Now do the actual write.
+                self.write_immediate_with_retag_mode(*val, &dest, mode)?;
             }
 
             Reborrow(_, mutability, place) => {
@@ -248,7 +246,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 if mutability.is_not() {
                     // Shared generic reborrows use `CoerceShared`: a bitwise copy into a
                     // distinct same-layout target ADT.
-                    self.copy_op_allow_transmute(&op, &dest)?;
+                    self.copy_op_allow_transmute(&op, &dest, RetagMode::Default)?;
                 } else {
                     self.copy_op(&op, &dest)?;
                 }
@@ -271,9 +269,8 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 if !place_base_raw && !kind.is_fake() {
                     // If this was not already raw, it needs retagging -- except for "fake"
                     // raw borrows whose defining property is that they do not get retagged.
-                    val = M::with_retag_mode(self, RetagMode::Raw, |ecx| {
-                        interp_ok(M::retag_ptr_value(ecx, &val, val.layout.ty)?.unwrap_or(val))
-                    })?;
+                    val = M::retag_ptr_value(self, &val, val.layout.ty, RetagMode::Raw)?
+                        .unwrap_or(val);
                 }
                 // This writes a raw pointer so it will not do any retags.
                 self.write_immediate(*val, &dest)?;
@@ -297,7 +294,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 // Constructing an unsafe binder acts like a transmute
                 // since the operand's layout does not change.
                 let op = self.eval_operand(op, None)?;
-                self.copy_op_allow_transmute(&op, &dest)?;
+                self.copy_op_allow_transmute(&op, &dest, RetagMode::Default)?;
             }
         }
 
@@ -370,6 +367,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 dest,
                 M::enforce_validity_recursively(self, dest.layout()),
                 /*reset_provenance_and_padding*/ true,
+                RetagMode::Default,
             )?;
         }
         interp_ok(())

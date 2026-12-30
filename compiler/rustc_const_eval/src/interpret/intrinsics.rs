@@ -24,7 +24,7 @@ use super::{
     PlaceTy, Pointer, PointerArithmetic, Projectable, Provenance, Scalar, err_ub_format,
     err_unsup_format, interp_ok, throw_inval, throw_ub, throw_ub_format,
 };
-use crate::interpret::{MPlaceTy, Writeable};
+use crate::interpret::{MPlaceTy, RetagMode, Writeable};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 enum MulAddType {
@@ -100,7 +100,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
             tcx.types.u128,
             None,
         )?;
-        self.copy_op_allow_transmute(&op, dest)?;
+        self.copy_op_allow_transmute(&op, dest, RetagMode::Default)?;
 
         // Give the each pointer-sized chunk provenance that knows about the type id.
         // Here we rely on `TypeId` being a newtype around an array of pointers, so we
@@ -759,7 +759,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
 
                 // Copy the argument, allowing a transmute and relying on the compatibility check
                 // rejecting conversions between types of different size.
-                self.copy_op_allow_transmute(&arg_mplace, dest)?;
+                self.copy_op_allow_transmute(&arg_mplace, dest, RetagMode::Default)?;
 
                 // Update the VaList pointer.
                 let new_key = self.va_list_ptr(varargs);
@@ -1140,6 +1140,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 &left.clone().into(),
                 M::enforce_validity_recursively(self, left.layout),
                 /*reset_provenance_and_padding*/ true,
+                RetagMode::Default,
             )?;
         }
 

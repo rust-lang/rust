@@ -554,18 +554,9 @@ pub trait Machine<'tcx>: Sized {
         _ecx: &mut InterpCx<'tcx, Self>,
         _val: &ImmTy<'tcx, Self::Provenance>,
         _ty: Ty<'tcx>,
+        _retag_mode: RetagMode,
     ) -> InterpResult<'tcx, Option<ImmTy<'tcx, Self::Provenance>>> {
         interp_ok(None)
-    }
-
-    /// Invoke `f` in a state where calls to `retag_ptr_value` will use the given retag mode.
-    #[inline(always)]
-    fn with_retag_mode<T>(
-        ecx: &mut InterpCx<'tcx, Self>,
-        _mode: RetagMode,
-        f: impl FnOnce(&mut InterpCx<'tcx, Self>) -> InterpResult<'tcx, T>,
-    ) -> InterpResult<'tcx, T> {
-        f(ecx)
     }
 
     /// Called on places used for in-place function argument and return value handling.
