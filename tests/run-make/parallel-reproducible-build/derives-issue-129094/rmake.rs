@@ -8,5 +8,5 @@
 use run_make_support::parallel::check_reproducibility;
 
 fn main() {
-    check_reproducibility("main", &["-Zthreads=16", "-Copt-level=3"]);
+    check_reproducibility("main", 16, &["-Copt-level=3"]);
 }

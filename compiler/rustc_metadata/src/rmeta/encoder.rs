@@ -1937,7 +1937,7 @@ impl<'tcx> EncodeContext<'tcx> {
     }
 
     fn encode_mir(&mut self) {
-        if self.is_proc_macro {
+        if !should_encode_mir_for_crate(self.tcx) {
             return;
         }
 
@@ -2118,7 +2118,7 @@ impl<'tcx> EncodeContext<'tcx> {
     }
 
     fn encode_proc_macros(&mut self) -> Option<ProcMacroData> {
-        let is_proc_macro = self.tcx.crate_types().contains(&CrateType::ProcMacro);
+        let is_proc_macro = self.tcx.is_proc_macro();
         if is_proc_macro {
             let tcx = self.tcx;
             let proc_macro_decls_static = tcx.proc_macro_decls_static(()).unwrap();
@@ -2480,7 +2480,7 @@ impl<'tcx> EncodeContext<'tcx> {
 /// Used to prefetch queries which will be needed later by metadata encoding.
 /// Only a subset of the queries are actually prefetched to keep this code smaller.
 fn prefetch_mir(tcx: TyCtxt<'_>) {
-    if !tcx.sess.opts.output_types.should_codegen() {
+    if !should_encode_mir_for_crate(tcx) || !tcx.sess.opts.output_types.should_codegen() {
         // We won't emit MIR, so don't prefetch it.
         return;
     }
@@ -2613,6 +2613,11 @@ impl<D: Decoder> Decodable<D> for EncodedMetadata {
     }
 }
 
+#[inline]
+fn should_encode_mir_for_crate(tcx: TyCtxt<'_>) -> bool {
+    !tcx.is_proc_macro()
+}
+
 #[instrument(level = "trace", skip(tcx))]
 pub fn encode_metadata(tcx: TyCtxt<'_>, path: &Path, ref_path: Option<&Path>) {
     // Since encoding metadata is not in a query, and nothing is cached,
@@ -2669,18 +2674,16 @@ pub fn encode_metadata(tcx: TyCtxt<'_>, path: &Path, ref_path: Option<&Path>) {
         return;
     };
 
-    if tcx.sess.opts.jobs.frontend.is_parallel() {
-        // Prefetch some queries used by metadata encoding.
-        // This is not necessary for correctness, but is only done for performance reasons.
-        // It can be removed if it turns out to cause trouble or be detrimental to performance.
-        par_join(
-            || prefetch_mir(tcx),
-            || {
-                let _ = tcx.exported_non_generic_symbols(LOCAL_CRATE);
-                let _ = tcx.exported_generic_symbols(LOCAL_CRATE);
-            },
-        );
-    }
+    // Prefetch some queries used by metadata encoding.
+    // This is necessary for reproducibility: metadata should be the same
+    // when produced by compiler with different frontend threads count.
+    par_join(
+        || prefetch_mir(tcx),
+        || {
+            let _ = tcx.exported_non_generic_symbols(LOCAL_CRATE);
+            let _ = tcx.exported_generic_symbols(LOCAL_CRATE);
+        },
+    );
 
     // Perform metadata encoding inside a task, so the dep-graph can check if any encoded
     // information changes, and maybe reuse the work product.
@@ -2791,7 +2794,7 @@ fn with_encode_metadata_header(
         source_file_cache,
         interpret_allocs: Default::default(),
         required_source_files,
-        is_proc_macro: tcx.crate_types().contains(&CrateType::ProcMacro),
+        is_proc_macro: tcx.is_proc_macro(),
         hygiene_ctxt: Default::default(),
         symbol_index_table: Default::default(),
         local_defs_remapping: Default::default(),
