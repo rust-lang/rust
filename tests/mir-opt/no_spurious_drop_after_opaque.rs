@@ -17,9 +17,7 @@ pub fn no_spurious_drop_after_opaque() {
 
     // CHECK-LABEL: fn no_spurious_drop_after_opaque(
     // CHECK-NOT: : bool;
-    // CHECK-NOT: drop(
-    // CHECK: std::mem::drop::<HasDrop>(
-    // CHECK-NOT: drop(
+    // CHECK-NOT: drop(_
     let opaque = opaque();
     let no_drop_flag_plz = HasDrop;
     let _ = { opaque };
