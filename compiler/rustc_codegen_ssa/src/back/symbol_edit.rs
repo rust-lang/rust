@@ -679,12 +679,15 @@ fn rewrite_drectve_contents(
     machine: u16,
 ) -> Option<Vec<u8>> {
     let mut output = Vec::with_capacity(contents.len());
+    let mut scratch = Vec::new();
     let mut cursor = 0;
     let mut changed = false;
 
     for token in tokenize_drectve(contents) {
         output.extend_from_slice(&contents[cursor..token.start]);
-        if rewrite_drectve_option(&mut output, &token.decoded, rename_set, suffix, machine) {
+        scratch.clear();
+        if rewrite_drectve_option(&mut scratch, &token.decoded, rename_set, suffix, machine) {
+            output.extend_from_slice(&scratch);
             changed = true;
         } else {
             output.extend_from_slice(&contents[token.start..token.end]);
