@@ -200,6 +200,8 @@ pub(crate) fn expand_test_or_bench(
     };
 
     let test_fn = if is_bench {
+        let name_sp = cx.with_def_site_ctxt(fn_.ident.span);
+        let arg_ty_sp = cx.with_def_site_ctxt(fn_.sig.decl.inputs[0].ty.span);
         // avoid name collisions by using the function name within the identifier, see bug #148275
         let bencher_param = Symbol::intern(&format!("__bench_{}", fn_.ident.name));
         cx.expr_call(
@@ -218,8 +220,8 @@ pub(crate) fn expand_test_or_bench(
                             // super::$test_fn(__bench_fn_name)
                             cx.expr_call(
                                 ret_ty_sp,
-                                cx.expr_path(cx.path_ident(sp, fn_.ident)),
-                                thin_vec![cx.expr_name(sp, bencher_param)],
+                                cx.expr_ident(name_sp, fn_.ident),
+                                thin_vec![cx.expr_name(arg_ty_sp, bencher_param)],
                             ),
                         ],
                     ),
