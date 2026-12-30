@@ -157,6 +157,7 @@ pub const fn from_raw_parts_mut<T: PointeeSized>(
 /// duplicated in multiple codegen units), and pointers to vtables of *different* types/traits can
 /// compare equal (since identical vtables can be deduplicated within a codegen unit).
 #[lang = "dyn_metadata"]
+#[repr(transparent)]
 pub struct DynMetadata<Dyn: PointeeSized> {
     _vtable_ptr: NonNull<VTable>,
     _phantom: crate::marker::PhantomData<Dyn>,
@@ -180,8 +181,8 @@ impl<Dyn: PointeeSized> DynMetadata<Dyn> {
     /// field projection.
     #[inline]
     fn vtable_ptr(self) -> *const VTable {
-        // SAFETY: this layout assumption is hard-coded into the compiler.
-        // If it's somehow not a size match, the transmute will error.
+        // SAFETY: Guaranteed by `repr(transparent)` on `DynMetadata`
+        // and `NonNull`'s layout guarantees
         unsafe { crate::mem::transmute::<Self, *const VTable>(self) }
     }
 
