@@ -187,7 +187,7 @@ impl<'tcx> TailCallCkVisitor<'_, 'tcx> {
         }
 
         if callee_sig.c_variadic() {
-            self.report_c_variadic_callee(expr.span);
+            self.report_c_variadic_callee(expr.span, ty);
         }
 
         for &arg_ty in callee_sig.inputs() {
@@ -403,25 +403,28 @@ impl<'tcx> TailCallCkVisitor<'_, 'tcx> {
     }
 
     fn report_c_variadic_caller(&mut self, sp: Span) {
+        let variadic_span =
+            self.tcx.hir_body_owned_by(self.caller_def_id).params.last().unwrap().ty_span;
         let guar = self
             .tcx
             .dcx()
-            // FIXME(explicit_tail_calls): highlight the `...`
             .struct_span_err(sp, "tail-calls are not allowed in c-variadic functions")
+            .with_span_label(variadic_span, "variadic parameter declared here")
             .emit_err();
 
         self.found_errors = Err(guar);
     }
 
-    fn report_c_variadic_callee(&mut self, sp: Span) {
-        let guar = self
-            .tcx
-            .dcx()
-            // FIXME(explicit_tail_calls): highlight the function or something...
-            .struct_span_err(sp, "c-variadic functions can't be tail-called")
-            .emit_err();
+    fn report_c_variadic_callee(&mut self, sp: Span, ty: Ty<'_>) {
+        let mut err =
+            self.tcx.dcx().struct_span_err(sp, "c-variadic functions can't be tail-called");
 
-        self.found_errors = Err(guar);
+        if let ty::FnDef(id, _) = ty.kind() {
+            let span = self.tcx.def_span(id);
+            err.span_note(span, "signature of the c-variadic function");
+        }
+
+        self.found_errors = Err(err.emit_err());
     }
 
     fn report_unsized_argument(&mut self, sp: Span, arg_ty: Ty<'tcx>) {
