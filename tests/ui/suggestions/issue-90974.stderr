@@ -9,6 +9,10 @@ help: you must specify a concrete type for this numeric value, like `f32`
 LL -     println!("{}", (3.).recip());
 LL +     println!("{}", (3_f32).recip());
    |
+help: trait `SimdFloat` which provides `recip` is implemented but not in scope
+   |
+LL + use std::simd::prelude::SimdFloat;
+   |
 
 error: aborting due to 1 previous error
 

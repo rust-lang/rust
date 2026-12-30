@@ -1328,6 +1328,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             span,
             item_kind,
             item_ident,
+            expr_id,
             &mut ty_file,
         ) {
             return guar;
@@ -3069,11 +3070,20 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         span: Span,
         item_kind: &str,
         item_name: Ident,
+        expr_id: hir::HirId,
         long_ty_path: &mut Option<PathBuf>,
     ) -> Result<(), ErrorGuaranteed> {
-        let found_candidate = all_traits(self.tcx)
+        let mut candidates: Vec<_> = all_traits(self.tcx)
             .into_iter()
-            .any(|info| self.associated_value(info.def_id, item_name).is_some());
+            .filter_map(|info| self.associated_value(info.def_id, item_name))
+            .collect();
+        candidates.sort_by_key(|c| {
+            let span = tcx.def_span(c.def_id);
+            (
+                tcx.sess.source_map().lookup_source_file_idx(span.lo()),
+                tcx.sess.source_map().lookup_byte_offset(span.lo()).pos,
+            )
+        });
         let found_assoc = |ty: Ty<'tcx>| {
             simplify_type(tcx, ty, TreatParams::InstantiateWithInfer)
                 .and_then(|simp| {
@@ -3083,7 +3093,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 })
                 .is_some()
         };
-        let found_candidate = found_candidate
+        let found_candidate = !candidates.is_empty()
             || found_assoc(tcx.types.i8)
             || found_assoc(tcx.types.i16)
             || found_assoc(tcx.types.i32)
@@ -3110,7 +3120,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             );
             *err.long_ty_path() = long_ty_path.take();
             let concrete_type = if actual.is_integral() { "i32" } else { "f32" };
-            match expr.kind {
+            let suggested = match expr.kind {
                 ExprKind::Lit(lit) => {
                     // numeric literal
                     let snippet = tcx
@@ -3131,6 +3141,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         format!("{snippet}_{concrete_type}"),
                         Applicability::MaybeIncorrect,
                     );
+                    true
                 }
                 ExprKind::Path(QPath::Resolved(_, path)) => {
                     // local binding
@@ -3209,8 +3220,34 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                             }
                         }
                     }
+                    true
                 }
-                _ => {}
+                _ => false,
+            };
+            if suggested {
+                for candidate in candidates {
+                    if let ty::AssocContainer::Trait = candidate.container
+                        && let def_id = self.tcx.parent(candidate.def_id)
+                        && let Some(in_scope) = self.tcx.in_scope_traits(expr_id)
+                        && !in_scope.iter().any(|c| c.def_id == def_id)
+                    {
+                        let (module, _) = self.tcx.hir_get_module(self.mod_id);
+                        err.span_suggestion_verbose(
+                            module.spans.inject_use_span,
+                            format!(
+                                "trait `{}` which provides `{item_name}` is implemented but not in scope",
+                                self.tcx.item_name(def_id),
+                            ),
+                            format!(
+                                "use {};\n",
+                                with_no_visible_paths_if_doc_hidden!(with_crate_prefix!(
+                                    self.tcx.def_path_str(def_id)
+                                ))
+                            ),
+                            Applicability::MaybeIncorrect,
+                        );
+                    }
+                }
             }
             return Err(err.emit_err());
         }
