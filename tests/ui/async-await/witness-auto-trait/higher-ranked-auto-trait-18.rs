@@ -14,7 +14,7 @@
 // See <https://github.com/rust-lang/rust/issues/110338>.
 //@ edition: 2021
 //@ revisions: assumptions no_assumptions
-//@[assumptions] compile-flags: -Zhigher-ranked-assumptions
+//@[assumptions] compile-flags: -Znext-solver=coherence -Zhigher-ranked-assumptions
 //@[assumptions] check-pass
 //@[no_assumptions] known-bug: #110338
 

@@ -1,7 +1,7 @@
 // Repro for <https://github.com/rust-lang/rust/issues/114046#issue-1819720359>.
 //@ edition: 2021
 //@ revisions: assumptions no_assumptions
-//@[assumptions] compile-flags: -Zhigher-ranked-assumptions
+//@[assumptions] compile-flags: -Znext-solver=coherence -Zhigher-ranked-assumptions
 //@[assumptions] known-bug: unknown
 //@[no_assumptions] known-bug: #110338
 
