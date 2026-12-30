@@ -183,6 +183,10 @@ help: you must specify a concrete type for this numeric value, like `i32`
    |
 LL |     let _res: i32 = ..6_i32.take(2).sum();
    |                        ++++
+help: trait `Read` which provides `take` is implemented but not in scope
+   |
+LL + use std::io::Read;
+   |
 
 error: aborting due to 18 previous errors
 

@@ -14,6 +14,10 @@ help: you must specify a concrete type for this numeric value, like `f32`
    |
 LL |     let _ = |x: f64| x * 2.0_f32.exp();
    |                             ++++
+help: trait `StdFloat` which provides `exp` is implemented but not in scope
+   |
+LL + use std::simd::StdFloat;
+   |
 
 error: aborting due to 2 previous errors
 

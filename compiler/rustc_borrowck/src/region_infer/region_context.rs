@@ -1662,13 +1662,20 @@ impl<'tcx> UnsolvedRegionInferenceContext<'tcx> {
             //
             // So we filter the constraints to regions already outlived by `longer_fr-`, but if
             // the filter yields an empty set, we fall back to the original one.
-            let subset: Vec<_> = constraints
-                .iter()
-                .filter(|&&(fr_minus, shorter_fr_plus)| {
-                    self.eval_outlives(fr_minus, shorter_fr_plus)
-                })
-                .copied()
-                .collect();
+            // With a single candidate, both outcomes would propagate the same constraint.
+            // Skipping the filter can greatly reduce the work we do in deeply nested closures,
+            // see #61324 and the `nested-closure-outlives` benchmark.
+            let subset: Vec<_> = if constraints.len() > 1 {
+                constraints
+                    .iter()
+                    .filter(|&&(fr_minus, shorter_fr_plus)| {
+                        self.eval_outlives(fr_minus, shorter_fr_plus)
+                    })
+                    .copied()
+                    .collect()
+            } else {
+                Vec::new()
+            };
             let propagated_constraints = if subset.is_empty() { constraints } else { subset };
             debug!(
                 "try_propagate_universal_region_error: constraints={:?}",
