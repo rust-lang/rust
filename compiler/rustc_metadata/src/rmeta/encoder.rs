@@ -217,6 +217,13 @@ impl<'tcx> SpanEncoder for EncodeContext<'tcx> {
             expn_id.krate.encode(self);
             return self.link_expansion(expn_id);
         }
+        if self.links.is_some() {
+            // Like definitions of other crates (see `encode_def_id`): the hash, as the position
+            // changes when expansions are added or removed there.
+            expn_id.krate.encode(self);
+            let hash = expn_id.expn_hash().local_hash().as_u64();
+            return self.opaque.write_array(hash.to_le_bytes());
+        }
         if expn_id.krate == LOCAL_CRATE {
             // We will only write details for local expansions. Non-local expansions will fetch
             // data from the corresponding crate's metadata.

@@ -625,8 +625,19 @@ impl<'a, 'tcx> SpanDecoder for MetadataDecodeContext<'a, 'tcx> {
         let tcx = self.tcx;
         let raw_cnum = CrateNum::from_u32(self.read_u32());
         let cnum = self.map_encoded_cnum_to_current(raw_cnum);
-        let index = if raw_cnum == LOCAL_CRATE && self.blob_decoder.blob.links().is_some() {
+        let linked = self.blob_decoder.blob.links().is_some();
+        let index = if raw_cnum == LOCAL_CRATE && linked {
             self.blob_decoder.read_link_ref()
+        } else if linked {
+            // See `encode_expn_id`: expansions of other crates are referred to by their hash.
+            let local = u64::from_le_bytes(self.blob_decoder.opaque.read_array());
+            let hash = ExpnHash::from_fingerprint(Fingerprint::new(
+                rustc_hashes::Hash64::new(tcx.stable_crate_id(cnum).as_u64()),
+                rustc_hashes::Hash64::new(local),
+            ));
+            let cstore = CStore::from_tcx(tcx);
+            let index = cstore.get_crate_data(cnum).expn_index_of_hash(tcx, hash);
+            index.as_u32()
         } else {
             u32::decode(self)
         };
@@ -1942,6 +1953,26 @@ impl CrateMetadata {
         self.def_path_hash_map.def_path_hash_to_def_index(&hash)
     }
 
+    /// The index of the expansion with this hash. The map is built when it is first needed.
+    fn expn_index_of_hash(&self, tcx: TyCtxt<'_>, hash: ExpnHash) -> ExpnIndex {
+        let map = self.expn_hash_map.get_or_init(|| {
+            let ids = match self.blob.links() {
+                Some(links) => links.expansions(),
+                None => 0..self.root.expn_hashes.size() as u32,
+            };
+            let mut map = UnhashMap::with_capacity_and_hasher(ids.len(), Default::default());
+            for i in ids {
+                let i = ExpnIndex::from_u32(i);
+                if let Some(hash) = self.opt_expn_hash(tcx, i) {
+                    map.insert(hash, i);
+                }
+            }
+            map
+        });
+        *map.get(&hash)
+            .unwrap_or_else(|| bug!("no expansion with the hash {hash:?} in {:?}", self.cnum))
+    }
+
     fn expn_hash_to_expn_id(&self, tcx: TyCtxt<'_>, index_guess: u32, hash: ExpnHash) -> ExpnId {
         let index_guess = ExpnIndex::from_u32(index_guess);
         let old_hash = self.opt_expn_hash(tcx, index_guess);
@@ -1955,21 +1986,7 @@ impl CrateMetadata {
             // Slow path: We need to find out the new `DefIndex` of the provided
             // `DefPathHash`, if its still exists. This requires decoding every `DefPathHash`
             // stored in this crate.
-            let map = self.expn_hash_map.get_or_init(|| {
-                let ids = match self.blob.links() {
-                    Some(links) => links.expansions(),
-                    None => 0..self.root.expn_hashes.size() as u32,
-                };
-                let mut map = UnhashMap::with_capacity_and_hasher(ids.len(), Default::default());
-                for i in ids {
-                    let i = ExpnIndex::from_u32(i);
-                    if let Some(hash) = self.opt_expn_hash(tcx, i) {
-                        map.insert(hash, i);
-                    }
-                }
-                map
-            });
-            map[&hash]
+            self.expn_index_of_hash(tcx, hash)
         };
 
         let (data, _) = self.expn(tcx, index);
