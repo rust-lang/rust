@@ -284,6 +284,14 @@ fn live_args_for_alias_params_inner<'tcx>(
 
     let infcx = tcx.infer_ctxt().build(ty::TypingMode::non_body_analysis());
     let outlives_env = OutlivesEnvironment::new(&infcx, def_id, param_env, wf_tys.iter().copied());
+    let free_region_map = outlives_env.free_region_map();
+    let re_static = tcx.lifetimes.re_static;
+    let region_outlives = |sup: ty::Region<'tcx>, sub: ty::Region<'tcx>| {
+        sub.is_free()
+            && sup.is_free()
+            && !free_region_map.sub_free_regions(tcx, re_static, sup)
+            && free_region_map.sub_free_regions(tcx, sub, sup)
+    };
 
     let mut live_by_outlives = Vec::new();
     for &(outlived_region, outlived_arg_idx) in outlived_regions {
@@ -300,7 +308,7 @@ fn live_args_for_alias_params_inner<'tcx>(
         // Then, go through any outlives clauses where an alias is known to outlive
         // the outlives region, and mark all args in that alias as live.
         for &ty::OutlivesClause(kind, region) in outlives_env.region_bound_pairs() {
-            if outlived_region != region {
+            if !region_outlives(region, outlived_region) {
                 continue;
             }
             let GenericKind::Alias(alias) = kind else { continue };

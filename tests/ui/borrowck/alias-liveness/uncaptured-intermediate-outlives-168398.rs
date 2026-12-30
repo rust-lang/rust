@@ -1,5 +1,4 @@
 //@ edition: 2024
-//@ check-pass
 //@ ignore-compare-mode-polonius (explicit revisions)
 //@ revisions: nll polonius
 //@ [nll] compile-flags: -Znext-solver=globally -Zpolonius=off
@@ -62,12 +61,14 @@ fn test_explicit() {
     let mut x = 1;
     let r = capture_explicit::<()>(&mut x);
     let _ = check(r, &mut x);
+    //~^ ERROR cannot borrow `x` as mutable more than once at a time
 }
 
 fn test_implied() {
     let mut x = 1;
     let r = capture_implied::<()>(&mut x, None);
     let _ = check(r, &mut x);
+    //~^ ERROR cannot borrow `x` as mutable more than once at a time
 }
 
 fn test_late_bound_implied() {
@@ -76,12 +77,14 @@ fn test_late_bound_implied() {
     let unit_ref = &unit;
     let r = capture_late_bound_implied::<()>(&mut x, &unit_ref, None);
     let _ = check(r, &mut x);
+    //~^ ERROR cannot borrow `x` as mutable more than once at a time
 }
 
 fn test_multi_hop() {
     let mut x = 1;
     let r = capture_multi_hop::<()>(&mut x);
     let _ = check(r, &mut x);
+    //~^ ERROR cannot borrow `x` as mutable more than once at a time
 }
 
 mod static_precision {
