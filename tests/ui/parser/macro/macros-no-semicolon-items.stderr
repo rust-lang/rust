@@ -38,11 +38,43 @@ help: add a semicolon
 LL | );
    |  +
 
+error: macros that expand to items must be delimited with braces or followed by a semicolon
+  --> $DIR/macros-no-semicolon-items.rs:21:21
+   |
+LL |     macro_rules! baz(() => {})
+   |                     ^^^^^^^^^^
+   |
+help: change the delimiters to curly braces
+   |
+LL -     macro_rules! baz(() => {})
+LL +     macro_rules! baz{() => {}}
+   |
+help: add a semicolon
+   |
+LL |     macro_rules! baz(() => {});
+   |                               +
+
 error: macros must contain at least one rule
   --> $DIR/macros-no-semicolon-items.rs:1:1
    |
 LL | macro_rules! foo()
    | ^^^^^^^^^^^^^^^^^^
 
-error: aborting due to 3 previous errors
+error: macros that expand to items must be delimited with braces or followed by a semicolon
+  --> $DIR/macros-no-semicolon-items.rs:18:39
+   |
+LL | item_then_block! { macro_rules! nested() {} }
+   |                                       ^^
+   |
+help: change the delimiters to curly braces
+   |
+LL - item_then_block! { macro_rules! nested() {} }
+LL + item_then_block! { macro_rules! nested{} {} }
+   |
+help: add a semicolon
+   |
+LL | item_then_block! { macro_rules! nested(); {} }
+   |                                         +
+
+error: aborting due to 5 previous errors
 

@@ -1,0 +1,26 @@
+error: macros that expand to items must be delimited with braces or followed by a semicolon
+  --> $DIR/macro-rules-shorthand.rs:2:23
+   |
+LL | macro_rules! count_tts($($t:tt)*) { 0 }
+   |                       ^^^^^^^^^^^
+   |
+help: change the delimiters to curly braces
+   |
+LL - macro_rules! count_tts($($t:tt)*) { 0 }
+LL + macro_rules! count_tts{$($t:tt)*} { 0 }
+   |
+help: add a semicolon
+   |
+LL | macro_rules! count_tts($($t:tt)*); { 0 }
+   |                                  +
+
+error: expected item, found `{`
+  --> $DIR/macro-rules-shorthand.rs:2:35
+   |
+LL | macro_rules! count_tts($($t:tt)*) { 0 }
+   |                                   ^ expected item
+   |
+   = note: for a full list of items that can appear in modules, see <https://doc.rust-lang.org/reference/items.html>
+
+error: aborting due to 2 previous errors
+
