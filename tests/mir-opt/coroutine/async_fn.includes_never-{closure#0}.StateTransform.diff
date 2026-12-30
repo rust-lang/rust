@@ -96,12 +96,12 @@
 -         _8 = &_4;
 -         _7 = {coroutine@$DIR/async_fn.rs:61:18: 61:23 (#0)} { x: move _8 };
 -         StorageDead(_8);
--         _6 = <{async block@$DIR/async_fn.rs:61:18: 61:23} as IntoFuture>::into_future(move _7) -> [return: bb1, unwind: bb25];
+-         _6 = <{async block@$DIR/async_fn.rs:61:18: 61:23} as IntoFuture>::into_future(move _7) -> [return: bb1, unwind: bb23];
 +         _30 = move _2 as std::ptr::NonNull<std::task::Context<'_>> (Transmute);
 +         _29 = std::future::ResumeTy(move _30);
 +         _28 = copy (_1.0: &mut {async fn body of includes_never()});
 +         _27 = discriminant((*_28));
-+         switchInt(move _27) -> [0: bb29, 1: bb28, 2: bb27, 3: bb26, otherwise: bb6];
++         switchInt(move _27) -> [0: bb28, 1: bb27, 2: bb26, 3: bb25, otherwise: bb6];
       }
   
       bb1: {
@@ -123,8 +123,7 @@
 -         _15 = &mut _9;
 +         _15 = &mut (((*_28) as variant#3).2: {async block@$DIR/async_fn.rs:61:18: 61:23});
           _14 = &mut (*_15);
--         _13 = Pin::<&mut {async block@$DIR/async_fn.rs:61:18: 61:23}>::new_unchecked(move _14) -> [return: bb3, unwind: bb22];
-+         _13 = Pin::<&mut {async block@$DIR/async_fn.rs:61:18: 61:23}>::new_unchecked(move _14) -> [return: bb3, unwind: bb17];
+          _13 = Pin::<&mut {async block@$DIR/async_fn.rs:61:18: 61:23}>::new_unchecked(move _14) -> [return: bb3, unwind unreachable];
       }
   
       bb3: {
@@ -133,7 +132,7 @@
           StorageLive(_17);
           StorageLive(_18);
 -         _18 = copy _2;
--         _17 = std::future::get_context::<'_, '_>(move _18) -> [return: bb4, unwind: bb20];
+-         _17 = std::future::get_context::<'_, '_>(move _18) -> [return: bb4, unwind unreachable];
 +         _18 = copy _29;
 +         _17 = copy (_18.0: std::ptr::NonNull<std::task::Context<'_>>) as &mut std::task::Context<'_> (Transmute);
 +         goto -> bb4;
@@ -142,7 +141,7 @@
       bb4: {
           _16 = &mut (*_17);
           StorageDead(_18);
--         _12 = <{async block@$DIR/async_fn.rs:61:18: 61:23} as Future>::poll(move _13, move _16) -> [return: bb5, unwind: bb21];
+-         _12 = <{async block@$DIR/async_fn.rs:61:18: 61:23} as Future>::poll(move _13, move _16) -> [return: bb5, unwind: bb20];
 +         _12 = <{async block@$DIR/async_fn.rs:61:18: 61:23} as Future>::poll(move _13, move _16) -> [return: bb5, unwind: bb16];
       }
   
@@ -184,8 +183,8 @@
           StorageDead(_20);
           StorageDead(_12);
           StorageDead(_11);
--         drop(_9) -> [return: bb10, unwind: bb24];
-+         drop((((*_28) as variant#3).2: {async block@$DIR/async_fn.rs:61:18: 61:23})) -> [return: bb10, unwind: bb19];
+-         drop(_9) -> [return: bb10, unwind: bb22];
++         drop((((*_28) as variant#3).2: {async block@$DIR/async_fn.rs:61:18: 61:23})) -> [return: bb10, unwind: bb18];
       }
   
       bb9: {
@@ -220,7 +219,7 @@
           StorageDead(_5);
 -         StorageDead(_4);
 -         StorageDead(_3);
--         drop(_1) -> [return: bb14, unwind: bb29];
+-         drop(_1) -> [return: bb14, unwind: bb27];
 +         nop;
 +         nop;
 +         goto -> bb14;
@@ -244,19 +243,18 @@
 -     bb15: {
 -         StorageDead(_22);
 -         StorageDead(_21);
--         drop(_9) -> [return: bb16, unwind: bb30];
+-         drop(_9) -> [return: bb16, unwind: bb28];
 +     bb15 (cleanup): {
 +         StorageDead(_25);
-+         goto -> bb23;
++         goto -> bb22;
       }
   
 -     bb16: {
 -         StorageDead(_9);
--         goto -> bb17;
 +     bb16 (cleanup): {
 +         StorageDead(_17);
 +         StorageDead(_16);
-+         goto -> bb18;
+          goto -> bb17;
       }
   
 -     bb17: {
@@ -264,76 +262,69 @@
 -         StorageDead(_5);
 -         StorageDead(_4);
 -         StorageDead(_3);
--         drop(_1) -> [return: bb18, unwind: bb29];
+-         drop(_1) -> [return: bb18, unwind: bb27];
 +     bb17 (cleanup): {
-+         StorageDead(_14);
-+         goto -> bb18;
++         StorageDead(_15);
++         StorageDead(_13);
++         StorageDead(_12);
++         StorageDead(_11);
++         drop((((*_28) as variant#3).2: {async block@$DIR/async_fn.rs:61:18: 61:23})) -> [return: bb18, unwind terminate(cleanup)];
       }
   
 -     bb18: {
 -         coroutine_drop;
 +     bb18 (cleanup): {
-+         StorageDead(_15);
-+         StorageDead(_13);
-+         StorageDead(_12);
-+         StorageDead(_11);
-+         drop((((*_28) as variant#3).2: {async block@$DIR/async_fn.rs:61:18: 61:23})) -> [return: bb19, unwind terminate(cleanup)];
++         nop;
++         goto -> bb21;
       }
   
       bb19 (cleanup): {
 -         StorageDead(_25);
--         goto -> bb28;
-+         nop;
-+         goto -> bb22;
+-         goto -> bb26;
++         goto -> bb20;
       }
   
       bb20 (cleanup): {
--         StorageDead(_18);
+-         StorageDead(_17);
+-         StorageDead(_16);
++         StorageDead(_7);
           goto -> bb21;
       }
   
       bb21 (cleanup): {
--         StorageDead(_17);
--         StorageDead(_16);
--         goto -> bb23;
-+         StorageDead(_7);
-+         goto -> bb22;
-      }
-  
-      bb22 (cleanup): {
--         StorageDead(_14);
-+         StorageDead(_6);
-          goto -> bb23;
-      }
-  
-      bb23 (cleanup): {
 -         StorageDead(_15);
 -         StorageDead(_13);
 -         StorageDead(_12);
 -         StorageDead(_11);
--         drop(_9) -> [return: bb24, unwind terminate(cleanup)];
+-         drop(_9) -> [return: bb22, unwind terminate(cleanup)];
++         StorageDead(_6);
++         goto -> bb22;
+      }
+  
+      bb22 (cleanup): {
+-         StorageDead(_9);
+-         goto -> bb25;
 +         StorageDead(_5);
 +         nop;
 +         nop;
-+         goto -> bb24;
++         goto -> bb23;
+      }
+  
+      bb23 (cleanup): {
+          goto -> bb24;
       }
   
       bb24 (cleanup): {
--         StorageDead(_9);
--         goto -> bb27;
-+         goto -> bb25;
-      }
-  
-      bb25 (cleanup): {
--         goto -> bb26;
+-         StorageDead(_7);
+-         goto -> bb25;
 +         discriminant((*_28)) = 2;
 +         resume;
       }
   
--     bb26 (cleanup): {
--         StorageDead(_7);
--         goto -> bb27;
-+     bb26: {
+-     bb25 (cleanup): {
+-         StorageDead(_6);
+-         goto -> bb26;
++     bb25: {
 +         StorageLive(_5);
 +         StorageLive(_6);
 +         StorageLive(_21);
@@ -342,38 +333,33 @@
 +         goto -> bb9;
       }
   
+-     bb26 (cleanup): {
+-         StorageDead(_5);
+-         StorageDead(_4);
+-         StorageDead(_3);
+-         drop(_1) -> [return: bb27, unwind terminate(cleanup)];
++     bb26: {
++         assert(const false, "`async fn` resumed after panicking") -> [success: bb26, unwind continue];
+      }
+  
 -     bb27 (cleanup): {
--         StorageDead(_6);
--         goto -> bb28;
+-         resume;
 +     bb27: {
-+         assert(const false, "`async fn` resumed after panicking") -> [success: bb27, unwind continue];
++         assert(const false, "`async fn` resumed after completion") -> [success: bb27, unwind continue];
       }
   
 -     bb28 (cleanup): {
--         StorageDead(_5);
--         StorageDead(_4);
--         StorageDead(_3);
--         drop(_1) -> [return: bb29, unwind terminate(cleanup)];
-+     bb28: {
-+         assert(const false, "`async fn` resumed after completion") -> [success: bb28, unwind continue];
-      }
-  
--     bb29 (cleanup): {
--         resume;
--     }
-- 
--     bb30 (cleanup): {
 -         StorageDead(_9);
--         goto -> bb31;
+-         goto -> bb29;
 -     }
 - 
--     bb31 (cleanup): {
+-     bb29 (cleanup): {
 -         StorageDead(_6);
 -         StorageDead(_5);
 -         StorageDead(_4);
 -         StorageDead(_3);
--         drop(_1) -> [return: bb29, unwind terminate(cleanup)];
-+     bb29: {
+-         drop(_1) -> [return: bb27, unwind terminate(cleanup)];
++     bb28: {
 +         nop;
 +         (((*_28) as variant#3).0: bool) = copy ((*_28).0: bool);
 +         nop;
@@ -385,7 +371,7 @@
 +         _8 = &(((*_28) as variant#3).1: u32);
 +         _7 = {coroutine@$DIR/async_fn.rs:61:18: 61:23 (#0)} { x: move _8 };
 +         StorageDead(_8);
-+         _6 = <{async block@$DIR/async_fn.rs:61:18: 61:23} as IntoFuture>::into_future(move _7) -> [return: bb1, unwind: bb20];
++         _6 = <{async block@$DIR/async_fn.rs:61:18: 61:23} as IntoFuture>::into_future(move _7) -> [return: bb1, unwind: bb19];
       }
   }
   

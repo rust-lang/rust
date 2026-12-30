@@ -1422,6 +1422,29 @@ pub fn fn_can_unwind(tcx: TyCtxt<'_>, fn_def_id: Option<DefId>, abi: ExternAbi) 
     }
 }
 
+/// Check whether a non-local call is known not to unwind from its `body_is_nounwind` metadata.
+pub fn foreign_body_is_nounwind(tcx: TyCtxt<'_>, def_id: DefId) -> bool {
+    // Querying local MIR here would cause query cycles.
+    if def_id.is_local() {
+        return false;
+    }
+    // A trait item's body is not the body that will be called; calls dispatch to an impl.
+    if let Some(item) = tcx.opt_associated_item(def_id)
+        && item.container == ty::AssocContainer::Trait
+    {
+        return false;
+    }
+    // `drop_glue`, `async_drop_in_place`, and its coroutine closure have placeholder
+    // bodies; the real code is generated per type and may unwind.
+    if tcx.is_lang_item(def_id, LangItem::DropGlue)
+        || tcx.is_lang_item(def_id, LangItem::AsyncDropInPlace)
+        || tcx.is_async_drop_in_place_coroutine(def_id)
+    {
+        return false;
+    }
+    tcx.codegen_fn_attrs(def_id).body_determines_unwinding() && tcx.body_is_nounwind(def_id)
+}
+
 /// Error produced by attempting to compute or adjust a `FnAbi`.
 #[derive(Copy, Clone, Debug, StableHash)]
 pub enum FnAbiError<'tcx> {

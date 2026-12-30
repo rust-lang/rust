@@ -1954,10 +1954,33 @@ impl<'tcx> EncodeContext<'tcx> {
 
         let keys_and_jobs = tcx.mir_keys(()).iter().filter_map(|&def_id| {
             let (encode_const, encode_opt) = should_encode_mir(tcx, reachable_set, def_id);
-            if encode_const || encode_opt { Some((def_id, encode_const, encode_opt)) } else { None }
+            // Reachable functions whose MIR is not encoded can still be called downstream,
+            // so also record whether their bodies are known not to unwind.
+            let encode_nounwind = !encode_opt
+                && reachable_set.is_some_and(|reachable_set| {
+                    matches!(tcx.def_kind(def_id), DefKind::Fn | DefKind::AssocFn)
+                        && reachable_set.contains(&def_id)
+                        && matches!(
+                            tcx.hir_body_const_context(def_id),
+                            None | Some(hir::ConstContext::ConstFn)
+                        )
+                });
+            (encode_const || encode_opt || encode_nounwind).then_some((
+                def_id,
+                encode_const,
+                encode_opt,
+                encode_nounwind,
+            ))
         });
-        for (def_id, encode_const, encode_opt) in keys_and_jobs {
-            debug_assert!(encode_const || encode_opt);
+        for (def_id, encode_const, encode_opt, encode_nounwind) in keys_and_jobs {
+            debug_assert!(encode_const || encode_opt || encode_nounwind);
+
+            if encode_nounwind && tcx.body_is_nounwind(def_id) {
+                self.table_writer().body_is_nounwind(def_id, true);
+            }
+            if !encode_const && !encode_opt {
+                continue;
+            }
 
             debug!("EntryBuilder::encode_mir({:?})", def_id);
             if encode_opt {

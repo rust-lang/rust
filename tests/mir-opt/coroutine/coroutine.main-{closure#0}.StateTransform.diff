@@ -44,17 +44,16 @@
 -         StorageLive(_5);
 -         StorageLive(_6);
 -         _6 = &_2;
--         _5 = <String as Clone>::clone(move _6) -> [return: bb1, unwind: bb31];
+-         _5 = <String as Clone>::clone(move _6) -> [return: bb1, unwind: bb27];
 +         _18 = copy (_1.0: &mut {coroutine@$DIR/coroutine.rs:19:5: 19:18});
 +         _17 = discriminant((*_18));
-+         switchInt(move _17) -> [0: bb35, 1: bb33, 2: bb32, 3: bb30, 4: bb31, otherwise: bb34];
++         switchInt(move _17) -> [0: bb31, 1: bb29, 2: bb28, 3: bb26, 4: bb27, otherwise: bb30];
       }
   
       bb1: {
           StorageDead(_6);
           StorageLive(_7);
--         _7 = Location::<'_>::caller() -> [return: bb2, unwind: bb30];
-+         _7 = Location::<'_>::caller() -> [return: bb2, unwind: bb21];
+          _7 = Location::<'_>::caller() -> [return: bb2, unwind unreachable];
       }
   
       bb2: {
@@ -79,8 +78,8 @@
   
       bb5: {
           StorageDead(_4);
--         drop(_3) -> [return: bb6, unwind: bb34];
-+         drop(_3) -> [return: bb6, unwind: bb25];
+-         drop(_3) -> [return: bb6, unwind: bb30];
++         drop(_3) -> [return: bb6, unwind: bb21];
       }
   
       bb6: {
@@ -94,17 +93,16 @@
           StorageLive(_12);
           StorageLive(_13);
 -         _13 = &_2;
--         _12 = <String as Clone>::clone(move _13) -> [return: bb7, unwind: bb28];
+-         _12 = <String as Clone>::clone(move _13) -> [return: bb7, unwind: bb25];
 +         _13 = &(((*_18) as variant#4).0: std::string::String);
-+         _12 = <String as Clone>::clone(move _13) -> [return: bb7, unwind: bb19];
++         _12 = <String as Clone>::clone(move _13) -> [return: bb7, unwind: bb16];
       }
   
       bb7: {
           StorageDead(_13);
           StorageLive(_14);
           StorageLive(_15);
--         _15 = Location::<'_>::caller() -> [return: bb8, unwind: bb24];
-+         _15 = Location::<'_>::caller() -> [return: bb8, unwind: bb15];
+          _15 = Location::<'_>::caller() -> [return: bb8, unwind unreachable];
       }
   
       bb8: {
@@ -133,8 +131,8 @@
   
       bb11: {
           StorageDead(_9);
--         drop(_8) -> [return: bb12, unwind: bb27];
-+         drop(_8) -> [return: bb12, unwind: bb18];
+-         drop(_8) -> [return: bb12, unwind: bb24];
++         drop(_8) -> [return: bb12, unwind: bb15];
       }
   
       bb12: {
@@ -142,13 +140,13 @@
           StorageDead(_11);
           StorageDead(_8);
 -         _0 = const ();
--         drop(_2) -> [return: bb13, unwind: bb36];
+-         drop(_2) -> [return: bb13, unwind: bb32];
 +         _16 = const ();
-+         drop((((*_18) as variant#4).0: std::string::String)) -> [return: bb13, unwind: bb27];
++         drop((((*_18) as variant#4).0: std::string::String)) -> [return: bb13, unwind: bb23];
       }
   
       bb13: {
--         drop(_1) -> [return: bb14, unwind: bb37];
+-         drop(_1) -> [return: bb14, unwind: bb33];
 +         goto -> bb14;
       }
   
@@ -161,131 +159,98 @@
 -     bb15: {
 -         goto -> bb16;
 +     bb15 (cleanup): {
-+         StorageDead(_14);
-+         drop(_12) -> [return: bb16, unwind terminate(cleanup)];
++         StorageDead(_15);
++         goto -> bb17;
       }
   
 -     bb16: {
--         StorageDead(_9);
 +     bb16 (cleanup): {
++         StorageDead(_13);
 +         StorageDead(_12);
 +         StorageDead(_10);
+          StorageDead(_9);
           goto -> bb17;
       }
   
 -     bb17: {
 -         StorageDead(_15);
--         StorageDead(_11);
--         StorageDead(_8);
--         goto -> bb21;
 +     bb17 (cleanup): {
-+         StorageDead(_9);
-+         goto -> bb18;
+          StorageDead(_11);
+          StorageDead(_8);
+-         goto -> bb21;
++         goto -> bb22;
       }
   
 -     bb18: {
--         goto -> bb19;
 +     bb18 (cleanup): {
-+         StorageDead(_15);
-+         goto -> bb20;
++         StorageDead(_6);
+          goto -> bb19;
       }
   
 -     bb19: {
 -         StorageDead(_4);
 +     bb19 (cleanup): {
-+         StorageDead(_13);
-+         StorageDead(_12);
-+         StorageDead(_10);
-+         StorageDead(_9);
++         StorageDead(_5);
           goto -> bb20;
       }
   
 -     bb20: {
 -         StorageDead(_3);
--         goto -> bb21;
 +     bb20 (cleanup): {
-+         StorageDead(_11);
-+         StorageDead(_8);
-+         goto -> bb26;
++         StorageDead(_4);
+          goto -> bb21;
       }
   
 -     bb21: {
--         drop(_2) -> [return: bb22, unwind: bb38];
+-         drop(_2) -> [return: bb22, unwind: bb34];
 +     bb21 (cleanup): {
-+         StorageDead(_7);
-+         drop(_5) -> [return: bb23, unwind terminate(cleanup)];
++         StorageDead(_3);
++         goto -> bb22;
       }
   
 -     bb22: {
--         drop(_1) -> [return: bb23, unwind: bb37];
+-         drop(_1) -> [return: bb23, unwind: bb33];
 +     bb22 (cleanup): {
-+         StorageDead(_6);
-+         goto -> bb23;
++         drop((((*_18) as variant#4).0: std::string::String)) -> [return: bb23, unwind terminate(cleanup)];
       }
   
 -     bb23: {
 -         coroutine_drop;
 +     bb23 (cleanup): {
-+         StorageDead(_5);
 +         goto -> bb24;
       }
   
       bb24 (cleanup): {
--         StorageDead(_14);
--         drop(_12) -> [return: bb25, unwind terminate(cleanup)];
-+         StorageDead(_4);
+-         StorageDead(_15);
+-         goto -> bb26;
 +         goto -> bb25;
       }
   
       bb25 (cleanup): {
--         StorageDead(_12);
--         StorageDead(_10);
-+         StorageDead(_3);
-          goto -> bb26;
-      }
-  
-      bb26 (cleanup): {
--         StorageDead(_9);
--         goto -> bb27;
-+         drop((((*_18) as variant#4).0: std::string::String)) -> [return: bb27, unwind terminate(cleanup)];
-      }
-  
-      bb27 (cleanup): {
--         StorageDead(_15);
--         goto -> bb29;
-+         goto -> bb28;
-      }
-  
-      bb28 (cleanup): {
 -         StorageDead(_13);
 -         StorageDead(_12);
 -         StorageDead(_10);
 -         StorageDead(_9);
-          goto -> bb29;
-      }
-  
-      bb29 (cleanup): {
--         StorageDead(_11);
--         StorageDead(_8);
--         goto -> bb35;
+-         goto -> bb26;
 +         discriminant((*_18)) = 2;
 +         resume;
       }
   
--     bb30 (cleanup): {
--         StorageDead(_7);
--         drop(_5) -> [return: bb32, unwind terminate(cleanup)];
-+     bb30: {
+-     bb26 (cleanup): {
+-         StorageDead(_11);
+-         StorageDead(_8);
+-         goto -> bb31;
++     bb26: {
 +         StorageLive(_3);
 +         StorageLive(_4);
 +         _3 = move _2;
 +         goto -> bb4;
       }
   
--     bb31 (cleanup): {
+-     bb27 (cleanup): {
 -         StorageDead(_6);
--         goto -> bb32;
-+     bb31: {
+-         goto -> bb28;
++     bb27: {
 +         StorageLive(_8);
 +         StorageLive(_9);
 +         StorageLive(_11);
@@ -294,49 +259,49 @@
 +         goto -> bb10;
       }
   
--     bb32 (cleanup): {
+-     bb28 (cleanup): {
 -         StorageDead(_5);
--         goto -> bb33;
-+     bb32: {
-+         assert(const false, "coroutine resumed after panicking") -> [success: bb32, unwind continue];
+-         goto -> bb29;
++     bb28: {
++         assert(const false, "coroutine resumed after panicking") -> [success: bb28, unwind continue];
       }
   
--     bb33 (cleanup): {
+-     bb29 (cleanup): {
 -         StorageDead(_4);
--         goto -> bb34;
-+     bb33: {
-+         assert(const false, "coroutine resumed after completion") -> [success: bb33, unwind continue];
+-         goto -> bb30;
++     bb29: {
++         assert(const false, "coroutine resumed after completion") -> [success: bb29, unwind continue];
       }
   
--     bb34 (cleanup): {
+-     bb30 (cleanup): {
 -         StorageDead(_3);
--         goto -> bb35;
-+     bb34: {
+-         goto -> bb31;
++     bb30: {
 +         unreachable;
       }
   
--     bb35 (cleanup): {
--         drop(_2) -> [return: bb36, unwind terminate(cleanup)];
+-     bb31 (cleanup): {
+-         drop(_2) -> [return: bb32, unwind terminate(cleanup)];
 -     }
 - 
--     bb36 (cleanup): {
--         drop(_1) -> [return: bb37, unwind terminate(cleanup)];
+-     bb32 (cleanup): {
+-         drop(_1) -> [return: bb33, unwind terminate(cleanup)];
 -     }
 - 
--     bb37 (cleanup): {
+-     bb33 (cleanup): {
 -         resume;
 -     }
 - 
--     bb38 (cleanup): {
--         drop(_1) -> [return: bb37, unwind terminate(cleanup)];
-+     bb35: {
+-     bb34 (cleanup): {
+-         drop(_1) -> [return: bb33, unwind terminate(cleanup)];
++     bb31: {
 +         (((*_18) as variant#4).0: std::string::String) = move _2;
 +         StorageLive(_3);
 +         StorageLive(_4);
 +         StorageLive(_5);
 +         StorageLive(_6);
 +         _6 = &(((*_18) as variant#4).0: std::string::String);
-+         _5 = <String as Clone>::clone(move _6) -> [return: bb1, unwind: bb22];
++         _5 = <String as Clone>::clone(move _6) -> [return: bb1, unwind: bb18];
       }
   }
   
