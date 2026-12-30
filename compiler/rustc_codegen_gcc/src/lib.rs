@@ -80,7 +80,8 @@ use gccjit::{CType, Context, OptimizationLevel};
 use rustc_ast::expand::allocator::AllocatorMethod;
 use rustc_codegen_ssa::back::lto::ThinModule;
 use rustc_codegen_ssa::back::write::{
-    CodegenContext, FatLtoInput, ModuleConfig, SharedEmitter, TargetMachineFactoryFn, ThinLtoInput,
+    CodegenContext, FatLtoInput, ModuleConfig, OngoingCodegen, PendingLto, SharedEmitter,
+    TargetMachineFactoryFn, ThinLtoInput,
 };
 use rustc_codegen_ssa::base::codegen_crate;
 use rustc_codegen_ssa::target_features::{self, rust_target_features};
@@ -93,7 +94,7 @@ use rustc_data_structures::sync::IntoDynSyncSend;
 use rustc_errors::DiagCtxt;
 use rustc_middle::dep_graph::IncrCompSession;
 use rustc_middle::ty::TyCtxt;
-use rustc_session::config::OptLevel;
+use rustc_session::config::{OptLevel, OutputFilenames};
 use rustc_session::{CodegenBackendInit, EarlySession, Session};
 use rustc_span::{Symbol, sym};
 use rustc_target::spec::{RelocModel, TargetTuple};
@@ -327,7 +328,7 @@ impl CodegenBackend for GccCodegenBackend {
         incr_comp_session: Option<&mut IncrCompSession>,
     ) -> Box<dyn Any> {
         ongoing_codegen
-            .downcast::<rustc_codegen_ssa::back::write::OngoingCodegen<GccCodegenBackend>>()
+            .downcast::<OngoingCodegen<GccCodegenBackend>>()
             .expect("Expected GccCodegenBackend's OngoingCodegen, found Box<Any>")
             .join(sess, incr_comp_session)
     }
@@ -338,11 +339,12 @@ impl CodegenBackend for GccCodegenBackend {
         sess: &Session,
         incr_comp_session: Option<&mut IncrCompSession>,
         crate_info: &CrateInfo,
+        output_filenames: &OutputFilenames,
     ) -> CompiledModules {
         pending_lto
-            .downcast::<rustc_codegen_ssa::back::write::PendingLto<GccCodegenBackend>>()
+            .downcast::<PendingLto<GccCodegenBackend>>()
             .expect("Expected GccCodegenBackend's PendingLto, found Box<Any>")
-            .perform_lto(sess, incr_comp_session, crate_info)
+            .perform_lto(self.clone(), sess, incr_comp_session, crate_info, output_filenames)
     }
 }
 
