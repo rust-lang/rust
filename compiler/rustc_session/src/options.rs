@@ -984,8 +984,7 @@ mod desc {
         components: `crto`, `libc`, `unwind`, `linker`, `sanitizers`, `mingw`";
     pub(crate) const parse_linker_features: &str =
         "a list of enabled (`+` prefix) and disabled (`-` prefix) features: `lld`";
-    pub(crate) const parse_polonius: &str =
-        "either no value or one of `legacy` (the default), `off`, or `next`";
+    pub(crate) const parse_polonius: &str = "one of `off`, `legacy`, or `next`";
     pub(crate) const parse_annotate_moves: &str =
         "either a boolean (`yes`, `no`, `on`, `off`, etc.), or a size limit in bytes";
     pub(crate) const parse_stack_protector: &str = "one of (`none` (default), `strong`, or `all`)";
@@ -1084,7 +1083,7 @@ pub mod parse {
     /// Parses whether polonius is enabled, and if so, which version.
     pub(crate) fn parse_polonius(slot: &mut Polonius, v: Option<&str>) -> bool {
         match v {
-            Some("legacy") | None => {
+            Some("legacy") => {
                 *slot = Polonius::Legacy;
                 true
             }
@@ -2484,8 +2483,8 @@ options! {
 }
 
 const POLONIUS_HELP: &str = match Polonius::DEFAULT {
-    Polonius::Off => "enable polonius-based borrow-checker (default: no)",
-    Polonius::Next => "enable polonius-based borrow-checker (default: next)",
+    Polonius::Off => "set the polonius-based borrow-checker (default: off)",
+    Polonius::Next => "set the polonius-based borrow-checker (default: next)",
     Polonius::Legacy => panic!("Polonius::Legacy is not a valid default value"),
 };
 

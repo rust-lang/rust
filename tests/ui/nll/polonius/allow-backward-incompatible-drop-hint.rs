@@ -1,5 +1,5 @@
 // Test for issue #157568
-//@ compile-flags: -Zpolonius
+//@ compile-flags: -Zpolonius=legacy
 //@ check-pass
 
 #![warn(rust_2024_compatibility)]
