@@ -307,17 +307,25 @@ fn live_args_for_alias_params_inner<'tcx>(
 
         // Then, go through any outlives clauses where an alias is known to outlive
         // the outlives region, and mark all args in that alias as live.
+        let mut alias_args = FxIndexSet::default();
         for &ty::OutlivesClause(kind, region) in outlives_env.region_bound_pairs() {
             if !region_outlives(region, outlived_region) {
                 continue;
             }
             let GenericKind::Alias(alias) = kind else { continue };
-            let mut alias_args = FxIndexSet::default();
             alias.visit_with(&mut GenericArgCollector(&mut alias_args));
-            for &(arg, arg_idx) in captured_args {
-                if alias_args.contains(&arg) {
-                    outliving_args.insert(arg_idx as u32);
-                }
+        }
+        for &clause in outlives_env.known_type_outlives() {
+            let ty::OutlivesClause(ty, region) = clause.skip_binder();
+            if !region_outlives(region, outlived_region) {
+                continue;
+            }
+            let ty::Alias(_, alias) = ty.kind() else { continue };
+            alias.visit_with(&mut GenericArgCollector(&mut alias_args));
+        }
+        for &(arg, arg_idx) in captured_args {
+            if alias_args.contains(&arg) {
+                outliving_args.insert(arg_idx as u32);
             }
         }
 

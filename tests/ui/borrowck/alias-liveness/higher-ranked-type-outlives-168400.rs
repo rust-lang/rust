@@ -1,5 +1,4 @@
 //@ edition: 2024
-//@ check-pass
 //@ ignore-compare-mode-polonius (explicit revisions)
 //@ revisions: nll polonius
 //@ [nll] compile-flags: -Znext-solver=globally -Zpolonius=off
@@ -148,12 +147,14 @@ fn test_rpit() {
     let mut x = 1;
     let r = capture_rpit::<()>(&mut x);
     let _ = check(r, &mut x);
+    //~^ ERROR cannot borrow `x` as mutable more than once at a time
 }
 
 fn test_rpit_intermediate() {
     let mut x = 1;
     let r = capture_rpit_intermediate::<()>(&mut x);
     let _ = check(r, &mut x);
+    //~^ ERROR cannot borrow `x` as mutable more than once at a time
 }
 
 fn test_hr_gat<T: HrTrait>()
@@ -163,6 +164,7 @@ where
     let mut x = 1;
     let r = T::capture(&mut x);
     let _ = check(r, &mut x);
+    //~^ ERROR cannot borrow `x` as mutable more than once at a time
 }
 
 fn test_non_hr_gat<T: NonHrGatTrait>()
@@ -172,6 +174,7 @@ where
     let mut x = 1;
     let r = T::capture(&mut x);
     let _ = check(r, &mut x);
+    //~^ ERROR cannot borrow `x` as mutable more than once at a time
 }
 
 fn main() {
