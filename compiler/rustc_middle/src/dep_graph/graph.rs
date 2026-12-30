@@ -2340,6 +2340,9 @@ impl DepGraph {
                     }
                     DepNodeColor::Red => {
                         forced_red += 1;
+                        if red_cause_enabled() {
+                            eprintln!("PUSH-DG forced red: {node:?}");
+                        }
                         enqueue_dependents(d, &deps, prev, &data.colors, &mut queued, &mut queue);
                         continue;
                     }
@@ -2409,7 +2412,39 @@ impl DepGraph {
                 fmt(unresolved),
             );
             eprintln!("PUSH-DG red seeds by kind: {}", fmt(red_kinds));
+            // With `-Zincremental-red-cause`: why suspects of the most common kinds are suspects.
+            let mut top_kinds: Vec<_> = frontier.iter().map(|(&kind, &n)| (n, kind)).collect();
+            top_kinds.sort_by(|a, b| b.0.cmp(&a.0));
+            top_kinds.truncate(if red_cause_enabled() { 3 } else { 0 });
             eprintln!("PUSH-DG suspect frontier by kind: {}", fmt(frontier));
+            for (_, kind) in top_kinds {
+                let of_kind = suspect_list.iter().copied().filter(|&d| {
+                    prev.index_to_node(SerializedDepNodeIndex::from_u32(d)).kind == kind
+                });
+                for start in of_kind.take(2) {
+                    let mut chain = Vec::new();
+                    let mut cur = SerializedDepNodeIndex::from_u32(start);
+                    loop {
+                        chain.push(format!("{:?}", prev.index_to_node(cur).kind));
+                        let deps: Vec<_> = prev.edge_targets_from(cur).collect();
+                        if let Some(&r) =
+                            deps.iter().find(|&&t| matches!(data.colors.get(t), DepNodeColor::Red))
+                        {
+                            chain.push(format!("RED {:?}", prev.index_to_node(r)));
+                            break;
+                        }
+                        match deps.iter().find(|&&t| suspect[t.as_usize()]) {
+                            Some(&t) if chain.len() < 16 => cur = t,
+                            Some(_) => break,
+                            None => {
+                                chain.push("(no suspect or red dep)".into());
+                                break;
+                            }
+                        }
+                    }
+                    eprintln!("PUSH-DG why: {}", chain.join(" <- "));
+                }
+            }
             let mut ft: Vec<_> = forced_time.into_iter().collect();
             ft.sort_by(|a, b| b.1.1.cmp(&a.1.1));
             eprintln!(
