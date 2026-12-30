@@ -1242,6 +1242,9 @@ impl CommandLineStep for RustOffload {
         }
 
         let target = self.target;
+        if !target.contains("linux") {
+            builder.info(&format!("WARNING: host target {target} not supported by Offload"));
+        }
 
         let llvm_output = builder.ensure(Llvm { target });
 
