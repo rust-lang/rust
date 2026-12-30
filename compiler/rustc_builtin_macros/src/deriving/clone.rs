@@ -173,6 +173,11 @@ fn clone_body(
     type_ident: Ident,
 ) -> BlockOrExpr {
     let subcall = |field: FieldInfo<'_>| {
+        // Don't insert extra clones for some simple ZSTs.
+        // https://github.com/rust-lang/rust/issues/168318
+        if field.def.ty.kind.is_unit() {
+            return cx.expr_tuple(field.span, thin_vec![]);
+        }
         let args = thin_vec![field.self_expr];
         cx.expr_call_global(
             field.span,

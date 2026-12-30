@@ -43,8 +43,7 @@ impl ::core::clone::Clone for HasTupleWithZST {
     #[rustc_trivial_field_reads]
     fn clone(&self) -> Self {
         match self {
-            Self::A(__self_0) =>
-                HasTupleWithZST::A(::core::clone::Clone::clone(__self_0)),
+            Self::A(__self_0) => HasTupleWithZST::A(()),
             Self::B(__self_0) =>
                 HasTupleWithZST::B(::core::clone::Clone::clone(__self_0)),
         }
@@ -77,10 +76,7 @@ impl ::core::clone::Clone for HasStructWithZST {
     #[rustc_trivial_field_reads]
     fn clone(&self) -> Self {
         match self {
-            Self::A { f: __self_0 } =>
-                HasStructWithZST::A {
-                    f: ::core::clone::Clone::clone(__self_0),
-                },
+            Self::A { f: __self_0 } => HasStructWithZST::A { f: () },
             Self::B(__self_0) =>
                 HasStructWithZST::B(::core::clone::Clone::clone(__self_0)),
         }
