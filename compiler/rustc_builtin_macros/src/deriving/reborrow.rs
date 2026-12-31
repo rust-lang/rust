@@ -1,5 +1,5 @@
 use rustc_ast::{
-    self as ast, AngleBracketedArg, AttrArgs, DUMMY_NODE_ID, GenericArg, Generics, ItemKind, token,
+    self as ast, AngleBracketedArg, AttrArgs, DUMMY_NODE_ID, GenericArg, Generics, token,
 };
 use rustc_data_structures::fx::FxHashSet;
 use rustc_errors::E0802;
@@ -18,9 +18,8 @@ pub(crate) fn expand_derive_reborrow(
     push: &mut dyn FnMut(Box<ast::Item>),
     _is_const: bool,
 ) {
-    let Some((ident, generics)) = adt_def(cx, span, item, sym::Reborrow) else {
-        return;
-    };
+    let ident = item.kind.ident().unwrap();
+    let generics = item.kind.generics().unwrap();
 
     let self_args: Vec<_> =
         generics.params.iter().map(|p| generic_param_to_arg(cx, p, p.span())).collect();
@@ -35,9 +34,9 @@ pub(crate) fn expand_derive_coerce_shared(
     push: &mut dyn FnMut(Box<ast::Item>),
     _is_const: bool,
 ) {
-    let Some((ident, generics)) = adt_def(cx, span, item, sym::CoerceShared) else {
-        return;
-    };
+    let ident = item.kind.ident().unwrap();
+    let generics = item.kind.generics().unwrap();
+
     let self_args: Vec<_> =
         generics.params.iter().map(|p| generic_param_to_arg(cx, p, p.span())).collect();
     let Some((target, generics)) = coerce_shared_target(cx, span, item, generics) else {
@@ -54,23 +53,6 @@ pub(crate) fn expand_derive_coerce_shared(
         self_args,
         push,
     );
-}
-
-fn adt_def<'a>(
-    cx: &ExtCtxt<'_>,
-    span: Span,
-    item: &'a ast::Item,
-    trait_name: Symbol,
-) -> Option<(Ident, &'a Generics)> {
-    match &item.kind {
-        ItemKind::Struct(ident, generics, _)
-        | ItemKind::Enum(ident, generics, _)
-        | ItemKind::Union(ident, generics, _) => Some((*ident, generics)),
-        _ => {
-            cx.dcx().emit_err(UnsupportedItem { span, trait_name });
-            None
-        }
-    }
 }
 
 fn coerce_shared_target(
@@ -221,14 +203,6 @@ fn push_marker_impl(
         self_ty,
         ThinVec::new(),
     ));
-}
-
-#[derive(Diagnostic)]
-#[diag("`derive({$trait_name})` is only supported for structs, enums, and unions", code = E0802)]
-struct UnsupportedItem {
-    #[primary_span]
-    span: Span,
-    trait_name: Symbol,
 }
 
 #[derive(Diagnostic)]
