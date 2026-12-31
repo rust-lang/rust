@@ -12,7 +12,7 @@ pub use self::ref_decodable::RefDecodable;
 use crate::infer::canonical::{CanonicalVarKind, CanonicalVarKinds};
 use crate::mir;
 use crate::mir::interpret::{AllocId, ConstAllocation, CtfeProvenance};
-use crate::ty::{self, AdtDef, GenericArgs, Ty, TyCtxt};
+use crate::ty::{self, AdtDef, AdtDefData, GenericArgs, Ty, TyCtxt};
 
 mod ref_decodable;
 
@@ -53,9 +53,31 @@ impl<'tcx, E: TyEncoder<Interner = TyCtxt<'tcx>>> Encodable<E> for ConstAllocati
     }
 }
 
+const ADT_DEF_ENCODED_INLINE: usize = 0;
+
 impl<'tcx, E: TyEncoder<Interner = TyCtxt<'tcx>>> Encodable<E> for AdtDef<'tcx> {
     fn encode(&self, e: &mut E) {
-        self.0.0.encode(e)
+        // Note: we could in theory use encode_with_shorthand here, but that is tailored towards
+        // enums, and AdtDef is not an enum...
+        let existing_shorthand = e.adt_def_shorthands().get(self).copied();
+        if let Some(shorthand) = existing_shorthand {
+            // We encode the ADT def with a shorthand
+            e.emit_usize(shorthand);
+            return;
+        }
+
+        // We encode the ADT def inline
+        e.emit_usize(ADT_DEF_ENCODED_INLINE);
+
+        let start = e.position();
+        self.0.0.encode(e);
+
+        const {
+            assert!(SHORTHAND_OFFSET != ADT_DEF_ENCODED_INLINE);
+        }
+
+        let shorthand = start + SHORTHAND_OFFSET;
+        e.adt_def_shorthands().insert(*self, shorthand);
     }
 }
 
@@ -172,7 +194,17 @@ impl<'tcx, D: TyDecoder<Interner = TyCtxt<'tcx>>> Decodable<D> for ConstAllocati
 
 impl<'tcx, D: TyDecoder<Interner = TyCtxt<'tcx>>> Decodable<D> for AdtDef<'tcx> {
     fn decode(decoder: &mut D) -> Self {
-        decoder.interner().mk_adt_def_from_data(Decodable::decode(decoder))
+        let marker = decoder.read_usize();
+        let data = if marker == ADT_DEF_ENCODED_INLINE {
+            // The AdtDef is stored inline; decode it directly
+            Decodable::decode(decoder)
+        } else {
+            assert!(marker >= SHORTHAND_OFFSET);
+            let shorthand = marker - SHORTHAND_OFFSET;
+
+            decoder.with_position(shorthand, AdtDefData::decode)
+        };
+        decoder.interner().mk_adt_def_from_data(data)
     }
 }
 

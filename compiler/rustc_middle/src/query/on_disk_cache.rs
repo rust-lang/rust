@@ -23,6 +23,7 @@ use rustc_span::{
     BlobDecoder, BytePos, ByteSymbol, CachingSourceMapView, ExpnData, ExpnHash, RelativeBytePos,
     SourceFile, Span, SpanDecoder, SpanEncoder, Spanned, StableSourceFileId, Symbol, bug,
 };
+use rustc_type_ir::Interner;
 
 use crate::dep_graph::{DepNodeIndex, QuerySideEffect, SerializedDepNodeIndex};
 use crate::ich::SourceSpanCache;
@@ -238,6 +239,7 @@ impl OnDiskCache {
                 type_shorthands: Default::default(),
                 predicate_shorthands: Default::default(),
                 def_id_shorthands: Default::default(),
+                adt_def_shorthands: Default::default(),
                 interpret_allocs: Default::default(),
                 caching_source_map_view: CachingSourceMapView::new(tcx.sess.source_map()),
                 file_to_file_index,
@@ -767,6 +769,7 @@ pub struct CacheEncoder<'tcx> {
     type_shorthands: FxHashMap<Ty<'tcx>, usize>,
     predicate_shorthands: FxHashMap<ty::PredicateKind<'tcx>, usize>,
     def_id_shorthands: FxHashMap<DefId, usize>,
+    adt_def_shorthands: FxHashMap<ty::AdtDef<'tcx>, usize>,
     interpret_allocs: FxIndexSet<interpret::AllocId>,
     caching_source_map_view: CachingSourceMapView<'tcx>,
     file_to_file_index: FxHashMap<*const SourceFile, SourceFileIndex>,
@@ -959,6 +962,12 @@ impl<'tcx> TyEncoder for CacheEncoder<'tcx> {
     #[inline]
     fn type_shorthands(&mut self) -> &mut FxHashMap<Ty<'tcx>, usize> {
         &mut self.type_shorthands
+    }
+    #[inline]
+    fn adt_def_shorthands(
+        &mut self,
+    ) -> &mut FxHashMap<<Self::Interner as Interner>::AdtDef, usize> {
+        &mut self.adt_def_shorthands
     }
     #[inline]
     fn predicate_shorthands(&mut self) -> &mut FxHashMap<ty::PredicateKind<'tcx>, usize> {

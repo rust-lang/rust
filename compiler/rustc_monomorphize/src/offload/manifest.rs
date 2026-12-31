@@ -12,7 +12,7 @@ use rustc_hir::def_id::{DefId, DefIndex, DefPathHash, LOCAL_CRATE, StableCrateId
 use rustc_middle::middle::codegen_fn_attrs::CodegenFnAttrFlags;
 use rustc_middle::mono::{MonoItem, MonoItemPartitions};
 use rustc_middle::ty::codec::{TyDecoder, TyEncoder};
-use rustc_middle::ty::{self, Ty, TyCtxt};
+use rustc_middle::ty::{self, Interner, Ty, TyCtxt};
 use rustc_serialize::opaque::{FileEncoder, MemDecoder};
 use rustc_serialize::{Decodable, Decoder, Encodable, Encoder};
 use rustc_span::{
@@ -22,6 +22,7 @@ use rustc_span::{
 pub(crate) struct OffloadManifestEncoder<'tcx> {
     encoder: FileEncoder,
     type_shorthands: FxHashMap<Ty<'tcx>, usize>,
+    adt_def_shorthands: FxHashMap<ty::AdtDef<'tcx>, usize>,
     predicate_shorthands: FxHashMap<ty::PredicateKind<'tcx>, usize>,
     tcx: TyCtxt<'tcx>,
 }
@@ -32,6 +33,7 @@ impl<'tcx> OffloadManifestEncoder<'tcx> {
         Ok(OffloadManifestEncoder {
             encoder,
             type_shorthands: FxHashMap::default(),
+            adt_def_shorthands: FxHashMap::default(),
             predicate_shorthands: FxHashMap::default(),
             tcx,
         })
@@ -147,6 +149,12 @@ impl<'tcx> TyEncoder for OffloadManifestEncoder<'tcx> {
 
     fn type_shorthands(&mut self) -> &mut FxHashMap<Ty<'tcx>, usize> {
         &mut self.type_shorthands
+    }
+
+    fn adt_def_shorthands(
+        &mut self,
+    ) -> &mut FxHashMap<<Self::Interner as Interner>::AdtDef, usize> {
+        &mut self.adt_def_shorthands
     }
 
     fn predicate_shorthands(&mut self) -> &mut FxHashMap<ty::PredicateKind<'tcx>, usize> {
