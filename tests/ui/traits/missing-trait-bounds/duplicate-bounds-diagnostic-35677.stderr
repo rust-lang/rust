@@ -1,6 +1,7 @@
 error[E0599]: the method `is_subset` exists for reference `&HashSet<T>`, but its trait bounds were not satisfied
   --> $DIR/duplicate-bounds-diagnostic-35677.rs:7:10
    |
+LL | fn is_subset<T>(this: &HashSet<T>, other: &HashSet<T>) -> bool {
 LL |     this.is_subset(other)
    |          ^^^^^^^^^ method cannot be called on `&HashSet<T>` due to unsatisfied trait bounds
    |

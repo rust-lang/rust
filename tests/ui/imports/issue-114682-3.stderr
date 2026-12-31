@@ -1,6 +1,7 @@
 error[E0599]: no method named `ext` found for type `u8` in the current scope
   --> $DIR/issue-114682-3.rs:20:7
    |
+LL |     let a: u8 = 1;
 LL |     a.ext();
    |       ^^^ method not found in `u8`
    |

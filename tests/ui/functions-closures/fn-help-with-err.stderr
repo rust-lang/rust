@@ -7,6 +7,7 @@ LL |     let arc = std::sync::Arc::new(oops);
 error[E0599]: no method named `bar` found for struct `Arc<{closure@$DIR/fn-help-with-err.rs:18:36: 18:38}>` in the current scope
   --> $DIR/fn-help-with-err.rs:19:10
    |
+LL |     let arc2 = std::sync::Arc::new(|| Foo);
 LL |     arc2.bar();
    |          ^^^ method not found in `Arc<{closure@$DIR/fn-help-with-err.rs:18:36: 18:38}>`
    |

@@ -142,7 +142,7 @@ impl<'tcx> LateLintPass<'tcx> for DanglingPointers {
 
                 // analyze implicit return expression
                 if let ExprKind::Block(block, None) = &body.value.kind
-                    && let innermost_block = block.innermost_block()
+                    && let innermost_block = block.innermost_block_for_suggestion()
                     && let Some(expr) = innermost_block.expr
                 {
                     lint_addr_of_local(cx, dcx, expr);

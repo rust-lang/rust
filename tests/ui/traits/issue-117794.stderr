@@ -1,6 +1,7 @@
 error[E0599]: no method named `b` found for reference `&Self` in the current scope
   --> $DIR/issue-117794.rs:5:14
    |
+LL |     fn a(&self) -> impl Foo {
 LL |         self.b(|| 0)
    |              ^
    |

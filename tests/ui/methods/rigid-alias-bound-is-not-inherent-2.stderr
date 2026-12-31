@@ -1,6 +1,7 @@
 error[E0599]: no method named `method` found for type parameter `impl Deref<Target : module::Trait>` in the current scope
   --> $DIR/rigid-alias-bound-is-not-inherent-2.rs:14:7
    |
+LL | fn foo(x: impl Deref<Target: module::Trait>) {
 LL |     x.method();
    |       ^^^^^^ method not found in `impl Deref<Target : module::Trait>`
    |

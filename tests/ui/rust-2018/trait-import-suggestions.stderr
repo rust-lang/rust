@@ -1,6 +1,7 @@
 error[E0599]: no method named `foobar` found for type `u32` in the current scope
   --> $DIR/trait-import-suggestions.rs:22:11
    |
+LL |         let x: u32 = 22;
 LL |         x.foobar();
    |           ^^^^^^
    |
@@ -27,6 +28,7 @@ LL +         x.bar();
 error[E0599]: no method named `bar` found for type `u32` in the current scope
   --> $DIR/trait-import-suggestions.rs:28:7
    |
+LL |     let x: u32 = 22;
 LL |     x.bar();
    |       ^^^
    |
@@ -52,6 +54,8 @@ LL |     x.foobar();
 error[E0599]: no method named `baz` found for type `u32` in the current scope
   --> $DIR/trait-import-suggestions.rs:29:7
    |
+LL |     let x: u32 = 22;
+LL |     x.bar();
 LL |     x.baz();
    |       ^^^
    |

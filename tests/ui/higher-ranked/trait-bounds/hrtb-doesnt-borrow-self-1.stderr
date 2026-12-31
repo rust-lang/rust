@@ -4,6 +4,7 @@ error[E0599]: the method `filterx` exists for struct `Map<Repeat, {closure@$DIR/
 LL | pub struct Map<S, F> {
    | -------------------- method `filterx` not found for this struct because it doesn't satisfy `_: StreamExt`
 ...
+LL |     let map = source.mapx(|x: &_| x);
 LL |     let filter = map.filterx(|x: &_| true);
    |                      ^^^^^^^ method cannot be called due to unsatisfied trait bounds
    |

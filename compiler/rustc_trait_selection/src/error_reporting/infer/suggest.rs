@@ -826,7 +826,7 @@ impl<'tcx> TypeErrCtxt<'_, 'tcx> {
         blk: &'tcx hir::Block<'tcx>,
         expected_ty: Ty<'tcx>,
     ) -> Option<(Span, StatementAsExpression)> {
-        let blk = blk.innermost_block();
+        let blk = blk.innermost_block_for_suggestion();
         // Do not suggest if we have a tail expr.
         if blk.expr.is_some() {
             return None;
@@ -916,7 +916,7 @@ impl<'tcx> TypeErrCtxt<'_, 'tcx> {
         blk: &'tcx hir::Block<'tcx>,
         expected_ty: Ty<'tcx>,
     ) -> Option<SuggestRemoveSemiOrReturnBinding> {
-        let blk = blk.innermost_block();
+        let blk = blk.innermost_block_for_suggestion();
         // Do not suggest if we have a tail expr.
         if blk.expr.is_some() {
             return None;

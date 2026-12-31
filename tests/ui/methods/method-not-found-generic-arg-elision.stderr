@@ -1,6 +1,7 @@
 error[E0599]: no method named `distance` found for struct `Point<i32>` in the current scope
   --> $DIR/method-not-found-generic-arg-elision.rs:82:23
    |
+LL |     let point_i32 = Point { x: 1_i32, y: 1_i32 };
 LL |     let d = point_i32.distance();
    |                       ^^^^^^^^ method not found in `Point<i32>`
    |
@@ -14,6 +15,8 @@ LL | struct Point<T> {
 error[E0599]: no method named `other` found for struct `Point<T>` in the current scope
   --> $DIR/method-not-found-generic-arg-elision.rs:84:23
    |
+LL |     let point_i32 = Point { x: 1_i32, y: 1_i32 };
+...
 LL |     let d = point_i32.other();
    |                       ^^^^^ method not found in `Point<i32>`
    |
@@ -32,6 +35,7 @@ LL |     v.iter().map(Box::new(|x| x * x) as Box<dyn Fn(&i32) -> i32>).extend(st
 error[E0599]: no method named `method` found for struct `Wrapper<bool>` in the current scope
   --> $DIR/method-not-found-generic-arg-elision.rs:90:13
    |
+LL |     let wrapper = Wrapper(true);
 LL |     wrapper.method();
    |             ^^^^^^ method not found in `Wrapper<bool>`
    |
@@ -50,6 +54,8 @@ LL | struct Wrapper<T>(T);
 error[E0599]: no method named `other` found for struct `Wrapper<T>` in the current scope
   --> $DIR/method-not-found-generic-arg-elision.rs:92:13
    |
+LL |     let wrapper = Wrapper(true);
+...
 LL |     wrapper.other();
    |             ^^^^^ method not found in `Wrapper<bool>`
    |
@@ -62,6 +68,7 @@ LL | struct Wrapper<T>(T);
 error[E0599]: no method named `method` found for struct `Wrapper2<'_, bool, 3>` in the current scope
   --> $DIR/method-not-found-generic-arg-elision.rs:96:13
    |
+LL |     let wrapper = Wrapper2::<'_, _, 3> { x: &boolean };
 LL |     wrapper.method();
    |             ^^^^^^ method not found in `Wrapper2<'_, bool, 3>`
    |
@@ -78,6 +85,8 @@ LL | struct Wrapper2<'a, T, const C: usize> {
 error[E0599]: no method named `other` found for struct `Wrapper2<'a, T, C>` in the current scope
   --> $DIR/method-not-found-generic-arg-elision.rs:98:13
    |
+LL |     let wrapper = Wrapper2::<'_, _, 3> { x: &boolean };
+...
 LL |     wrapper.other();
    |             ^^^^^ method not found in `Wrapper2<'_, bool, 3>`
    |
@@ -90,12 +99,14 @@ LL | struct Wrapper2<'a, T, const C: usize> {
 error[E0599]: no method named `not_found` found for struct `Vec<{integer}>` in the current scope
   --> $DIR/method-not-found-generic-arg-elision.rs:101:7
    |
+LL |     let a = vec![1, 2, 3];
 LL |     a.not_found();
    |       ^^^^^^^^^ method not found in `Vec<{integer}>`
 
 error[E0599]: the method `method` exists for struct `Struct<f64>`, but its trait bounds were not satisfied
   --> $DIR/method-not-found-generic-arg-elision.rs:104:7
    |
+LL |     let s = Struct::<f64>::default();
 LL |     s.method();
    |       ^^^^^^ method cannot be called on `Struct<f64>` due to unsatisfied trait bounds
    |

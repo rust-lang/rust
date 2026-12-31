@@ -1,0 +1,69 @@
+error[E0689]: can't call method `abs` on ambiguous numeric type `{integer}`
+  --> $DIR/receiver-binding-context.rs:8:7
+   |
+LL |     x.abs();
+   |       ^^^
+   |
+help: you must specify a type for this binding, like `i32`
+   |
+LL |     let x: i32 = 1;
+   |          +++++
+help: trait `SimdFloat` which provides `abs` is implemented but not in scope
+   |
+LL + use std::simd::prelude::SimdFloat;
+   |
+help: trait `SimdInt` which provides `abs` is implemented but not in scope
+   |
+LL + use std::simd::prelude::SimdInt;
+   |
+help: trait `Float` which provides `abs` is implemented but not in scope
+   |
+LL + use compiler_builtins::math::libm_math::support::float_traits::Float;
+   |
+help: trait `Int` which provides `abs` is implemented but not in scope
+   |
+LL + use compiler_builtins::math::libm_math::support::int_traits::Int;
+   |
+
+error[E0599]: no method named `abs` found for unit type `()` in the current scope
+  --> $DIR/receiver-binding-context.rs:14:7
+   |
+LL |     let a = { 1; };
+   |                - help: remove this semicolon
+LL |     let b = a;
+LL |     let c = { b };
+LL |     c.abs();
+   |       ^^^ method not found in `()`
+
+error[E0599]: no method named `foo` found for unit type `()` in the current scope
+  --> $DIR/receiver-binding-context.rs:16:7
+   |
+LL |     let d = { S; };
+   |                - help: remove this semicolon
+LL |     d.foo();
+   |       ^^^ method not found in `()`
+
+error[E0599]: no method named `bar` found for unit type `()` in the current scope
+  --> $DIR/receiver-binding-context.rs:17:7
+   |
+LL |     let d = { S; };
+   |               -- receiver is `()` because of this statement
+LL |     d.foo();
+LL |     d.bar();
+   |       ^^^ method not found in `()`
+
+error[E0599]: no method named `len` found for unit type `()` in the current scope
+  --> $DIR/receiver-binding-context.rs:19:7
+   |
+LL |     let e = { vec![1, 2, 3]; };
+   |                            - help: remove this semicolon
+LL |     e.len();
+   |       ^^^
+   |
+help: there is a method `le` with a similar name, but with different arguments
+  --> $SRC_DIR/core/src/cmp.rs:LL:COL
+
+error: aborting due to 5 previous errors
+
+Some errors have detailed explanations: E0599, E0689.
+For more information about an error, try `rustc --explain E0599`.
