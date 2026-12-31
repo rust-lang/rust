@@ -24,7 +24,6 @@
 // because getting it wrong can lead to nested `HygieneData::with` calls that
 // trigger runtime aborts. (Fortunately these are obvious and easy to fix.)
 
-use std::cell::RefCell;
 use std::hash::{Hash, Hasher};
 use std::marker::PhantomData;
 use std::sync::Arc;
@@ -1461,8 +1460,8 @@ pub struct HygieneEncodeContext {
     serialized_ctxts: FxHashSet<SyntaxContext>,
     latest_ctxts: Vec<SyntaxContext>,
 
-    serialized_expns: FxHashSet<ExpnId>,
-    latest_expns: Vec<ExpnId>,
+    serialized_expns: FxHashSet<LocalExpnId>,
+    latest_expns: Vec<LocalExpnId>,
 }
 
 impl Default for HygieneEncodeContext {
@@ -1476,38 +1475,43 @@ impl Default for HygieneEncodeContext {
     }
 }
 
+pub trait HygieneEncoder {
+    fn hygiene_ctxt(&self) -> &HygieneEncodeContext;
+    fn hygiene_ctxt_mut(&mut self) -> &mut HygieneEncodeContext;
+}
+
 impl HygieneEncodeContext {
     /// Record the fact that we need to serialize the corresponding `ExpnData`.
     #[inline]
-    pub fn schedule_expn_data_for_encoding(&mut self, expn: ExpnId) {
+    pub fn schedule_expn_data_for_encoding(&mut self, expn: LocalExpnId) {
         if self.serialized_expns.insert(expn) {
             self.latest_expns.push(expn);
         }
     }
 
-    pub fn encode<T>(
-        h_ctxt: &RefCell<HygieneEncodeContext>,
+    pub fn encode<T: HygieneEncoder>(
         encoder: &mut T,
         mut encode_ctxt: impl FnMut(&mut T, SyntaxContext, &SyntaxContextKey),
-        mut encode_expn: impl FnMut(&mut T, ExpnId, Option<&ExpnData>, ExpnHash),
+        mut encode_expn: impl FnMut(&mut T, LocalExpnId, &ExpnData, ExpnHash),
     ) {
         // When we serialize a `SyntaxContextData`, we may end up serializing
         // a `SyntaxContext` that we haven't seen before
         while {
-            let h_ctxt = h_ctxt.borrow();
+            let h_ctxt = encoder.hygiene_ctxt();
             !h_ctxt.latest_ctxts.is_empty() || !h_ctxt.latest_expns.is_empty()
         } {
             debug!(
                 "encode_hygiene: Serializing a round of {:?} SyntaxContextData: {:?}",
-                h_ctxt.borrow().latest_ctxts.len(),
-                h_ctxt.borrow().latest_ctxts
+                encoder.hygiene_ctxt().latest_ctxts.len(),
+                encoder.hygiene_ctxt().latest_ctxts
             );
 
             // Consume the current round of syntax contexts.
             // It's fine to iterate over a HashSet, because the serialization of the table
             // that we insert data into doesn't depend on insertion order.
             #[allow(rustc::potential_query_instability)]
-            let latest_contexts = { mem::take(&mut h_ctxt.borrow_mut().latest_ctxts) }.into_iter();
+            let latest_contexts =
+                { mem::take(&mut encoder.hygiene_ctxt_mut().latest_ctxts) }.into_iter();
 
             for ctxt in latest_contexts {
                 let key = HygieneData::with(|data| data.syntax_context_data[ctxt].key());
@@ -1516,18 +1520,19 @@ impl HygieneEncodeContext {
 
             // Same as above, but for expansions instead of syntax contexts.
             #[allow(rustc::potential_query_instability)]
-            let latest_expns = { mem::take(&mut h_ctxt.borrow_mut().latest_expns) }.into_iter();
+            let latest_expns =
+                { mem::take(&mut encoder.hygiene_ctxt_mut().latest_expns) }.into_iter();
 
             for expn in latest_expns {
                 let (data, hash) = HygieneData::with(|data| {
-                    // We need `data` only for local expansions, so don't clone `data` for non-local
-                    // expansions.
-                    // FIXME: completely remove this clone
-                    let expn_data = expn.as_local().map(|id| data.local_expn_data(id).clone());
-                    (expn_data, data.expn_hash(expn))
+                    // FIXME: completely remove this clone.
+                    // we must clone this because the `encode_expn` call might try to get
+                    // a lock to `HygieneData`, which will cause a deadlock
+                    let expn_data = data.local_expn_data(expn).clone();
+                    (expn_data, data.expn_hash(expn.to_expn_id()))
                 });
 
-                encode_expn(encoder, expn, data.as_ref(), hash);
+                encode_expn(encoder, expn, &data, hash);
             }
         }
 

@@ -1,6 +1,4 @@
-use std::cell::RefCell;
 use std::collections::hash_map::Entry;
-use std::rc::Rc;
 use std::sync::Arc;
 use std::{fmt, mem};
 
@@ -17,7 +15,8 @@ use rustc_serialize::opaque::{FileEncodeResult, FileEncoder, IntEncodedWithFixed
 use rustc_serialize::{ContextOrd, Decodable, Decoder, Encodable, Encoder};
 use rustc_session::Session;
 use rustc_span::hygiene::{
-    ExpnId, HygieneDecodeContext, HygieneEncodeContext, SyntaxContext, SyntaxContextKey,
+    ExpnId, HygieneDecodeContext, HygieneEncodeContext, HygieneEncoder, SyntaxContext,
+    SyntaxContextKey,
 };
 use rustc_span::{
     BlobDecoder, BytePos, ByteSymbol, CachingSourceMapView, ExpnData, ExpnHash, RelativeBytePos,
@@ -242,6 +241,7 @@ impl OnDiskCache {
                 caching_source_map_view: CachingSourceMapView::new(tcx.sess.source_map()),
                 file_to_file_index,
                 hygiene_context: Default::default(),
+                foreign_expn_data: Default::default(),
                 symbol_index_table: Default::default(),
                 source_span_cache: Default::default(),
                 query_values_index: Default::default(),
@@ -282,27 +282,21 @@ impl OnDiskCache {
 
             let mut syntax_contexts = FxHashMap::default();
             let mut expn_data = UnhashMap::default();
-            let mut foreign_expn_data = UnhashMap::default();
 
             // Encode all hygiene data (`SyntaxContextData` and `ExpnData`) from the current
             // session.
 
             HygieneEncodeContext::encode(
-                &Rc::clone(&encoder.hygiene_context),
                 &mut encoder,
                 |encoder, ctxt, ctxt_data| {
                     let pos = AbsoluteBytePos::new(encoder.position());
                     encoder.encode_tagged(TAG_SYNTAX_CONTEXT, ctxt_data);
                     syntax_contexts.insert(ctxt.as_u32(), pos);
                 },
-                |encoder, expn_id, data, hash| {
-                    if expn_id.krate == LOCAL_CRATE {
-                        let pos = AbsoluteBytePos::new(encoder.position());
-                        encoder.encode_tagged(TAG_EXPN_DATA, data.expect("local expn"));
-                        expn_data.insert(hash, pos);
-                    } else {
-                        foreign_expn_data.insert(hash, expn_id.local_id.as_u32());
-                    }
+                |encoder, _expn_id, data, hash| {
+                    let pos = AbsoluteBytePos::new(encoder.position());
+                    encoder.encode_tagged(TAG_EXPN_DATA, data);
+                    expn_data.insert(hash, pos);
                 },
             );
 
@@ -310,6 +304,7 @@ impl OnDiskCache {
             let footer_pos = encoder.position() as u64;
             let query_values_index = mem::take(&mut encoder.query_values_index);
             let side_effects_index = mem::take(&mut encoder.side_effects_index);
+            let foreign_expn_data = std::mem::take(&mut encoder.foreign_expn_data);
             encoder.encode_tagged(
                 TAG_FILE_FOOTER,
                 &Footer {
@@ -770,13 +765,25 @@ pub struct CacheEncoder<'tcx> {
     interpret_allocs: FxIndexSet<interpret::AllocId>,
     caching_source_map_view: CachingSourceMapView<'tcx>,
     file_to_file_index: FxHashMap<*const SourceFile, SourceFileIndex>,
-    hygiene_context: Rc<RefCell<HygieneEncodeContext>>,
+    hygiene_context: HygieneEncodeContext,
+    foreign_expn_data: UnhashMap<ExpnHash, u32>,
     // Used for both `Symbol`s and `ByteSymbol`s.
     symbol_index_table: FxHashMap<u32, usize>,
     source_span_cache: SourceSpanCache,
 
     query_values_index: Vec<(SerializedDepNodeIndex, AbsoluteBytePos)>,
     side_effects_index: Vec<(SerializedDepNodeIndex, AbsoluteBytePos)>,
+}
+
+impl<'tcx> HygieneEncoder for CacheEncoder<'tcx> {
+    #[inline]
+    fn hygiene_ctxt(&self) -> &HygieneEncodeContext {
+        &self.hygiene_context
+    }
+    #[inline]
+    fn hygiene_ctxt_mut(&mut self) -> &mut HygieneEncodeContext {
+        &mut self.hygiene_context
+    }
 }
 
 impl<'tcx> fmt::Debug for CacheEncoder<'tcx> {
@@ -857,13 +864,18 @@ impl<'tcx> CacheEncoder<'tcx> {
 
 impl<'tcx> SpanEncoder for CacheEncoder<'tcx> {
     fn encode_syntax_context(&mut self, syntax_context: SyntaxContext) {
-        self.hygiene_context.borrow_mut().enqueue_syntax_context_for_encoding(syntax_context);
+        self.hygiene_context.enqueue_syntax_context_for_encoding(syntax_context);
         self.emit_u32(syntax_context.as_u32());
     }
 
     fn encode_expn_id(&mut self, expn_id: ExpnId) {
-        self.hygiene_context.borrow_mut().schedule_expn_data_for_encoding(expn_id);
-        expn_id.expn_hash().encode(self);
+        let hash = expn_id.expn_hash();
+        hash.encode(self);
+        if let Some(local) = expn_id.as_local() {
+            self.hygiene_context.schedule_expn_data_for_encoding(local);
+        } else {
+            self.foreign_expn_data.insert(hash, expn_id.local_id.as_u32());
+        }
     }
 
     fn encode_span(&mut self, span: Span) {
