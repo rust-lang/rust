@@ -3075,7 +3075,7 @@ impl Target {
             | Arch::RiscV64
             | Arch::S390x
             | Arch::Xtensa => {
-                if cfg_windows || self.os == Os::Vita || self.is_like_darwin {
+                if cfg_windows || matches!(self.os, Os::Vita | Os::Uefi) || self.is_like_darwin {
                     sym::i8
                 } else {
                     sym::u8
@@ -3107,7 +3107,7 @@ impl Target {
     pub fn infer_c_long(&self) -> Symbol {
         let cfg_windows = self.families.iter().any(|f| f == "windows");
 
-        if self.pointer_width == 64 && !cfg_windows {
+        if self.pointer_width == 64 && !cfg_windows && self.os != Os::Uefi {
             sym::i64
         } else if self.arch == Arch::Wasm32 && self.os == Os::Linux {
             sym::i64
