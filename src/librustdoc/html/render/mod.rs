@@ -53,7 +53,7 @@ use itertools::Either;
 use rustc_ast::join_path_syms;
 use rustc_attr_ir::{
     AttributeKind, ConstStability, DeprecatedSince, Deprecation, NotableTraitColor, RustcVersion,
-    StabilityLevel, StableSince, find_attr,
+    Stability, StabilityLevel, StableSince, find_attr,
 };
 use rustc_data_structures::fx::{FxHashSet, FxIndexMap, FxIndexSet};
 use rustc_hir::Mutability;
@@ -874,6 +874,11 @@ fn portability(item: &clean::Item, parent: Option<&clean::Item>) -> Option<Strin
     Some(cfg?.render_long_html())
 }
 
+enum ItemInfoKind {
+    Item,
+    TypeParameter(String),
+}
+
 #[derive(Template)]
 #[template(path = "short_item_info.html")]
 enum ShortItemInfo {
@@ -881,9 +886,10 @@ enum ShortItemInfo {
     Deprecation {
         message: String,
     },
-    /// The feature corresponding to an unstable item, and optionally
+    /// The feature corresponding to an unstable item or its parameters, and optionally
     /// a tracking issue URL and number.
     Unstable {
+        kind: ItemInfoKind,
         feature: String,
         tracking: Option<(String, u32)>,
     },
@@ -935,23 +941,50 @@ fn short_item_info(
         extra_info.push(ShortItemInfo::Deprecation { message });
     }
 
-    // Render unstable items. But don't render "rustc_private" crates (internal compiler crates).
-    // Those crates are permanently unstable so it makes no sense to render "unstable" everywhere.
-    if let Some((StabilityLevel::Unstable { reason: _, issue, internal, .. }, feature)) = item
-        .stability(cx.tcx)
-        .as_ref()
-        .filter(|stab| stab.feature != sym::rustc_private)
-        .map(|stab| (stab.level, stab.feature))
-    {
-        let tracking = if let (Some(url), Some(issue)) = (&cx.issue_tracker_base_url, issue) {
-            Some((url.clone(), issue.get()))
-        } else {
-            None
+    let unstable_info = |stability: Option<Stability>| {
+        // Don't render "rustc_private" crates (internal compiler crates).
+        // Those crates are permanently unstable so it makes no sense to render "unstable" everywhere.
+        let Stability { level: StabilityLevel::Unstable { issue, internal, .. }, feature } =
+            stability.filter(|stab| stab.feature != sym::rustc_private)?
+        else {
+            return None;
         };
+        let tracking = cx.issue_tracker_base_url.clone().zip(issue.map(|issue| issue.get()));
+        Some((feature.to_string(), tracking, internal))
+    };
+
+    // Render unstable items.
+    if let Some((feature, tracking, internal)) = unstable_info(item.stability(cx.tcx)) {
         if internal {
             extra_info.push(ShortItemInfo::Internal { feature: feature.to_string(), tracking });
         } else {
-            extra_info.push(ShortItemInfo::Unstable { feature: feature.to_string(), tracking });
+            extra_info.push(ShortItemInfo::Unstable {
+                kind: ItemInfoKind::Item,
+                feature: feature.to_string(),
+                tracking,
+            });
+        }
+    }
+
+    // Render unstable type parameters.
+    let generics = match &item.inner.kind {
+        ItemKind::Struct(s) => Some(&s.generics),
+        ItemKind::Union(u) => Some(&u.generics),
+        ItemKind::Enum(e) => Some(&e.generics),
+        ItemKind::Trait(t) => Some(&t.generics),
+        ItemKind::TypeAlias(a) => Some(&a.generics),
+        _ => None,
+    };
+
+    if let Some(generics) = generics {
+        for param in &generics.params {
+            if let Some((feature, tracking, _)) = unstable_info(param.stability(cx.tcx)) {
+                extra_info.push(ShortItemInfo::Unstable {
+                    kind: ItemInfoKind::TypeParameter(param.name.to_string()),
+                    feature: feature.to_string(),
+                    tracking,
+                });
+            }
         }
     }
 
