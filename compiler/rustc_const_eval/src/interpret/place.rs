@@ -625,7 +625,7 @@ where
 
         let mut place = self.local_to_place(mir_place.local)?;
         if skip_validity_for_simple_deref
-            && mir_place.projection.as_slice() == &[mir::ProjectionElem::Deref]
+            && mir_place.projection.as_slice() == [mir::ProjectionElem::Deref]
         {
             // We want to skip the checks in `deref_pointer`.
             let val = self.read_immediate(&place)?;

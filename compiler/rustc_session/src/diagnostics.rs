@@ -608,7 +608,7 @@ pub fn create_lit_error(psess: &ParseSess, err: LitError, span: Span) -> Diag<'_
             && chars
                 .filter(|c| *c != '_')
                 .take_while(|c| *c != 'i' && *c != 'u')
-                .all(|c| c.to_digit(base).is_some());
+                .all(|c| c.is_digit(base));
 
         valid.then(|| format!("0{}{}", base_char.to_ascii_lowercase(), &suffix[1..]))
     }
