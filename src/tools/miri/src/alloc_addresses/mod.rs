@@ -222,7 +222,7 @@ trait EvalContextExtPriv<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
 fn dummy_alloc(params: MiriAllocParams) -> *const u8 {
     // Allocate some dummy memory to get a unique address for this function/vtable.
-    let alloc_bytes = MiriAllocBytes::from_bytes(&[0u8; 1], Align::from_bytes(1).unwrap(), params);
+    let alloc_bytes = MiriAllocBytes::from_bytes(&[0u8; 1], Align::ONE, params);
     let ptr = alloc_bytes.as_ptr();
     // Leak the underlying memory to ensure it remains unique.
     std::mem::forget(alloc_bytes);

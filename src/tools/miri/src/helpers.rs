@@ -868,7 +868,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         // Store the UTF-16 string.
         let size2 = Size::from_bytes(2);
         let ecx = self.eval_context_mut();
-        ecx.check_ptr_align(ptr, Align::from_bytes(2).unwrap())?;
+        ecx.check_ptr_align(ptr, Align::TWO)?;
         let mut alloc = ecx.get_ptr_alloc_mut(ptr, size2 * string_length)?.unwrap(); // not a ZST, so we will get a result
         for (offset, wchar) in wide_str.iter().copied().chain(iter::once(0x0000)).enumerate() {
             let offset = u64::try_from(offset).unwrap();

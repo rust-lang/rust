@@ -1660,8 +1660,7 @@ impl<'a, 'll, 'tcx> Builder<'a, 'll, 'tcx> {
         let type_descriptor =
             cx.const_struct(&[cx.const_i16(0xffffu16 as i16), cx.const_i16(0), ty_name_val]);
 
-        let type_descriptor_ptr =
-            cx.static_addr_of_impl(type_descriptor, Align::from_bytes(2).unwrap(), None);
+        let type_descriptor_ptr = cx.static_addr_of_impl(type_descriptor, Align::TWO, None);
 
         // CFICheckFailData UBSan struct: { uint8_t CheckKind, SourceLocation Loc, TypeDescriptor *Type }
         let cfi_check_fail_data =
