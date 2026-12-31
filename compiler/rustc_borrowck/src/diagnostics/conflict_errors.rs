@@ -538,14 +538,45 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
                     }
                 } else {
                     let mut pre = String::new();
+                    let mut suggest = true;
                     if let hir::ExprKind::Path(hir::QPath::Resolved(None, _)) = expr.kind
                         && let hir::Node::ExprField(expr_field) = tcx.parent_hir_node(expr.hir_id)
                         && expr_field.is_shorthand
                     {
                         // Account for `Struct { field }` to suggest `Struct { field: &mut *field }`
                         pre = format!("{}: ", expr_field.ident);
+                    } else {
+                        let mut prev = expr.hir_id;
+                        for (id, node) in tcx.hir_parent_iter(expr.hir_id) {
+                            if let hir::Node::Arm(arm) = node
+                                && let Some(guard) = arm.guard
+                                && guard.hir_id == prev
+                                && let ty::Ref(_, _, hir::Mutability::Mut) =
+                                    self.body.local_decls[moved_place.local].ty.kind()
+                            {
+                                let mut span: MultiSpan = guard.span.into();
+                                span.push_span_label(
+                                    expr.span,
+                                    "if this wasn't within an arm guard, you could reborrow it \
+                                     by dereferencing it first with `&mut *`",
+                                );
+                                span.push_span_context(arm.pat.span);
+                                err.span_note(
+                                    span,
+                                    "it is not possible to reborrow bindings in match arm guards",
+                                );
+                                suggest = false;
+                                break;
+                            }
+                            if let hir::Node::Item(_) = node {
+                                break;
+                            }
+                            prev = id;
+                        }
                     }
-                    self.suggest_reborrow(err, expr.span, moved_place, &pre);
+                    if suggest {
+                        self.suggest_reborrow(err, expr.span, moved_place, &pre);
+                    }
                 }
                 if let hir::Node::Expr(parent_expr) = parent
                     && let hir::ExprKind::Call(call_expr, _) = parent_expr.kind

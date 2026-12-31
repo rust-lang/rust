@@ -11,13 +11,18 @@ LL |         _ if { (|| { let bar = b; *bar = false; })();
    |                 |
    |                 value moved into closure here
    |
-help: consider creating a fresh reborrow of `b` here
+note: it is not possible to reborrow bindings in match arm guards
+  --> $DIR/issue-27282-move-match-input-into-guard.rs:15:14
    |
-LL |         _ if { (|| { let bar = &mut *b; *bar = false; })();
-   |                                ++++++
+LL |           _ if { (|| { let bar = b; *bar = false; })();
+   |                ^                 - if this wasn't within an arm guard, you could reborrow it by dereferencing it first with `&mut *`
+   |  ______________|
+   | |
+LL | |                      false } => { },
+   | |____________________________^
 
 error[E0382]: use of moved value: `b`
-  --> $DIR/issue-27282-move-match-input-into-guard.rs:23:5
+  --> $DIR/issue-27282-move-match-input-into-guard.rs:22:5
    |
 LL |     let b = &mut true;
    |         - move occurs because `b` has type `&mut bool`, which does not implement the `Copy` trait
@@ -29,10 +34,16 @@ LL |             (|| { let bar = b; *bar = false; })();
    |              |
    |              value moved into closure here
    |
-help: consider creating a fresh reborrow of `b` here
+note: it is not possible to reborrow bindings in match arm guards
+  --> $DIR/issue-27282-move-match-input-into-guard.rs:25:14
    |
-LL |             (|| { let bar = &mut *b; *bar = false; })();
-   |                             ++++++
+LL |           _ if let Some(()) = {
+   |  ______________^
+LL | |             (|| { let bar = b; *bar = false; })();
+   | |                             - if this wasn't within an arm guard, you could reborrow it by dereferencing it first with `&mut *`
+LL | |             None
+LL | |         } => {}
+   | |_________^
 
 error: aborting due to 2 previous errors
 
