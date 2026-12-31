@@ -15,7 +15,7 @@ use crate::sys::helpers::WStrUnits;
 use crate::sys::pal::{ensure_no_nuls, fill_utf16_buf};
 use crate::sys::path::get_long_path;
 use crate::sys::paths::current_exe;
-use crate::sys::{AsInner, c, to_u16s};
+use crate::sys::{c, to_u16s};
 use crate::{io, iter, ptr};
 
 pub fn args() -> Args {
@@ -228,19 +228,13 @@ fn append_bat_arg(cmd: &mut Vec<u16>, arg: &OsStr, mut quote: bool) -> io::Resul
     if arg.is_empty() || arg.as_encoded_bytes().last() == Some(&b'\\') {
         quote = true;
     }
-    for cp in arg.as_inner().inner.code_points() {
-        if let Some(cp) = cp.to_char() {
-            // Rather than trying to find every ascii symbol that must be quoted,
-            // we assume that all ascii symbols must be quoted unless they're known to be good.
-            // We also quote Unicode control blocks for good measure.
-            // Note an unquoted `\` is fine so long as the argument isn't otherwise quoted.
-            static UNQUOTED: &str = r"#$*+-./:?@\_";
-            let ascii_needs_quotes =
-                cp.is_ascii() && !(cp.is_ascii_alphanumeric() || UNQUOTED.contains(cp));
-            if ascii_needs_quotes || cp.is_control() {
-                quote = true;
-            }
-        }
+
+    // Rather than trying to find every symbol that must be quoted,
+    // we assume that all symbols must be quoted unless they're known to be good.
+    // Note an unquoted `\` is fine so long as the argument isn't otherwise quoted.
+    static UNQUOTED: &[u8] = br"#$*+-./:?@\_";
+    if arg.as_encoded_bytes().iter().any(|b| !(b.is_ascii_alphanumeric() || UNQUOTED.contains(b))) {
+        quote = true;
     }
 
     if quote {
