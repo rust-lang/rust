@@ -1931,6 +1931,91 @@ fn test_try_rfold_moves_iter() {
     assert_eq!(iter.try_rfold(0_i8, |acc, &x| acc.checked_add(x)), None);
     assert_eq!(iter.next_back(), Some(&70));
 }
+#[test]
+fn test_try_fold_with_inconsistent_try_implementation() {
+    use std::cell::Cell;
+    use std::ops::{ControlFlow, FromResidual, Residual, Try};
+
+    struct Liar(bool);
+    struct Stop;
+
+    impl Try for Liar {
+        type Output = ();
+        type Residual = Stop;
+
+        fn from_output(_: Self::Output) -> Self {
+            Self(true)
+        }
+
+        fn branch(self) -> ControlFlow<Self::Residual, Self::Output> {
+            match self.0 {
+                true => ControlFlow::Continue(()),
+                false => ControlFlow::Break(Stop),
+            }
+        }
+    }
+
+    impl FromResidual<Stop> for Liar {
+        fn from_residual(_: Stop) -> Self {
+            Self(true)
+        }
+    }
+
+    impl Residual<()> for Stop {
+        type TryType = Liar;
+    }
+
+    struct DropCounter<'a> {
+        drops: &'a Cell<usize>,
+        value: i32,
+    }
+
+    impl Drop for DropCounter<'_> {
+        fn drop(&mut self) {
+            self.drops.set(self.drops.get() + 1);
+        }
+    }
+
+    // Verify forward iteration when the deque wraps across its allocations.
+    {
+        let drops = Cell::new(0);
+        let mut deque = VecDeque::with_capacity(8);
+
+        deque.push_back(DropCounter { drops: &drops, value: 2 });
+        deque.push_front(DropCounter { drops: &drops, value: 1 });
+        deque.push_front(DropCounter { drops: &drops, value: 0 });
+
+        let mut iter = deque.into_iter();
+
+        let _ = iter.try_fold((), |(), item| Liar(item.value != 0));
+
+        assert_eq!(drops.get(), 1);
+        assert_eq!(iter.len(), 2);
+
+        drop(iter);
+        assert_eq!(drops.get(), 3);
+    }
+
+    // Verify reverse iteration when the deque wraps across its allocations.
+    {
+        let drops = Cell::new(0);
+        let mut deque = VecDeque::with_capacity(8);
+
+        deque.push_back(DropCounter { drops: &drops, value: 2 });
+        deque.push_front(DropCounter { drops: &drops, value: 1 });
+        deque.push_front(DropCounter { drops: &drops, value: 0 });
+
+        let mut iter = deque.into_iter();
+
+        let _ = iter.try_rfold((), |(), item| Liar(item.value != 2));
+
+        assert_eq!(drops.get(), 1);
+        assert_eq!(iter.len(), 2);
+
+        drop(iter);
+        assert_eq!(drops.get(), 3);
+    }
+}
 
 #[test]
 #[cfg_attr(not(panic = "unwind"), ignore = "test requires unwinding support")]
