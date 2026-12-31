@@ -1,0 +1,28 @@
+error: expected one of `.`, `;`, `?`, `else`, or an operator, found `{`
+  --> $DIR/struct-literals-in-invalid-places-pathological.rs:18:33
+   |
+LL |     let _ = if foo == Foo { x } { x } else { 0 };
+   |                                 ^ expected one of `.`, `;`, `?`, `else`, or an operator
+
+error: expected one of `)`, `,`, `.`, `?`, `else`, or an operator, found `{`
+  --> $DIR/struct-literals-in-invalid-places-pathological.rs:24:35
+   |
+LL |     consume(if &foo == &Foo { x } { x } else { 0 });
+   |                                  -^ expected one of `)`, `,`, `.`, `?`, `else`, or an operator
+   |                                  |
+   |                                  help: missing `,`
+
+error: expected one of `)`, `,`, `.`, `?`, or an operator, found keyword `else`
+  --> $DIR/struct-literals-in-invalid-places-pathological.rs:24:41
+   |
+LL |     consume(if &foo == &Foo { x } { x } else { 0 });
+   |                                         ^^^^ expected one of `)`, `,`, `.`, `?`, or an operator
+
+error: expected one of `.`, `;`, `?`, `else`, or an operator, found `{`
+  --> $DIR/struct-literals-in-invalid-places-pathological.rs:32:36
+   |
+LL |     let _ = while foo == Foo { x } {};
+   |                                    ^ expected one of `.`, `;`, `?`, `else`, or an operator
+
+error: aborting due to 4 previous errors
+
