@@ -10,11 +10,6 @@ LL |     generic_in_macro::define_fn!(N);
    |     generic parameter used in this inner function
    |
    = note: nested items are independent from their parent item for everything except for privacy and name resolution
-help: try introducing a local generic parameter here
-  --> $DIR/auxiliary/generic_in_macro.rs:4:18
-   |
-LL |         fn inner<N, T>(_: [T; $len]) {}
-   |                  ++
 
 error: aborting due to 1 previous error
 

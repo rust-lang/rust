@@ -880,6 +880,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
 
                 if let Some(def_id) = def_id
                     && let HasGenericParams::Yes(span) = has_generic_params
+                    && span.can_be_used_for_suggestions()
                     && !matches!(inner_item, Some((_, _, ItemKind::Delegation(..))))
                 {
                     let name = self.tcx.item_name(def_id);
