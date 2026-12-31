@@ -27,7 +27,7 @@ impl<'tcx> BodyBuilder<'tcx> {
     /// This is not the typing env of the body which may still be generic. build instantiates
     /// the whole body before visiting it so the visitor only sees monomorphic values.
     fn typing_env() -> ty::TypingEnv<'tcx> {
-        ty::TypingEnv::fully_monomorphized()
+        ty::TypingEnv::fully_monomorphized_no_rigid_aliases()
     }
 
     /// Build a monomorphic body for a given instance based on the MIR body.

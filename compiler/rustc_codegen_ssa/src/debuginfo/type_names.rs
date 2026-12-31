@@ -21,9 +21,7 @@ use rustc_hir::def_id::DefId;
 use rustc_hir::definitions::{DefPathData, DefPathDataName, DisambiguatedDefPathData};
 use rustc_hir::{CoroutineDesugaring, CoroutineKind, CoroutineSource, Mutability};
 use rustc_middle::ty::layout::{IntegerExt, TyAndLayout};
-use rustc_middle::ty::{
-    self, ExistentialProjection, GenericArgKind, GenericArgs, Ty, TyCtxt, Unnormalized,
-};
+use rustc_middle::ty::{self, ExistentialProjection, GenericArgKind, GenericArgs, Ty, TyCtxt};
 use rustc_span::bug;
 use smallvec::SmallVec;
 
@@ -58,7 +56,7 @@ fn push_debuginfo_type_name<'tcx>(
     // When targeting MSVC, emit C++ style type names for compatibility with
     // .natvis visualizers (and perhaps other existing native debuggers?)
     let cpp_like_debuginfo = cpp_like_debuginfo(tcx);
-    let typing_env = ty::TypingEnv::fully_monomorphized();
+    let typing_env = ty::TypingEnv::fully_monomorphized_no_rigid_aliases();
 
     match t.kind() {
         ty::Bool => output.push_str("bool"),
@@ -540,10 +538,9 @@ pub fn compute_debuginfo_vtable_name<'tcx>(
     }
 
     if let Some(trait_ref) = trait_ref {
-        let trait_ref = tcx.normalize_erasing_regions(
-            ty::TypingEnv::fully_monomorphized(),
-            Unnormalized::new_wip(trait_ref),
-        );
+        let ty::PseudoCanonicalInput { typing_env, value: trait_ref } =
+            ty::TypingEnv::fully_monomorphized_invalidating_rigid_aliases(tcx, trait_ref);
+        let trait_ref = tcx.normalize_erasing_regions(typing_env, trait_ref);
         push_item_name(tcx, trait_ref.def_id, true, &mut vtable_name);
         visited.clear();
         push_generic_args_internal(tcx, trait_ref.args, &mut vtable_name, &mut visited);
@@ -656,7 +653,7 @@ fn push_generic_args_internal<'tcx>(
     output: &mut String,
     visited: &mut FxHashSet<Ty<'tcx>>,
 ) -> bool {
-    tcx.assert_fully_normalized(ty::TypingEnv::fully_monomorphized(), args);
+    tcx.assert_fully_normalized(ty::TypingEnv::fully_monomorphized_no_rigid_aliases(), args);
     let mut args = args.non_erasable_generics().peekable();
     if args.peek().is_none() {
         return false;

@@ -1238,8 +1238,17 @@ pub struct TypingEnv<'tcx> {
 }
 
 impl<'tcx> rustc_type_ir::inherent::TypingEnv<TyCtxt<'tcx>> for TypingEnv<'tcx> {
-    fn fully_monomorphized() -> Self {
-        Self::fully_monomorphized()
+    fn fully_monomorphized_no_rigid_aliases() -> Self {
+        Self::fully_monomorphized_no_rigid_aliases()
+    }
+
+    fn fully_monomorphized_invalidating_rigid_aliases<T: TypeFoldable<TyCtxt<'tcx>>>(
+        tcx: TyCtxt<'tcx>,
+        value: T,
+    ) -> (Self, Unnormalized<'tcx, T>) {
+        let PseudoCanonicalInput { typing_env, value } =
+            Self::fully_monomorphized_invalidating_rigid_aliases(tcx, value);
+        (typing_env, value)
     }
 
     fn layout_size(self, tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Size {
@@ -1269,8 +1278,25 @@ impl<'tcx> TypingEnv<'tcx> {
     /// Do not use this for MIR optimizations, as even though they also
     /// use `TypingMode::PostAnalysis`, they may still have where-clauses
     /// in scope.
-    pub fn fully_monomorphized() -> TypingEnv<'tcx> {
+    ///
+    /// Use this when you don't have types/consts from an earlier typing env.
+    /// See [`Self::with_post_analysis_normalized_invalidating_rigid_aliases`].
+    pub fn fully_monomorphized_no_rigid_aliases() -> TypingEnv<'tcx> {
         Self::new(ParamEnv::empty(), TypingMode::Codegen)
+    }
+
+    /// Same typing environment as [`Self::fully_monomorphized_no_rigid_aliases`].
+    /// Use this when you have types/consts from an earlier typing env.
+    /// See [`Self::with_post_analysis_normalized_invalidating_rigid_aliases`].
+    pub fn fully_monomorphized_invalidating_rigid_aliases<T>(
+        tcx: TyCtxt<'tcx>,
+        value: T,
+    ) -> PseudoCanonicalInput<'tcx, Unnormalized<'tcx, T>>
+    where
+        T: TypeFoldable<TyCtxt<'tcx>>,
+    {
+        let typing_env = TypingEnv::fully_monomorphized_no_rigid_aliases();
+        typing_env.as_query_input(ty::set_aliases_to_non_rigid(tcx, value))
     }
 
     /// Create a typing environment for use during analysis outside of a body.

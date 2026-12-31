@@ -825,24 +825,32 @@ impl<'tcx> Instance<'tcx> {
 
     pub fn resolve_drop_glue(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> ty::Instance<'tcx> {
         let def_id = tcx.require_lang_item(LangItem::DropGlue, DUMMY_SP);
-        let args = tcx.mk_args(&[ty.into()]);
+        let ty::PseudoCanonicalInput { typing_env, value: args } =
+            ty::TypingEnv::fully_monomorphized_invalidating_rigid_aliases(
+                tcx,
+                tcx.mk_args(&[ty.into()]),
+            );
         Instance::expect_resolve(
             tcx,
-            ty::TypingEnv::fully_monomorphized(),
+            typing_env,
             def_id,
-            args,
+            args.skip_norm_wip(),
             ty.ty_adt_def().and_then(|adt| tcx.hir_span_if_local(adt.did())).unwrap_or(DUMMY_SP),
         )
     }
 
     pub fn resolve_async_drop_in_place(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> ty::Instance<'tcx> {
         let def_id = tcx.require_lang_item(LangItem::AsyncDropInPlace, DUMMY_SP);
-        let args = tcx.mk_args(&[ty.into()]);
+        let ty::PseudoCanonicalInput { typing_env, value: args } =
+            ty::TypingEnv::fully_monomorphized_invalidating_rigid_aliases(
+                tcx,
+                tcx.mk_args(&[ty.into()]),
+            );
         Instance::expect_resolve(
             tcx,
-            ty::TypingEnv::fully_monomorphized(),
+            typing_env,
             def_id,
-            args,
+            args.skip_norm_wip(),
             ty.ty_adt_def().and_then(|adt| tcx.hir_span_if_local(adt.did())).unwrap_or(DUMMY_SP),
         )
     }
@@ -852,8 +860,12 @@ impl<'tcx> Instance<'tcx> {
         def_id: DefId,
         ty: Ty<'tcx>,
     ) -> ty::Instance<'tcx> {
-        let args = tcx.mk_args(&[ty.into()]);
-        Instance::expect_resolve(tcx, ty::TypingEnv::fully_monomorphized(), def_id, args, DUMMY_SP)
+        let ty::PseudoCanonicalInput { typing_env, value: args } =
+            ty::TypingEnv::fully_monomorphized_invalidating_rigid_aliases(
+                tcx,
+                tcx.mk_args(&[ty.into()]),
+            );
+        Instance::expect_resolve(tcx, typing_env, def_id, args.skip_norm_wip(), DUMMY_SP)
     }
 
     #[instrument(level = "debug", skip(tcx), ret)]

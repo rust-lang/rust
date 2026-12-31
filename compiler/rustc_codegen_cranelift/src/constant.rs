@@ -287,7 +287,7 @@ fn data_id_for_static(
         assert!(!definition);
         assert!(!tcx.is_mutable_static(def_id));
 
-        let typing_env = ty::TypingEnv::fully_monomorphized();
+        let typing_env = ty::TypingEnv::fully_monomorphized_no_rigid_aliases();
         let ty = instance.ty(tcx, typing_env);
         let align = tcx.layout_of(typing_env.as_query_input(ty)).unwrap().align.bytes();
 

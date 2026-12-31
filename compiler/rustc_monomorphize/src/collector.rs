@@ -440,7 +440,8 @@ fn collect_items_rec<'tcx>(
                 let DefKind::Static { nested, .. } = tcx.def_kind(def_id) else { bug!() };
                 // Nested statics have no type.
                 if !nested {
-                    let ty = instance.ty(tcx, ty::TypingEnv::fully_monomorphized());
+                    let ty =
+                        instance.ty(tcx, ty::TypingEnv::fully_monomorphized_no_rigid_aliases());
                     visit_drop_use(tcx, ty, DirectCall::Yes, starting_item.span, &mut used_items);
                 }
 
@@ -635,7 +636,7 @@ fn check_normalization_error<'tcx>(
         fn visit_ty(&mut self, t: Ty<'tcx>) -> Self::Result {
             match self.instance.try_instantiate_mir_and_normalize_erasing_regions(
                 self.tcx,
-                ty::TypingEnv::fully_monomorphized(),
+                ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
                 ty::EarlyBinder::bind(self.tcx, t),
             ) {
                 Ok(_) => ControlFlow::Continue(()),
@@ -695,7 +696,7 @@ impl<'a, 'tcx> MirUsedCollector<'a, 'tcx> {
     /// This is not the typing env of the body. The body is still generic and has its own param env
     /// while this one is empty so only use it with values that went through monomorphize.
     fn typing_env() -> ty::TypingEnv<'tcx> {
-        ty::TypingEnv::fully_monomorphized()
+        ty::TypingEnv::fully_monomorphized_no_rigid_aliases()
     }
 
     fn monomorphize<T>(&self, value: T) -> T
@@ -963,7 +964,7 @@ fn visit_fn_use<'tcx>(
     source: Span,
     output: &mut MonoItems<'tcx>,
 ) {
-    let typing_env = ty::TypingEnv::fully_monomorphized();
+    let typing_env = ty::TypingEnv::fully_monomorphized_no_rigid_aliases();
     if let ty::FnDef(def_id, args) = ty.kind() {
         let args = args.no_bound_vars().unwrap();
         let instance = match is_direct_call {
@@ -1161,7 +1162,7 @@ fn find_tails_for_unsizing<'tcx>(
     source_ty: Ty<'tcx>,
     target_ty: Ty<'tcx>,
 ) -> (Ty<'tcx>, Ty<'tcx>) {
-    let typing_env = ty::TypingEnv::fully_monomorphized();
+    let typing_env = ty::TypingEnv::fully_monomorphized_no_rigid_aliases();
     debug_assert!(!source_ty.has_param(), "{source_ty} should be fully monomorphic");
     debug_assert!(!target_ty.has_param(), "{target_ty} should be fully monomorphic");
 
@@ -1273,7 +1274,7 @@ fn create_mono_items_for_vtable_methods<'tcx>(
     //
     // This matches the check in vtable_allocation_provider in middle/ty/vtable.rs,
     // if we don't need drop we're not adding an actual pointer to the vtable.
-    if impl_ty.needs_drop(tcx, ty::TypingEnv::fully_monomorphized()) {
+    if impl_ty.needs_drop(tcx, ty::TypingEnv::fully_monomorphized_no_rigid_aliases()) {
         visit_drop_use(tcx, impl_ty, DirectCall::No, source, output);
     }
 }
@@ -1710,7 +1711,7 @@ impl<'v> RootCollector<'_, 'v> {
                         _ => unreachable!(),
                     };
                     let Ok(instance) = self.tcx.try_normalize_erasing_regions(
-                        ty::TypingEnv::fully_monomorphized(),
+                        ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
                         Unnormalized::new_wip(instance),
                     ) else {
                         // Don't ICE on an impossible-to-normalize closure.
@@ -1794,7 +1795,7 @@ impl<'v> RootCollector<'_, 'v> {
             self.tcx.dcx().emit_fatal(diagnostics::StartNotFound);
         };
         let main_ret_ty = self.tcx.fn_sig(main_def_id).no_bound_vars().unwrap().output();
-        let typing_env = ty::TypingEnv::fully_monomorphized();
+        let typing_env = ty::TypingEnv::fully_monomorphized_no_rigid_aliases();
 
         // Given that `main()` has no arguments,
         // then its return type cannot have
@@ -1864,7 +1865,7 @@ fn create_mono_items_for_default_impls<'tcx>(
         return;
     }
 
-    let typing_env = ty::TypingEnv::fully_monomorphized();
+    let typing_env = ty::TypingEnv::fully_monomorphized_no_rigid_aliases();
     let trait_ref = tcx.normalize_erasing_regions(typing_env, Unnormalized::new_wip(trait_ref));
     let overridden_methods = tcx.impl_item_implementor_ids(item.owner_id);
     for method in tcx.provided_trait_methods(trait_ref.def_id) {

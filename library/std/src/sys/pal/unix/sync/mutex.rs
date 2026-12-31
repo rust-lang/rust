@@ -50,8 +50,9 @@ impl Mutex {
             let attr = attr.into_ref();
             cvt_nz(libc::pthread_mutexattr_init(attr.get())).unwrap();
             let attr = AttrGuard(attr);
-            cvt_nz(libc::pthread_mutexattr_settype(attr.0.get(), libc::PTHREAD_MUTEX_NORMAL))
-                .unwrap();
+            // `PTHREAD_MUTEX_NORMAL` is a `c_uint` on Hurd.
+            let kind = libc::c_int::try_from(libc::PTHREAD_MUTEX_NORMAL).unwrap();
+            cvt_nz(libc::pthread_mutexattr_settype(attr.0.get(), kind)).unwrap();
             cvt_nz(libc::pthread_mutex_init(self.as_ref().raw(), attr.0.get())).unwrap();
         }
     }
