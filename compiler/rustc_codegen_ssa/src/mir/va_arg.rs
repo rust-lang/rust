@@ -96,11 +96,17 @@ fn get_param_type_alignment<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
     }
 
     if let Some(float) = layout.complex_float(bx) {
-        if float == Float::PpcF128 && bx.sess().target.arch == Arch::PowerPC64 {
-            return Align::EIGHT;
-        } else {
-            return layout.align;
-        }
+        return match bx.sess().target.arch {
+            Arch::PowerPC => match layout.size.bytes() {
+                8 => Align::EIGHT,
+                _ => Align::FOUR,
+            },
+            Arch::PowerPC64 => match float {
+                Float::PpcF128 => Align::EIGHT,
+                _ => layout.align,
+            },
+            _ => layout.align,
+        };
     }
 
     let BackendRepr::Scalar(scalar) = layout.backend_repr else {
@@ -382,15 +388,15 @@ fn emit_powerpc_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
     // All instances of VaArgSafe are passed directly.
     let is_indirect = false;
 
-    let is_int = match layout.backend_repr {
+    let is_passed_in_fprs = match layout.backend_repr {
+        _ if is_powerpc_softfloat_abi(&bx.sess().target) => false,
+        _ if layout.is_complex_number(bx) => false,
         BackendRepr::Scalar(scalar) => match scalar.primitive() {
-            Primitive::Bool | Primitive::Int(_, _) | Primitive::Pointer(_) => true,
-            Primitive::Float(_) => false,
+            Primitive::Bool | Primitive::Int(_, _) | Primitive::Pointer(_) => false,
+            Primitive::Float(_) => true,
         },
-        _ => unreachable!("all instances of VaArgSafe are represented as scalars"),
+        _ => unreachable!("all instances of VaArgSafe are represented as scalars or complex"),
     };
-
-    let is_passed_in_fprs = !(is_int || is_powerpc_softfloat_abi(&bx.sess().target));
 
     let num_regs_addr = if !is_passed_in_fprs {
         va_list_addr // gpr
@@ -1294,6 +1300,7 @@ fn next_va_arg_place_value<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
                     Primitive::Float(Float::F128) => PassMode::Indirect,
                     _ => PassMode::Direct,
                 },
+                _ if layout.complex_float(bx).is_some() => PassMode::Indirect,
                 _ => PassMode::Direct,
             };
 

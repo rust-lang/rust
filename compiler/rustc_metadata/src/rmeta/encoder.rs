@@ -1,11 +1,9 @@
 use std::borrow::Borrow;
-use std::cell::RefCell;
 use std::collections::hash_map::Entry;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use rustc_attr_ir::{AttributeKind, EncodeCrossCrate, find_attr};
@@ -37,8 +35,8 @@ use rustc_session::config::{OptLevel, TargetModifier};
 use rustc_session::output::OutputType;
 use rustc_span::def_id::CRATE_MOD_ID;
 use rustc_span::hygiene::{
-    HygieneEncodeContext, HygieneRemapper, HygieneRemappingResults, LocalExpnIdRemapper,
-    SyntaxContextRemapper,
+    HygieneEncodeContext, HygieneEncoder, HygieneRemapper, HygieneRemappingResults,
+    LocalExpnIdRemapper, SyntaxContextRemapper,
 };
 use rustc_span::{
     ByteSymbol, ExternalSource, FileName, LocalExpnId, SourceFile, SpanData, SpanEncoder,
@@ -53,6 +51,18 @@ use crate::diagnostics::{FailCreateFileEncoder, FailWriteFile};
 use crate::eii::EiiMapEncodedKeyValue;
 use crate::rmeta::remapped_def_id::RemappedRawDefId;
 use crate::rmeta::*;
+
+impl<'tcx> HygieneEncoder for EncodeContext<'tcx> {
+    #[inline]
+    fn hygiene_ctxt(&self) -> &HygieneEncodeContext {
+        &self.hygiene_ctxt
+    }
+
+    #[inline]
+    fn hygiene_ctxt_mut(&mut self) -> &mut HygieneEncodeContext {
+        &mut self.hygiene_ctxt
+    }
+}
 
 pub(super) struct EncodeContext<'tcx> {
     opaque: FileEncoder,
@@ -80,7 +90,7 @@ pub(super) struct EncodeContext<'tcx> {
     // order of `SourceFiles`, and encoded inside `Span`s.
     required_source_files: Option<FxIndexSet<usize>>,
     is_proc_macro: bool,
-    hygiene_ctxt: Rc<RefCell<HygieneEncodeContext>>,
+    hygiene_ctxt: HygieneEncodeContext,
     // Used for both `Symbol`s and `ByteSymbol`s.
     symbol_index_table: FxHashMap<u32, usize>,
     pub(super) local_defs_remapping: LocalDefsRemapping,
@@ -185,17 +195,17 @@ impl<'tcx> SpanEncoder for EncodeContext<'tcx> {
     }
 
     fn encode_syntax_context(&mut self, syntax_context: SyntaxContext) {
-        self.hygiene_ctxt.borrow_mut().enqueue_syntax_context_for_encoding(syntax_context);
+        self.hygiene_ctxt.enqueue_syntax_context_for_encoding(syntax_context);
         self.emit_u32(self.syntax_context_remapping.map_id(syntax_context).as_u32());
     }
 
     fn encode_expn_id(&mut self, expn_id: ExpnId) {
-        if expn_id.krate == LOCAL_CRATE {
+        if let Some(local) = expn_id.as_local() {
             // We will only write details for local expansions. Non-local expansions will fetch
             // data from the corresponding crate's metadata.
             // FIXME(#43047) FIXME(#74731) We may eventually want to avoid relying on external
             // metadata from proc-macro crates.
-            self.hygiene_ctxt.borrow_mut().schedule_expn_data_for_encoding(expn_id);
+            self.hygiene_ctxt.schedule_expn_data_for_encoding(local);
         }
         expn_id.krate.encode(self);
 
@@ -2099,19 +2109,16 @@ impl<'tcx> EncodeContext<'tcx> {
         let mut expn_hash_table: TableBuilder<_, _, _> = Default::default();
 
         HygieneEncodeContext::encode(
-            &Rc::clone(&self.hygiene_ctxt),
-            &mut (&mut *self, &mut syntax_contexts, &mut expn_data_table, &mut expn_hash_table),
-            |(this, syntax_contexts, _, _), ctxt, ctxt_data| {
+            self,
+            |this, ctxt, ctxt_data| {
                 let ctxt = this.syntax_context_remapping.map_id(ctxt);
                 syntax_contexts.set_some(ctxt, this.lazy(ctxt_data));
             },
-            |(this, _, expn_data_table, expn_hash_table), expn_id, expn_data, hash| {
-                if let Some(expn_id) = expn_id.as_local() {
-                    let expn_index = this.local_expn_id_remapping.map_id(expn_id);
+            |this, expn_id, expn_data, hash| {
+                let expn_index = this.local_expn_id_remapping.map_id(expn_id);
 
-                    expn_data_table.set_some(expn_index, this.lazy(expn_data.expect("local expn")));
-                    expn_hash_table.set_some(expn_index, this.lazy(hash));
-                }
+                expn_data_table.set_some(expn_index, this.lazy(expn_data));
+                expn_hash_table.set_some(expn_index, this.lazy(hash));
             },
         );
 
