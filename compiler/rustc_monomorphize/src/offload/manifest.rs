@@ -405,7 +405,7 @@ pub fn pick_kernels_and_write_manifest<'tcx>(
     let instances: Vec<ty::Instance<'tcx>> = mono_items
         .iter()
         .filter_map(|item| {
-            if let MonoItem::Fn(instance) = item {
+            if let MonoItem::Fn { instance, .. } = item {
                 if tcx
                     .codegen_fn_attrs(instance.def_id())
                     .flags

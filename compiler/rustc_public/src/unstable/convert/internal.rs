@@ -381,7 +381,10 @@ impl RustcInternal for MonoItem {
     ) -> Self::T<'tcx> {
         use rustc_middle::mono as rustc_mono;
         match self {
-            MonoItem::Fn(instance) => rustc_mono::MonoItem::Fn(instance.internal(tables, tcx)),
+            MonoItem::Fn { instance, is_entrypoint } => rustc_mono::MonoItem::Fn {
+                instance: instance.internal(tables, tcx),
+                is_entrypoint: *is_entrypoint,
+            },
             MonoItem::Static(def) => rustc_mono::MonoItem::Static(def.internal(tables, tcx)),
             MonoItem::GlobalAsm(_) => {
                 unimplemented!()

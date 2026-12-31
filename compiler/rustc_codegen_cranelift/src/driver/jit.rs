@@ -65,7 +65,7 @@ pub(crate) fn run_jit(tcx: TyCtxt<'_>, target_cpu: String, jit_args: Vec<String>
         super::predefine_mono_items(tcx, &mut jit_module, &mono_items);
         for (mono_item, _) in mono_items {
             match mono_item {
-                MonoItem::Fn(inst) => {
+                MonoItem::Fn { instance: inst, .. } => {
                     codegen_and_compile_fn(
                         tcx,
                         &output_filenames,

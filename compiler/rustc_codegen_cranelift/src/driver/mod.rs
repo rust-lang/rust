@@ -23,7 +23,7 @@ fn predefine_mono_items<'tcx>(
         let is_compiler_builtins = tcx.is_compiler_builtins(LOCAL_CRATE);
         for &(mono_item, data) in mono_items {
             match mono_item {
-                MonoItem::Fn(instance) => {
+                MonoItem::Fn { instance, .. } => {
                     let name = tcx.symbol_name(instance).name;
                     let _inst_guard = crate::PrintOnPanic(|| format!("{:?} {}", instance, name));
                     let sig =

@@ -271,6 +271,8 @@ fn compute_symbol_name<'tcx>(
     // codegen units) then this symbol may become an exported (but hidden
     // visibility) symbol. This means that multiple crates may do the same
     // and we want to be sure to avoid any symbol conflicts here.
+    // The entrypoint is always `GloballyShared { may_conflict: false }`, so `is_entrypoint` is
+    // checked last, and only queried when it can change the answer.
     let is_globally_shared_function = matches!(
         def_kind,
         DefKind::Fn
@@ -279,9 +281,9 @@ fn compute_symbol_name<'tcx>(
             | DefKind::SyntheticCoroutineBody
             | DefKind::Ctor(..)
     ) && matches!(
-        MonoItem::Fn(instance).instantiation_mode(tcx),
+        MonoItem::Fn { instance, is_entrypoint: false }.instantiation_mode(tcx),
         InstantiationMode::GloballyShared { may_conflict: true }
-    );
+    ) && !tcx.is_entrypoint(instance.def_id());
 
     // If this is an instance of a generic function, we also hash in
     // the ID of the instantiating crate. This avoids symbol conflicts

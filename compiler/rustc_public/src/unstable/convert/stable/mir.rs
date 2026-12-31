@@ -941,7 +941,10 @@ impl<'tcx> Stable<'tcx> for MonoItem<'tcx> {
     ) -> Self::T {
         use crate::mir::mono::MonoItem as StableMonoItem;
         match self {
-            MonoItem::Fn(instance) => StableMonoItem::Fn(instance.stable(tables, cx)),
+            MonoItem::Fn { instance, is_entrypoint } => StableMonoItem::Fn {
+                instance: instance.stable(tables, cx),
+                is_entrypoint: *is_entrypoint,
+            },
             MonoItem::Static(def_id) => StableMonoItem::Static(tables.static_def(*def_id)),
             MonoItem::GlobalAsm(item_id) => StableMonoItem::GlobalAsm(opaque(item_id)),
         }

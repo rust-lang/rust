@@ -370,7 +370,7 @@ fn exported_generic_symbols_provider_local<'tcx>(
         };
 
         let is_offload_instance = |mono_item: &MonoItem<'tcx>| {
-            if let MonoItem::Fn(instance) = mono_item {
+            if let MonoItem::Fn { instance, .. } = mono_item {
                 is_offload_kernel(tcx.codegen_fn_attrs(instance.def_id()))
             } else {
                 false
@@ -406,7 +406,9 @@ fn exported_generic_symbols_provider_local<'tcx>(
             // Note: These all set rustc_std_internal_symbol to false as generic functions must not
             // be marked with this attribute and we are only handling generic functions here.
             match *mono_item {
-                MonoItem::Fn(Instance { def: InstanceKind::Item(def), args }) => {
+                MonoItem::Fn {
+                    instance: Instance { def: InstanceKind::Item(def), args }, ..
+                } => {
                     let has_generics = args.non_erasable_generics().next().is_some();
 
                     let should_export = if item_is_offload {
@@ -432,10 +434,11 @@ fn exported_generic_symbols_provider_local<'tcx>(
                         ));
                     }
                 }
-                MonoItem::Fn(Instance {
-                    def: InstanceKind::Shim(ShimKind::DropGlue(_, Some(ty))),
-                    args,
-                }) => {
+                MonoItem::Fn {
+                    instance:
+                        Instance { def: InstanceKind::Shim(ShimKind::DropGlue(_, Some(ty))), args },
+                    ..
+                } => {
                     // A little sanity-check
                     assert_eq!(args.non_erasable_generics().next(), Some(GenericArgKind::Type(ty)));
 
@@ -458,10 +461,11 @@ fn exported_generic_symbols_provider_local<'tcx>(
                         ));
                     }
                 }
-                MonoItem::Fn(Instance {
-                    def: InstanceKind::Shim(ShimKind::AsyncDropGlueCtor(_, ty)),
-                    args,
-                }) => {
+                MonoItem::Fn {
+                    instance:
+                        Instance { def: InstanceKind::Shim(ShimKind::AsyncDropGlueCtor(_, ty)), args },
+                    ..
+                } => {
                     // A little sanity-check
                     assert_eq!(args.non_erasable_generics().next(), Some(GenericArgKind::Type(ty)));
                     symbols.push((
@@ -474,10 +478,11 @@ fn exported_generic_symbols_provider_local<'tcx>(
                         },
                     ));
                 }
-                MonoItem::Fn(Instance {
-                    def: InstanceKind::Shim(ShimKind::AsyncDropGlue(def, ty)),
-                    args: _,
-                }) => {
+                MonoItem::Fn {
+                    instance:
+                        Instance { def: InstanceKind::Shim(ShimKind::AsyncDropGlue(def, ty)), args: _ },
+                    ..
+                } => {
                     symbols.push((
                         ExportedSymbol::AsyncDropGlue(def, ty),
                         SymbolExportInfo {
