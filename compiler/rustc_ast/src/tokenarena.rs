@@ -134,13 +134,8 @@ impl ArenaTokenStreamBuilder {
             ArenaTokenTree::Token(token, spacing) => {
                 self.push_token(*token, *spacing);
             }
-            ArenaTokenTree::DelimitedStart(bounds, data) => {
-                self.push_delimited(
-                    |builder| {
-                        builder.fill_stream(stream.iter_delimited_contents(bounds));
-                    },
-                    *data,
-                );
+            ArenaTokenTree::DelimitedStart(bounds, _) => {
+                self.fill_stream(stream.iter_delimited(bounds));
             }
         }
     }
