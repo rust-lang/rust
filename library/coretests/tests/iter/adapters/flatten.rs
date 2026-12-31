@@ -170,6 +170,11 @@ fn test_trusted_len_flatten() {
     let iter = [(), ()].iter().flat_map(|_| &a);
     assert_trusted_len(&iter);
     assert_eq!(iter.size_hint(), (20, Some(20)));
+
+    // issue 167048
+    let empty = core::iter::repeat(&[0u8; 0]).flatten();
+    assert_trusted_len(&empty);
+    assert_eq!(empty.size_hint(), (0, Some(0)));
 }
 
 #[test]
