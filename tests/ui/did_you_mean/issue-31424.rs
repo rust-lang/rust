@@ -5,7 +5,7 @@ struct Struct;
 impl Struct {
     fn foo(&mut self) {
         (&mut self).bar(); //~ ERROR: cannot borrow
-        //~^ HELP: try removing `&mut` here
+        //~^ HELP: if there is only one mutable reborrow, remove the `&mut`
     }
 
     // In this case we could keep the suggestion, but to distinguish the
@@ -15,7 +15,7 @@ impl Struct {
         //~| HELP: a `loop` may express intention better if this is on purpose
         //~| HELP: consider making the binding mutable if you need to reborrow multiple times
         (&mut self).bar(); //~ ERROR cannot borrow
-        //~^ HELP: try removing `&mut` here
+        //~^ HELP: if there is only one mutable reborrow, remove the `&mut`
     }
 }
 
