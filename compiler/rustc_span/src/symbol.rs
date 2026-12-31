@@ -1741,6 +1741,7 @@ symbols! {
         raw_identifiers,
         raw_ref_op,
         re_rebalance_coherence,
+        read,
         read_via_copy,
         readonly,
         realloc,

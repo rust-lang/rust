@@ -15,7 +15,7 @@ impl ::core::clone::Clone for HasUnit {
     #[rustc_trivial_field_reads]
     fn clone(&self) -> Self {
         match self {
-            Self::A => HasUnit::A,
+            Self::A => unsafe { ::core::core::ptr::read(self) }
             Self::B(__self_0) =>
                 HasUnit::B(::core::clone::Clone::clone(__self_0)),
         }
@@ -29,7 +29,7 @@ impl ::core::clone::Clone for HasEmptyTuple {
     #[rustc_trivial_field_reads]
     fn clone(&self) -> Self {
         match self {
-            Self::A() => HasEmptyTuple::A(),
+            Self::A() => unsafe { ::core::core::ptr::read(self) }
             Self::B(__self_0) =>
                 HasEmptyTuple::B(::core::clone::Clone::clone(__self_0)),
         }
@@ -43,7 +43,7 @@ impl ::core::clone::Clone for HasTupleWithZST {
     #[rustc_trivial_field_reads]
     fn clone(&self) -> Self {
         match self {
-            Self::A(__self_0) => HasTupleWithZST::A(()),
+            Self::A(__self_0) => unsafe { ::core::core::ptr::read(self) }
             Self::B(__self_0) =>
                 HasTupleWithZST::B(::core::clone::Clone::clone(__self_0)),
         }
@@ -57,7 +57,7 @@ impl ::core::clone::Clone for HasEmptyStruct {
     #[rustc_trivial_field_reads]
     fn clone(&self) -> Self {
         match self {
-            Self::A {} => HasEmptyStruct::A {},
+            Self::A {} => unsafe { ::core::core::ptr::read(self) }
             Self::B(__self_0) =>
                 HasEmptyStruct::B(::core::clone::Clone::clone(__self_0)),
         }
@@ -76,7 +76,9 @@ impl ::core::clone::Clone for HasStructWithZST {
     #[rustc_trivial_field_reads]
     fn clone(&self) -> Self {
         match self {
-            Self::A { f: __self_0 } => HasStructWithZST::A { f: () },
+            Self::A { f: __self_0 } => unsafe {
+                ::core::core::ptr::read(self)
+            }
             Self::B(__self_0) =>
                 HasStructWithZST::B(::core::clone::Clone::clone(__self_0)),
         }
