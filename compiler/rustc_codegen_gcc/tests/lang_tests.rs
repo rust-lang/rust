@@ -207,7 +207,8 @@ fn build_test_runner(
 
     #[cfg(not(feature = "master"))]
     fn filter(filename: &Path) -> bool {
-        // These libgccjit versions take exponential time to check the constants of `reused_constants.rs`.
+        // GCC releases without the libgccjit fix for shared values take exponential time to compile
+        // `reused_constants.rs`.
         if let Some(filename) = filename.to_str()
             && (filename.ends_with("gep.rs") || filename.ends_with("reused_constants.rs"))
         {
