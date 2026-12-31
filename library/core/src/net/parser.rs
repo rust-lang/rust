@@ -234,7 +234,14 @@ impl<'a> Parser<'a> {
 
     /// Reads an IP address, either IPv4 or IPv6.
     fn read_ip_addr(&mut self) -> Option<IpAddr> {
-        self.read_ipv4_addr().map(IpAddr::V4).or_else(move || self.read_ipv6_addr().map(IpAddr::V6))
+        const MAX_IPV4_LEN: usize = "255.255.255.255".len();
+        if self.state.len() <= MAX_IPV4_LEN {
+            if let Some(addr) = self.read_ipv4_addr() {
+                return Some(IpAddr::V4(addr));
+            }
+        }
+
+        self.read_ipv6_addr().map(IpAddr::V6)
     }
 
     /// Reads a `:` followed by a port in base 10.
