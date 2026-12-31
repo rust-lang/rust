@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::{fmt, mem};
 
-use rustc_data_structures::fx::{FxHashMap, FxIndexSet};
+use rustc_data_structures::fx::{FxHashMap, FxHashSet, FxIndexSet};
 use rustc_data_structures::memmap::Mmap;
 use rustc_data_structures::sync::{HashMapExt, Lock, RwLock};
 use rustc_data_structures::unhash::UnhashMap;
@@ -17,7 +17,8 @@ use rustc_serialize::opaque::{FileEncodeResult, FileEncoder, IntEncodedWithFixed
 use rustc_serialize::{ContextOrd, Decodable, Decoder, Encodable, Encoder};
 use rustc_session::Session;
 use rustc_span::hygiene::{
-    ExpnId, HygieneDecodeContext, HygieneEncodeContext, SyntaxContext, SyntaxContextKey,
+    DecodedSyntaxContext, ExpnId, HygieneDecodeContext, HygieneEncodeContext, SyntaxContext,
+    SyntaxContextKey,
 };
 use rustc_span::{
     BlobDecoder, BytePos, ByteSymbol, CachingSourceMapView, ExpnData, ExpnHash, RelativeBytePos,
@@ -42,6 +43,12 @@ const TAG_RELATIVE_SPAN: u8 = 2;
 
 const TAG_SYNTAX_CONTEXT: u8 = 0;
 const TAG_EXPN_DATA: u8 = 1;
+const TAG_QUERY_VALUE: u8 = 2;
+const TAG_SIDE_EFFECT: u8 = 3;
+
+/// Safety bounds on append-only prefix reuse before triggering a full compaction.
+const MAX_REUSED_SYNTAX_CONTEXT_ID: u32 = 1 << 20;
+const MAX_REUSED_ALLOCS: usize = 1 << 20;
 
 // Tags for encoding Symbols and ByteSymbols
 const SYMBOL_STR: u8 = 0;
@@ -58,6 +65,12 @@ const DEF_ID_OFFSET: u8 = 1;
 pub struct OnDiskCache {
     // The complete cache data in serialized form.
     serialized_data: RwLock<Option<Mmap>>,
+    // Byte offset right after the incremental file header in `serialized_data`.
+    start_pos: usize,
+    // Byte offset where `Footer` begins in `serialized_data`.
+    footer_pos: usize,
+    // Byte size of `[start_pos..footer_pos]` at the last full compaction.
+    base_data_bytes: u64,
 
     file_index_to_stable_id: FxHashMap<SourceFileIndex, EncodedSourceFileId>,
 
@@ -102,6 +115,7 @@ pub struct OnDiskCache {
 // This type is used only for serialization and deserialization.
 #[derive(Encodable, Decodable)]
 struct Footer {
+    base_data_bytes: u64,
     file_index_to_stable_id: FxHashMap<SourceFileIndex, EncodedSourceFileId>,
     query_values_index: Vec<(SerializedDepNodeIndex, AbsoluteBytePos)>,
     side_effects_index: Vec<(SerializedDepNodeIndex, AbsoluteBytePos)>,
@@ -137,7 +151,7 @@ impl AbsoluteBytePos {
     }
 }
 
-#[derive(Encodable, Decodable, Clone, Debug)]
+#[derive(Encodable, Decodable, Clone, Debug, PartialEq, Eq, Hash)]
 struct EncodedSourceFileId {
     stable_source_file_id: StableSourceFileId,
     stable_crate_id: StableCrateId,
@@ -175,6 +189,9 @@ impl OnDiskCache {
 
         Ok(Self {
             serialized_data: RwLock::new(Some(data)),
+            start_pos,
+            footer_pos,
+            base_data_bytes: footer.base_data_bytes,
             file_index_to_stable_id: footer.file_index_to_stable_id,
             file_index_to_file: Default::default(),
             query_values_index: footer.query_values_index.into_iter().collect(),
@@ -190,6 +207,9 @@ impl OnDiskCache {
     pub fn new_empty() -> Self {
         Self {
             serialized_data: RwLock::new(None),
+            start_pos: 0,
+            footer_pos: 0,
+            base_data_bytes: 0,
             file_index_to_stable_id: Default::default(),
             file_index_to_file: Default::default(),
             query_values_index: Default::default(),
@@ -208,29 +228,144 @@ impl OnDiskCache {
         *self.serialized_data.write() = None;
     }
 
+    #[inline]
+    fn max_syntax_context_id(&self) -> u32 {
+        // `max` is order-independent.
+        #[allow(rustc::potential_query_instability)]
+        self.syntax_contexts.keys().copied().max().unwrap_or(0)
+    }
+
+    /// Returns whether the previous session's serialized query cache prefix can be
+    /// reused directly instead of promoting all green values into memory and
+    /// re-encoding them.
+    ///
+    /// Note that untouched green values carried forward via prefix reuse skip the
+    /// 1-in-32 rotating `should_verify_loaded_value` ICH check on reuse sessions;
+    /// they are still verified on demand-load, on compaction sessions, and when
+    /// `-Z incremental-verify-ich` is enabled.
+    pub fn can_reuse_serialized_data(&self, tcx: TyCtxt<'_>) -> bool {
+        // `-Z incremental-verify-ich` expects every promoted green value to be
+        // decoded and re-hashed.
+        if tcx.sess.opts.unstable_opts.incremental_verify_ich {
+            return false;
+        }
+        if self.serialized_data.read().is_none()
+            || self.query_values_index.is_empty()
+            || self.footer_pos <= self.start_pos
+        {
+            return false;
+        }
+
+        // Trigger full compaction if the append-only prefix has grown beyond 2x
+        // the last compacted size, or if footer/hygiene/alloc tables approach their bounds.
+        let prev_data_bytes = (self.footer_pos - self.start_pos) as u64;
+        if self.base_data_bytes == 0 || prev_data_bytes > self.base_data_bytes.saturating_mul(2) {
+            return false;
+        }
+        let max_source_files =
+            tcx.sess.source_map().files().len().saturating_mul(2).saturating_add(64);
+        if self.max_syntax_context_id() > MAX_REUSED_SYNTAX_CONTEXT_ID
+            || self.alloc_decoding_state.data_offsets().len() > MAX_REUSED_ALLOCS
+            || self.file_index_to_stable_id.len() > max_source_files
+        {
+            return false;
+        }
+
+        // Compact if fewer than half of the previous session's cached query values
+        // are still green. `count` is order-independent.
+        #[allow(rustc::potential_query_instability)]
+        let green_count = self
+            .query_values_index
+            .keys()
+            .filter(|&&prev_index| tcx.dep_graph.green_current_index(prev_index).is_some())
+            .count();
+        green_count > 0 && green_count * 2 >= self.query_values_index.len()
+    }
+
     /// Serialize the current-session data that will be loaded by [`OnDiskCache`]
     /// in a subsequent incremental compilation session.
     pub fn serialize(tcx: TyCtxt<'_>, encoder: FileEncoder) -> FileEncodeResult {
+        Self::serialize_inner(tcx, encoder, None)
+    }
+
+    /// Serialize the current-session data by copying the previous session's raw
+    /// serialized prefix `[start_pos..footer_pos]` verbatim, appending only newly
+    /// computed/in-memory query values and metadata, and remapping green index
+    /// entries in the footer.
+    pub fn serialize_reusing_previous(
+        &self,
+        tcx: TyCtxt<'_>,
+        encoder: FileEncoder,
+    ) -> FileEncodeResult {
+        Self::serialize_inner(tcx, encoder, Some(self))
+    }
+
+    fn serialize_inner(
+        tcx: TyCtxt<'_>,
+        mut encoder: FileEncoder,
+        prev_cache: Option<&Self>,
+    ) -> FileEncodeResult {
         // Serializing the `DepGraph` should not modify it.
         tcx.dep_graph.with_ignore(|| {
-            // Allocate `SourceFileIndex`es.
+            let start_pos = encoder.position();
+
+            if let Some(prev) = prev_cache {
+                assert_eq!(
+                    start_pos, prev.start_pos,
+                    "query-cache header size changed within the same compiler version"
+                );
+                let serialized_data = prev.serialized_data.read();
+                let prev_bytes =
+                    serialized_data.as_deref().expect("checked in can_reuse_serialized_data");
+                encoder.emit_raw_bytes(&prev_bytes[prev.start_pos..prev.footer_pos]);
+                debug_assert_eq!(encoder.position(), prev.footer_pos);
+            }
+
+            // Allocate `SourceFileIndex`es, preserving previous indices when reusing
+            // the previous serialized prefix.
             let (file_to_file_index, file_index_to_stable_id) = {
                 let files = tcx.sess.source_map().files();
+                let mut file_index_to_stable_id =
+                    prev_cache.map(|prev| prev.file_index_to_stable_id.clone()).unwrap_or_else(
+                        || FxHashMap::with_capacity_and_hasher(files.len(), Default::default()),
+                    );
+                #[allow(rustc::potential_query_instability)]
+                let mut stable_id_to_file_index: FxHashMap<
+                    EncodedSourceFileId,
+                    SourceFileIndex,
+                > = file_index_to_stable_id.iter().map(|(&idx, id)| (id.clone(), idx)).collect();
+                // `max` is order-independent.
+                #[allow(rustc::potential_query_instability)]
+                let mut next_index =
+                    file_index_to_stable_id.keys().map(|idx| idx.0 + 1).max().unwrap_or(0);
+
                 let mut file_to_file_index =
                     FxHashMap::with_capacity_and_hasher(files.len(), Default::default());
-                let mut file_index_to_stable_id =
-                    FxHashMap::with_capacity_and_hasher(files.len(), Default::default());
-
-                for (index, file) in files.iter().enumerate() {
-                    let index = SourceFileIndex(index as u32);
+                for file in files.iter() {
+                    let source_file_id = EncodedSourceFileId::new(tcx, file);
+                    let index = *stable_id_to_file_index
+                        .entry(source_file_id.clone())
+                        .or_insert_with(|| {
+                            let idx = SourceFileIndex(next_index);
+                            next_index += 1;
+                            file_index_to_stable_id.insert(idx, source_file_id);
+                            idx
+                        });
                     let file_ptr: *const SourceFile = &raw const **file;
                     file_to_file_index.insert(file_ptr, index);
-                    let source_file_id = EncodedSourceFileId::new(tcx, file);
-                    file_index_to_stable_id.insert(index, source_file_id);
                 }
-
                 (file_to_file_index, file_index_to_stable_id)
             };
+
+            let (interpret_alloc_offset, prev_alloc_indices, syntax_context_offset) =
+                match prev_cache {
+                    Some(prev) => (
+                        prev.alloc_decoding_state.data_offsets().len(),
+                        prev.alloc_decoding_state.decoded_alloc_indices().collect(),
+                        prev.max_syntax_context_id(),
+                    ),
+                    None => (0, FxHashMap::default(), 0),
+                };
 
             let mut encoder = CacheEncoder {
                 tcx,
@@ -239,19 +374,40 @@ impl OnDiskCache {
                 predicate_shorthands: Default::default(),
                 def_id_shorthands: Default::default(),
                 interpret_allocs: Default::default(),
+                interpret_alloc_offset,
+                prev_alloc_indices,
                 caching_source_map_view: CachingSourceMapView::new(tcx.sess.source_map()),
                 file_to_file_index,
                 hygiene_context: Default::default(),
+                syntax_context_offset,
                 symbol_index_table: Default::default(),
                 source_span_cache: Default::default(),
                 query_values_index: Default::default(),
                 side_effects_index: Default::default(),
             };
 
-            // Encode query return values.
+            // Encode query return values currently in memory.
             tcx.sess.time("encode_query_values", || {
                 tcx.encode_query_values(&mut encoder);
             });
+
+            // Carry forward untouched green query values from the previous cache
+            // without decoding or re-encoding them.
+            if let Some(prev) = prev_cache {
+                let encoded_in_memory: FxHashSet<SerializedDepNodeIndex> =
+                    encoder.query_values_index.iter().map(|&(idx, _)| idx).collect();
+                encoder.query_values_index.reserve(prev.query_values_index.len());
+                #[allow(rustc::potential_query_instability)]
+                for (&prev_index, &old_pos) in &prev.query_values_index {
+                    if let Some(curr_index) = tcx.dep_graph.green_current_index(prev_index) {
+                        let curr_ser =
+                            SerializedDepNodeIndex::from_curr_for_serialization(curr_index);
+                        if !encoded_in_memory.contains(&curr_ser) {
+                            encoder.query_values_index.push((curr_ser, old_pos));
+                        }
+                    }
+                }
+            }
 
             // Encode side effects.
             for (&dep_node_index, side_effect) in tcx.query_system.side_effects.borrow().iter() {
@@ -259,7 +415,10 @@ impl OnDiskCache {
             }
 
             let interpret_alloc_index = {
-                let mut interpret_alloc_index = Vec::new();
+                let mut interpret_alloc_index = match prev_cache {
+                    Some(prev) => prev.alloc_decoding_state.data_offsets().to_vec(),
+                    None => Vec::new(),
+                };
                 let mut n = 0;
                 loop {
                     let new_n = encoder.interpret_allocs.len();
@@ -280,9 +439,14 @@ impl OnDiskCache {
                 interpret_alloc_index
             };
 
-            let mut syntax_contexts = FxHashMap::default();
-            let mut expn_data = UnhashMap::default();
-            let mut foreign_expn_data = UnhashMap::default();
+            let (mut syntax_contexts, mut expn_data, mut foreign_expn_data) = match prev_cache {
+                Some(prev) => (
+                    prev.syntax_contexts.clone(),
+                    prev.expn_data.clone(),
+                    prev.foreign_expn_data.clone(),
+                ),
+                None => (FxHashMap::default(), UnhashMap::default(), UnhashMap::default()),
+            };
 
             // Encode all hygiene data (`SyntaxContextData` and `ExpnData`) from the current
             // session.
@@ -293,7 +457,7 @@ impl OnDiskCache {
                 |encoder, ctxt, ctxt_data| {
                     let pos = AbsoluteBytePos::new(encoder.position());
                     encoder.encode_tagged(TAG_SYNTAX_CONTEXT, ctxt_data);
-                    syntax_contexts.insert(ctxt.as_u32(), pos);
+                    syntax_contexts.insert(encoder.encode_syntax_context_id(ctxt), pos);
                 },
                 |encoder, expn_id, data, hash| {
                     if expn_id.krate == LOCAL_CRATE {
@@ -308,11 +472,16 @@ impl OnDiskCache {
 
             // Encode the file footer.
             let footer_pos = encoder.position() as u64;
+            let base_data_bytes = match prev_cache {
+                Some(prev) => prev.base_data_bytes,
+                None => (footer_pos as usize - start_pos) as u64,
+            };
             let query_values_index = mem::take(&mut encoder.query_values_index);
             let side_effects_index = mem::take(&mut encoder.side_effects_index);
             encoder.encode_tagged(
                 TAG_FILE_FOOTER,
                 &Footer {
+                    base_data_bytes,
                     file_index_to_stable_id,
                     query_values_index,
                     side_effects_index,
@@ -341,7 +510,7 @@ impl OnDiskCache {
         dep_node_index: SerializedDepNodeIndex,
     ) -> Option<QuerySideEffect> {
         let side_effect: Option<QuerySideEffect> =
-            self.load_indexed(tcx, dep_node_index, &self.side_effects_index);
+            self.load_indexed(tcx, dep_node_index, &self.side_effects_index, TAG_SIDE_EFFECT);
         side_effect
     }
 
@@ -354,7 +523,7 @@ impl OnDiskCache {
     where
         T: for<'a> Decodable<CacheDecoder<'a, 'tcx>>,
     {
-        self.load_indexed(tcx, dep_node_index, &self.query_values_index)
+        self.load_indexed(tcx, dep_node_index, &self.query_values_index, TAG_QUERY_VALUE)
     }
 
     fn load_indexed<'tcx, T>(
@@ -362,12 +531,13 @@ impl OnDiskCache {
         tcx: TyCtxt<'tcx>,
         dep_node_index: SerializedDepNodeIndex,
         index: &FxHashMap<SerializedDepNodeIndex, AbsoluteBytePos>,
+        expected_tag: u8,
     ) -> Option<T>
     where
         T: for<'a> Decodable<CacheDecoder<'a, 'tcx>>,
     {
         let pos = index.get(&dep_node_index).copied()?;
-        let value = self.with_decoder(tcx, pos, |decoder| decode_tagged(decoder, dep_node_index));
+        let value = self.with_decoder(tcx, pos, |decoder| decode_tagged(decoder, expected_tag));
         Some(value)
     }
 
@@ -768,9 +938,12 @@ pub struct CacheEncoder<'tcx> {
     predicate_shorthands: FxHashMap<ty::PredicateKind<'tcx>, usize>,
     def_id_shorthands: FxHashMap<DefId, usize>,
     interpret_allocs: FxIndexSet<interpret::AllocId>,
+    interpret_alloc_offset: usize,
+    prev_alloc_indices: FxHashMap<interpret::AllocId, usize>,
     caching_source_map_view: CachingSourceMapView<'tcx>,
     file_to_file_index: FxHashMap<*const SourceFile, SourceFileIndex>,
     hygiene_context: Rc<RefCell<HygieneEncodeContext>>,
+    syntax_context_offset: u32,
     // Used for both `Symbol`s and `ByteSymbol`s.
     symbol_index_table: FxHashMap<u32, usize>,
     source_span_cache: SourceSpanCache,
@@ -811,14 +984,14 @@ impl<'tcx> CacheEncoder<'tcx> {
         let index = SerializedDepNodeIndex::from_curr_for_serialization(index);
 
         self.query_values_index.push((index, AbsoluteBytePos::new(self.position())));
-        self.encode_tagged(index, value);
+        self.encode_tagged(TAG_QUERY_VALUE, value);
     }
 
     fn encode_side_effect(&mut self, index: DepNodeIndex, side_effect: &QuerySideEffect) {
         let index = SerializedDepNodeIndex::from_curr_for_serialization(index);
 
         self.side_effects_index.push((index, AbsoluteBytePos::new(self.position())));
-        self.encode_tagged(index, side_effect);
+        self.encode_tagged(TAG_SIDE_EFFECT, side_effect);
     }
 
     // copy&paste impl from rustc_metadata
@@ -850,6 +1023,20 @@ impl<'tcx> CacheEncoder<'tcx> {
     }
 
     #[inline]
+    fn encode_syntax_context_id(&self, syntax_context: SyntaxContext) -> u32 {
+        debug_assert!(!syntax_context.is_root());
+        let encoded = syntax_context
+            .as_u32()
+            .checked_add(self.syntax_context_offset)
+            .expect("SyntaxContext id overflowed u32");
+        assert!(
+            encoded <= DecodedSyntaxContext::MAX.as_u32(),
+            "SyntaxContext id {encoded} exceeded DecodedSyntaxContext::MAX"
+        );
+        encoded
+    }
+
+    #[inline]
     fn finish(mut self) -> FileEncodeResult {
         self.encoder.finish()
     }
@@ -857,8 +1044,13 @@ impl<'tcx> CacheEncoder<'tcx> {
 
 impl<'tcx> SpanEncoder for CacheEncoder<'tcx> {
     fn encode_syntax_context(&mut self, syntax_context: SyntaxContext) {
-        self.hygiene_context.borrow_mut().enqueue_syntax_context_for_encoding(syntax_context);
-        self.emit_u32(syntax_context.as_u32());
+        if syntax_context.is_root() {
+            self.emit_u32(0);
+        } else {
+            self.hygiene_context.borrow_mut().enqueue_syntax_context_for_encoding(syntax_context);
+            let encoded = self.encode_syntax_context_id(syntax_context);
+            self.emit_u32(encoded);
+        }
     }
 
     fn encode_expn_id(&mut self, expn_id: ExpnId) {
@@ -966,9 +1158,14 @@ impl<'tcx> TyEncoder for CacheEncoder<'tcx> {
     }
     #[inline]
     fn encode_alloc_id(&mut self, alloc_id: &interpret::AllocId) {
-        let (index, _) = self.interpret_allocs.insert_full(*alloc_id);
+        let index = if let Some(&prev_idx) = self.prev_alloc_indices.get(alloc_id) {
+            prev_idx
+        } else {
+            let (index, _) = self.interpret_allocs.insert_full(*alloc_id);
+            self.interpret_alloc_offset + index
+        };
 
-        index.encode(self);
+        u32::try_from(index).expect("AllocId index overflowed u32").encode(self);
     }
 }
 

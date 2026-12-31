@@ -1055,6 +1055,21 @@ impl DepGraph {
         matches!(self.node_color(dep_node), DepNodeColor::Green(_))
     }
 
+    /// Returns the current-session [`DepNodeIndex`] if `prev_index` was marked
+    /// green in this session.
+    #[inline]
+    pub(crate) fn green_current_index(
+        &self,
+        prev_index: SerializedDepNodeIndex,
+    ) -> Option<DepNodeIndex> {
+        let data = self.data.as_ref()?;
+        if prev_index.as_usize() < data.colors.values.len() {
+            data.colors.current(prev_index)
+        } else {
+            None
+        }
+    }
+
     pub fn assert_dep_node_not_yet_allocated_in_current_session<S: std::fmt::Display>(
         &self,
         sess: &Session,

@@ -61,27 +61,33 @@ pub(crate) fn save_dep_graph(tcx: TyCtxt<'_>) {
                     // even if there was no previous session.
                     let on_disk_cache = tcx.query_system.on_disk_cache.as_ref().unwrap();
 
-                    // For every green dep node that has a disk-cached value from the
-                    // previous session, make sure the value is loaded into the memory
-                    // cache, so that it will be serialized as part of this session.
-                    //
-                    // This reads data from the previous session, so it needs to happen
-                    // before dropping the mmap.
-                    //
-                    // FIXME(Zalathar): This step is intended to be cheap, but still does
-                    // quite a lot of work, especially in builds with few or no changes.
-                    // Can we be smarter about how we identify values that need promotion?
-                    // Can we promote values without decoding them into the memory cache?
-                    tcx.dep_graph.exec_cache_promotions(tcx);
+                    if on_disk_cache.can_reuse_serialized_data(tcx) {
+                        // Fast path: carry forward untouched green query values by copying the
+                        // previous session's raw serialized prefix instead of decoding them into
+                        // memory and re-encoding them.
+                        file_format::save_in(sess, query_cache_path, "query cache", |encoder| {
+                            tcx.sess.time("incr_comp_serialize_result_cache", || {
+                                on_disk_cache.serialize_reusing_previous(tcx, encoder)
+                            })
+                        });
 
-                    // Drop the memory map so that we can remove the file and write to it.
-                    on_disk_cache.close_serialized_data_mmap();
+                        // Drop the memory map after reading the previous cache prefix, before
+                        // `finalize_session_directory` deletes the old session directory.
+                        on_disk_cache.close_serialized_data_mmap();
+                    } else {
+                        // Full compaction path: load every green disk-cached value into memory
+                        // before dropping the mmap, then write a freshly compacted cache file.
+                        tcx.dep_graph.exec_cache_promotions(tcx);
 
-                    file_format::save_in(sess, query_cache_path, "query cache", |encoder| {
-                        tcx.sess.time("incr_comp_serialize_result_cache", || {
-                            on_disk_cache::OnDiskCache::serialize(tcx, encoder)
-                        })
-                    });
+                        // Drop the memory map so that we can remove the file and write to it.
+                        on_disk_cache.close_serialized_data_mmap();
+
+                        file_format::save_in(sess, query_cache_path, "query cache", |encoder| {
+                            tcx.sess.time("incr_comp_serialize_result_cache", || {
+                                on_disk_cache::OnDiskCache::serialize(tcx, encoder)
+                            })
+                        });
+                    }
                 });
             },
         );
