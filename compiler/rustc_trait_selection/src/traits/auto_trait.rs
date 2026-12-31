@@ -237,6 +237,7 @@ impl<'tcx> AutoTraitFinder<'tcx> {
             | ty::Placeholder(_)
             | ty::Infer(_)
             | ty::Error(_)
+            | ty::Erased(..)
             | ty::Param(_) => {
                 return AutoTraitResult::NoImpl;
             }
@@ -419,6 +420,7 @@ impl<'tcx> AutoTraitFinder<'tcx> {
                 | ty::Coroutine(_, _)
                 | ty::CoroutineWitness(_, _)
                 | ty::Bound(_, _)
+                | ty::Erased(..)
                 | ty::Placeholder(_)
                 | ty::Infer(_)
                 | ty::Error(_) => {}

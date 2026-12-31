@@ -225,7 +225,12 @@ impl<'tcx> TypeFolder<TyCtxt<'tcx>> for TransformTy<'tcx> {
                 self.fold_ty(self.tcx.normalize_erasing_regions(typing_env, t))
             }
 
-            ty::Bound(..) | ty::Error(..) | ty::Infer(..) | ty::Param(..) | ty::Placeholder(..) => {
+            ty::Bound(..)
+            | ty::Error(..)
+            | ty::Infer(..)
+            | ty::Param(..)
+            | ty::Erased(..)
+            | ty::Placeholder(..) => {
                 bug!("fold_ty: unexpected `{:?}`", t.kind());
             }
 

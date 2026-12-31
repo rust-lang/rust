@@ -675,6 +675,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
         let ty = location.ty(self.mir, bx.tcx()).ty;
         let ty = self.monomorphize(ty);
         let drop_fn = Instance::resolve_drop_glue(bx.tcx(), ty);
+        debug!(?drop_fn);
 
         if let ty::InstanceKind::Shim(ty::ShimKind::DropGlue(_, None)) = drop_fn.def {
             // we don't actually need to drop anything.
@@ -707,7 +708,10 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                 //                \-------/
                 //
                 let virtual_drop = Instance {
-                    def: ty::InstanceKind::Virtual(drop_fn.def_id(), 0), // idx 0: the drop function
+                    def: ty::InstanceKind::Virtual(
+                        drop_fn.def_id(),
+                        ty::COMMON_VTABLE_ENTRIES_DROPINPLACE,
+                    ),
                     args: drop_fn.args,
                 };
                 debug!("ty = {:?}", ty);
@@ -721,6 +725,28 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                     true,
                     meth::VirtualIndex::from_index(ty::COMMON_VTABLE_ENTRIES_DROPINPLACE)
                         .get_optional_fn(bx, vtable, ty, fn_abi),
+                    fn_abi,
+                    virtual_drop,
+                )
+            }
+            ty::Erased(param_ty, ..) => {
+                let param_ty = param_ty.expect("TODO");
+                let virtual_drop = Instance {
+                    def: ty::InstanceKind::Virtual(
+                        drop_fn.def_id(),
+                        ty::COMMON_VTABLE_ENTRIES_DROPINPLACE,
+                    ),
+                    args: drop_fn.args,
+                };
+                debug!("ty = {:?}", ty);
+                debug!("drop_fn = {:?}", drop_fn);
+                debug!("args = {:?}", args);
+                let fn_abi = bx.fn_abi_of_instance(virtual_drop, ty::List::empty());
+                let xtable = self.xtable_args[&param_ty.index].immediate();
+                (
+                    true,
+                    meth::VirtualIndex::from_index(ty::COMMON_VTABLE_ENTRIES_DROPINPLACE)
+                        .get_optional_fn(bx, xtable, ty, fn_abi),
                     fn_abi,
                     virtual_drop,
                 )
@@ -994,13 +1020,14 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
         // Create the callee. This is a fn ptr or zero-sized and hence a kind of scalar.
         let callee = self.codegen_operand(bx, func);
 
-        let (instance, mut llfn) = match callee.layout.ty.kind() {
+        let (instance_and_supplied_args, mut llfn) = match callee.layout.ty.kind() {
             ty::FnDef(def_id, generic_args) => {
+                let generic_args = generic_args.no_bound_vars().unwrap();
                 let instance = ty::Instance::expect_resolve(
                     bx.tcx(),
                     bx.typing_env(),
                     def_id,
-                    generic_args.no_bound_vars().unwrap(),
+                    generic_args,
                     fn_span,
                 );
 
@@ -1137,7 +1164,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                                         backend, but isn't",
                                     );
                                 }
-                                (Some(instance), None)
+                                (Some((instance, generic_args)), None)
                             }
                         }
                     }
@@ -1157,7 +1184,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                             bx.tcx(),
                             bx.typing_env(),
                             def_id,
-                            generic_args.no_bound_vars().unwrap(),
+                            generic_args,
                         )
                         .unwrap();
 
@@ -1169,14 +1196,14 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                             )),
                         )
                     }
-                    _ => (Some(instance), None),
+                    _ => (Some((instance, generic_args)), None),
                 }
             }
             ty::FnPtr(..) => (None, Some(callee.immediate())),
             _ => bug!("{} is not callable", callee.layout.ty),
         };
 
-        if let Some(instance) = instance
+        if let Some((instance, _)) = instance_and_supplied_args
             && let ty::InstanceKind::LlvmIntrinsic(_) = instance.def
             && let Some(name) = bx.tcx().codegen_fn_attrs(instance.def_id()).symbol_name
             // This is the only LLVM intrinsic we use that unwinds
@@ -1244,8 +1271,8 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
             self.monomorphize(op_ty)
         }));
 
-        let fn_abi = match instance {
-            Some(instance) => bx.fn_abi_of_instance(instance, extra_args),
+        let fn_abi = match instance_and_supplied_args {
+            Some((instance, _)) => bx.fn_abi_of_instance(instance, extra_args),
             None => bx.fn_abi_of_fn_ptr(sig, extra_args),
         };
 
@@ -1343,7 +1370,9 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
         'make_args: for (i, arg) in first_args.iter().enumerate() {
             let mut op = self.codegen_operand(bx, &arg.node);
 
-            if let (0, Some(ty::InstanceKind::Virtual(_, idx))) = (i, instance.map(|i| i.def)) {
+            if let (0, Some(ty::InstanceKind::Virtual(_, idx))) =
+                (i, instance_and_supplied_args.map(|(i, _)| i.def))
+            {
                 match op.val {
                     Pair(data_ptr, meta) => {
                         // In the case of Rc<Self>, we need to explicitly pass a
@@ -1463,9 +1492,41 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
             )
         });
 
-        let needs_location =
-            instance.is_some_and(|i| i.def.requires_caller_location(self.cx.tcx()));
-        if needs_location {
+        if let Some((_, generic_args_supplied)) = instance_and_supplied_args {
+            debug!("codegenning xtable args for call: {:?}", fn_abi.xtable_args_map);
+            debug!("my xtable args are: {:?}", self.xtable_args);
+            for (param_index, &xtable_arg_index) in fn_abi.xtable_args_map.iter().enumerate() {
+                let Some(xtable_arg_index) = xtable_arg_index else { continue };
+                let xtable_arg_abi = &fn_abi.args[xtable_arg_index];
+                let supplied_ty = generic_args_supplied.type_at(param_index);
+                let xtable = match supplied_ty.kind() {
+                    ty::Erased(Some(my_param), ..) => self.xtable_args[&my_param.index],
+                    ty::Erased(None, ..) => todo!(),
+                    _ => {
+                        // FIXME: we should really just have drop_in_place in the xtable
+                        // since we already know the size and align from layout
+                        let val =
+                            OperandValue::Immediate(meth::get_vtable(self.cx, supplied_ty, None));
+                        let ty = Ty::new_imm_ptr(self.cx.tcx(), self.cx.tcx().types.unit);
+                        let layout = bx.cx().layout_of(ty);
+                        OperandRef { val, layout, move_annotation: None }
+                    }
+                };
+                self.codegen_argument(
+                    bx,
+                    fn_abi.conv,
+                    xtable,
+                    /* by_move */ false,
+                    &mut llargs,
+                    xtable_arg_abi,
+                    &mut lifetime_ends_after_call,
+                );
+            }
+        }
+
+        if let Some((instance, _)) = instance_and_supplied_args
+            && instance.def.requires_caller_location(self.cx.tcx())
+        {
             let mir_args = if let Some(num_untupled) = num_untupled {
                 first_args.len() + num_untupled
             } else {
@@ -1494,8 +1555,8 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
             );
         }
 
-        let fn_ptr = match (instance, llfn) {
-            (Some(instance), None) => {
+        let fn_ptr = match (instance_and_supplied_args, llfn) {
+            (Some((instance, _)), None) => {
                 bx.get_fn_addr(instance, bx.sess().pointer_authentication_functions())
             }
             (_, Some(llfn)) => llfn,
@@ -1512,7 +1573,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
             destination,
             unwind,
             &lifetime_ends_after_call,
-            instance,
+            instance_and_supplied_args.map(|(i, _)| i),
             kind,
             mergeable_succ,
         )
@@ -1897,7 +1958,9 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                     }
                 }
             }
-            FieldsShape::Primitive | FieldsShape::Union(_) => { /* nothing to visit */ }
+            FieldsShape::Opaque | FieldsShape::Primitive | FieldsShape::Union(_) => {
+                /* nothing to visit */
+            }
         }
 
         // If this is not a multi-variant enum, we're done.

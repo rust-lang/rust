@@ -99,9 +99,9 @@ pub use self::sty::{
     Alias, AliasTy, AliasTyKind, Article, Binder, BoundConst, BoundRegion, BoundRegionKind,
     BoundTy, BoundTyKind, BoundVariableKind, CanonicalPolyFnSig, CoroutineArgsExt, EarlyBinder,
     FnSig, FnSigKind, FreeAliasTy, InherentAliasTy, InlineConstArgs, InlineConstArgsParts,
-    OpaqueAliasTy, ParamConst, ParamTy, PlaceholderConst, PlaceholderRegion, PlaceholderType,
-    PolyFnSig, ProjectionAliasTy, TyKind, TypeAndMut, TypingMode, TypingModeEqWrapper,
-    Unnormalized, UpvarArgs,
+    OpaqueAliasTy, ParamConst, ParamLayout, ParamLayoutData, ParamTy, PlaceholderConst,
+    PlaceholderRegion, PlaceholderType, PolyFnSig, ProjectionAliasTy, TyKind, TypeAndMut,
+    TypingMode, TypingModeEqWrapper, Unnormalized, UpvarArgs,
 };
 pub use self::trait_def::TraitDef;
 pub use self::typeck_results::{
@@ -133,6 +133,7 @@ pub mod layout;
 pub mod normalize_erasing_regions;
 pub mod offload_meta;
 pub mod pattern;
+pub mod polymorphize;
 pub mod print;
 pub mod relate;
 pub mod significant_drop_order;
@@ -1892,6 +1893,11 @@ impl<'tcx> TyCtxt<'tcx> {
         // If `-Z randomize-layout` was enabled for the type definition then we can
         // consider performing layout randomization
         if self.sess.opts.unstable_opts.randomize_layout {
+            // FIXME: figure out if these features are incompatible in cross-crate contexts too
+            assert!(
+                !self.sess.opts.unstable_opts.polymorphize,
+                "-Zpolymorphize is incompatible with -Zrandomize-layout"
+            );
             flags.insert(ReprFlags::RANDOMIZE_LAYOUT);
         }
 
@@ -2578,6 +2584,11 @@ impl<'tcx> TyCtxt<'tcx> {
         } else {
             self.fn_abi_of_instance_no_deduced_attrs(query)
         }
+    }
+
+    #[inline]
+    pub fn is_fn_polymorphizable(self, def_id: DefId) -> bool {
+        self.polymorphizable_fns(def_id.krate).contains(&def_id)
     }
 }
 

@@ -198,6 +198,7 @@ impl<'tcx> TyCtxt<'tcx> {
             | ty::CoroutineClosure(..)
             | ty::Coroutine(_, _)
             | ty::Never
+            | ty::Erased(..)
             | ty::Tuple(_)
             | ty::UnsafeBinder(_)
             | ty::View(_, _, _) => {

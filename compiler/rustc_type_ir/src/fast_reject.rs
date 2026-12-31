@@ -136,6 +136,7 @@ pub fn simplify_type<I: Interner>(
             TreatParams::AsRigid => Some(SimplifiedType::Placeholder),
             TreatParams::InstantiateWithInfer => None,
         },
+        ty::Erased(..) => Some(SimplifiedType::Placeholder),
         ty::Alias(..) => match treat_params {
             // When treating `ty::Param` as a placeholder, projections also
             // don't unify with anything else as long as they are fully normalized.
@@ -254,6 +255,7 @@ impl<I: Interner> TypeVisitor<I> for TriviallyGroundTyVisitor {
             | ty::Placeholder(..)
             | ty::View(..)
             | ty::Param(_)
+            | ty::Erased(..)
             | ty::Alias(..)
             | ty::Error(_)
             | ty::Bound(..)
@@ -418,6 +420,7 @@ impl<I: Interner, const INSTANTIATE_LHS_WITH_INFER: bool, const INSTANTIATE_RHS_
             | ty::CoroutineWitness(..)
             | ty::Foreign(_)
             | ty::Placeholder(_)
+            | ty::Erased(..)
             | ty::UnsafeBinder(_) => {}
 
             // FIXME(scrabsha)
@@ -486,6 +489,8 @@ impl<I: Interner, const INSTANTIATE_LHS_WITH_INFER: bool, const INSTANTIATE_RHS_
             // inside of binders and what not, so we're just going to assume that
             // non-rigid alias can unify with anything.
             ty::Alias(ty::IsRigid::No, _) => true,
+
+            ty::Erased(..) => true,
 
             ty::Int(_)
             | ty::Uint(_)

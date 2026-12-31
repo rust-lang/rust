@@ -661,6 +661,10 @@ pub struct FnAbi<'a, Ty> {
     /// The layout, type, and the way a value is returned from this function.
     pub ret: ArgAbi<'a, Ty>,
 
+    /// Map from `ParamTy` indices to the index in [`Self::args`] that holds their xtable,
+    /// if they are erased.
+    pub xtable_args_map: Box<[Option<usize>]>,
+
     /// Marks this function as variadic (accepting a variable number of arguments).
     pub c_variadic: bool,
 
@@ -678,10 +682,11 @@ pub struct FnAbi<'a, Ty> {
 // Needs to be a custom impl because of the bounds on the `TyAndLayout` debug impl.
 impl<'a, Ty: fmt::Display> fmt::Debug for FnAbi<'a, Ty> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let FnAbi { args, ret, c_variadic, fixed_count, conv, can_unwind } = self;
+        let FnAbi { args, ret, xtable_args_map, c_variadic, fixed_count, conv, can_unwind } = self;
         f.debug_struct("FnAbi")
             .field("args", args)
             .field("ret", ret)
+            .field("xtable_args_map", xtable_args_map)
             .field("c_variadic", c_variadic)
             .field("fixed_count", fixed_count)
             .field("conv", conv)
@@ -1043,19 +1048,26 @@ where
                 // Ensure there is no padding.
                 && s1.size(cx) + s2.size(cx) == layout.size
         }
-        BackendRepr::Memory { .. } => match layout.fields {
-            FieldsShape::Primitive | FieldsShape::Union(_) => false,
-            // Array elements are at stride offsets with no inter-element gaps.
-            FieldsShape::Array { stride: _, count } => {
-                count == 0 || layout_is_noundef(layout.field(cx, 0), cx)
+        BackendRepr::Memory { .. } => {
+            if Ty::is_erased_ty(layout) {
+                return false;
             }
-            FieldsShape::Arbitrary { .. } => {
-                // With `Variants::Multiple`, `layout.fields` only covers shared
-                // bytes (niche/discriminant); per-variant data is absent, so
-                // full coverage cannot be proven.
-                matches!(layout.variants, Variants::Single { .. }) && fields_are_noundef(layout, cx)
+            match layout.fields {
+                FieldsShape::Opaque => false,
+                FieldsShape::Primitive | FieldsShape::Union(_) => false,
+                // Array elements are at stride offsets with no inter-element gaps.
+                FieldsShape::Array { stride: _, count } => {
+                    count == 0 || layout_is_noundef(layout.field(cx, 0), cx)
+                }
+                FieldsShape::Arbitrary { .. } => {
+                    // With `Variants::Multiple`, `layout.fields` only covers shared
+                    // bytes (niche/discriminant); per-variant data is absent, so
+                    // full coverage cannot be proven.
+                    matches!(layout.variants, Variants::Single { .. })
+                        && fields_are_noundef(layout, cx)
+                }
             }
-        },
+        }
         BackendRepr::SimdVector { .. } | BackendRepr::SimdScalableVector { .. } => false,
     }
 }
@@ -1092,6 +1104,6 @@ mod size_asserts {
     use super::*;
     // tidy-alphabetical-start
     static_assert_size!(ArgAbi<'_, usize>, 56);
-    static_assert_size!(FnAbi<'_, usize>, 80);
+    static_assert_size!(FnAbi<'_, usize>, 96);
     // tidy-alphabetical-end
 }

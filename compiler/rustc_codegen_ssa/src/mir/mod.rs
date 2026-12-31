@@ -1,5 +1,6 @@
 use std::iter;
 
+use rustc_data_structures::fx::FxHashMap;
 use rustc_index::IndexVec;
 use rustc_index::bit_set::DenseBitSet;
 use rustc_middle::middle::codegen_fn_attrs::CodegenFnAttrFlags;
@@ -125,6 +126,10 @@ pub struct FunctionCx<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> {
     /// This is `None` if no variable debuginfo/names are needed.
     per_local_var_debug_info: Option<PerLocalVarDebugInfoIndexVec<'tcx, Bx::DIVariable>>,
 
+    /// Mapping from [`ty::ParamTy`] indices for erased parameters to their xtables
+    /// passed from the caller.
+    xtable_args: FxHashMap<u32, OperandRef<'tcx, Bx::Value>>,
+
     /// Caller location propagated if this function has `#[track_caller]`.
     caller_location: Option<OperandRef<'tcx, Bx::Value>>,
 }
@@ -215,6 +220,25 @@ pub fn codegen_mir<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
     // got here (`deduce_param_attrs`). That means we can *not* apply arbitrary further MIR
     // transforms as that may invalidate those deduced facts!
 
+    // TODO: this is a hacky temporary thing, remove or make proper
+    // DEBUG: dump the fully-instantiated (monomorphized) MIR going into codegen.
+    // Gate: set DUMP_MONO_MIR to a substring filter (empty string = dump everything).
+    if let Some(filter) = std::env::var_os("DUMP_MONO_MIR") {
+        ty::print::with_no_trimmed_paths!({
+            let name = instance.to_string();
+            if name.contains(&*filter.to_string_lossy()) {
+                let mono = instance.instantiate_mir_and_normalize_erasing_regions(
+                    tcx,
+                    ty::TypingEnv::fully_monomorphized(),
+                    ty::EarlyBinder::bind(tcx, (*mir).clone()),
+                );
+                let mut buf = Vec::new();
+                let _ = mir::pretty::MirWriter::new(tcx).write_mir_fn(&mono, &mut buf);
+                eprintln!("=== mono MIR for {name} ===\n{}", String::from_utf8_lossy(&buf));
+            }
+        });
+    }
+
     let fn_abi = cx.fn_abi_of_instance(instance, ty::List::empty());
     debug!("fn_abi: {:?}", fn_abi);
 
@@ -267,6 +291,7 @@ pub fn codegen_mir<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
         locals: locals::Locals::empty(),
         debug_context: None,
         per_local_var_debug_info: None,
+        xtable_args: FxHashMap::default(),
         caller_location: None,
         nop_landing_pads,
     };
@@ -695,6 +720,21 @@ fn arg_local_refs<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
         fx.cached_llbbs[mir::START_BLOCK] = CachedLlbb::Some(bx.llbb());
     }
 
+    for (param_index, &arg_index) in fx.fn_abi.xtable_args_map.iter().enumerate() {
+        let Some(arg_index) = arg_index else { continue };
+        let arg_abi = &fx.fn_abi.args[arg_index];
+        fx.xtable_args.insert(
+            param_index.try_into().unwrap(),
+            OperandRef {
+                val: OperandValue::Immediate(bx.get_param(llarg_idx)),
+                layout: arg_abi.layout,
+                move_annotation: None,
+            },
+        );
+        llarg_idx += 1;
+    }
+    debug!("loaded xtable args from caller: {:?}", fx.xtable_args);
+
     if fx.instance.def.requires_caller_location(bx.tcx()) {
         let mir_args = if let Some(num_untupled) = num_untupled {
             // Subtract off the tupled argument that gets 'expanded'
@@ -702,10 +742,11 @@ fn arg_local_refs<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
         } else {
             args.len()
         };
+        let xtable_args_count = fx.fn_abi.xtable_args_map.iter().filter(|x| x.is_some()).count();
         assert_eq!(
             fx.fn_abi.args.len(),
-            mir_args + 1,
-            "#[track_caller] instance {:?} must have 1 more argument in their ABI than in their MIR",
+            mir_args + xtable_args_count + 1,
+            "#[track_caller] instance {:?} must have 1 extra argument in their ABI",
             fx.instance
         );
 

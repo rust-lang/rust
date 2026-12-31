@@ -421,6 +421,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         let fn_abi = FnAbi {
             args: vec![arg_abi.clone(), arg_abi.clone(), arg_abi.clone()].into_boxed_slice(),
             ret: arg_abi,
+            xtable_args_map: Box::new([]),
             c_variadic: false,
             fixed_count: 3,
             conv: CanonAbi::C,

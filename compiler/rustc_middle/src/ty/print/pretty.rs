@@ -857,6 +857,15 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
             }
             ty::Error(_) => write!(self, "{{type error}}")?,
             ty::Param(ref param_ty) => param_ty.print(self)?,
+            ty::Erased(param_ty, layout) => {
+                if let Some(param_ty) = param_ty {
+                    param_ty.print(self)?;
+                } else {
+                    write!(self, "None")?;
+                }
+                write!(self, "@")?;
+                layout.print(self)?;
+            }
             ty::Bound(debruijn, bound_ty) => match bound_ty.kind {
                 ty::BoundTyKind::Anon => {
                     rustc_type_ir::debug_bound_var(self, debruijn, bound_ty.var)?
@@ -3476,6 +3485,10 @@ define_print_and_forward_display! {
 
     ty::ParamConst {
         write!(p, "{}", self.name)?;
+    }
+
+    ty::ParamLayout<'tcx> {
+        write!(p, "{:?}", self.0)?;
     }
 
     ty::Term<'tcx> {
