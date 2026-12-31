@@ -1,6 +1,7 @@
 error[E0599]: no method named `push` found for type `{integer}` in the current scope
   --> $DIR/account-for-shadowed-bindings-issue-123558.rs:5:11
    |
+LL |     if let Some(y) = x {
 LL |         y.push(y);
    |           ^^^^ method not found in `{integer}`
    |

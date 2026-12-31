@@ -4,6 +4,7 @@ error[E0599]: the method `f` exists for struct `S`, but its trait bounds were no
 LL | struct S;
    | -------- method `f` not found for this struct because it doesn't satisfy `<S as X>::Y<i32> = i32` or `S: M`
 ...
+LL | fn f(a: S) {
 LL |     a.f();
    |       ^ method cannot be called on `S` due to unsatisfied trait bounds
    |

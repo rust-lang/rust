@@ -1,6 +1,7 @@
 error[E0599]: no method named `hello` found for struct `A` in the current scope
   --> $DIR/suggest-assoc-fn-call-without-receiver.rs:20:8
    |
+LL |     let _a = A {};
 LL |     _a.hello(1);
    |        ^^^^^ this is an associated function, not a method
    |
@@ -25,6 +26,8 @@ LL +     A::hello(1);
 error[E0599]: no method named `test` found for struct `A` in the current scope
   --> $DIR/suggest-assoc-fn-call-without-receiver.rs:22:8
    |
+LL |     let _a = A {};
+...
 LL |     _a.test(1);
    |        ^^^^ this is an associated function, not a method
    |
@@ -50,6 +53,7 @@ LL +     A::test(_a, 1);
 error[E0599]: no method named `hello` found for struct `B<&str>` in the current scope
   --> $DIR/suggest-assoc-fn-call-without-receiver.rs:26:8
    |
+LL |     let _b = B {_b: ""};
 LL |     _b.hello(1);
    |        ^^^^^ this is an associated function, not a method
    |
@@ -74,6 +78,8 @@ LL +     B::<&str>::hello(1);
 error[E0599]: no method named `test` found for struct `B<&str>` in the current scope
   --> $DIR/suggest-assoc-fn-call-without-receiver.rs:28:8
    |
+LL |     let _b = B {_b: ""};
+...
 LL |     _b.test(1);
    |        ^^^^ this is an associated function, not a method
    |

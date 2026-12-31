@@ -1,6 +1,8 @@
 error[E0599]: no method named `method` found for type parameter `T` in the current scope
   --> $DIR/no-method-found-suggest-trait-args.rs:15:11
    |
+LL | fn foo<T>(value: T) {
+...
 LL |     value.method();
    |           ^^^^^^ method not found in `T`
    |
@@ -18,6 +20,8 @@ LL | fn foo<T: Trait</* I */>>(value: T) {
 error[E0599]: no method named `method2` found for type parameter `T` in the current scope
   --> $DIR/no-method-found-suggest-trait-args.rs:17:11
    |
+LL | fn foo<T>(value: T) {
+...
 LL |     value.method2();
    |           ^^^^^^^ method not found in `T`
    |
@@ -35,6 +39,8 @@ LL | fn foo<T: Trait2</* 'a, A, B */>>(value: T) {
 error[E0599]: no method named `method` found for type parameter `impl Copy` in the current scope
   --> $DIR/no-method-found-suggest-trait-args.rs:24:11
    |
+LL | fn bar(value: impl Copy) {
+...
 LL |     value.method();
    |           ^^^^^^ method not found in `impl Copy`
    |
@@ -52,6 +58,8 @@ LL | fn bar(value: impl Copy + Trait</* I */>) {
 error[E0599]: no method named `method2` found for type parameter `impl Copy` in the current scope
   --> $DIR/no-method-found-suggest-trait-args.rs:26:11
    |
+LL | fn bar(value: impl Copy) {
+...
 LL |     value.method2();
    |           ^^^^^^^ method not found in `impl Copy`
    |

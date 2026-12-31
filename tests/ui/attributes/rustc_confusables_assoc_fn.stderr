@@ -18,6 +18,7 @@ LL +     S::foo();
 error[E0599]: no method named `baz` found for struct `S` in the current scope
   --> $DIR/rustc_confusables_assoc_fn.rs:19:7
    |
+LL |     let s = S;
 LL |     s.baz(10);
    |       ^^^
    |

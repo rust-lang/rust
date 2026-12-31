@@ -16,6 +16,7 @@ LL |     fn a(&self) -> isize {
 error[E0599]: no method named `a` found for reference `&Self` in the current scope
   --> $DIR/self-param-after-const-param.rs:6:14
    |
+LL |     fn b(&self) -> isize {
 LL |         self.a() + 2
    |              ^ this is an associated function, not a method
    |

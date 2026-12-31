@@ -1,6 +1,7 @@
 error[E0599]: no method named `clone` found for struct `NotClone` in the current scope
   --> $DIR/clone-missing.rs:28:16
    |
+LL |     let x = not_clone(10);
 LL |     let _y = x.clone();
    |                ^^^^^ method not found in `NotClone`
    |
@@ -16,6 +17,7 @@ LL | struct NotClone {
 error[E0599]: no method named `clone` found for struct `AlsoNotClone` in the current scope
   --> $DIR/clone-missing.rs:32:16
    |
+LL |     let x = also_not_clone(10);
 LL |     let _y = x.clone();
    |                ^^^^^ method not found in `AlsoNotClone`
    |

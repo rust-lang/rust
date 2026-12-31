@@ -1,6 +1,7 @@
 error[E0599]: no method named `poll` found for opaque type `impl Future<Output = ()>` in the current scope
   --> $DIR/issue-108572.rs:12:9
    |
+LL |     let fut = foo();
 LL |     fut.poll(cx);
    |         ^^^^ method not found in `impl Future<Output = ()>`
    |

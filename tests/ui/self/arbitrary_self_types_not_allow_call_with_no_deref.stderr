@@ -1,6 +1,8 @@
 error[E0599]: no method named `frobnicate_ref` found for struct `CppRef<T>` in the current scope
   --> $DIR/arbitrary_self_types_not_allow_call_with_no_deref.rs:29:17
    |
+LL |     let foo_cpp_ref = CppRef(Foo);
+...
 LL |     foo_cpp_ref.frobnicate_ref();
    |                 ^^^^^^^^^^^^^^
    |
@@ -21,6 +23,8 @@ LL |     foo_cpp_ref.frobnicate_cpp_ref();
 error[E0599]: no method named `frobnicate_self` found for struct `CppRef<T>` in the current scope
   --> $DIR/arbitrary_self_types_not_allow_call_with_no_deref.rs:32:17
    |
+LL |     let foo_cpp_ref = CppRef(Foo);
+...
 LL |     foo_cpp_ref.frobnicate_self(); // would desugar to `Foo::frobnicate_self(*foo_cpp_ref)`
    |                 ^^^^^^^^^^^^^^^
    |
