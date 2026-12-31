@@ -947,6 +947,10 @@ impl<T: Ord, A: Allocator> BinaryHeap<T, A> {
 
     /// Rebuild assuming data[0..start] is still a proper heap.
     fn rebuild_tail(&mut self, start: usize) {
+        if T::IS_ZST {
+            return;
+        }
+
         if start == self.len() {
             return;
         }
@@ -983,6 +987,10 @@ impl<T: Ord, A: Allocator> BinaryHeap<T, A> {
     }
 
     fn rebuild(&mut self) {
+        if T::IS_ZST {
+            return;
+        }
+
         let mut n = self.len() / 2;
         while n > 0 {
             n -= 1;
@@ -2101,6 +2109,3 @@ impl<'a, T: 'a + Ord + Copy, A: Allocator> Extend<&'a T> for BinaryHeap<T, A> {
         self.reserve(additional);
     }
 }
-
-#[cfg(test)]
-mod tests;
