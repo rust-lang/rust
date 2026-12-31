@@ -801,7 +801,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
     pub fn gcc_int(&self, typ: Type<'gcc>, int: i64) -> RValue<'gcc> {
         if self.is_native_int_type_or_bool(typ) {
             let constant = self.context.new_rvalue_from_long(typ, int);
-            self.remember_integer_constant(constant, int as i128 as u128)
+            self.remember_integer_constant(constant)
         } else {
             // NOTE: set the sign in high.
             self.concat_low_high(typ, int, -(int.is_negative() as i64))
@@ -835,12 +835,12 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         } else {
             self.context.new_rvalue_from_long(typ, low)
         };
-        self.remember_integer_constant(constant, num)
+        self.remember_integer_constant(constant)
     }
 
     pub fn gcc_zero(&self, typ: Type<'gcc>) -> RValue<'gcc> {
         if self.is_native_int_type_or_bool(typ) {
-            self.remember_integer_constant(self.context.new_rvalue_zero(typ), 0)
+            self.remember_integer_constant(self.context.new_rvalue_zero(typ))
         } else {
             self.concat_low_high(typ, 0, 0)
         }

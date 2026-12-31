@@ -4,7 +4,11 @@
 // Every step uses the previous result twice. A backend that duplicates that expression instead of
 // storing it makes the code grow exponentially and runs out of memory.
 
+#![feature(core_intrinsics)]
+#![allow(internal_features)]
 #![crate_type = "lib"]
+
+use std::intrinsics::{unchecked_div, unchecked_rem};
 
 macro_rules! repeat_24_times {
     ($step:stmt) => {
@@ -41,4 +45,23 @@ chains! {
     comparison(value: u64, other) => ((value < other) as u64) ^ (value >> 3);
     float_remainder(value: f64, other) => (value % other) % value;
     xor_and_shift_128(value: u128, other) => value ^ (value >> 3) ^ other;
+}
+
+macro_rules! constant_chains {
+    ($($name:ident($value:ident: $typ:ty = $constant:expr) => $step:expr;)*) => {
+        $(
+            pub unsafe fn $name() -> $typ {
+                let $value = unsafe { $constant };
+                repeat_24_times!(let $value = $step);
+                $value
+            }
+        )*
+    };
+}
+
+// GCC does not fold these initial values, although they are operations on constants.
+constant_chains! {
+    division_by_zero(value: u64 = unchecked_div(1_u64, 0)) => value ^ (value >> 3);
+    remainder_by_zero(value: u64 = unchecked_rem(1_u64, 0)) => value ^ (value >> 3);
+    float_to_integer(value: i32 = (i32::MAX as f32 * 4_i32 as f32) as i32) => value ^ (value >> 3);
 }

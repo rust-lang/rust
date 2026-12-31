@@ -100,8 +100,8 @@ pub struct CodegenCx<'gcc, 'tcx> {
     /// field types, so without this two equal byte runs would yield two distinct anonymous structs.
     pub byte_array_types: RefCell<FxHashMap<usize, Type<'gcc>>>,
 
-    /// The values of the integer constants, keyed by the constant.
-    pub integer_constants: RefCell<FxHashMap<RValue<'gcc>, u128>>,
+    /// The integer constants and the operations on them, which GCC folds.
+    pub integer_constants: RefCell<FxHashSet<RValue<'gcc>>>,
 
     /// Cache of the return types of the pairs returned in two registers, keyed by the types of the
     /// two scalars.

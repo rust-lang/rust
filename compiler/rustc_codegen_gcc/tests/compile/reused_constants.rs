@@ -1,7 +1,7 @@
 //@ time-limit: 10s
 // Compiler:
 
-// Every step uses the previous constant twice. A backend that does not fold the operations takes
+// Every step uses the previous constant twice. A compiler that visits it again at every use takes
 // exponentially longer to compile this, without using much more memory.
 
 #![crate_type = "lib"]
