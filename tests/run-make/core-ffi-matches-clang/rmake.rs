@@ -23,14 +23,24 @@ const MISMATCHING_TARGETS: &[&str] = &[
     // FIXME: remove when https://github.com/rust-lang/rust/pull/166571 is merged.
     "x86_64-unknown-uefi",
     "aarch64-unknown-uefi",
+    // FIXME(llvm24): see https://github.com/llvm/llvm-project/pull/222304.
+    "sparc-unknown-none-elf",
 ];
 
 // These targets are mapped because clang doesn't recognize the left-side variants
 const MAPPED_TARGETS: &[(&str, &str)] = &[
     ("aarch64-unknown-l4re-uclibc", "aarch64-unknown-l4re"),
+    // FIXME(llvm24): see https://github.com/llvm/llvm-project/pull/232705.
     ("aarch64-unknown-uefi", "aarch64-unknown-windows"),
     ("powerpc-unknown-linux-gnuspe", "powerpc-unknown-linux-gnu"),
     ("powerpc-unknown-linux-muslspe", "powerpc-unknown-linux-musl"),
+];
+
+const EXTRA_CLANG_ARGS: &[(&str, &[&str])] = &[
+    // The spe feature changes the C types but is not implied by the target tuple.
+    ("powerpc-unknown-linux-gnuspe", &["-mspe"]),
+    ("powerpc-unknown-linux-muslspe", &["-mspe"]),
+    ("powerpc-wrs-vxworks-spe", &["-mspe"]),
 ];
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -80,7 +90,9 @@ enum Float {
     F16,
     F32,
     F64,
+    F80,
     F128,
+    PpcF128,
 }
 
 impl Float {
@@ -94,12 +106,27 @@ impl Float {
         }
     }
 
+    // The size cannot differentiate IEEE f128 from PPC f128.
+    fn from_mant_digits(n: u8) -> Result<Self, String> {
+        match n {
+            11 => Ok(Self::F16),
+            24 => Ok(Self::F32),
+            53 => Ok(Self::F64),
+            64 => Ok(Self::F80),
+            106 => Ok(Self::PpcF128),
+            113 => Ok(Self::F128),
+            _ => Err(format!("unexpected mantissa digit count {n}")),
+        }
+    }
+
     fn from_str(t: &str) -> Result<Self, String> {
         match t {
             "f16" => Ok(Self::F16),
             "f32" => Ok(Self::F32),
             "f64" => Ok(Self::F64),
+            "x87_f80" => Ok(Self::F80),
             "f128" => Ok(Self::F128),
+            "ppcf128" => Ok(Self::PpcF128),
             _ => Err(format!("unexpected type name {t}")),
         }
     }
@@ -115,7 +142,7 @@ struct CTypes {
 
     c_float: Float,
     c_double: Float,
-    // c_longdouble: Float,
+    c_longdouble: Float,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -166,8 +193,14 @@ fn main() {
                         .map(|&(_, to)| to)
                         .unwrap_or(llvm_target);
 
+                    let extra_clang_args = EXTRA_CLANG_ARGS
+                        .iter()
+                        .find(|&&(t, _)| t == *target)
+                        .map(|&(_, args)| args)
+                        .unwrap_or(&[]);
+
                     let rustc_ctypes = get_sizes_rustc(target);
-                    let clang_ctypes = get_sizes_clang(target, llvm_target);
+                    let clang_ctypes = get_sizes_clang(target, llvm_target, extra_clang_args);
 
                     if expect_mismatch && rustc_ctypes == clang_ctypes {
                         m.lock().unwrap().push(Mismatch::UnexpectedMatch {
@@ -229,6 +262,7 @@ fn get_sizes_rustc(target: &str) -> CTypes {
             "target_c_longlong" => c_types.c_longlong = Integer::from_str(value).unwrap(),
             "target_c_float" => c_types.c_float = Float::from_str(value).unwrap(),
             "target_c_double" => c_types.c_double = Float::from_str(value).unwrap(),
+            "target_c_longdouble" => c_types.c_longdouble = Float::from_str(value).unwrap(),
             _ => continue,
         }
     }
@@ -236,10 +270,11 @@ fn get_sizes_rustc(target: &str) -> CTypes {
     c_types
 }
 
-fn get_sizes_clang(rust_target: &str, llvm_target: &str) -> CTypes {
+fn get_sizes_clang(rust_target: &str, llvm_target: &str, extra_args: &[&str]) -> CTypes {
     // Run Clang's preprocessor for the relevant target, printing default macro definitions.
     let clang_output = clang()
         .args(&["-nogpulib", "-E", "-dM", "-x", "c", "/dev/null", "-target", llvm_target])
+        .args(extra_args)
         .run_unchecked();
 
     if !clang_output.status().success() {
@@ -272,7 +307,7 @@ fn get_sizes_clang(rust_target: &str, llvm_target: &str) -> CTypes {
             "__SIZEOF_LONG_LONG__" => c_types.c_longlong = Integer::from_bytes(value).unwrap(),
             "__SIZEOF_FLOAT__" => c_types.c_float = Float::from_bytes(value).unwrap(),
             "__SIZEOF_DOUBLE__" => c_types.c_double = Float::from_bytes(value).unwrap(),
-            // "__SIZEOF_LONG_DOUBLE__" => c_types.long_double = value,
+            "__LDBL_MANT_DIG__" => c_types.c_longdouble = Float::from_mant_digits(value).unwrap(),
             _ => continue,
         }
     }

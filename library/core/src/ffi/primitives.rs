@@ -32,6 +32,10 @@ type_alias! { "c_ulonglong.md", c_ulonglong = definitions::c_ulonglong }
 type_alias! { "c_float.md", c_float = definitions::c_float }
 type_alias! { "c_double.md", c_double = definitions::c_double }
 
+#[doc = include_str!("c_longdouble.md")]
+#[unstable(feature = "c_longdouble", issue = "161787")]
+pub type c_longdouble = definitions::c_longdouble;
+
 mod definitions {
     pub(super) type c_char = crate::cfg_select! {
         target_c_char = "i8" => i8,
@@ -89,6 +93,20 @@ mod definitions {
     pub(super) type c_double = crate::cfg_select! {
         target_c_double = "f32" => f32,
         target_c_double = "f64" => f64,
+    };
+
+    pub(super) type c_longdouble = crate::cfg_select! {
+        target_c_longdouble = "f32" => f32,
+        target_c_longdouble = "f64" => f64,
+        target_c_longdouble = "f128" => f128,
+        target_c_longdouble = "x87_f80" => crate::cfg_select! {
+            target_arch = "x86" => crate::arch::x86::x87_f80,
+            target_arch = "x86_64" => crate::arch::x86_64::x87_f80,
+        },
+        target_c_longdouble = "ppcf128" => crate::cfg_select! {
+            target_arch = "powerpc" => crate::arch::powerpc::ppcf128,
+            target_arch = "powerpc64" => crate::arch::powerpc64::ppcf128,
+        },
     };
 }
 

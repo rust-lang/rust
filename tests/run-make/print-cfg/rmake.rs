@@ -86,6 +86,7 @@ fn main() {
                 "target_c_int=\"i16\"",
                 "target_c_long=\"i32\"",
                 "target_c_double=\"f32\"",
+                "target_c_longdouble=\"f32\"",
             ],
             disallow: &[],
         });

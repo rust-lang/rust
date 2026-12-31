@@ -64,6 +64,7 @@ const GATED_CFGS: &[GatedCfg] = &[
     (sym::target_c_longlong, sym::cfg_c_types, Features::cfg_c_types),
     (sym::target_c_float, sym::cfg_c_types, Features::cfg_c_types),
     (sym::target_c_double, sym::cfg_c_types, Features::cfg_c_types),
+    (sym::target_c_longdouble, sym::cfg_c_types, Features::cfg_c_types),
 ];
 
 /// Find a gated cfg matching `name`.

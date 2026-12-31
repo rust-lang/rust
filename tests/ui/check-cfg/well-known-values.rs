@@ -68,6 +68,8 @@
     //~^ WARN unexpected `cfg` condition value
     target_c_long = "_UNEXPECTED_VALUE",
     //~^ WARN unexpected `cfg` condition value
+    target_c_longdouble = "_UNEXPECTED_VALUE",
+    //~^ WARN unexpected `cfg` condition value
     target_c_longlong = "_UNEXPECTED_VALUE",
     //~^ WARN unexpected `cfg` condition value
     target_c_short = "_UNEXPECTED_VALUE",

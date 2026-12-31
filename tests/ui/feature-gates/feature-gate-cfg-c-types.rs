@@ -30,4 +30,10 @@ pub type Double = cfg_select! {
     target_c_double = "f64" => f64, //~ ERROR `cfg(target_c_double)` is experimental
 };
 
+pub type LongDouble = cfg_select! {
+    target_c_longdouble = "f32" => f32, //~ ERROR `cfg(target_c_longdouble)` is experimental
+    target_c_longdouble = "f64" => f64, //~ ERROR `cfg(target_c_longdouble)` is experimental
+    _ => (),
+};
+
 fn main() {}
