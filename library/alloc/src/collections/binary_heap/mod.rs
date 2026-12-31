@@ -809,10 +809,6 @@ impl<T: Ord, A: Allocator> BinaryHeap<T, A> {
     ///
     /// Returns the new position of the element.
     unsafe fn sift_up(&mut self, start: usize, pos: usize) -> usize {
-        if T::IS_ZST {
-            return pos;
-        }
-
         // Take out the value at `pos` and create a hole.
         // SAFETY: The caller guarantees that pos < self.len()
         let mut hole = unsafe { Hole::new(&mut self.data, pos) };
@@ -987,10 +983,6 @@ impl<T: Ord, A: Allocator> BinaryHeap<T, A> {
     }
 
     fn rebuild(&mut self) {
-        if T::IS_ZST {
-            return;
-        }
-
         let mut n = self.len() / 2;
         while n > 0 {
             n -= 1;
