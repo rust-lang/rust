@@ -104,7 +104,8 @@ pub fn get_fn<'gcc, 'tcx>(cx: &CodegenCx<'gcc, 'tcx>, instance: Instance<'tcx>) 
                 // This is a monomorphization of a generic function.
                 if !(cx.tcx.sess.opts.share_generics()
                     || cx.tcx.codegen_instance_attrs(instance.def).inline
-                        == rustc_attr_ir::InlineAttr::Never)
+                        == rustc_attr_ir::InlineAttr::Never
+                    || cx.tcx.is_shared_async_body(instance.def.def_id()))
                 {
                     // When not sharing generics, all instances are in the same
                     // crate and have hidden visibility.
