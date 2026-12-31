@@ -56,6 +56,11 @@ pub struct TypeckResults<'tcx> {
     /// other items.
     node_args: ItemLocalMap<GenericArgs<'tcx>>,
 
+    /// Stores offset of a node table, that is, what position 0 of the
+    /// node's node_types array is in the HIR owned ItemLocalId list. Prevents
+    /// each node from storing many None entries to represent its offset.
+    node_offset: ItemLocalId,
+
     /// This will either store the canonicalized types provided by the user
     /// or the generic parameters that the user explicitly gave (if any) attached
     /// to `id`. These will not include any inferred values. The canonical form
@@ -244,6 +249,7 @@ impl<'tcx> TypeckResults<'tcx> {
             user_provided_sigs: Default::default(),
             node_types: Default::default(),
             node_args: Default::default(),
+            node_offset: ItemLocalId::INVALID,
             adjustments: Default::default(),
             pat_binding_modes: Default::default(),
             pat_adjustments: Default::default(),
@@ -343,11 +349,19 @@ impl<'tcx> TypeckResults<'tcx> {
     }
 
     pub fn node_types(&self) -> DenseLocalTableInContext<'_, Ty<'tcx>> {
-        DenseLocalTableInContext { hir_owner: self.hir_owner, data: &self.node_types }
+        DenseLocalTableInContext {
+            hir_owner: self.hir_owner,
+            data: &self.node_types,
+            offset: &self.node_offset,
+        }
     }
 
     pub fn node_types_mut(&mut self) -> DenseLocalTableInContextMut<'_, Ty<'tcx>> {
-        DenseLocalTableInContextMut { hir_owner: self.hir_owner, data: &mut self.node_types }
+        DenseLocalTableInContextMut {
+            hir_owner: self.hir_owner,
+            data: &mut self.node_types,
+            offset: &mut self.node_offset,
+        }
     }
 
     pub fn reserve_node_types_like(&mut self, other: &TypeckResults<'_>) {
@@ -780,6 +794,7 @@ impl<'a, V> LocalTableInContextMut<'a, V> {
 pub struct DenseLocalTableInContext<'a, V> {
     hir_owner: OwnerId,
     data: &'a IndexVec<ItemLocalId, Option<V>>,
+    offset: &'a ItemLocalId,
 }
 
 impl<'a, V> DenseLocalTableInContext<'a, V> {
@@ -818,6 +833,7 @@ impl<'a, V> ::std::ops::Index<HirId> for DenseLocalTableInContext<'a, V> {
 pub struct DenseLocalTableInContextMut<'a, V> {
     hir_owner: OwnerId,
     data: &'a mut IndexVec<ItemLocalId, Option<V>>,
+    offset: &'a mut ItemLocalId,
 }
 
 impl<'a, V> DenseLocalTableInContextMut<'a, V> {
@@ -833,7 +849,19 @@ impl<'a, V> DenseLocalTableInContextMut<'a, V> {
 
     pub fn insert(&mut self, id: HirId, val: V) -> Option<V> {
         validate_hir_id_for_typeck_results(self.hir_owner, id);
-        self.data.insert(id.local_id, val)
+        if *self.offset == ItemLocalId::INVALID {
+            *self.offset = id.local_id;
+        }
+
+        if id.local_id.as_usize() < self.offset.as_usize() {
+            let diff = self.offset.as_usize() - id.local_id.as_usize();
+            self.data.raw.resize_with(self.data.raw.len() + diff, || None);
+            self.data.raw.rotate_right(diff);
+            *self.offset = id.local_id;
+        }
+
+        let id = ItemLocalId::from_usize(id.local_id.as_usize() - self.offset.as_usize());
+        self.data.insert(id, val)
     }
 
     pub fn remove(&mut self, id: HirId) -> Option<V> {
