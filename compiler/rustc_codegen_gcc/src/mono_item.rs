@@ -168,6 +168,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
             symbol_name,
         );
 
+        #[expect(clippy::disallowed_methods)]
         let block = alias_fn_decl.new_block("start");
         let nb_params = alias_fn_decl.get_param_count();
         let mut args = Vec::with_capacity(nb_params);

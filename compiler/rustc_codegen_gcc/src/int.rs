@@ -116,21 +116,13 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
 
             let native_int_type = a_type.dyncast_array().expect("get element type");
 
-            let func = self.current_func();
-            let then_block = func.new_block("then");
-            let else_block = func.new_block("else");
-            let after_block = func.new_block("after");
-            let b0_block = func.new_block("b0");
-            let actual_else_block = func.new_block("actual_else");
-
-            let result = func.new_local(self.location, a_type, "shiftResult");
+            let result = self.current_func().new_local(self.location, a_type, "shiftResult");
 
             let sixty_four = self.gcc_int(native_int_type, 64);
             let sixty_three = self.gcc_int(native_int_type, 63);
             let zero = self.gcc_zero(native_int_type);
             let b = self.gcc_int_cast(b, native_int_type);
             let condition = self.gcc_icmp(IntPredicate::IntNE, self.gcc_and(b, sixty_four), zero);
-            self.llbb().end_with_conditional(self.location, condition, then_block, else_block);
 
             let high_shift_type = if arithmetic {
                 native_int_type.to_signed(self.cx)
@@ -138,54 +130,56 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                 native_int_type.to_unsigned(self.cx)
             };
 
-            // NOTE: values are stored in the current block, so switch to the block using them first.
-            self.switch_to_block(then_block);
-            let shift_value = self.gcc_sub(b, sixty_four);
-            let sign =
-                if arithmetic { self.shift_high(a, sixty_three, high_shift_type) } else { zero };
-            let shifted_high = self.shift_high(a, shift_value, high_shift_type);
-            let array_value = self.concat_low_high_rvalues(a_type, shifted_high, sign);
-            then_block.add_assignment(self.location, result, array_value);
-            then_block.end_with_jump(self.location, after_block);
-
-            self.switch_to_block(else_block);
-            let condition = self.gcc_icmp(IntPredicate::IntEQ, b, zero);
-            self.llbb().end_with_conditional(self.location, condition, b0_block, actual_else_block);
-
-            b0_block.add_assignment(self.location, result, a);
-            b0_block.end_with_jump(self.location, after_block);
-
-            self.switch_to_block(actual_else_block);
-            let shift_value = self.gcc_sub(sixty_four, b);
-            // NOTE: cast low to its unsigned type in order to perform a logical right shift.
-            let unsigned_type = native_int_type.to_unsigned(self.cx);
-            let casted_low = self.new_cast(self.location, self.low(a), unsigned_type);
-            let shifted_low = self.new_binary_op(
-                self.location,
-                BinaryOp::RShift,
-                unsigned_type,
-                casted_low,
-                self.new_cast(self.location, b, unsigned_type),
+            self.if_then_else(
+                condition,
+                |builder| {
+                    let shift_value = builder.gcc_sub(b, sixty_four);
+                    let sign = if arithmetic {
+                        builder.shift_high(a, sixty_three, high_shift_type)
+                    } else {
+                        zero
+                    };
+                    let shifted_high = builder.shift_high(a, shift_value, high_shift_type);
+                    let array_value = builder.concat_low_high_rvalues(a_type, shifted_high, sign);
+                    builder.assign(result, array_value);
+                },
+                |builder| {
+                    let condition = builder.gcc_icmp(IntPredicate::IntEQ, b, zero);
+                    builder.if_then_else(
+                        condition,
+                        |builder| builder.assign(result, a),
+                        |builder| {
+                            let shift_value = builder.gcc_sub(sixty_four, b);
+                            // NOTE: cast low to its unsigned type in order to perform a logical right shift.
+                            let unsigned_type = native_int_type.to_unsigned(builder.cx);
+                            let casted_low =
+                                builder.new_cast(builder.location, builder.low(a), unsigned_type);
+                            let shifted_low = builder.new_binary_op(
+                                builder.location,
+                                BinaryOp::RShift,
+                                unsigned_type,
+                                casted_low,
+                                builder.new_cast(builder.location, b, unsigned_type),
+                            );
+                            let shifted_low =
+                                builder.new_cast(builder.location, shifted_low, native_int_type);
+                            let high_low = builder.new_binary_op(
+                                builder.location,
+                                BinaryOp::LShift,
+                                native_int_type,
+                                builder.high(a),
+                                shift_value,
+                            );
+                            let array_value = builder.concat_low_high_rvalues(
+                                a_type,
+                                builder.gcc_or(high_low, shifted_low, builder.location),
+                                builder.shift_high(a, b, high_shift_type),
+                            );
+                            builder.assign(result, array_value);
+                        },
+                    );
+                },
             );
-            let shifted_low = self.new_cast(self.location, shifted_low, native_int_type);
-            let high_low = self.new_binary_op(
-                self.location,
-                BinaryOp::LShift,
-                native_int_type,
-                self.high(a),
-                shift_value,
-            );
-            let array_value = self.concat_low_high_rvalues(
-                a_type,
-                self.gcc_or(high_low, shifted_low, self.location),
-                self.shift_high(a, b, high_shift_type),
-            );
-            actual_else_block.add_assignment(self.location, result, array_value);
-            actual_else_block.end_with_jump(self.location, after_block);
-
-            // NOTE: since jumps were added in a place rustc does not expect, the current block in the
-            // state need to be updated.
-            self.switch_to_block(after_block);
 
             result.to_rvalue()
         }
@@ -499,6 +493,22 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         )
     }
 
+    fn three_way_comparison(
+        &mut self,
+        left: RValue<'gcc>,
+        right: RValue<'gcc>,
+        less: impl FnOnce(&mut Self),
+        greater: impl FnOnce(&mut Self),
+        equal: impl FnOnce(&mut Self),
+    ) {
+        let is_less = self.new_comparison(self.location, ComparisonOp::LessThan, left, right);
+        self.if_then_else(is_less, less, |builder| {
+            let is_greater =
+                builder.new_comparison(builder.location, ComparisonOp::GreaterThan, left, right);
+            builder.if_then_else(is_greater, greater, equal);
+        });
+    }
+
     pub fn gcc_icmp(
         &mut self,
         op: IntPredicate,
@@ -511,15 +521,6 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             // This algorithm is based on compiler-rt's __cmpti2:
             // https://github.com/llvm-mirror/compiler-rt/blob/f0745e8476f069296a7c71accedd061dce4cdf79/lib/builtins/cmpti2.c#L21
             let result = self.new_temp(self.current_func(), self.location, self.int_type);
-            let block1 = self.current_func().new_block("block1");
-            let block2 = self.current_func().new_block("block2");
-            let block3 = self.current_func().new_block("block3");
-            let block4 = self.current_func().new_block("block4");
-            let block5 = self.current_func().new_block("block5");
-            let block6 = self.current_func().new_block("block6");
-            let block7 = self.current_func().new_block("block7");
-            let block8 = self.current_func().new_block("block8");
-            let after = self.current_func().new_block("after");
 
             let native_int_type = a_type.dyncast_array().expect("get element type");
             // NOTE: cast low to its unsigned type in order to perform a comparison correctly (e.g.
@@ -554,63 +555,24 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                 }
             }
 
-            let condition =
-                self.new_comparison(self.location, ComparisonOp::LessThan, lhs_high, rhs_high);
-            self.llbb().end_with_conditional(self.location, condition, block1, block2);
-
-            block1.add_assignment(
-                self.location,
-                result,
-                self.context.new_rvalue_zero(self.int_type),
+            let less = self.context.new_rvalue_zero(self.int_type);
+            let equal = self.context.new_rvalue_one(self.int_type);
+            let greater = self.context.new_rvalue_from_int(self.int_type, 2);
+            self.three_way_comparison(
+                lhs_high,
+                rhs_high,
+                |builder| builder.assign(result, less),
+                |builder| builder.assign(result, greater),
+                |builder| {
+                    builder.three_way_comparison(
+                        lhs_low,
+                        rhs_low,
+                        |builder| builder.assign(result, less),
+                        |builder| builder.assign(result, greater),
+                        |builder| builder.assign(result, equal),
+                    );
+                },
             );
-            block1.end_with_jump(self.location, after);
-
-            self.switch_to_block(block2);
-            let condition =
-                self.new_comparison(self.location, ComparisonOp::GreaterThan, lhs_high, rhs_high);
-            block2.end_with_conditional(self.location, condition, block3, block4);
-
-            block3.add_assignment(
-                self.location,
-                result,
-                self.context.new_rvalue_from_int(self.int_type, 2),
-            );
-            block3.end_with_jump(self.location, after);
-
-            self.switch_to_block(block4);
-            let condition =
-                self.new_comparison(self.location, ComparisonOp::LessThan, lhs_low, rhs_low);
-            block4.end_with_conditional(self.location, condition, block5, block6);
-
-            block5.add_assignment(
-                self.location,
-                result,
-                self.context.new_rvalue_zero(self.int_type),
-            );
-            block5.end_with_jump(self.location, after);
-
-            self.switch_to_block(block6);
-            let condition =
-                self.new_comparison(self.location, ComparisonOp::GreaterThan, lhs_low, rhs_low);
-            block6.end_with_conditional(self.location, condition, block7, block8);
-
-            block7.add_assignment(
-                self.location,
-                result,
-                self.context.new_rvalue_from_int(self.int_type, 2),
-            );
-            block7.end_with_jump(self.location, after);
-
-            block8.add_assignment(
-                self.location,
-                result,
-                self.context.new_rvalue_one(self.int_type),
-            );
-            block8.end_with_jump(self.location, after);
-
-            // NOTE: since jumps were added in a place rustc does not expect, the current block in the
-            // state need to be updated.
-            self.switch_to_block(after);
 
             let cmp = result.to_rvalue();
             let (op, limit) = match op {
@@ -734,69 +696,73 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             // NOTE: we cannot use the ashl builtin because it's calling widen_hi() which uses ashl.
             let native_int_type = a_type.dyncast_array().expect("get element type");
 
-            let func = self.current_func();
-            let then_block = func.new_block("then");
-            let else_block = func.new_block("else");
-            let after_block = func.new_block("after");
-            let b0_block = func.new_block("b0");
-            let actual_else_block = func.new_block("actual_else");
-
-            let result = func.new_local(self.location, a_type, "shiftResult");
+            let result = self.current_func().new_local(self.location, a_type, "shiftResult");
 
             let b = self.gcc_int_cast(b, native_int_type);
             let sixty_four = self.gcc_int(native_int_type, 64);
             let zero = self.gcc_zero(native_int_type);
             let condition = self.gcc_icmp(IntPredicate::IntNE, self.gcc_and(b, sixty_four), zero);
-            self.llbb().end_with_conditional(self.location, condition, then_block, else_block);
 
-            // NOTE: values are stored in the current block, so switch to the block using them first.
-            self.switch_to_block(then_block);
-            let shift_value = self.gcc_sub(b, sixty_four);
-            let array_value = self.concat_low_high_rvalues(
-                a_type,
-                zero,
-                self.new_binary_op(
-                    self.location,
-                    BinaryOp::LShift,
-                    native_int_type,
-                    self.low(a),
-                    shift_value,
-                ),
+            self.if_then_else(
+                condition,
+                |builder| {
+                    let shift_value = builder.gcc_sub(b, sixty_four);
+                    let array_value = builder.concat_low_high_rvalues(
+                        a_type,
+                        zero,
+                        builder.new_binary_op(
+                            builder.location,
+                            BinaryOp::LShift,
+                            native_int_type,
+                            builder.low(a),
+                            shift_value,
+                        ),
+                    );
+                    builder.assign(result, array_value);
+                },
+                |builder| {
+                    let condition = builder.gcc_icmp(IntPredicate::IntEQ, b, zero);
+                    builder.if_then_else(
+                        condition,
+                        |builder| builder.assign(result, a),
+                        |builder| {
+                            // NOTE: cast low to its unsigned type in order to perform a logical right shift.
+                            // FIXME(antoyo): adjust this ^ comment.
+                            let unsigned_type = native_int_type.to_unsigned(builder.cx);
+                            let shift_value = builder.gcc_sub(sixty_four, b);
+                            let high_low = builder.new_binary_op(
+                                builder.location,
+                                BinaryOp::RShift,
+                                unsigned_type,
+                                builder.new_cast(builder.location, builder.low(a), unsigned_type),
+                                builder.new_cast(builder.location, shift_value, unsigned_type),
+                            );
+                            let high_low =
+                                builder.new_cast(builder.location, high_low, native_int_type);
+                            let shift_left = |value| {
+                                builder.new_binary_op(
+                                    builder.location,
+                                    BinaryOp::LShift,
+                                    native_int_type,
+                                    value,
+                                    b,
+                                )
+                            };
+                            let high = builder.gcc_or(
+                                shift_left(builder.high(a)),
+                                high_low,
+                                builder.location,
+                            );
+                            let array_value = builder.concat_low_high_rvalues(
+                                a_type,
+                                shift_left(builder.low(a)),
+                                high,
+                            );
+                            builder.assign(result, array_value);
+                        },
+                    );
+                },
             );
-            then_block.add_assignment(self.location, result, array_value);
-            then_block.end_with_jump(self.location, after_block);
-
-            self.switch_to_block(else_block);
-            let condition = self.gcc_icmp(IntPredicate::IntEQ, b, zero);
-            self.llbb().end_with_conditional(self.location, condition, b0_block, actual_else_block);
-
-            b0_block.add_assignment(self.location, result, a);
-            b0_block.end_with_jump(self.location, after_block);
-
-            self.switch_to_block(actual_else_block);
-            // NOTE: cast low to its unsigned type in order to perform a logical right shift.
-            // FIXME(antoyo): adjust this ^ comment.
-            let unsigned_type = native_int_type.to_unsigned(self.cx);
-            let shift_value = self.gcc_sub(sixty_four, b);
-            let high_low = self.new_binary_op(
-                self.location,
-                BinaryOp::RShift,
-                unsigned_type,
-                self.new_cast(self.location, self.low(a), unsigned_type),
-                self.new_cast(self.location, shift_value, unsigned_type),
-            );
-            let high_low = self.new_cast(self.location, high_low, native_int_type);
-            let shift_left = |value| {
-                self.new_binary_op(self.location, BinaryOp::LShift, native_int_type, value, b)
-            };
-            let high = self.gcc_or(shift_left(self.high(a)), high_low, self.location);
-            let array_value = self.concat_low_high_rvalues(a_type, shift_left(self.low(a)), high);
-            actual_else_block.add_assignment(self.location, result, array_value);
-            actual_else_block.end_with_jump(self.location, after_block);
-
-            // NOTE: since jumps were added in a place rustc does not expect, the current block in the
-            // state need to be updated.
-            self.switch_to_block(after_block);
 
             result.to_rvalue()
         }

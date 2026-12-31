@@ -1246,17 +1246,11 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
             let is_enabled =
                 bx.new_comparison(None, ComparisonOp::NotEquals, mask_value, mask_zero);
 
-            let after_block = bx.current_func().new_block("after");
-            let then_block = bx.current_func().new_block("then");
-            bx.llbb().end_with_conditional(None, is_enabled, then_block, after_block);
-
-            bx.switch_to_block(then_block);
-            let int = bx.context.new_vector_access(None, pointers, index).to_rvalue();
-            let ptr = bx.new_bitcast(None, int, ptr_type);
-            bx.llbb().add_assignment(None, ptr.dereference(None), value);
-            bx.llbb().end_with_jump(None, after_block);
-
-            bx.switch_to_block(after_block);
+            bx.if_then(is_enabled, |bx| {
+                let int = bx.context.new_vector_access(None, pointers, index).to_rvalue();
+                let ptr = bx.new_bitcast(None, int, ptr_type);
+                bx.assign(ptr.dereference(None), value);
+            });
         }
 
         return Ok(bx.context.new_rvalue_zero(bx.i32_type));
@@ -1726,17 +1720,11 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
             let mask = bx.context.new_vector_access(None, mask, i).to_rvalue();
             let mask = bx.new_comparison(None, ComparisonOp::NotEquals, mask, zero);
 
-            let after_block = bx.current_func().new_block("after");
-            let then_block = bx.current_func().new_block("then");
-            bx.llbb().end_with_conditional(None, mask, then_block, after_block);
-
-            bx.switch_to_block(then_block);
-            let lvalue = bx.context.new_array_access(None, pointer, i);
-            let value = bx.context.new_vector_access(None, values, i).to_rvalue();
-            bx.llbb().add_assignment(None, lvalue, value);
-            bx.llbb().end_with_jump(None, after_block);
-
-            bx.switch_to_block(after_block);
+            bx.if_then(mask, |bx| {
+                let lvalue = bx.context.new_array_access(None, pointer, i);
+                let value = bx.context.new_vector_access(None, values, i).to_rvalue();
+                bx.assign(lvalue, value);
+            });
         }
 
         let dummy_value = bx.context.new_rvalue_zero(bx.int_type);

@@ -56,6 +56,7 @@ mod callee;
 mod common;
 mod consts;
 mod context;
+mod control_flow;
 mod coverageinfo;
 mod debuginfo;
 mod declare;

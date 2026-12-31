@@ -131,49 +131,38 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         self.llbb().add_assignment(self.location, previous_var, previous_value);
         self.llbb().add_assignment(self.location, return_value, previous_var.to_rvalue());
 
-        let while_block = func.new_block("while");
-        let after_block = func.new_block("after_while");
-        self.llbb().end_with_jump(self.location, while_block);
-
-        // NOTE: since jumps were added and compare_exchange doesn't expect this, the current block in the
-        // state need to be updated.
-        self.switch_to_block(while_block);
-
         let comparison_operator = match operation {
             ExtremumOperation::Max => ComparisonOp::LessThan,
             ExtremumOperation::Min => ComparisonOp::GreaterThan,
         };
 
-        let cond1 = self.new_comparison(
-            self.location,
-            comparison_operator,
-            self.new_cast(self.location, previous_var.to_rvalue(), comparison_type),
-            self.new_cast(self.location, src, comparison_type),
-        );
-        let compare_exchange =
-            self.compare_exchange(dst, previous_var, src, order, load_ordering, false);
-        // These are not stored: `&&` must skip the exchange when the first condition is false.
-        #[expect(clippy::disallowed_methods)]
-        let cond2 = self.context.new_unary_op(
-            self.location,
-            UnaryOp::LogicalNegate,
-            compare_exchange.get_type(),
-            compare_exchange,
-        );
-        #[expect(clippy::disallowed_methods)]
-        let cond = self.context.new_binary_op(
-            self.location,
-            BinaryOp::LogicalAnd,
-            self.cx.bool_type,
-            cond1,
-            cond2,
-        );
-
-        while_block.end_with_conditional(self.location, cond, while_block, after_block);
-
-        // NOTE: since jumps were added in a place rustc does not expect, the current block in the
-        // state need to be updated.
-        self.switch_to_block(after_block);
+        self.do_while(|builder| {
+            let cond1 = builder.new_comparison(
+                builder.location,
+                comparison_operator,
+                builder.new_cast(builder.location, previous_var.to_rvalue(), comparison_type),
+                builder.new_cast(builder.location, src, comparison_type),
+            );
+            let compare_exchange =
+                builder.compare_exchange(dst, previous_var, src, order, load_ordering, false);
+            // These are not stored: `&&` must skip the exchange when the first condition is false.
+            #[expect(clippy::disallowed_methods)]
+            let cond2 = builder.context.new_unary_op(
+                builder.location,
+                UnaryOp::LogicalNegate,
+                compare_exchange.get_type(),
+                compare_exchange,
+            );
+            #[expect(clippy::disallowed_methods)]
+            let cond = builder.context.new_binary_op(
+                builder.location,
+                BinaryOp::LogicalAnd,
+                builder.cx.bool_type,
+                cond1,
+                cond2,
+            );
+            cond
+        });
 
         return_value.to_rvalue()
     }
@@ -657,6 +646,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
                 let on_val = self.const_uint_big(typ, on_val);
                 let is_case =
                     self.new_comparison(self.location, ComparisonOp::Equals, value, on_val);
+                #[expect(clippy::disallowed_methods)]
                 let next_block = self.current_func().new_block("case");
                 self.block.end_with_conditional(self.location, is_case, dest, next_block);
                 self.block = next_block;
@@ -1209,32 +1199,28 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         let start = dest.project_index(self, zero).val.llval;
         let end = dest.project_index(self, count).val.llval;
 
-        let header_bb = self.append_sibling_block("repeat_loop_header");
-        let body_bb = self.append_sibling_block("repeat_loop_body");
-        let next_bb = self.append_sibling_block("repeat_loop_next");
-
         let ptr_type = start.get_type();
         let current = self.new_temp(self.llbb().get_function(), self.location, ptr_type);
         let current_val = current.to_rvalue();
         self.assign(current, start);
 
-        self.br(header_bb);
-
-        self.switch_to_block(header_bb);
-        let keep_going = self.icmp(IntPredicate::IntNE, current_val, end);
-        self.cond_br(keep_going, body_bb, next_bb);
-
-        self.switch_to_block(body_bb);
         let align = dest.val.align.restrict_for_offset(dest.layout.field(self.cx(), 0).size);
-        cg_elem.val.store(self, PlaceRef::new_sized_aligned(current_val, cg_elem.layout, align));
+        self.while_loop(
+            |builder| builder.icmp(IntPredicate::IntNE, current_val, end),
+            |builder| {
+                cg_elem.val.store(
+                    builder,
+                    PlaceRef::new_sized_aligned(current_val, cg_elem.layout, align),
+                );
 
-        let next = self
-            .inbounds_ptradd(current.to_rvalue(), self.const_usize(cg_elem.layout.size.bytes()));
-        let next = self.new_cast(self.location, next, ptr_type);
-        self.llbb().add_assignment(self.location, current, next);
-        self.br(header_bb);
-
-        self.switch_to_block(next_bb);
+                let next = builder.inbounds_ptradd(
+                    current.to_rvalue(),
+                    builder.const_usize(cg_elem.layout.size.bytes()),
+                );
+                let next = builder.new_cast(builder.location, next, ptr_type);
+                builder.assign(current, next);
+            },
+        );
     }
 
     fn range_metadata(&mut self, _load: RValue<'gcc>, _range: WrappingRange) {
@@ -1563,23 +1549,16 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
     ) -> RValue<'gcc> {
         let func = self.current_func();
         let variable = self.new_temp(func, self.location, then_val.get_type());
-        let then_block = func.new_block("then");
-        let else_block = func.new_block("else");
-        let after_block = func.new_block("after");
-        self.llbb().end_with_conditional(self.location, cond, then_block, else_block);
-
-        then_block.add_assignment(self.location, variable, then_val);
-        then_block.end_with_jump(self.location, after_block);
-
-        if !then_val.get_type().is_compatible_with(else_val.get_type()) {
-            else_val = self.new_cast(self.location, else_val, then_val.get_type());
-        }
-        else_block.add_assignment(self.location, variable, else_val);
-        else_block.end_with_jump(self.location, after_block);
-
-        // NOTE: since jumps were added in a place rustc does not expect, the current block in the
-        // state need to be updated.
-        self.switch_to_block(after_block);
+        self.if_then_else(
+            cond,
+            |builder| builder.assign(variable, then_val),
+            |builder| {
+                if !then_val.get_type().is_compatible_with(else_val.get_type()) {
+                    else_val = builder.new_cast(builder.location, else_val, then_val.get_type());
+                }
+                builder.assign(variable, else_val);
+            },
+        );
 
         variable.to_rvalue()
     }

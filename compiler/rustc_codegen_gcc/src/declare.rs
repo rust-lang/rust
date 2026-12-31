@@ -259,6 +259,7 @@ fn declare_raw_fn<'gcc>(
             // For the crate defining it, that needs to be a weak alias instead.
             gcc_func.add_attribute(FnAttribute::Weak);
 
+            #[expect(clippy::disallowed_methods)]
             let block = gcc_func.new_block("start");
             let mut args = vec![];
             for param in &params {

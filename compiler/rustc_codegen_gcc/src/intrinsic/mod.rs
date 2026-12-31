@@ -599,6 +599,7 @@ impl<'a, 'gcc, 'tcx> IntrinsicCallBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tc
         self.block.add_eval(self.location, self.context.new_call(self.location, func, &[]));
     }
 
+    #[expect(clippy::disallowed_methods)]
     fn assume(&mut self, value: Self::Value) {
         // libgccjit currently has no direct equivalent of LLVM's `llvm.assume`,
         // so use the idiom `if (!cond) __builtin_unreachable()`.
@@ -904,34 +905,23 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
     fn count_zeroes(&mut self, width: u64, arg: RValue<'gcc>, count_leading: bool) -> RValue<'gcc> {
         // if arg is 0, early return 0, else call count_leading_zeroes_nonzero or count_trailing_zeroes_nonzero
         let func = self.current_func();
-        let then_block = func.new_block("then");
-        let else_block = func.new_block("else");
-        let after_block = func.new_block("after");
 
         let result = self.new_temp(func, None, self.u32_type);
         let zero = self.cx.gcc_zero(arg.get_type());
         let cond = self.gcc_icmp(IntPredicate::IntEQ, arg, zero);
-        self.llbb().end_with_conditional(None, cond, then_block, else_block);
-
         let zero_result = self.cx.gcc_uint(self.u32_type, width);
-        then_block.add_assignment(None, result, zero_result);
-        then_block.end_with_jump(None, after_block);
-
-        // NOTE: since jumps were added in a place count_xxxxing_zeroes_nonzero() does not expect,
-        // the current block in the state need to be updated.
-        self.switch_to_block(else_block);
-
-        let zeros = if count_leading {
-            self.count_leading_zeroes_nonzero(width, arg)
-        } else {
-            self.count_trailing_zeroes_nonzero(width, arg)
-        };
-        self.llbb().add_assignment(None, result, zeros);
-        self.llbb().end_with_jump(None, after_block);
-
-        // NOTE: since jumps were added in a place rustc does not
-        // expect, the current block in the state need to be updated.
-        self.switch_to_block(after_block);
+        self.if_then_else(
+            cond,
+            |builder| builder.assign(result, zero_result),
+            |builder| {
+                let zeros = if count_leading {
+                    builder.count_leading_zeroes_nonzero(width, arg)
+                } else {
+                    builder.count_trailing_zeroes_nonzero(width, arg)
+                };
+                builder.assign(result, zeros);
+            },
+        );
 
         result.to_rvalue()
     }
@@ -991,10 +981,6 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
 
             let result = self.new_temp(self.current_func(), None, result_type);
 
-            let cz_then_block = self.current_func().new_block("cz_then");
-            let cz_else_block = self.current_func().new_block("cz_else");
-            let cz_after_block = self.current_func().new_block("cz_after");
-
             let low = self.gcc_int_cast(arg, self.u64_type);
             let sixty_four = self.const_uint(arg_type, 64);
             let shift = self.lshr(arg, sixty_four);
@@ -1008,23 +994,21 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
 
             let zero_64 = self.const_uint(self.u64_type, 0);
             let cond = self.gcc_icmp(IntPredicate::IntNE, second, zero_64);
-            self.llbb().end_with_conditional(self.location, cond, cz_then_block, cz_else_block);
-            self.switch_to_block(cz_then_block);
-
-            let result_128 =
-                self.gcc_int_cast(self.context.new_call(None, builtin, &[second]), result_type);
-
-            cz_then_block.add_assignment(self.location, result, result_128);
-            cz_then_block.end_with_jump(self.location, cz_after_block);
-
-            self.switch_to_block(cz_else_block);
-            let count_more_zeroes =
-                self.gcc_int_cast(self.context.new_call(None, builtin, &[first]), result_type);
-            let sixty_four_result_type = self.const_uint(result_type, 64);
-            let count_result_type = self.add(count_more_zeroes, sixty_four_result_type);
-            cz_else_block.add_assignment(self.location, result, count_result_type);
-            cz_else_block.end_with_jump(self.location, cz_after_block);
-            self.switch_to_block(cz_after_block);
+            self.if_then_else(
+                cond,
+                |builder| {
+                    let count = builder.context.new_call(None, builtin, &[second]);
+                    let count = builder.gcc_int_cast(count, result_type);
+                    builder.assign(result, count);
+                },
+                |builder| {
+                    let count = builder.context.new_call(None, builtin, &[first]);
+                    let count = builder.gcc_int_cast(count, result_type);
+                    let sixty_four = builder.const_uint(result_type, 64);
+                    let count = builder.add(count, sixty_four);
+                    builder.assign(result, count);
+                },
+            );
             result.to_rvalue()
         } else {
             let byte_diff = self.ulonglong_type.get_size() as i64 - arg_type.get_size() as i64;
@@ -1096,40 +1080,30 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         // for (int counter = 0; value != 0; counter++) {
         //     value &= value - 1;
         // }
-        let func = self.current_func();
-        let loop_head = func.new_block("head");
-        let loop_body = func.new_block("body");
-        let loop_tail = func.new_block("tail");
-
         let counter_type = self.int_type;
         let counter = self.new_temp(self.current_func(), None, counter_type);
         let val = self.new_temp(self.current_func(), None, value_type);
         let zero = self.gcc_zero(counter_type);
         self.llbb().add_assignment(self.location, counter, zero);
         self.llbb().add_assignment(self.location, val, value);
-        self.br(loop_head);
+        self.while_loop(
+            |builder| {
+                let zero = builder.gcc_zero(value_type);
+                builder.gcc_icmp(IntPredicate::IntNE, val.to_rvalue(), zero)
+            },
+            |builder| {
+                // val &= val - 1;
+                let one = builder.gcc_int(value_type, 1);
+                let sub = builder.gcc_sub(val.to_rvalue(), one);
+                let op = builder.gcc_and(val.to_rvalue(), sub);
+                builder.assign(val, op);
 
-        // check if value isn't zero
-        self.switch_to_block(loop_head);
-        let zero = self.gcc_zero(value_type);
-        let cond = self.gcc_icmp(IntPredicate::IntNE, val.to_rvalue(), zero);
-        self.cond_br(cond, loop_body, loop_tail);
-
-        // val &= val - 1;
-        self.switch_to_block(loop_body);
-        let one = self.gcc_int(value_type, 1);
-        let sub = self.gcc_sub(val.to_rvalue(), one);
-        let op = self.gcc_and(val.to_rvalue(), sub);
-        loop_body.add_assignment(self.location, val, op);
-
-        // counter += 1
-        let one = self.gcc_int(counter_type, 1);
-        let op = self.gcc_add(counter.to_rvalue(), one);
-        loop_body.add_assignment(self.location, counter, op);
-        self.br(loop_head);
-
-        // end of loop
-        self.switch_to_block(loop_tail);
+                // counter += 1
+                let one = builder.gcc_int(counter_type, 1);
+                let op = builder.gcc_add(counter.to_rvalue(), one);
+                builder.assign(counter, op);
+            },
+        );
         self.gcc_int_cast(counter.to_rvalue(), result_type)
     }
 
@@ -1193,30 +1167,20 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                 overflow
             };
 
-            let then_block = func.new_block("then");
-            let after_block = func.new_block("after");
-
             // Return `result_type`'s maximum or minimum value on overflow
-            // NOTE: convert the type to unsigned to have an unsigned shift.
-            let unsigned_type = result_type.to_unsigned(self.cx);
-            let shifted = self.gcc_lshr(
-                self.gcc_int_cast(lhs, unsigned_type),
-                self.gcc_int(unsigned_type, width as i64 - 1),
-            );
-            let uint_max = self.gcc_not(self.gcc_int(unsigned_type, 0));
-            let int_max = self.gcc_lshr(uint_max, self.gcc_int(unsigned_type, 1));
-            then_block.add_assignment(
-                self.location,
-                res,
-                self.gcc_int_cast(self.gcc_add(shifted, int_max), result_type),
-            );
-            then_block.end_with_jump(self.location, after_block);
-
-            self.llbb().end_with_conditional(self.location, overflow, then_block, after_block);
-
-            // NOTE: since jumps were added in a place rustc does not
-            // expect, the current block in the state need to be updated.
-            self.switch_to_block(after_block);
+            self.if_then(overflow, |builder| {
+                // NOTE: convert the type to unsigned to have an unsigned shift.
+                let unsigned_type = result_type.to_unsigned(builder.cx);
+                let shifted = builder.gcc_lshr(
+                    builder.gcc_int_cast(lhs, unsigned_type),
+                    builder.gcc_int(unsigned_type, width as i64 - 1),
+                );
+                let uint_max = builder.gcc_not(builder.gcc_int(unsigned_type, 0));
+                let int_max = builder.gcc_lshr(uint_max, builder.gcc_int(unsigned_type, 1));
+                let saturated =
+                    builder.gcc_int_cast(builder.gcc_add(shifted, int_max), result_type);
+                builder.assign(res, saturated);
+            });
 
             res.to_rvalue()
         } else {
@@ -1257,30 +1221,20 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                 overflow
             };
 
-            let then_block = func.new_block("then");
-            let after_block = func.new_block("after");
-
             // Return `result_type`'s maximum or minimum value on overflow
-            // NOTE: convert the type to unsigned to have an unsigned shift.
-            let unsigned_type = result_type.to_unsigned(self.cx);
-            let shifted = self.gcc_lshr(
-                self.gcc_int_cast(lhs, unsigned_type),
-                self.gcc_int(unsigned_type, width as i64 - 1),
-            );
-            let uint_max = self.gcc_not(self.gcc_int(unsigned_type, 0));
-            let int_max = self.gcc_lshr(uint_max, self.gcc_int(unsigned_type, 1));
-            then_block.add_assignment(
-                self.location,
-                res,
-                self.gcc_int_cast(self.gcc_add(shifted, int_max), result_type),
-            );
-            then_block.end_with_jump(self.location, after_block);
-
-            self.llbb().end_with_conditional(self.location, overflow, then_block, after_block);
-
-            // NOTE: since jumps were added in a place rustc does not
-            // expect, the current block in the state need to be updated.
-            self.switch_to_block(after_block);
+            self.if_then(overflow, |builder| {
+                // NOTE: convert the type to unsigned to have an unsigned shift.
+                let unsigned_type = result_type.to_unsigned(builder.cx);
+                let shifted = builder.gcc_lshr(
+                    builder.gcc_int_cast(lhs, unsigned_type),
+                    builder.gcc_int(unsigned_type, width as i64 - 1),
+                );
+                let uint_max = builder.gcc_not(builder.gcc_int(unsigned_type, 0));
+                let int_max = builder.gcc_lshr(uint_max, builder.gcc_int(unsigned_type, 1));
+                let saturated =
+                    builder.gcc_int_cast(builder.gcc_add(shifted, int_max), result_type);
+                builder.assign(res, saturated);
+            });
 
             res.to_rvalue()
         } else {
@@ -1338,6 +1292,7 @@ fn codegen_gnu_try<'gcc, 'tcx>(
     dest: PlaceRef<'tcx, RValue<'gcc>>,
 ) {
     let cx: &CodegenCx<'gcc, '_> = bx.cx;
+    #[expect(clippy::disallowed_methods)]
     let func = get_rust_try_fn(cx, &mut |mut bx| {
         // Codegens the shims described above:
         //

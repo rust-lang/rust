@@ -8,4 +8,7 @@ disallowed-methods = [
     { path = "gccjit::Context::new_unary_op", reason = "go through `Builder::new_unary_op` instead: it stores the result, since GCC copies the whole expression at every use of an `RValue`" },
     { path = "gccjit::Context::new_binary_op", reason = "go through `Builder::new_binary_op` instead: it stores the result, since GCC copies the whole expression at every use of an `RValue`" },
     { path = "gccjit::Context::new_comparison", reason = "go through `Builder::new_comparison` instead: it stores the result, since GCC copies the whole expression at every use of an `RValue`" },
+    { path = "gccjit::Function::new_block", reason = "go through `Builder::{if_then,if_then_else,while_loop,do_while}` instead: an operation is computed in the current block of its builder, so a forgotten switch computes it in the wrong place" },
+    { path = "rustc_codegen_ssa::traits::BuilderMethods::append_sibling_block", reason = "go through `Builder::{if_then,if_then_else,while_loop,do_while}` instead: an operation is computed in the current block of its builder, so a forgotten switch computes it in the wrong place" },
+    { path = "rustc_codegen_ssa::traits::BuilderMethods::switch_to_block", reason = "go through `Builder::{if_then,if_then_else,while_loop,do_while}` instead: an operation is computed in the current block of its builder, so a forgotten switch computes it in the wrong place" },
 ]

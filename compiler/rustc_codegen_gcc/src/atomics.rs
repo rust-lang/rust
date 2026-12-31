@@ -212,26 +212,22 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         // fails and returns the actual value, which the next iteration uses.
         self.llbb().add_assignment(self.location, current, self.context.new_rvalue_zero(int_type));
 
-        let loop_block = func.new_block("sync_compare_and_swap_loop");
-        let after_block = func.new_block("after_sync_compare_and_swap_loop");
-        self.llbb().end_with_jump(self.location, loop_block);
-        self.switch_to_block(loop_block);
-
-        let desired = new_value(self, current.to_rvalue());
-        let previous = self.sync_compare_and_swap(dst, current.to_rvalue(), desired, size.bytes());
-        let previous = self.new_cast(self.location, previous, int_type);
-        let swapped = self.new_temp(func, self.location, self.bool_type);
-        let comparison =
-            self.new_comparison(self.location, ComparisonOp::Equals, previous, current.to_rvalue());
-        self.llbb().add_assignment(self.location, swapped, comparison);
-        self.llbb().add_assignment(self.location, current, previous);
-        self.llbb().end_with_conditional(
-            self.location,
-            swapped.to_rvalue(),
-            after_block,
-            loop_block,
-        );
-        self.switch_to_block(after_block);
+        self.do_while(|builder| {
+            let desired = new_value(builder, current.to_rvalue());
+            let previous =
+                builder.sync_compare_and_swap(dst, current.to_rvalue(), desired, size.bytes());
+            let previous = builder.new_cast(builder.location, previous, int_type);
+            let failed = builder.new_temp(func, builder.location, builder.bool_type);
+            let comparison = builder.new_comparison(
+                builder.location,
+                ComparisonOp::NotEquals,
+                previous,
+                current.to_rvalue(),
+            );
+            builder.assign(failed, comparison);
+            builder.assign(current, previous);
+            failed.to_rvalue()
+        });
 
         self.new_cast(self.location, current.to_rvalue(), typ)
     }
