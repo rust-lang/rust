@@ -1,11 +1,15 @@
+use rustc_abi::Signedness;
+
 use crate::spec::{
-    Arch, Cc, LinkerFlavor, SanitizerSet, StdCrate, StdSupport, Target, TargetMetadata, base,
+    Arch, CTypes, Cc, LinkerFlavor, SanitizerSet, StdCrate, StdSupport, Target, TargetMetadata,
+    base,
 };
 
 pub(crate) fn target() -> Target {
     let mut base = base::illumos::opts();
     base.add_pre_link_args(LinkerFlavor::Unix(Cc::Yes), &["-m64", "-std=c99"]);
     base.cpu = "x86-64".into();
+    base.c_types = CTypes::lp64(Signedness::Signed);
     base.plt_by_default = false;
     base.max_atomic_width = Some(64);
     base.supported_sanitizers = SanitizerSet::ADDRESS | SanitizerSet::CFI | SanitizerSet::THREAD;

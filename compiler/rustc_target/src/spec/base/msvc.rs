@@ -1,6 +1,8 @@
 use std::borrow::Cow;
 
-use crate::spec::{BinaryFormat, DebuginfoKind, LinkerFlavor, Lld, SplitDebuginfo, TargetOptions};
+use crate::spec::{
+    BinaryFormat, CTypes, DebuginfoKind, LinkerFlavor, Lld, SplitDebuginfo, TargetOptions,
+};
 
 pub(crate) fn opts() -> TargetOptions {
     // Suppress the verbose logo and authorship debugging output, which would needlessly
@@ -8,6 +10,7 @@ pub(crate) fn opts() -> TargetOptions {
     let pre_link_args = TargetOptions::link_args(LinkerFlavor::Msvc(Lld::No), &["/NOLOGO"]);
 
     TargetOptions {
+        c_types: CTypes::llp64(),
         linker_flavor: LinkerFlavor::Msvc(Lld::No),
         dll_tls_export: false,
         is_like_windows: true,

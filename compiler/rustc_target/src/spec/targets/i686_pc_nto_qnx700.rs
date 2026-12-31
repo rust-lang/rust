@@ -1,6 +1,8 @@
+use rustc_abi::Signedness;
+
 use crate::spec::base::qnx_sdp;
 use crate::spec::{
-    Arch, Env, RustcAbi, StackProbeType, StdCrate, StdSupport, Target, TargetOptions, base,
+    Arch, CTypes, Env, RustcAbi, StackProbeType, StdCrate, StdSupport, Target, TargetOptions, base,
 };
 
 pub(crate) fn target() -> Target {
@@ -19,6 +21,7 @@ pub(crate) fn target() -> Target {
         options: TargetOptions {
             rustc_abi: Some(RustcAbi::X86Sse2),
             cpu: "pentium4".into(),
+            c_types: CTypes::ilp32(Signedness::Signed),
             max_atomic_width: Some(64),
             pre_link_args: qnx_sdp::pre_link_args(
                 qnx_sdp::ApiVariant::Default,

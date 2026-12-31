@@ -1,6 +1,8 @@
+use rustc_abi::Signedness;
+
 use crate::spec::{
-    Arch, Cc, CfgAbi, LinkerFlavor, Lld, LlvmAbi, StackProbeType, StdCrate, StdSupport, Target,
-    TargetMetadata, TargetOptions, base,
+    Arch, CTypes, Cc, CfgAbi, LinkerFlavor, Lld, LlvmAbi, StackProbeType, StdCrate, StdSupport,
+    Target, TargetMetadata, TargetOptions, base,
 };
 
 pub(crate) fn target() -> Target {
@@ -13,6 +15,7 @@ pub(crate) fn target() -> Target {
     base.crt_static_default = true;
     base.cfg_abi = CfgAbi::ElfV2;
     base.llvm_abiname = LlvmAbi::ElfV2;
+    base.c_types = CTypes::lp64(Signedness::Unsigned);
 
     Target {
         llvm_target: "powerpc64le-unknown-linux-musl".into(),

@@ -1,7 +1,7 @@
-use rustc_abi::Endian;
+use rustc_abi::{Endian, Signedness};
 
 use crate::spec::{
-    BinaryFormat, Cc, CfgAbi, CodeModel, LinkOutputKind, LinkerFlavor, Os, TargetOptions,
+    BinaryFormat, CTypes, Cc, CfgAbi, CodeModel, LinkOutputKind, LinkerFlavor, Os, TargetOptions,
     crt_objects, cvs,
 };
 
@@ -14,6 +14,7 @@ pub(crate) fn opts() -> TargetOptions {
         //   to be used depending on `llvm_abiname`.
         // - adjust the logic in `spec/consistency.rs` to correlate `llvm_abiname` with `cfg_abi`.
         cfg_abi: CfgAbi::VecDefault,
+        c_types: CTypes::lp64(Signedness::Unsigned),
         code_model: Some(CodeModel::Large),
         cpu: "pwr7".into(),
         os: Os::Aix,

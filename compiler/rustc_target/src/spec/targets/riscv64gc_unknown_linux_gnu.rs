@@ -1,7 +1,9 @@
 use std::borrow::Cow;
 
+use rustc_abi::Signedness;
+
 use crate::spec::{
-    Arch, CodeModel, LlvmAbi, SplitDebuginfo, StdCrate, StdSupport, Target, TargetMetadata,
+    Arch, CTypes, CodeModel, LlvmAbi, SplitDebuginfo, StdCrate, StdSupport, Target, TargetMetadata,
     TargetOptions, base,
 };
 
@@ -19,6 +21,7 @@ pub(crate) fn target() -> Target {
         data_layout: "e-m:e-p:64:64-i64:64-i128:128-n32:64-S128".into(),
         arch: Arch::RiscV64,
         options: TargetOptions {
+            c_types: CTypes::lp64(Signedness::Unsigned),
             code_model: Some(CodeModel::Medium),
             cpu: "generic-rv64".into(),
             features: "+m,+a,+f,+d,+c,+zicsr,+zifencei,+relax".into(),

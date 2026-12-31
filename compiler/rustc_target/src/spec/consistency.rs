@@ -1,6 +1,6 @@
 use core::result::Result;
 
-use rustc_abi::{Endian, Integer};
+use rustc_abi::{Endian, Float, Integer};
 use rustc_data_structures::fx::FxHashSet;
 
 use crate::spec::{
@@ -72,11 +72,43 @@ impl Target {
         if self.os == Os::Emscripten {
             check!(self.is_like_wasm, "the `emscripten` os only makes sense on wasm-like targets");
         }
+
         check_matches!(
-            self.c_int,
+            self.c_types.c_short,
+            Integer::I16,
+            "`c_short` must be i16, not {}",
+            self.c_types.c_short.int_ty_str(),
+        );
+        check_matches!(
+            self.c_types.c_int,
             Integer::I16 | Integer::I32,
-            "`c_int` must be 16 or 32 bits wide, not {}",
-            self.c_int.size().bits()
+            "`c_int` must be i16 or i32, not {}",
+            self.c_types.c_int.int_ty_str(),
+        );
+        check_matches!(
+            self.c_types.c_long,
+            Integer::I32 | Integer::I64,
+            "`c_long` must be i32 or i64, not {}",
+            self.c_types.c_long.int_ty_str(),
+        );
+        check_matches!(
+            self.c_types.c_longlong,
+            Integer::I64,
+            "`c_longlong` must be i64, not {}",
+            self.c_types.c_longlong.int_ty_str(),
+        );
+
+        check_matches!(
+            self.c_types.c_float,
+            Float::F32,
+            "`c_float` must be f32, not {}",
+            self.c_types.c_float.ty_str(),
+        );
+        check_matches!(
+            self.c_types.c_double,
+            Float::F32 | Float::F64,
+            "`c_double` must be f32 or f64, not {}",
+            self.c_types.c_double.ty_str(),
         );
 
         // Check that default linker flavor is compatible with some other key properties.

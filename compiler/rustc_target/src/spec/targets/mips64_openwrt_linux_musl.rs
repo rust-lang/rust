@@ -1,9 +1,10 @@
 //! A target tuple for OpenWrt MIPS64 targets.
 
-use rustc_abi::Endian;
+use rustc_abi::{Endian, Signedness};
 
 use crate::spec::{
-    Arch, CfgAbi, LlvmAbi, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions, base, cvs,
+    Arch, CTypes, CfgAbi, LlvmAbi, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions,
+    base, cvs,
 };
 
 pub(crate) fn target() -> Target {
@@ -29,6 +30,7 @@ pub(crate) fn target() -> Target {
             vendor: "openwrt".into(),
             cfg_abi: CfgAbi::Abi64,
             endian: Endian::Big,
+            c_types: CTypes::lp64(Signedness::Signed),
             mcount: "_mcount".into(),
             llvm_abiname: LlvmAbi::N64,
             llvm_args: cvs!["-mno-check-zero-division"],
