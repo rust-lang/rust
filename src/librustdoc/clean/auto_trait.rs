@@ -101,10 +101,13 @@ fn synthesize_auto_trait_impl<'tcx>(
             // Instead, we generate `impl !Send for Foo<T>`, which better
             // expresses the fact that `Foo<T>` never implements `Send`,
             // regardless of the choice of `T`.
+            //
+            // We also exclude the defaults since they are nonsensical on an impl.
             let mut generics = clean_ty_generics_inner(
                 cx,
                 tcx.generics_of(item_def_id),
                 ty::GenericClauses::default(),
+                clean::ParamDefaults::No,
             );
             generics.where_predicates.clear();
 
