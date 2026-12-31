@@ -1234,9 +1234,11 @@ impl OpenOptions {
             | self.get_creation_mode()?
             | (self.custom_flags as c_int & !libc::O_ACCMODE);
 
-        // ESP-IDF and Horizon do not support O_NOFOLLOW, so we skip setting it.
-        // Their filesystems do not have symbolic links, so no special handling is required.
-        #[cfg(not(any(target_os = "espidf", target_os = "horizon")))]
+        // ESP-IDF and Horizon do not support O_NOFOLLOW, their filesystems
+        // do not have symbolic links, so we skip setting it.
+        // VxWorks has symbolic links but no O_NOFOLLOW, File::open checks for
+        // a symlink before opening instead.
+        #[cfg(not(any(target_os = "espidf", target_os = "horizon", target_os = "vxworks")))]
         if self.nofollow {
             flags |= libc::O_NOFOLLOW;
         }
@@ -1284,6 +1286,15 @@ impl File {
     }
 
     pub fn open_c(path: &CStr, opts: &OpenOptions) -> io::Result<File> {
+        // VxWorks lacks O_NOFOLLOW, so reject symlinks before opening.
+        #[cfg(target_os = "vxworks")]
+        if opts.nofollow && Path::new(OsStr::from_bytes(path.to_bytes())).is_symlink() {
+            return Err(io::const_error!(
+                crate::io::ErrorKind::FilesystemLoop,
+                "opening a symlink in nofollow mode"
+            ));
+        }
+
         let flags = libc::O_CLOEXEC | opts.get_open_flags()?;
         // The third argument of `open64` is documented to have type `mode_t`. On
         // some platforms (like macOS, where `open64` is actually `open`), `mode_t` is `u16`.
