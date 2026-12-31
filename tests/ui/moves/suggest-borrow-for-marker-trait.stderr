@@ -1,0 +1,24 @@
+error[E0382]: use of moved value: `x`
+  --> $DIR/suggest-borrow-for-marker-trait.rs:8:18
+   |
+LL | fn foo(x: impl Trait) {
+   |        - move occurs because `x` has type `impl Trait`, which does not implement the `Copy` trait
+LL |     let _f = || do_something(x);
+   |              --              - variable moved due to use in closure
+   |              |
+   |              value moved into closure here
+LL |     do_something(x);
+   |                  ^ value used here after move
+   |
+help: consider borrowing `x`
+   |
+LL |     let _f = || do_something(&x);
+   |                              +
+help: consider restricting opaque type `impl Trait` with trait `Copy`
+   |
+LL | fn foo(x: impl Trait + Copy) {
+   |                      ++++++
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0382`.
