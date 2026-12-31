@@ -92,11 +92,21 @@ pub(crate) fn extract_hir_info<'tcx>(
 
 fn hash_mir_source<'tcx>(tcx: TyCtxt<'tcx>, hir_body: &'tcx hir::Body<'tcx>) -> u64 {
     let owner = hir_body.id().hir_id.owner;
-    tcx.hir_owner_nodes(owner)
+    let hash = tcx
+        .hir_owner_nodes(owner)
         .opt_hash
         .expect("hash should be present when coverage instrumentation is enabled")
         .to_smaller_hash()
-        .as_u64()
+        .as_u64();
+
+    // LLVM reserves the top 4 bits of a function's profile hash for flags, and uses bit 60 to mark
+    // context-sensitive profiles.
+    //
+    // See `NamedInstrProfRecord::FUNC_HASH_MASK` and `CS_FLAG_IN_FUNC_HASH` in
+    // `src/llvm-project/llvm/include/llvm/ProfileData/InstrProf.h`, and the bit 60 check in
+    // `IndexedInstrProfReader::getInstrProfRecord`.
+    const LLVM_FUNC_HASH_MASK: u64 = 0x0FFF_FFFF_FFFF_FFFF;
+    hash & LLVM_FUNC_HASH_MASK
 }
 
 fn extract_hole_spans_from_hir<'tcx>(tcx: TyCtxt<'tcx>, hir_body: &hir::Body<'tcx>) -> Vec<Span> {
