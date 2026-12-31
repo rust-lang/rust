@@ -230,6 +230,14 @@ pub(super) fn create_coroutine_drop_shim<'tcx>(
     // Run derefer to fix Derefs that are not in the first place
     deref_finder(tcx, &mut body, false);
 
+    if tcx.sess.mir_opt_level() >= 1 {
+        use crate::MirPass;
+        crate::shim::prepare_drop_body(&mut body);
+        simplify::SimplifyLocals::Final.run_pass(tcx, &mut body);
+        crate::remove_noop_landing_pads::RemoveNoopLandingPads.run_pass(tcx, &mut body);
+        simplify::simplify_cfg(tcx, &mut body);
+    }
+
     // Update the body's def to become the drop glue.
     let coroutine_instance = body.source.instance;
     let drop_glue = tcx.require_lang_item(LangItem::DropGlue, body.span);
