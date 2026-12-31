@@ -226,6 +226,7 @@ pub(crate) fn parse_name_value(
     Ok(CfgEntry::NameValue { name, value: value.map(|(v, _)| v), span })
 }
 
+#[inline]
 pub fn eval_config_entry(sess: &Session, cfg_entry: &CfgEntry) -> EvalConfigResult {
     match cfg_entry {
         CfgEntry::All(subs, span) => {
