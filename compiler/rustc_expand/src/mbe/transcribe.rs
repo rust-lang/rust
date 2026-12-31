@@ -1,10 +1,8 @@
-use std::mem;
-
 use rustc_ast::token::{
     self, Delimiter, IdentKind, InvisibleOrigin, Lit, LitKind, MetaVarKind, Token, TokenKind,
 };
 use rustc_ast::tokenarena::{
-    ArenaTokenStream, ArenaTokenStreamBuilder, ArenaTokenTree, DelimitedData,
+    ArenaTokenStream, ArenaTokenStreamBuilder, ArenaTokenTree, DelimitedData, OpenDelimited,
 };
 use rustc_ast::tokenstream::{DelimSpacing, DelimSpan, Spacing};
 use rustc_ast::{ExprKind, StmtKind, TyKind, UnOp};
@@ -57,21 +55,14 @@ struct TranscrCtx<'psess, 'itp> {
 
     /// The resulting token stream from the `TokenTree` we just finished processing.
     ///
-    /// At the end, this will contain the full result of transcription, but at arbitrary points
-    /// during `transcribe`, `result` will contain subsets of the final result.
+    /// At the end, this will contain the full result of transcription.
     ///
-    /// Specifically, as we descend into each TokenTree, we will push the existing results onto the
-    /// `result_stack` and clear `results`. We will then produce the results of transcribing the
-    /// TokenTree into `results`. Then, as we unwind back out of the `TokenTree`, we will pop the
-    /// `result_stack` and append `results` too it to produce the new `results` up to that point.
+    /// As we descend into each TokenTree, we will open a new nested delimited group
+    /// in the token stream builder. Then, as we unwind back out of the `TokenTree`, we will pop the
+    /// opened group and finish it in the builder.
     ///
-    /// Thus, if we try to pop the `result_stack` and it is empty, we have reached the top-level
-    /// again, and we are done transcribing.
+    /// If we try to pop a top-level frame, we are done transcribing.
     result: ArenaTokenStreamBuilder,
-
-    /// The in-progress `result` lives at the top of this stack. Each entered `TokenTree` adds a
-    /// new entry.
-    result_stack: Vec<ArenaTokenStreamBuilder>,
 }
 
 impl<'psess> TranscrCtx<'psess, '_> {
@@ -118,17 +109,27 @@ struct Frame<'a> {
     kind: FrameKind,
 }
 
+enum DelimitedKind {
+    TopLevel,
+    Nested(OpenDelimited),
+}
+
 enum FrameKind {
-    Delimited { delim: Delimiter, span: DelimSpan, spacing: DelimSpacing },
+    Delimited { delim: Delimiter, span: DelimSpan, spacing: DelimSpacing, kind: DelimitedKind },
     Sequence { sep: Option<Token>, kleene_op: KleeneOp },
 }
 
 impl<'a> Frame<'a> {
-    fn new_delimited(src: &'a mbe::Delimited, span: DelimSpan, spacing: DelimSpacing) -> Frame<'a> {
+    fn new_delimited(
+        src: &'a mbe::Delimited,
+        span: DelimSpan,
+        spacing: DelimSpacing,
+        kind: DelimitedKind,
+    ) -> Frame<'a> {
         Frame {
             tts: &src.tts,
             idx: 0,
-            kind: FrameKind::Delimited { delim: src.delim, span, spacing },
+            kind: FrameKind::Delimited { delim: src.delim, span, spacing, kind },
         }
     }
 
@@ -192,10 +193,10 @@ pub(super) fn transcribe<'a>(
         stack: smallvec![Frame::new_delimited(
             src,
             src_span,
-            DelimSpacing::new(Spacing::Alone, Spacing::Alone)
+            DelimSpacing::new(Spacing::Alone, Spacing::Alone),
+            DelimitedKind::TopLevel
         )],
         result: ArenaTokenStreamBuilder::new(),
-        result_stack: Vec::new(),
     };
 
     loop {
@@ -229,30 +230,25 @@ pub(super) fn transcribe<'a>(
                 }
 
                 // We are done processing a Delimited. If this is the top-level delimited, we are
-                // done. Otherwise, we unwind the result_stack to append what we have produced to
-                // any previous results.
-                FrameKind::Delimited { delim, span, mut spacing, .. } => {
+                // done. Otherwise, we finish the delimited group.
+                FrameKind::Delimited { delim, span, mut spacing, kind } => {
                     // Hack to force-insert a space after `]` in certain case.
                     // See discussion of the `hex-literal` crate in #114571.
                     if delim == Delimiter::Bracket {
                         spacing.close = Spacing::Alone;
                     }
-                    if tscx.result_stack.is_empty() {
-                        // No results left to compute! We are back at the top-level.
-                        return Ok(tscx.result.finish());
+                    match kind {
+                        DelimitedKind::TopLevel => {
+                            // No results left to compute! We are back at the top-level.
+                            return Ok(tscx.result.finish());
+                        }
+                        DelimitedKind::Nested(group) => {
+                            tscx.result.close_delimited(
+                                group,
+                                DelimitedData { delimiter: delim, spacing, span },
+                            );
+                        }
                     }
-
-                    // Step back into the parent Delimited.
-                    // FIXME(tokens): optimize wrap top-level
-                    let mut builder = ArenaTokenStreamBuilder::new();
-                    builder.push_delimited(
-                        |builder| {
-                            builder.push_stream(tscx.result.finish());
-                        },
-                        DelimitedData { span, spacing, delimiter: delim },
-                    );
-                    tscx.result = tscx.result_stack.pop().unwrap();
-                    tscx.result.push_stream(builder.finish());
                 }
             }
             continue;
@@ -276,16 +272,21 @@ pub(super) fn transcribe<'a>(
                 transcribe_metavar_expr(&mut tscx, *dspan, expr)?;
             }
 
-            // If we are entering a new delimiter, we push its contents to the `stack` to be
-            // processed, and we push all of the currently produced results to the `result_stack`.
+            // If we are entering a new delimiter, we open a new delimited group in the token
+            // stream builder.
             // We will produce all of the results of the inside of the `Delimited` and then we will
-            // jump back out of the Delimited, pop the result_stack and add the new results back to
-            // the previous results (from outside the Delimited).
+            // jump back out of the Delimited and close the group.
             &mbe::TokenTree::Delimited(mut span, ref spacing, ref delimited) => {
                 tscx.marker.mark_span(&mut span.open);
                 tscx.marker.mark_span(&mut span.close);
-                tscx.stack.push(Frame::new_delimited(delimited, span, *spacing));
-                tscx.result_stack.push(mem::take(&mut tscx.result));
+
+                let group = tscx.result.start_delimited();
+                tscx.stack.push(Frame::new_delimited(
+                    delimited,
+                    span,
+                    *spacing,
+                    DelimitedKind::Nested(group),
+                ));
             }
 
             // Nothing much to do here. Just push the token to the result, being careful to
