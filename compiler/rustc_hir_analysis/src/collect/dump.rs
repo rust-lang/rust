@@ -162,7 +162,7 @@ pub(crate) fn def_parents(tcx: TyCtxt<'_>) {
 }
 
 pub(crate) fn vtables<'tcx>(tcx: TyCtxt<'tcx>) {
-    let typing_env = ty::TypingEnv::fully_monomorphized();
+    let typing_env = ty::TypingEnv::fully_monomorphized_no_rigid_aliases();
     for id in tcx.hir_free_items() {
         let def_id = id.owner_id.def_id;
 

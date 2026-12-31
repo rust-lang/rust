@@ -49,7 +49,7 @@ pub(super) enum UniqueTypeId<'tcx> {
 }
 
 fn assert_fully_normalized<'tcx>(tcx: TyCtxt<'tcx>, value: impl TypeFoldable<TyCtxt<'tcx>> + Eq) {
-    tcx.assert_fully_normalized(ty::TypingEnv::fully_monomorphized(), value);
+    tcx.assert_fully_normalized(ty::TypingEnv::fully_monomorphized_no_rigid_aliases(), value);
 }
 
 impl<'tcx> UniqueTypeId<'tcx> {

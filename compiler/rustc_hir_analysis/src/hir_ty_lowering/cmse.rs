@@ -83,6 +83,9 @@ fn is_valid_cmse_inputs<'tcx>(
     // this type is only used for layout computation, which does not rely on regions
     let fn_sig = tcx.instantiate_bound_regions_with_erased(fn_sig);
     let fn_sig = tcx.erase_and_anonymize_regions(fn_sig);
+    let ty::PseudoCanonicalInput { typing_env, value: fn_sig } =
+        ty::TypingEnv::fully_monomorphized_invalidating_rigid_aliases(tcx, fn_sig);
+    let fn_sig = fn_sig.skip_norm_wip();
 
     for (ty, hir_ty) in fn_sig.inputs().iter().zip(fn_decl.inputs) {
         if ty.has_infer_types() {
@@ -90,9 +93,7 @@ fn is_valid_cmse_inputs<'tcx>(
             return Err((hir_ty.span, tcx.arena.alloc(err)));
         }
 
-        let layout = tcx
-            .layout_of(ty::TypingEnv::fully_monomorphized().as_query_input(*ty))
-            .map_err(|e| (hir_ty.span, e))?;
+        let layout = tcx.layout_of(typing_env.as_query_input(*ty)).map_err(|e| (hir_ty.span, e))?;
 
         let align = layout.layout.align().bytes();
         let size = layout.layout.size().bytes();
@@ -126,6 +127,9 @@ fn is_valid_cmse_output<'tcx>(
     // this type is only used for layout computation, which does not rely on regions
     let fn_sig = tcx.instantiate_bound_regions_with_erased(fn_sig);
     let fn_sig = tcx.erase_and_anonymize_regions(fn_sig);
+    let ty::PseudoCanonicalInput { typing_env, value: fn_sig } =
+        ty::TypingEnv::fully_monomorphized_invalidating_rigid_aliases(tcx, fn_sig);
+    let fn_sig = fn_sig.skip_norm_wip();
     let return_type = fn_sig.output();
 
     // `impl Trait` is already disallowed with `cmse-nonsecure-call`, because that ABI is only
@@ -147,7 +151,6 @@ fn is_valid_cmse_output<'tcx>(
         return Err(tcx.arena.alloc(err));
     }
 
-    let typing_env = ty::TypingEnv::fully_monomorphized();
     let layout = tcx.layout_of(typing_env.as_query_input(return_type))?;
     let layout_cx = LayoutCx::new(tcx, typing_env);
 

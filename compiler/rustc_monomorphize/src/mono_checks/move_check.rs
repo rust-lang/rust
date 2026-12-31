@@ -58,7 +58,7 @@ impl<'tcx> MoveCheckVisitor<'tcx> {
     /// This is not the typing env of body. The body is still generic and has its own param env
     /// while this one is empty so only use it with values that went through monomorphize.
     fn typing_env() -> ty::TypingEnv<'tcx> {
-        ty::TypingEnv::fully_monomorphized()
+        ty::TypingEnv::fully_monomorphized_no_rigid_aliases()
     }
 
     fn monomorphize<T>(&self, value: T) -> T
