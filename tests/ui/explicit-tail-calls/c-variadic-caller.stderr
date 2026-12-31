@@ -1,0 +1,10 @@
+error: tail-calls are not allowed in c-variadic functions
+  --> $DIR/c-variadic-caller.rs:7:5
+   |
+LL | unsafe extern "C" fn f(x: i32, _: ...) {
+   |                                   --- variadic parameter declared here
+LL |     become g(x)
+   |     ^^^^^^^^^^^
+
+error: aborting due to 1 previous error
+
