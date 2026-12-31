@@ -408,6 +408,9 @@ fn test_short_markdown_summary() {
     t("hello [Rust](https://www.rust-lang.org) :)", "hello Rust :)");
     t("*italic*", "<em>italic</em>");
     t("**bold**", "<strong>bold</strong>");
+    t("*<br>* tail", " tail");
+    t("**before *<br>* after** tail", "<strong>before  after</strong> tail");
+    t("***<br>*** tail", " tail");
     t("Multi-line\nsummary", "Multi-line summary");
     t("Hard-break  \nsummary", "Hard-break summary");
     t("hello [Rust] :)\n\n[Rust]: https://www.rust-lang.org", "hello Rust :)");
