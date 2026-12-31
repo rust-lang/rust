@@ -488,7 +488,7 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
                         && arg_param.is_some()
                     {
                         *has_suggest_reborrow = true;
-                        self.suggest_reborrow(err, expr.span, moved_place);
+                        self.suggest_reborrow(err, expr.span, moved_place, "");
                         return;
                     }
 
@@ -537,7 +537,15 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
                         );
                     }
                 } else {
-                    self.suggest_reborrow(err, expr.span, moved_place);
+                    let mut pre = String::new();
+                    if let hir::ExprKind::Path(hir::QPath::Resolved(None, _)) = expr.kind
+                        && let hir::Node::ExprField(expr_field) = tcx.parent_hir_node(expr.hir_id)
+                        && expr_field.is_shorthand
+                    {
+                        // Account for `Struct { field }` to suggest `Struct { field: &mut *field }`
+                        pre = format!("{}: ", expr_field.ident);
+                    }
+                    self.suggest_reborrow(err, expr.span, moved_place, &pre);
                 }
                 if let hir::Node::Expr(parent_expr) = parent
                     && let hir::ExprKind::Call(call_expr, _) = parent_expr.kind
@@ -640,6 +648,7 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
         err: &mut Diag<'_>,
         span: Span,
         moved_place: PlaceRef<'tcx>,
+        pre: &str,
     ) {
         let ty::Ref(_, _, hir::Mutability::Mut) =
             self.body.local_decls[moved_place.local].ty.kind()
@@ -654,7 +663,7 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
                     .map(|n| format!("`{n}`"))
                     .unwrap_or_else(|| "the mutable reference".to_string()),
             ),
-            "&mut *",
+            format!("{pre}&mut *"),
             Applicability::MachineApplicable,
         );
     }

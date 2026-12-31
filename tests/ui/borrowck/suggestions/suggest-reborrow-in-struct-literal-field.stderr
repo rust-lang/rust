@@ -26,8 +26,8 @@ LL |     *value += 1;
    |
 help: consider creating a fresh reborrow of `value` here
    |
-LL |     let _w = Wrapped { &mut *value };
-   |                        ++++++
+LL |     let _w = Wrapped { value: &mut *value };
+   |                        +++++++++++++
 
 error: aborting due to 2 previous errors
 

@@ -5,9 +5,9 @@ struct Wrapped<T> { value: T }
 
 fn test(value: &mut i32) {
     let _w = Wrapped { value: &mut *value };
-    *value += 1;
-    let _w = Wrapped { &mut *value };
-    *value += 1;
+    *value += 1; //~ ERROR: use of moved value
+    let _w = Wrapped { value: &mut *value };
+    *value += 1; //~ ERROR: use of moved value
 }
 
 fn main() {
