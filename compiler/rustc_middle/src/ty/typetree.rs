@@ -96,6 +96,32 @@ fn handle_indirection<'a>(
     }]);
 }
 
+fn typetree_from_fields<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    ty: Ty<'tcx>,
+    field_tys: impl Iterator<Item = Ty<'tcx>>,
+    depth: usize,
+    visited: &mut Vec<Ty<'tcx>>,
+) -> TypeTree {
+    let typing_env = ty::TypingEnv::fully_monomorphized();
+    let struct_layout = tcx.layout_of(typing_env.as_query_input(ty));
+    if let Ok(layout) = struct_layout {
+        let mut types = Vec::new();
+
+        for (field_idx, field_ty) in field_tys.enumerate() {
+            let field_tree = typetree_from_ty_impl_inner(tcx, field_ty, depth + 1, visited, false);
+
+            let field_offset = layout.fields.offset(field_idx).bytes_usize();
+
+            types.extend(field_tree.0.into_iter().map(|t| t.add_offset(field_offset as isize)));
+        }
+
+        TypeTree(types)
+    } else {
+        TypeTree::new()
+    }
+}
+
 /// Internal implementation with context about whether this is for a reference target.
 fn typetree_from_ty_impl_inner<'tcx>(
     tcx: TyCtxt<'tcx>,
@@ -113,8 +139,6 @@ fn typetree_from_ty_impl_inner<'tcx>(
         return TypeTree::new();
     }
     visited.push(ty);
-
-    let typing_env = ty::TypingEnv::fully_monomorphized();
 
     let tree = match ty.kind() {
         // Direct slices are handled by `handle_indirection`. This arm describes a slice tail while
@@ -139,69 +163,10 @@ fn typetree_from_ty_impl_inner<'tcx>(
                 TypeTree(types)
             }
         }
-        ty::Tuple(tuple_types) => {
-            if tuple_types.is_empty() {
-                TypeTree::new()
-            } else {
-                let mut types = Vec::new();
-                let mut current_offset = 0;
-
-                for tuple_ty in tuple_types.iter() {
-                    let element_tree =
-                        typetree_from_ty_impl_inner(tcx, tuple_ty, depth + 1, visited, false);
-
-                    let element_layout = tcx
-                        .layout_of(typing_env.as_query_input(tuple_ty))
-                        .ok()
-                        .map(|layout| layout.size.bytes_usize())
-                        .unwrap_or(0);
-
-                    for elem_type in &element_tree.0 {
-                        let offset = if elem_type.offset == -1 {
-                            current_offset as isize
-                        } else {
-                            current_offset as isize + elem_type.offset
-                        };
-                        types.push(Type::from_ty(offset, elem_type));
-                    }
-
-                    current_offset += element_layout;
-                }
-
-                TypeTree(types)
-            }
-        }
+        ty::Tuple(tuple_types) => typetree_from_fields(tcx, ty, tuple_types.iter(), depth, visited),
         ty::Adt(adt_def, args) if adt_def.is_struct() => {
-            let struct_layout = tcx.layout_of(typing_env.as_query_input(ty));
-            if let Ok(layout) = struct_layout {
-                let mut types = Vec::new();
-
-                for (field_idx, field_def) in adt_def.all_fields().enumerate() {
-                    let field_ty = field_def.ty(tcx, args);
-                    let field_tree = typetree_from_ty_impl_inner(
-                        tcx,
-                        field_ty.skip_norm_wip(),
-                        depth + 1,
-                        visited,
-                        false,
-                    );
-
-                    let field_offset = layout.fields.offset(field_idx).bytes_usize();
-
-                    for elem_type in &field_tree.0 {
-                        let offset = if elem_type.offset == -1 {
-                            field_offset as isize
-                        } else {
-                            field_offset as isize + elem_type.offset
-                        };
-                        types.push(Type::from_ty(offset, elem_type));
-                    }
-                }
-
-                TypeTree(types)
-            } else {
-                TypeTree::new()
-            }
+            let tys = adt_def.all_fields().map(|f| f.ty(tcx, args).skip_norm_wip());
+            typetree_from_fields(tcx, ty, tys, depth, visited)
         }
         ty::Char | ty::Bool | ty::Infer(ty::IntVar(_)) | ty::Int(_) | ty::Uint(_) => {
             let kind = Kind::Integer;
