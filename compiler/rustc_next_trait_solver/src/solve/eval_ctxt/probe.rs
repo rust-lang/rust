@@ -80,6 +80,7 @@ where
             var_kinds: outer.var_kinds,
             var_values: outer.var_values,
             current_goal_kind: outer.current_goal_kind,
+            param_env: outer.param_env,
             max_input_universe,
             initial_opaque_types_storage_num_entries: outer
                 .initial_opaque_types_storage_num_entries,

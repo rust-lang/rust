@@ -16,9 +16,9 @@ use rustc_type_ir::solve::{
 };
 use rustc_type_ir::transmute::Answer;
 use rustc_type_ir::{
-    self as ty, CanonicalQueryInput, ClauseKind, Const, InferCtxtLike, Interner, MayBeErased,
-    OpaqueTypeKey, PredicateKind, PredicateProxy, Region, RegionVid, TypeFoldable,
-    TypeSuperVisitable, TypeVisitable, TypeVisitableExt, TypeVisitor, TypingMode,
+    self as ty, CallerBoundsIterator, CanonicalQueryInput, ClauseKind, Const, InferCtxtLike,
+    Interner, MayBeErased, OpaqueTypeKey, PredicateKind, PredicateProxy, Region, RegionVid,
+    TypeFoldable, TypeSuperVisitable, TypeVisitable, TypeVisitableExt, TypeVisitor, TypingMode,
     TypingModeEqWrapper, max_universe,
 };
 use thin_vec::ThinVec;
@@ -141,6 +141,9 @@ where
     /// if we have a coinductive cycle and because that's the only way we can return
     /// new placeholders to the caller.
     pub(super) max_input_universe: ty::UniverseIndex,
+    /// The param-env of the goal being evaluated. `None` for the root context,
+    /// which never builds a response.
+    pub(super) param_env: Option<I::ParamEnv>,
     /// The opaque types from the canonical input. We only need to return opaque types
     /// which have been added to the storage while evaluating this goal.
     pub(super) initial_opaque_types_storage_num_entries:
@@ -474,6 +477,7 @@ where
             var_kinds: Default::default(),
             var_values: Default::default(),
             current_goal_kind: CurrentGoalKind::Misc,
+            param_env: None,
             origin_span,
             tainted: Ok(()),
             opaque_accesses: AccessedOpaques::default(),
@@ -536,6 +540,7 @@ where
             var_values,
             current_goal_kind: CurrentGoalKind::from_query_input(cx, input),
             max_input_universe: canonical_input.canonical.max_universe,
+            param_env: Some(input.goal.param_env),
             initial_opaque_types_storage_num_entries,
             search_graph,
             nested_goals: Default::default(),
@@ -1738,6 +1743,23 @@ where
         }
     }
 
+    /// Is this region constraint exactly one of the goal's param-env assumptions?
+    ///
+    /// The param-env is part of the canonical input, so the caller already assumes
+    /// such a constraint and returning it adds no information.
+    fn assumed_by_param_env(&self, c: ty::RegionConstraint<I>) -> bool {
+        let ty::RegionConstraint::Outlives(ty::OutlivesClause(sup, re)) = c else { return false };
+        let (Some(sup_ty), Some(param_env)) = (sup.as_type(), self.param_env) else {
+            return false;
+        };
+        param_env.caller_bounds().non_trait_clauses().iter().any(|clause| {
+            clause
+                .as_type_outlives_clause()
+                .and_then(|b| b.no_bound_vars())
+                .is_some_and(|ty::OutlivesClause(t, r)| t == sup_ty && r == re)
+        })
+    }
+
     /// To return the constraints of a canonical query to the caller, we canonicalize:
     ///
     /// - `var_values`: a map from bound variables in the canonical goal to
@@ -1840,10 +1862,15 @@ where
             .delegate
             .deeply_resolve_via_unification_table((self.var_values, external_constraints));
 
-        // Remove any trivial or duplicated region constraints once we've resolved regions
+        // Remove any trivial, duplicated or param-env-assumed region constraints
+        // once we've resolved regions
         let mut unique = HashSet::default();
         if let ExternalRegionConstraints::Old(r) = &mut external_constraints.region_constraints {
-            r.retain(|(outlives, _)| !outlives.is_trivial() && unique.insert(*outlives));
+            r.retain(|(outlives, _)| {
+                !outlives.is_trivial()
+                    && !self.assumed_by_param_env(*outlives)
+                    && unique.insert(*outlives)
+            });
         }
 
         filter_irrelevant_region_constraints(self.delegate, var_values, &mut external_constraints);
