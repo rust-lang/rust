@@ -1,5 +1,8 @@
-//! Operations on GCC values. GCC copies the whole expression at every use of an `RValue`, so results
-//! are stored in a temporary, except constants, since GCC requires some operands to be immediates.
+//! Operations on GCC values.
+//! This module exists because GCC copies the whole expression at every use of an `RValue`: using the
+//! result of each operation twice in the next one makes the code grow exponentially. Its methods
+//! store the results in temporaries to prevent this. Operations on integer constants are not stored:
+//! GCC folds them, and some of its builtins only accept constants.
 
 use gccjit::{BinaryOp, ComparisonOp, Location, RValue, ToRValue, Type, UnaryOp};
 
@@ -176,6 +179,9 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
     }
 
     /// Evaluates `value` at this point of the program, once, however many times the result is used.
+    // GCC doesn't like deeply nested expressions.
+    // By assigning intermediate expressions to a variable, this allow us to avoid deeply nested
+    // expressions and GCC will use much less RAM.
     pub fn assign_to_var(&self, value: RValue<'gcc>) -> RValue<'gcc> {
         let variable = self.new_temp(self.current_func(), self.location, value.get_type());
         self.block.add_assignment(self.location, variable, value);
