@@ -1431,17 +1431,3 @@ fn build_construct_coroutine_by_move_shim<'tcx>(
 
     body
 }
-
-pub(super) fn prepare_drop_body(body: &mut Body<'_>) {
-    for decl in &mut body.local_decls {
-        decl.local_info = ClearCrossCrate::Clear;
-    }
-    let used = simplify::UsedInStmtLocals::new(body);
-    body.var_debug_info.retain(|v| match v.value {
-        VarDebugInfoContents::Place(p) => {
-            p.as_ref().accessed_locals().all(|l| used.locals.contains(l))
-        }
-        VarDebugInfoContents::Const(_) => true,
-    });
-    crate::strip_debuginfo::drop_invalid_debuginfos(body);
-}

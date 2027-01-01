@@ -1,13 +1,11 @@
 //@ revisions: original cleaned
+//@ run-pass
 //@ edition: 2024
 //@ only-linux
 //@ needs-unwind
 //@ compile-flags: -g -Cstrip=none -Copt-level=0
 //@[original] compile-flags: -Zmir-opt-level=0
-//@[original] run-pass
 //@[cleaned] compile-flags: -Zmir-opt-level=1
-//@[cleaned] run-fail
-//@[cleaned] error-pattern: core/src/ptr/mod.rs:
 
 use std::backtrace::Backtrace;
 use std::future::pending;

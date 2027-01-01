@@ -1251,10 +1251,10 @@ impl<'tcx> crate::MirPass<'tcx> for StateTransform {
             // If coroutine has no async drops, generating sync drop shim
             let drop_shim =
                 create_coroutine_drop_shim(tcx, &transform, coroutine_ty, body, drop_clean);
-            body.coroutine.as_mut().unwrap().coroutine_drop = Some(drop_shim);
 
             // For coroutine with sync drop, generating async proxy for `future_drop_poll` call
             let proxy_shim = create_coroutine_drop_shim_proxy_async(tcx, body, coroutine_kind);
+            body.coroutine.as_mut().unwrap().coroutine_drop = Some(drop_shim);
             body.coroutine.as_mut().unwrap().coroutine_drop_proxy_async = Some(proxy_shim);
         }
 

@@ -1,16 +1,20 @@
 // MIR for `main::{closure#0}` 0 coroutine_drop
 
-fn main::{closure#0}(_1: &mut {coroutine@$DIR/coroutine_drop_cleanup.rs:12:5: 12:7}) -> () {
+fn main::{closure#0}(_1: &mut {coroutine@$DIR/coroutine_drop_cleanup.rs:13:5: 13:7}) -> () {
     let mut _0: ();
-    let mut _2: u32;
+    let _2: i32;
+    let mut _3: u32;
     scope 1 {
-        debug _s => (((*_1) as variant#3).0: std::string::String);
+        debug _transient => _2;
+        scope 2 {
+            debug _s => (((*_1) as variant#3).0: std::string::String);
+        }
     }
 
     bb0: {
-        _2 = discriminant((*_1));
+        _3 = discriminant((*_1));
         _0 = const ();
-        switchInt(move _2) -> [0: bb3, 3: bb1, otherwise: bb4];
+        switchInt(move _3) -> [0: bb3, 3: bb1, otherwise: bb4];
     }
 
     bb1: {
