@@ -238,10 +238,6 @@ impl Drop for Repr {
         // meanwhile, is a code size increase by a factor of up to 5.4 in the
         // case of dropping multiple io::Results in the same function
         // (https://godbolt.org/z/8hfGchjsT).
-        //
-        // FIXME the 32-bit variant still has the code bloat that is being
-        // avoided here, see the discussion in
-        // https://github.com/rust-lang/rust/pull/149146
         #[inline(never)]
         // The destructor of a custom error value is normally only called
         // after it has been displayed or logged, or if it has been downcasted
