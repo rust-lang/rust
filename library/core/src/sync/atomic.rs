@@ -4391,7 +4391,7 @@ const unsafe fn atomic_sub<T: Copy, U: Copy>(dst: *mut T, val: U, order: Orderin
 }
 
 /// Publicly exposed for stdarch; nobody else should use this.
-#[inline]
+#[inline(always)]
 #[cfg(any(target_has_atomic, doc))]
 #[cfg_attr(miri, track_caller)] // even without panics, this helps for Miri backtraces
 #[unstable(feature = "core_intrinsics", issue = "none")]
