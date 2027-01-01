@@ -110,10 +110,9 @@ impl<'hir> LoweringContext<'_, 'hir> {
 
     fn lower_block_check_mode(&mut self, b: &BlockCheckMode) -> hir::BlockCheckMode {
         match *b {
-            BlockCheckMode::Default => hir::BlockCheckMode::DefaultBlock,
-            BlockCheckMode::Unsafe(u) => {
-                hir::BlockCheckMode::UnsafeBlock(self.lower_unsafe_source(u))
-            }
+            BlockCheckMode::Default => hir::BlockCheckMode::Default,
+            BlockCheckMode::UnsafeCompilerGenerated => hir::BlockCheckMode::UnsafeCompilerGenerated,
+            BlockCheckMode::UnsafeUserProvided => hir::BlockCheckMode::UnsafeUserProvided,
         }
     }
 }

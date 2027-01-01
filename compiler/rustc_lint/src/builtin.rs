@@ -197,7 +197,7 @@ impl EarlyLintPass for UnsafeCode {
     fn check_expr(&mut self, cx: &EarlyContext<'_>, e: &ast::Expr) {
         if let ast::ExprKind::Block(ref blk, _) = e.kind {
             // Don't warn about generated blocks; that'll just pollute the output.
-            if blk.rules == ast::BlockCheckMode::Unsafe(ast::UserProvided) {
+            if blk.rules == ast::BlockCheckMode::UnsafeUserProvided {
                 self.report_unsafe(cx, blk.span, diagnostics::BuiltinUnsafe::UnsafeBlock);
             }
         }

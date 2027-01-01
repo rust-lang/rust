@@ -573,7 +573,6 @@ macro_rules! common_visitor_and_walkers {
             UnOp,
             UnsafeBinderCastKind,
             UnsafeBinderTy,
-            UnsafeSource,
             UseTreeKind,
             VisibilityKind,
             WhereBoundPredicate,

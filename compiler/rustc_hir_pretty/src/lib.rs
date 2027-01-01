@@ -1118,9 +1118,8 @@ impl<'a> State<'a> {
         cb: Option<BoxMarker>,
         ib: BoxMarker,
     ) {
-        match blk.rules {
-            hir::BlockCheckMode::UnsafeBlock(..) => self.word_space("unsafe"),
-            hir::BlockCheckMode::DefaultBlock => (),
+        if blk.is_unsafe() {
+            self.word_space("unsafe");
         }
         self.maybe_print_comment(blk.span.lo());
         self.ann.pre(self, AnnNode::Block(blk));
@@ -2297,8 +2296,7 @@ impl<'a> State<'a> {
                 self.print_block_unclosed(blk, ib);
 
                 // If it is a user-provided unsafe block, print a comma after it
-                if let hir::BlockCheckMode::UnsafeBlock(hir::UnsafeSource::UserProvided) = blk.rules
-                {
+                if let hir::BlockCheckMode::UnsafeUserProvided = blk.rules {
                     self.word(",");
                 }
             }

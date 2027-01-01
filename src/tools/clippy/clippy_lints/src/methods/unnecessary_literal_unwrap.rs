@@ -80,7 +80,7 @@ pub(super) fn check(
                 ];
                 // try to also remove the unsafe block if present
                 if let hir::Node::Block(block) = cx.tcx.parent_hir_node(expr.hir_id)
-                    && let hir::BlockCheckMode::UnsafeBlock(hir::UnsafeSource::UserProvided) = block.rules
+                    && let hir::BlockCheckMode::UnsafeUserProvided = block.rules
                 {
                     suggs.extend([
                         (block.span.shrink_to_lo().to(expr.span.shrink_to_lo()), String::new()),

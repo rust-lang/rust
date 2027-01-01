@@ -177,7 +177,7 @@ impl<'hir> Visitor<'hir> for CheckLoopVisitor<'hir> {
                 self.with_context(Normal, |v| v.visit_block(b));
             }
             hir::ExprKind::Block(
-                b @ hir::Block { rules: hir::BlockCheckMode::DefaultBlock, .. },
+                b @ hir::Block { rules: hir::BlockCheckMode::Default, .. },
                 None,
             ) if matches!(
                 self.cx_stack.last(),

@@ -14,7 +14,6 @@ use rustc_span::Span;
 use tracing::debug;
 
 use crate::comment::contains_comment;
-use crate::expr::is_unsafe_block;
 use crate::parse::macros::build_stream_parser;
 use crate::parse::session::ParseSess;
 use crate::rewrite::RewriteContext;
@@ -191,7 +190,7 @@ impl CfgSelectArm {
             ast::ExprKind::Block(outer_block, label)
                 if let [stmt] = outer_block.stmts.as_slice()
                     && label.is_none()
-                    && !is_unsafe_block(&outer_block)
+                    && !outer_block.is_unsafe()
                     && self.expr.attrs.is_empty() =>
             {
                 match &stmt.kind {

@@ -9,7 +9,7 @@ use clippy_utils::visitors::{Descend, for_each_expr};
 use clippy_utils::{higher, is_lint_allowed};
 use hir::HirId;
 use rustc_errors::Applicability;
-use rustc_hir::{self as hir, Block, BlockCheckMode, FnSig, Impl, ItemKind, Node, UnsafeSource};
+use rustc_hir::{self as hir, Block, BlockCheckMode, FnSig, Impl, ItemKind, Node};
 use rustc_lexer::{FrontmatterAllowed, TokenKind, tokenize};
 use rustc_lint::{LateContext, LateLintPass, LintContext as _, impl_lint_pass};
 use rustc_span::{BytePos, Pos as _, RelativeBytePos, Span, SyntaxContext};
@@ -113,7 +113,7 @@ impl UndocumentedUnsafeBlocks {
 
 impl<'tcx> LateLintPass<'tcx> for UndocumentedUnsafeBlocks {
     fn check_block(&mut self, cx: &LateContext<'tcx>, block: &'tcx Block<'tcx>) {
-        if block.rules == BlockCheckMode::UnsafeBlock(UnsafeSource::UserProvided)
+        if block.rules == BlockCheckMode::UnsafeUserProvided
             && !block.span.in_external_macro(cx.tcx.sess.source_map())
             && !is_lint_allowed(cx, UNDOCUMENTED_UNSAFE_BLOCKS, block.hir_id)
             && !is_unsafe_from_proc_macro(cx, block.span)
@@ -254,7 +254,7 @@ fn check_has_safety_comment<'tcx>(
                 if let Some(expr) = expr
                     && !matches!(
                         expr.kind, hir::ExprKind::Block(block, _)
-                        if block.rules == BlockCheckMode::UnsafeBlock(UnsafeSource::UserProvided)
+                        if block.rules == BlockCheckMode::UnsafeUserProvided
                     )
                 {
                     span_lint_and_then(
@@ -277,7 +277,7 @@ fn check_has_safety_comment<'tcx>(
                 let body = cx.tcx.hir_body(body);
                 if !matches!(
                     body.value.kind, hir::ExprKind::Block(block, _)
-                    if block.rules == BlockCheckMode::UnsafeBlock(UnsafeSource::UserProvided)
+                    if block.rules == BlockCheckMode::UnsafeUserProvided
                 ) {
                     span_lint_and_then(
                         cx,
@@ -386,7 +386,7 @@ fn expr_has_unnecessary_safety_comment<'tcx>(
         matches!(
             node,
             Node::Block(Block {
-                rules: BlockCheckMode::UnsafeBlock(UnsafeSource::UserProvided),
+                rules: BlockCheckMode::UnsafeUserProvided,
                 ..
             }),
         )
@@ -398,7 +398,7 @@ fn expr_has_unnecessary_safety_comment<'tcx>(
     if for_each_expr(cx.tcx, expr, |expr| match expr.kind {
         hir::ExprKind::Block(
             Block {
-                rules: BlockCheckMode::UnsafeBlock(UnsafeSource::UserProvided),
+                rules: BlockCheckMode::UnsafeUserProvided,
                 ..
             },
             _,
@@ -406,7 +406,7 @@ fn expr_has_unnecessary_safety_comment<'tcx>(
         // `_ = foo()` is desugared to `{ let _ = foo(); }`
         hir::ExprKind::Block(
             Block {
-                rules: BlockCheckMode::DefaultBlock,
+                rules: BlockCheckMode::Default,
                 stmts:
                     [
                         hir::Stmt {

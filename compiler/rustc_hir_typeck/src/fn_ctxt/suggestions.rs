@@ -1804,7 +1804,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         if let ty::Slice(elem_ty) | ty::Array(elem_ty, _) = expected_ty.kind() {
             if self.may_coerce(blk_ty, elem_ty)
                 && blk.stmts.is_empty()
-                && blk.rules == hir::BlockCheckMode::DefaultBlock
+                && blk.rules == hir::BlockCheckMode::Default
                 && let source_map = self.tcx.sess.source_map()
                 && let Ok(snippet) = source_map.span_to_snippet(blk.span)
                 && snippet.starts_with('{')

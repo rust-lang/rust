@@ -201,7 +201,7 @@ pub(crate) fn format_expr(
         ast::ExprKind::Block(ref block, opt_label) => {
             match expr_type {
                 ExprType::Statement => {
-                    if is_unsafe_block(block) {
+                    if block.is_unsafe() {
                         rewrite_block(block, Some(&expr.attrs), opt_label, context, shape)
                     } else if let Some(rw) =
                         rewrite_empty_block(context, block, Some(&expr.attrs), opt_label, "", shape)
@@ -515,33 +515,32 @@ fn rewrite_empty_block(
 }
 
 fn block_prefix(context: &RewriteContext<'_>, block: &ast::Block, shape: Shape) -> RewriteResult {
-    Ok(match block.rules {
-        ast::BlockCheckMode::Unsafe(..) => {
-            let snippet = context.snippet(block.span);
-            let open_pos = snippet.find_uncommented("{").unknown_error()?;
-            // Extract comment between unsafe and block start.
-            let trimmed = &snippet[6..open_pos].trim();
+    Ok(if block.is_unsafe() {
+        let snippet = context.snippet(block.span);
+        let open_pos = snippet.find_uncommented("{").unknown_error()?;
+        // Extract comment between unsafe and block start.
+        let trimmed = &snippet[6..open_pos].trim();
 
-            if !trimmed.is_empty() {
-                // 9 = "unsafe  {".len(), 7 = "unsafe ".len()
-                let budget = shape
-                    .width
-                    .checked_sub(9)
-                    .max_width_error(shape.width, block.span)?;
-                format!(
-                    "unsafe {} ",
-                    rewrite_comment(
-                        trimmed,
-                        true,
-                        Shape::legacy(budget, shape.indent + 7),
-                        context.config,
-                    )?
-                )
-            } else {
-                "unsafe ".to_owned()
-            }
+        if !trimmed.is_empty() {
+            // 9 = "unsafe  {".len(), 7 = "unsafe ".len()
+            let budget = shape
+                .width
+                .checked_sub(9)
+                .max_width_error(shape.width, block.span)?;
+            format!(
+                "unsafe {} ",
+                rewrite_comment(
+                    trimmed,
+                    true,
+                    Shape::legacy(budget, shape.indent + 7),
+                    context.config,
+                )?
+            )
+        } else {
+            "unsafe ".to_owned()
         }
-        ast::BlockCheckMode::Default => String::new(),
+    } else {
+        String::new()
     })
 }
 
@@ -585,13 +584,12 @@ pub(crate) fn rewrite_block_with_visitor(
     visitor.block_indent = shape.indent;
     visitor.is_if_else_block = context.is_if_else_block();
     visitor.is_loop_block = context.is_loop_block();
-    match (block.rules, label) {
-        (ast::BlockCheckMode::Unsafe(..), _) | (ast::BlockCheckMode::Default, Some(_)) => {
-            let snippet = context.snippet(block.span);
-            let open_pos = snippet.find_uncommented("{").unknown_error()?;
-            visitor.last_pos = block.span.lo() + BytePos(open_pos as u32)
-        }
-        (ast::BlockCheckMode::Default, None) => visitor.last_pos = block.span.lo(),
+    if block.is_unsafe() || label.is_some() {
+        let snippet = context.snippet(block.span);
+        let open_pos = snippet.find_uncommented("{").unknown_error()?;
+        visitor.last_pos = block.span.lo() + BytePos(open_pos as u32)
+    } else {
+        visitor.last_pos = block.span.lo()
     }
 
     let inner_attrs = attrs.map(inner_attributes);
@@ -1358,10 +1356,6 @@ pub(crate) fn is_empty_block(
 
 pub(crate) fn stmt_is_expr(stmt: &ast::Stmt) -> bool {
     matches!(stmt.kind, ast::StmtKind::Expr(..))
-}
-
-pub(crate) fn is_unsafe_block(block: &ast::Block) -> bool {
-    matches!(block.rules, ast::BlockCheckMode::Unsafe(..))
 }
 
 pub(crate) fn rewrite_literal(

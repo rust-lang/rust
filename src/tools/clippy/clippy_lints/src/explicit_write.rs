@@ -119,7 +119,7 @@ fn look_in_block<'tcx, 'hir>(cx: &LateContext<'tcx>, kind: &'tcx ExprKind<'hir>)
         && let Block {
             stmts: [Stmt { kind: StmtKind::Let(local), .. }],
             expr: Some(expr_end_of_block),
-            rules: BlockCheckMode::DefaultBlock,
+            rules: BlockCheckMode::Default,
             ..
         } = block
 

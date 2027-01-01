@@ -1506,6 +1506,13 @@ impl<'hir> Block<'hir> {
         }
         block
     }
+
+    pub fn is_unsafe(&self) -> bool {
+        matches!(
+            self.rules,
+            BlockCheckMode::UnsafeCompilerGenerated | BlockCheckMode::UnsafeUserProvided
+        )
+    }
 }
 
 #[derive(Debug, Clone, Copy, StableHash)]
@@ -1916,14 +1923,9 @@ pub struct ExprField<'hir> {
 
 #[derive(Copy, Clone, PartialEq, Debug, StableHash)]
 pub enum BlockCheckMode {
-    DefaultBlock,
-    UnsafeBlock(UnsafeSource),
-}
-
-#[derive(Copy, Clone, PartialEq, Debug, StableHash)]
-pub enum UnsafeSource {
-    CompilerGenerated,
-    UserProvided,
+    Default,
+    UnsafeCompilerGenerated,
+    UnsafeUserProvided,
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug, StableHash)]

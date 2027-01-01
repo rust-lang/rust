@@ -1,6 +1,6 @@
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::LocalDefId;
-use rustc_hir::{Block, BlockCheckMode, ExprKind, Lit, StmtKind, UnOp, UnsafeSource};
+use rustc_hir::{Block, BlockCheckMode, ExprKind, Lit, StmtKind, UnOp};
 use rustc_middle::mir::{Const, ConstValue};
 use rustc_middle::ty::consts::lit_to_mir_constant;
 use rustc_middle::ty::{AnonConstKind, LitToConstInput, Ty, TyCtxt, TypeVisitableExt};
@@ -155,7 +155,7 @@ pub(crate) fn trivial_const<'tcx>(
                 }
                 // Bail on `unsafe { ... }`, because `check_unsafety` is skipped for trivial
                 // consts.
-                if matches!(rules, BlockCheckMode::UnsafeBlock(UnsafeSource::UserProvided)) {
+                if matches!(rules, BlockCheckMode::UnsafeUserProvided) {
                     return None;
                 }
                 for stmt in stmts {

@@ -1346,7 +1346,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
                         hir_id: this.next_id(),
                         stmts: &[],
                         expr: None,
-                        rules: hir::BlockCheckMode::DefaultBlock,
+                        rules: hir::BlockCheckMode::Default,
                         span,
                         targeted_by_break: false,
                     };

@@ -4,7 +4,7 @@ use clippy_utils::diagnostics::span_lint_and_sugg;
 
 use clippy_utils::res::{MaybeDef as _, MaybeQPath as _};
 use rustc_attr_ir::lang_items::LangItem::OptionSome;
-use rustc_hir::{Arm, Block, BlockCheckMode, Expr, ExprKind, Pat, UnsafeSource};
+use rustc_hir::{Arm, Block, BlockCheckMode, Expr, ExprKind, Pat};
 use rustc_lint::LateContext;
 use rustc_span::SyntaxContext;
 
@@ -105,7 +105,7 @@ fn get_some_expr<'tcx>(
             ) => get_some_expr_internal(
                 cx,
                 expr,
-                needs_unsafe_block || *rules == BlockCheckMode::UnsafeBlock(UnsafeSource::UserProvided),
+                needs_unsafe_block || *rules == BlockCheckMode::UnsafeUserProvided,
                 ctxt,
             ),
             _ => None,

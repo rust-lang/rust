@@ -1304,7 +1304,7 @@ pub fn peel_blocks<'a>(mut expr: &'a Expr<'a>) -> &'a Expr<'a> {
         Block {
             stmts: [],
             expr: Some(inner),
-            rules: BlockCheckMode::DefaultBlock,
+            rules: BlockCheckMode::Default,
             ..
         },
         _,
@@ -1330,7 +1330,7 @@ pub fn peel_blocks_with_stmt<'a>(mut expr: &'a Expr<'a>) -> &'a Expr<'a> {
         Block {
             stmts: [],
             expr: Some(inner),
-            rules: BlockCheckMode::DefaultBlock,
+            rules: BlockCheckMode::Default,
             ..
         }
         | Block {
@@ -1342,7 +1342,7 @@ pub fn peel_blocks_with_stmt<'a>(mut expr: &'a Expr<'a>) -> &'a Expr<'a> {
                     },
                 ],
             expr: None,
-            rules: BlockCheckMode::DefaultBlock,
+            rules: BlockCheckMode::Default,
             ..
         },
         _,

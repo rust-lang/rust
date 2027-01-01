@@ -10,8 +10,8 @@ use crate::comment::{FindUncommented, combine_strs_with_missing_comments, rewrit
 use crate::config::lists::*;
 use crate::config::{Config, ControlBraceStyle, IndentStyle, MatchArmLeadingPipe, StyleEdition};
 use crate::expr::{
-    ExprType, RhsTactics, format_expr, is_empty_block, is_simple_block, is_unsafe_block,
-    prefer_next_line, rewrite_cond,
+    ExprType, RhsTactics, format_expr, is_empty_block, is_simple_block, prefer_next_line,
+    rewrite_cond,
 };
 use crate::lists::{ListFormatting, itemize_list, write_list};
 use crate::rewrite::{Rewrite, RewriteContext, RewriteError, RewriteErrorExt, RewriteResult};
@@ -346,7 +346,7 @@ fn block_can_be_flattened<'a>(
     match expr.kind {
         ast::ExprKind::Block(ref block, label)
             if label.is_none()
-                && !is_unsafe_block(block)
+                && !block.is_unsafe()
                 && !context.inside_macro()
                 && is_simple_block(context, block, Some(&expr.attrs))
                 && !stmt_is_expr_mac(&block.stmts[0]) =>

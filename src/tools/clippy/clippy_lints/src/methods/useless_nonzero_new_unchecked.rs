@@ -4,7 +4,7 @@ use clippy_utils::msrvs::{self, Msrv};
 use clippy_utils::res::MaybeDef as _;
 use clippy_utils::source::snippet_with_applicability;
 use rustc_errors::Applicability;
-use rustc_hir::{Block, BlockCheckMode, Expr, ExprKind, Node, QPath, UnsafeSource};
+use rustc_hir::{Block, BlockCheckMode, Expr, ExprKind, Node, QPath};
 use rustc_lint::LateContext;
 use rustc_span::sym;
 
@@ -29,7 +29,7 @@ pub(super) fn check<'tcx>(cx: &LateContext<'tcx>, expr: &Expr<'_>, func: &Expr<'
         if let Node::Block(Block {
             stmts: [],
             span: block_span,
-            rules: BlockCheckMode::UnsafeBlock(UnsafeSource::UserProvided),
+            rules: BlockCheckMode::UnsafeUserProvided,
             ..
         }) = cx.tcx.parent_hir_node(expr.hir_id)
         {

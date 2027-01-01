@@ -47,7 +47,7 @@ impl<'tcx> LateLintPass<'tcx> for BlockScrutinee {
         }
 
         if let ExprKind::Block(block, _) = scrutinee.kind
-            && matches!(block.rules, BlockCheckMode::DefaultBlock)
+            && matches!(block.rules, BlockCheckMode::Default)
             && block.stmts.is_empty()
             && let Some(inner_expr) = block.expr
         {

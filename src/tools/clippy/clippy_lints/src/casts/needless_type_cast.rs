@@ -6,7 +6,7 @@ use rustc_ast::ast::{LitFloatType, LitIntType, LitKind};
 use rustc_data_structures::fx::FxHashMap;
 use rustc_errors::Applicability;
 use rustc_hir::def::{DefKind, Res};
-use rustc_hir::{BlockCheckMode, Body, Expr, ExprKind, HirId, LetStmt, PatKind, StmtKind, UnsafeSource};
+use rustc_hir::{BlockCheckMode, Body, Expr, ExprKind, HirId, LetStmt, PatKind, StmtKind};
 use rustc_lint::LateContext;
 use rustc_middle::ty::{Ty, TypeVisitableExt as _};
 use rustc_span::Span;
@@ -117,7 +117,7 @@ fn collect_binding_from_local<'a>(
 fn contains_unsafe(expr: &Expr<'_>) -> bool {
     for_each_expr_without_closures(expr, |e| {
         if let ExprKind::Block(block, _) = e.kind
-            && let BlockCheckMode::UnsafeBlock(UnsafeSource::UserProvided) = block.rules
+            && let BlockCheckMode::UnsafeUserProvided = block.rules
         {
             return ControlFlow::Break(());
         }

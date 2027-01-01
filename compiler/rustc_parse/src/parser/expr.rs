@@ -1229,7 +1229,7 @@ impl<'a> Parser<'a> {
                     err
                 })
             } else if this.eat_keyword(exp!(Unsafe)) {
-                this.parse_expr_block(None, lo, BlockCheckMode::Unsafe(ast::UserProvided)).map_err(
+                this.parse_expr_block(None, lo, BlockCheckMode::UnsafeUserProvided).map_err(
                     |mut err| {
                         err.span_label(lo, "while parsing this `unsafe` expression");
                         err
