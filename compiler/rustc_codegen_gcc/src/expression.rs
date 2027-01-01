@@ -24,29 +24,32 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         constant
     }
 
-    #[expect(clippy::disallowed_methods)]
     pub fn new_rvalue_from_int(&self, typ: Type<'gcc>, value: i32) -> RValue<'gcc> {
-        self.remember_if_integer(self.context.new_rvalue_from_int(typ, value))
+        #[expect(clippy::disallowed_methods, reason = "this wrapper records the constant")]
+        let constant = self.context.new_rvalue_from_int(typ, value);
+        self.remember_if_integer(constant)
     }
 
-    #[expect(clippy::disallowed_methods)]
     pub fn new_rvalue_from_long(&self, typ: Type<'gcc>, value: i64) -> RValue<'gcc> {
-        self.remember_if_integer(self.context.new_rvalue_from_long(typ, value))
+        #[expect(clippy::disallowed_methods, reason = "this wrapper records the constant")]
+        let constant = self.context.new_rvalue_from_long(typ, value);
+        self.remember_if_integer(constant)
     }
 
-    #[expect(clippy::disallowed_methods)]
     pub fn new_rvalue_zero(&self, typ: Type<'gcc>) -> RValue<'gcc> {
-        self.remember_if_integer(self.context.new_rvalue_zero(typ))
+        #[expect(clippy::disallowed_methods, reason = "this wrapper records the constant")]
+        let constant = self.context.new_rvalue_zero(typ);
+        self.remember_if_integer(constant)
     }
 
-    #[expect(clippy::disallowed_methods)]
     pub fn new_rvalue_one(&self, typ: Type<'gcc>) -> RValue<'gcc> {
-        self.remember_if_integer(self.context.new_rvalue_one(typ))
+        #[expect(clippy::disallowed_methods, reason = "this wrapper records the constant")]
+        let constant = self.context.new_rvalue_one(typ);
+        self.remember_if_integer(constant)
     }
 
     /// GCC folds these operations into one constant.
     // FIXME(antoyo): libgccjit cannot create 128-bit values yet.
-    #[expect(clippy::disallowed_methods)]
     pub fn new_rvalue_from_u128(&self, typ: Type<'gcc>, value: u128) -> RValue<'gcc> {
         let low = self.new_rvalue_from_long(self.u64_type, value as u64 as i64);
         let low = self.new_cast(None, low, typ);
@@ -56,7 +59,15 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         }
         let high = self.new_rvalue_from_long(typ, high);
         let sixty_four = self.new_rvalue_from_long(typ, 64);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "GCC folds this operation, since its operands are constants"
+        )]
         let high = self.context.new_binary_op(None, BinaryOp::LShift, typ, high, sixty_four);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "GCC folds this operation, since its operands are constants"
+        )]
         let constant = self.context.new_binary_op(None, BinaryOp::BitwiseOr, typ, high, low);
         self.remember_integer_constant(constant)
     }
@@ -66,7 +77,6 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
     }
 
     /// The result is not stored, since a cast uses its operand only once.
-    #[expect(clippy::disallowed_methods)]
     pub fn new_cast(
         &self,
         location: Option<Location<'gcc>>,
@@ -74,6 +84,10 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         typ: Type<'gcc>,
     ) -> RValue<'gcc> {
         let value = value.to_rvalue();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "this wrapper records the casts of constants"
+        )]
         let result = self.context.new_cast(location, value, typ);
         if self.is_integer_constant(value) && self.is_native_int_type_or_bool(typ) {
             return self.remember_integer_constant(result);
@@ -82,7 +96,6 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
     }
 
     /// The result is not stored, since a bitcast uses its operand only once.
-    #[expect(clippy::disallowed_methods)]
     pub fn new_bitcast(
         &self,
         location: Option<Location<'gcc>>,
@@ -97,12 +110,16 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         {
             return self.new_cast(location, value, typ);
         }
-        self.context.new_bitcast(location, value, typ)
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "this wrapper keeps the bitcasts of constants constant"
+        )]
+        let result = self.context.new_bitcast(location, value, typ);
+        result
     }
 }
 
 impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
-    #[expect(clippy::disallowed_methods)]
     pub fn new_unary_op(
         &self,
         location: Option<Location<'gcc>>,
@@ -110,11 +127,11 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         typ: Type<'gcc>,
         operand: RValue<'gcc>,
     ) -> RValue<'gcc> {
+        #[expect(clippy::disallowed_methods, reason = "this wrapper stores the result")]
         let result = self.context.new_unary_op(location, operation, typ, operand);
         self.store_unless_constant(result, &[operand])
     }
 
-    #[expect(clippy::disallowed_methods)]
     pub fn new_binary_op(
         &self,
         location: Option<Location<'gcc>>,
@@ -127,6 +144,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             BinaryOp::LShift | BinaryOp::RShift => self.mask_constant_shift_amount(left, right),
             _ => right,
         };
+        #[expect(clippy::disallowed_methods, reason = "this wrapper stores the result")]
         let result = self.context.new_binary_op(location, operation, typ, left, right);
         match operation {
             // GCC does not fold a division by zero.
@@ -137,7 +155,6 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
 
     /// GCC does not fold a shift by a negative amount. Masking the amount is safe, since executing
     /// such a shift is undefined behavior.
-    #[expect(clippy::disallowed_methods)]
     fn mask_constant_shift_amount(
         &self,
         value: RValue<'gcc>,
@@ -148,11 +165,14 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         }
         let typ = amount.get_type();
         let mask = self.new_rvalue_from_long(typ, self.gcc_int_width(value.get_type()) as i64 - 1);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "GCC folds this operation, since its operands are constants"
+        )]
         let masked = self.context.new_binary_op(None, BinaryOp::BitwiseAnd, typ, amount, mask);
         self.remember_integer_constant(masked)
     }
 
-    #[expect(clippy::disallowed_methods)]
     pub fn new_comparison(
         &self,
         location: Option<Location<'gcc>>,
@@ -160,6 +180,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         left: RValue<'gcc>,
         right: RValue<'gcc>,
     ) -> RValue<'gcc> {
+        #[expect(clippy::disallowed_methods, reason = "this wrapper stores the result")]
         let result = self.context.new_comparison(location, operation, left, right);
         self.store_unless_constant(result, &[left, right])
     }

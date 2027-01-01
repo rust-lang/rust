@@ -634,7 +634,10 @@ impl<'a, 'gcc, 'tcx> AsmBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tcx> {
             None => vec![self.llbb()],
         };
         for block in successors {
-            #[expect(clippy::disallowed_methods)]
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the outputs must be stored in every block that the asm can jump to"
+            )]
             self.switch_to_block(block);
             for op in &outputs {
                 if let Some(place) = op.out_place {

@@ -599,7 +599,7 @@ impl<'a, 'gcc, 'tcx> IntrinsicCallBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tc
         self.block.add_eval(self.location, self.context.new_call(self.location, func, &[]));
     }
 
-    #[expect(clippy::disallowed_methods)]
+    #[expect(clippy::disallowed_methods, reason = "`if_then` would add a jump after `unreachable`")]
     fn assume(&mut self, value: Self::Value) {
         // libgccjit currently has no direct equivalent of LLVM's `llvm.assume`,
         // so use the idiom `if (!cond) __builtin_unreachable()`.
@@ -1291,7 +1291,10 @@ fn codegen_gnu_try<'gcc, 'tcx>(
     dest: PlaceRef<'tcx, RValue<'gcc>>,
 ) {
     let cx: &CodegenCx<'gcc, '_> = bx.cx;
-    #[expect(clippy::disallowed_methods)]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the blocks are the destinations of `invoke`, not the branches of a condition"
+    )]
     let func = get_rust_try_fn(cx, &mut |mut bx| {
         // Codegens the shims described above:
         //

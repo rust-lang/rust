@@ -145,15 +145,20 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             );
             let compare_exchange =
                 builder.compare_exchange(dst, previous_var, src, order, load_ordering, false);
-            // These are not stored: `&&` must skip the exchange when the first condition is false.
-            #[expect(clippy::disallowed_methods)]
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a stored result would run the exchange even if `cond1` is false"
+            )]
             let cond2 = builder.context.new_unary_op(
                 builder.location,
                 UnaryOp::LogicalNegate,
                 compare_exchange.get_type(),
                 compare_exchange,
             );
-            #[expect(clippy::disallowed_methods)]
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a stored result would run the exchange even if `cond1` is false"
+            )]
             let cond = builder.context.new_binary_op(
                 builder.location,
                 BinaryOp::LogicalAnd,
@@ -646,7 +651,10 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
                 let on_val = self.const_uint_big(typ, on_val);
                 let is_case =
                     self.new_comparison(self.location, ComparisonOp::Equals, value, on_val);
-                #[expect(clippy::disallowed_methods)]
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the next case is generated in this block"
+                )]
                 let next_block = self.current_func().new_block("case");
                 self.block.end_with_conditional(self.location, is_case, dest, next_block);
                 self.block = next_block;

@@ -323,8 +323,10 @@ impl<'gcc, 'tcx> ConstCodegenMethods for CodegenCx<'gcc, 'tcx> {
                 let ptr_type = base_addr.get_type();
                 let base_addr = self.new_cast(None, base_addr, self.usize_type);
                 let offset = self.new_rvalue_from_long(self.usize_type, offset.bytes() as i64);
-                // Constants are created outside of any block, so there is nowhere to store the result.
-                #[expect(clippy::disallowed_methods)]
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "constants are created outside of any block, so nothing can be stored"
+                )]
                 let address = self.context.new_binary_op(
                     None,
                     BinaryOp::Plus,

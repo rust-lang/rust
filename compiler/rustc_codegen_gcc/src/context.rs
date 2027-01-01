@@ -397,7 +397,10 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
     /// Debug builds remember these blocks: `finish_landing_pads` walks the control flow from them
     /// to check that no normal edge reaches a landing pad, wherever in cg_gcc the edge was made.
     pub fn new_codegen_block(&self, function: Function<'gcc>, name: &str) -> Block<'gcc> {
-        #[expect(clippy::disallowed_methods)]
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "`rustc_codegen_ssa` switches to the blocks that it requests"
+        )]
         let block = function.new_block(name);
         #[cfg(all(feature = "master", debug_assertions))]
         self.codegen_blocks.borrow_mut().push(block);
