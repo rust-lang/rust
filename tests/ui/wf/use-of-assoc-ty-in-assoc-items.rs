@@ -16,4 +16,13 @@ impl Foo for bool {
     }
 }
 
+trait Trait {
+    type Assoc<T: Trait>;
+}
+struct Overflow;
+impl Trait for Overflow {
+    // Ensure the following error *is* emitted.
+    type Assoc<T: Trait> = T::Assoc<usize>; //~ ERROR: E0277
+}
+
 fn main() {}
