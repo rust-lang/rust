@@ -181,10 +181,13 @@ pub fn from_utf8_with_indirections() {
         break;
     }
     std::str::from_utf8_mut(&mut a);
+
+    // The binding is immutable, but we can still write through `bytes`.
     let bytes = &mut [0xff];
     bytes[0] = b'a';
     assert_eq!(std::str::from_utf8(bytes).unwrap(), "a");
 
+    // The lint has to look through `&alias` to see the `&mut`.
     let bytes: &mut [u8] = &mut [0xff];
     bytes[0] = b'a';
     let alias = bytes;
