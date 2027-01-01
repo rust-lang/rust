@@ -2048,7 +2048,7 @@ pub struct Target {
 /// Metadata about a target like the description or tier.
 /// Part of #120745.
 /// Most fields are optional for now, but intended to be required in the future.
-#[derive(Default, PartialEq, Clone, Debug)]
+#[derive(PartialEq, Clone, Debug)]
 pub struct TargetMetadata {
     /// A short description of the target including platform requirements,
     /// for example "64-bit Linux (kernel 3.2+, glibc 2.17+)".
@@ -2063,6 +2063,19 @@ pub struct TargetMetadata {
     /// Determine which standard library crates are supported for a target. See [StdSupport] for
     /// more details.
     pub standard_library_support: StdSupport,
+}
+
+impl Default for TargetMetadata {
+    fn default() -> TargetMetadata {
+        // Cannot derive default since we want the tier to default to 3 if unset.
+        TargetMetadata {
+            description: Default::default(),
+            tier: 3,
+            host_tools: Default::default(),
+            std: Default::default(),
+            standard_library_support: Default::default(),
+        }
+    }
 }
 
 /// Information about standard library support. Was introduced in RFC 3874 (`build-std=always`).
