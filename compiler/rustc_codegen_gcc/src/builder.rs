@@ -1312,8 +1312,11 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         // always considered in bounds in GCC (FIXME(antoyo): to be verified).
         // So, we have to cast to a number.
         let ptr = self.new_bitcast(self.location, ptr, self.sizet_type);
-        let pointee_size = self.gcc_int(index.get_type(), stride.bytes() as i64);
-        let offset = self.gcc_int_cast(self.gcc_mul(index, pointee_size), self.sizet_type);
+        let index_type = index.get_type();
+        let pointee_size = self.gcc_int(index_type, stride.bytes() as i64);
+        let offset =
+            self.new_binary_op(self.location, BinaryOp::Mult, index_type, index, pointee_size);
+        let offset = self.gcc_int_cast(offset, self.sizet_type);
         let result =
             self.new_binary_op(self.location, BinaryOp::Plus, self.sizet_type, ptr, offset);
         self.new_bitcast(self.location, result, ptr_type)

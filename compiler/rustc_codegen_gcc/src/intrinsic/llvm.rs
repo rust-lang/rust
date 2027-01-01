@@ -542,7 +542,13 @@ pub fn adjust_intrinsic_arguments<'a, 'b, 'gcc, 'tcx>(
                     new_args[1],
                     thirty_two,
                 );
-                let arg2 = builder.gcc_or(arg2, new_args[2], builder.location);
+                let arg2 = builder.new_binary_op(
+                    builder.location,
+                    BinaryOp::BitwiseOr,
+                    arg2.get_type(),
+                    arg2,
+                    new_args[2],
+                );
                 let arg2_type = gcc_func.get_param_type(1);
                 let arg2 = builder.new_cast(None, arg2, arg2_type);
                 args = vec![new_args[0], arg2].into();

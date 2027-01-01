@@ -129,7 +129,12 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                 b,
                 sixty_four,
             );
-            let condition = self.gcc_icmp(IntPredicate::IntNE, at_least_sixty_four, zero);
+            let condition = self.new_comparison(
+                self.location,
+                ComparisonOp::NotEquals,
+                at_least_sixty_four,
+                zero,
+            );
 
             let high_shift_type = if arithmetic {
                 native_int_type.to_signed(self.cx)
@@ -157,7 +162,8 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                     builder.assign(result, array_value);
                 },
                 |builder| {
-                    let condition = builder.gcc_icmp(IntPredicate::IntEQ, b, zero);
+                    let condition =
+                        builder.new_comparison(builder.location, ComparisonOp::Equals, b, zero);
                     builder.if_then_else(
                         condition,
                         |builder| builder.assign(result, a),
@@ -736,7 +742,12 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                 b,
                 sixty_four,
             );
-            let condition = self.gcc_icmp(IntPredicate::IntNE, at_least_sixty_four, zero);
+            let condition = self.new_comparison(
+                self.location,
+                ComparisonOp::NotEquals,
+                at_least_sixty_four,
+                zero,
+            );
 
             self.if_then_else(
                 condition,
@@ -762,7 +773,8 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                     builder.assign(result, array_value);
                 },
                 |builder| {
-                    let condition = builder.gcc_icmp(IntPredicate::IntEQ, b, zero);
+                    let condition =
+                        builder.new_comparison(builder.location, ComparisonOp::Equals, b, zero);
                     builder.if_then_else(
                         condition,
                         |builder| builder.assign(result, a),

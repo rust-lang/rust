@@ -994,7 +994,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             };
 
             let zero_64 = self.const_uint(self.u64_type, 0);
-            let cond = self.gcc_icmp(IntPredicate::IntNE, second, zero_64);
+            let cond = self.new_comparison(self.location, ComparisonOp::NotEquals, second, zero_64);
             self.if_then_else(
                 cond,
                 |builder| {
@@ -1025,19 +1025,26 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             let res = if count_leading {
                 let count_leading_zeroes = self.context.get_builtin_function("__builtin_clzll");
                 let count = self.context.new_call(self.location, count_leading_zeroes, &[ull_arg]);
-                self.gcc_sub(count, diff)
+                self.new_binary_op(self.location, BinaryOp::Minus, self.int_type, count, diff)
             } else {
                 let count_trailing_zeroes = self.context.get_builtin_function("__builtin_ctzll");
                 let mask = self.new_rvalue_from_long(arg_type, -1); // To get the value with all bits set.
-                let masked = self.gcc_and(
+                let inverted =
+                    self.new_unary_op(self.location, UnaryOp::BitwiseNegate, arg_type, arg);
+                let masked = self.new_binary_op(
+                    self.location,
+                    BinaryOp::BitwiseAnd,
+                    arg_type,
                     mask,
-                    self.new_unary_op(self.location, UnaryOp::BitwiseNegate, arg_type, arg),
+                    inverted,
                 );
                 let cond = self.new_comparison(self.location, ComparisonOp::Equals, masked, mask);
-                let diff = self.gcc_mul(diff, self.new_cast(self.location, cond, self.int_type));
+                let is_zero = self.new_cast(self.location, cond, self.int_type);
+                let diff =
+                    self.new_binary_op(self.location, BinaryOp::Mult, self.int_type, diff, is_zero);
 
                 let count = self.context.new_call(self.location, count_trailing_zeroes, &[ull_arg]);
-                self.gcc_sub(count, diff)
+                self.new_binary_op(self.location, BinaryOp::Minus, self.int_type, count, diff)
             };
             self.new_cast(self.location, res, result_type)
         }
@@ -1096,18 +1103,41 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         self.while_loop(
             |builder| {
                 let zero = builder.gcc_zero(value_type);
-                builder.gcc_icmp(IntPredicate::IntNE, val.to_rvalue(), zero)
+                builder.new_comparison(
+                    builder.location,
+                    ComparisonOp::NotEquals,
+                    val.to_rvalue(),
+                    zero,
+                )
             },
             |builder| {
                 // val &= val - 1;
                 let one = builder.gcc_int(value_type, 1);
-                let sub = builder.gcc_sub(val.to_rvalue(), one);
-                let op = builder.gcc_and(val.to_rvalue(), sub);
+                let sub = builder.new_binary_op(
+                    builder.location,
+                    BinaryOp::Minus,
+                    value_type,
+                    val.to_rvalue(),
+                    one,
+                );
+                let op = builder.new_binary_op(
+                    builder.location,
+                    BinaryOp::BitwiseAnd,
+                    value_type,
+                    val.to_rvalue(),
+                    sub,
+                );
                 builder.assign(val, op);
 
                 // counter += 1
                 let one = builder.gcc_int(counter_type, 1);
-                let op = builder.gcc_add(counter.to_rvalue(), one);
+                let op = builder.new_binary_op(
+                    builder.location,
+                    BinaryOp::Plus,
+                    counter_type,
+                    counter.to_rvalue(),
+                    one,
+                );
                 builder.assign(counter, op);
             },
         );
