@@ -987,13 +987,16 @@ fn visit_fn_use<'tcx>(
             },
         };
 
-        // TODO: need to re-add erase_escaping to all places that call create_fn_mono_item.
-        // (also need to figure out more principled approach than that)
-        for (i, arg) in instance.args.into_iter().enumerate() {
-            if arg.as_type().is_some_and(|t| t.is_erased()) {
-                let supplied_ty = supplied_args[i].expect_ty();
-                if !supplied_ty.is_erased() {
-                    create_mono_items_for_xtable_methods(tcx, supplied_ty, source, output);
+        // TODO: HACK drop glue is implemented in a super janky way rn that uses extra fake params
+        if !matches!(instance.def, InstanceKind::Shim(ShimKind::DropGlue(..))) {
+            // TODO: need to re-add erase_escaping to all places that call create_fn_mono_item.
+            // (also need to figure out more principled approach than that)
+            for (i, arg) in instance.args.into_iter().enumerate() {
+                if arg.as_type().is_some_and(|t| t.is_erased()) {
+                    let supplied_ty = supplied_args[i].expect_ty();
+                    if !supplied_ty.is_erased() {
+                        create_mono_items_for_xtable_methods(tcx, supplied_ty, source, output);
+                    }
                 }
             }
         }

@@ -4,13 +4,17 @@ use rustc_abi::Primitive::Pointer;
 use rustc_abi::{Align, BackendRepr, ExternAbi, PointerKind, Scalar, Size};
 use rustc_attr_ir::find_attr;
 use rustc_attr_ir::lang_items::LangItem;
+use rustc_data_structures::fx::FxHashSet;
 use rustc_hir as hir;
 use rustc_middle::middle::deduced_param_attrs::DeducedParamAttrs;
 use rustc_middle::query::Providers;
 use rustc_middle::ty::layout::{
     FnAbiError, HasTyCtxt, HasTypingEnv, LayoutCx, LayoutOf, TyAndLayout, fn_can_unwind,
 };
-use rustc_middle::ty::{self, Instance, InstanceKind, ShimKind, Ty, TyCtxt, Unnormalized};
+use rustc_middle::ty::{
+    self, Instance, InstanceKind, ShimKind, Ty, TyCtxt, TypeSuperVisitable, TypeVisitable,
+    Unnormalized,
+};
 use rustc_span::def_id::DefId;
 use rustc_span::{DUMMY_SP, bug};
 use rustc_target::callconv::{
@@ -570,22 +574,58 @@ fn fn_abi_new_uncached<'tcx>(
         extra_args
     };
 
-    let xtable_args = instance.into_iter().flat_map(|inst| {
-        inst.args.into_iter().filter_map(|arg| arg.as_type()).filter_map(|ty| match ty.kind() {
-            ty::Erased(p, _) => {
-                assert!(p.is_some());
-                Some(Ty::new_imm_ptr(tcx, tcx.types.unit))
+    let inst_erased_args = instance.map(|inst| match inst.def {
+        // TODO: HACK
+        InstanceKind::Shim(ShimKind::DropGlue(_, Some(ty))) => {
+            #[derive(Default)]
+            struct Vis {
+                params: FxHashSet<u32>,
             }
-            _ => None,
-        })
+
+            impl<'tcx> ty::TypeVisitor<TyCtxt<'tcx>> for Vis {
+                fn visit_ty(&mut self, t: <TyCtxt<'tcx> as ty::Interner>::Ty) -> Self::Result {
+                    match t.kind() {
+                        ty::Erased(Some(param), _) => {
+                            self.params.insert(param.index);
+                        }
+                        _ => {}
+                    }
+                    t.super_visit_with(self)
+                }
+            }
+
+            let mut vis = Vis::default();
+            ty.visit_with(&mut vis);
+            vis.params
+        }
+        _ => inst
+            .args
+            .into_iter()
+            .filter_map(|arg| arg.as_type())
+            .filter_map(|ty| match ty.kind() {
+                ty::Erased(p, _) => Some(p.unwrap().index),
+                _ => None,
+            })
+            .collect(),
     });
-    let xtable_args_map = instance
-        .map(|inst| {
-            inst.args
+    let xtable_args = inst_erased_args
+        .iter()
+        .flat_map(|args| args.iter().map(|_| Ty::new_imm_ptr(tcx, tcx.types.unit)));
+    let xtable_args_map = inst_erased_args
+        .as_ref()
+        .map(|args| {
+            let Some(&max_idx) = args.iter().max() else { return Default::default() };
+            let mut erased_idx = 0;
+            (0..=max_idx)
                 .into_iter()
-                .enumerate()
-                .map(|(i, arg)| {
-                    arg.as_type().and_then(|t| t.is_erased().then_some(inputs.len() + i))
+                .map(|i| {
+                    if args.contains(&i) {
+                        let res = inputs.len() + erased_idx;
+                        erased_idx += 1;
+                        Some(res)
+                    } else {
+                        None
+                    }
                 })
                 .collect::<Box<[_]>>()
         })

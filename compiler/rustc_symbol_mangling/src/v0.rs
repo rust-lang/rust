@@ -585,9 +585,14 @@ impl<'tcx> Printer<'tcx> for V0SymbolMangler<'tcx> {
             ty::Tuple(_) if ty.is_unit() => unreachable!(),
             ty::Param(_) => unreachable!(),
             // TODO: this needs more thought and design work
-            ty::Erased(_param_ty, param_layout) => {
-                // assert!(param_ty.is_none());
+            ty::Erased(param_ty, param_layout) => {
                 self.push("C5EP");
+                // FIXME: param_ty should be None but it's not because drop glue is treated as if it's
+                // in the body of the function that uses it
+                if let Some(param) = param_ty {
+                    self.push_integer_62(param.index.into());
+                }
+                self.push("L");
                 self.print_param_layout(param_layout)?;
             }
 
