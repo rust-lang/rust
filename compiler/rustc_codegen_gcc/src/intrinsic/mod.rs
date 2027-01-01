@@ -6,7 +6,9 @@ mod simd;
 #[cfg(feature = "master")]
 use std::iter;
 
-use gccjit::{CType, ComparisonOp, Function, FunctionType, RValue, ToRValue, Type, UnaryOp};
+use gccjit::{
+    BinaryOp, CType, ComparisonOp, Function, FunctionType, RValue, ToRValue, Type, UnaryOp,
+};
 use rustc_abi::{Align, BackendRepr, HasDataLayout};
 use rustc_codegen_ssa::base::wants_msvc_seh;
 use rustc_codegen_ssa::common::IntPredicate;
@@ -1004,7 +1006,13 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                     let count = builder.context.new_call(None, builtin, &[first]);
                     let count = builder.gcc_int_cast(count, result_type);
                     let sixty_four = builder.const_uint(result_type, 64);
-                    let count = builder.add(count, sixty_four);
+                    let count = builder.new_binary_op(
+                        builder.location,
+                        BinaryOp::Plus,
+                        result_type,
+                        count,
+                        sixty_four,
+                    );
                     builder.assign(result, count);
                 },
             );
@@ -1071,7 +1079,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             let high = self.pop_count(high);
             let low = self.gcc_int_cast(value, self.cx.ulonglong_type);
             let low = self.pop_count(low);
-            let res = self.gcc_add(high, low);
+            let res = self.new_binary_op(self.location, BinaryOp::Plus, result_type, high, low);
             return self.gcc_int_cast(res, result_type);
         }
 

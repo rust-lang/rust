@@ -122,7 +122,14 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             let sixty_three = self.gcc_int(native_int_type, 63);
             let zero = self.gcc_zero(native_int_type);
             let b = self.gcc_int_cast(b, native_int_type);
-            let condition = self.gcc_icmp(IntPredicate::IntNE, self.gcc_and(b, sixty_four), zero);
+            let at_least_sixty_four = self.new_binary_op(
+                self.location,
+                BinaryOp::BitwiseAnd,
+                native_int_type,
+                b,
+                sixty_four,
+            );
+            let condition = self.gcc_icmp(IntPredicate::IntNE, at_least_sixty_four, zero);
 
             let high_shift_type = if arithmetic {
                 native_int_type.to_signed(self.cx)
@@ -133,7 +140,13 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             self.if_then_else(
                 condition,
                 |builder| {
-                    let shift_value = builder.gcc_sub(b, sixty_four);
+                    let shift_value = builder.new_binary_op(
+                        builder.location,
+                        BinaryOp::Minus,
+                        native_int_type,
+                        b,
+                        sixty_four,
+                    );
                     let sign = if arithmetic {
                         builder.shift_high(a, sixty_three, high_shift_type)
                     } else {
@@ -149,7 +162,13 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                         condition,
                         |builder| builder.assign(result, a),
                         |builder| {
-                            let shift_value = builder.gcc_sub(sixty_four, b);
+                            let shift_value = builder.new_binary_op(
+                                builder.location,
+                                BinaryOp::Minus,
+                                native_int_type,
+                                sixty_four,
+                                b,
+                            );
                             // NOTE: cast low to its unsigned type in order to perform a logical right shift.
                             let unsigned_type = native_int_type.to_unsigned(builder.cx);
                             let casted_low =
@@ -170,9 +189,16 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                                 builder.high(a),
                                 shift_value,
                             );
+                            let low = builder.new_binary_op(
+                                builder.location,
+                                BinaryOp::BitwiseOr,
+                                native_int_type,
+                                high_low,
+                                shifted_low,
+                            );
                             let array_value = builder.concat_low_high_rvalues(
                                 a_type,
-                                builder.gcc_or(high_low, shifted_low, builder.location),
+                                low,
                                 builder.shift_high(a, b, high_shift_type),
                             );
                             builder.assign(result, array_value);
@@ -703,12 +729,25 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             let b = self.gcc_int_cast(b, native_int_type);
             let sixty_four = self.gcc_int(native_int_type, 64);
             let zero = self.gcc_zero(native_int_type);
-            let condition = self.gcc_icmp(IntPredicate::IntNE, self.gcc_and(b, sixty_four), zero);
+            let at_least_sixty_four = self.new_binary_op(
+                self.location,
+                BinaryOp::BitwiseAnd,
+                native_int_type,
+                b,
+                sixty_four,
+            );
+            let condition = self.gcc_icmp(IntPredicate::IntNE, at_least_sixty_four, zero);
 
             self.if_then_else(
                 condition,
                 |builder| {
-                    let shift_value = builder.gcc_sub(b, sixty_four);
+                    let shift_value = builder.new_binary_op(
+                        builder.location,
+                        BinaryOp::Minus,
+                        native_int_type,
+                        b,
+                        sixty_four,
+                    );
                     let array_value = builder.concat_low_high_rvalues(
                         a_type,
                         zero,
@@ -731,7 +770,13 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                             // NOTE: cast low to its unsigned type in order to perform a logical right shift.
                             // FIXME(antoyo): adjust this ^ comment.
                             let unsigned_type = native_int_type.to_unsigned(builder.cx);
-                            let shift_value = builder.gcc_sub(sixty_four, b);
+                            let shift_value = builder.new_binary_op(
+                                builder.location,
+                                BinaryOp::Minus,
+                                native_int_type,
+                                sixty_four,
+                                b,
+                            );
                             let high_low = builder.new_binary_op(
                                 builder.location,
                                 BinaryOp::RShift,
@@ -750,10 +795,12 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                                     b,
                                 )
                             };
-                            let high = builder.gcc_or(
+                            let high = builder.new_binary_op(
+                                builder.location,
+                                BinaryOp::BitwiseOr,
+                                native_int_type,
                                 shift_left_by_b(builder.high(a)),
                                 high_low,
-                                builder.location,
                             );
                             let array_value = builder.concat_low_high_rvalues(
                                 a_type,
