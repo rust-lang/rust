@@ -2408,7 +2408,13 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
     pub fn vector_reduce_min(&mut self, src: RValue<'gcc>) -> RValue<'gcc> {
         self.vector_reduce(src, |a, b, builder| {
             let differences_or_zeros = builder.difference_or_zero(a, b);
-            builder.gcc_add(b, differences_or_zeros)
+            builder.new_binary_op(
+                builder.location,
+                BinaryOp::Plus,
+                b.get_type(),
+                b,
+                differences_or_zeros,
+            )
         })
     }
 
@@ -2416,15 +2422,21 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
     pub fn vector_reduce_max(&mut self, src: RValue<'gcc>) -> RValue<'gcc> {
         self.vector_reduce(src, |a, b, builder| {
             let differences_or_zeros = builder.difference_or_zero(a, b);
-            builder.gcc_sub(a, differences_or_zeros)
+            builder.new_binary_op(
+                builder.location,
+                BinaryOp::Minus,
+                a.get_type(),
+                a,
+                differences_or_zeros,
+            )
         })
     }
 
     fn difference_or_zero(&self, a: RValue<'gcc>, b: RValue<'gcc>) -> RValue<'gcc> {
-        let difference = self.gcc_sub(a, b);
+        let typ = a.get_type();
+        let difference = self.new_binary_op(self.location, BinaryOp::Minus, typ, a, b);
         let masks = self.new_comparison(self.location, ComparisonOp::GreaterThanEquals, b, a);
-        // NOTE: `gcc_and` bitcasts the mask, which is a vector of signed integers.
-        self.gcc_and(difference, masks)
+        self.new_binary_op(self.location, BinaryOp::BitwiseAnd, typ, difference, masks)
     }
 
     /// Emits a SIMD min/max operation for floats. The semantics for each lane are: if one
@@ -2446,11 +2458,17 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             self.new_unary_op(self.location, UnaryOp::BitwiseNegate, mask_type, b_nan_mask);
         let a_cast = self.new_bitcast(self.location, a, mask_type);
         let b_cast = self.new_bitcast(self.location, b, mask_type);
-        let res = self.gcc_or(
-            self.gcc_and(b_nan_mask, a_cast),
-            self.gcc_and(b_nan_mask_inverted, b_cast),
+        let a_lanes =
+            self.new_binary_op(self.location, BinaryOp::BitwiseAnd, mask_type, b_nan_mask, a_cast);
+        let b_lanes = self.new_binary_op(
             self.location,
+            BinaryOp::BitwiseAnd,
+            mask_type,
+            b_nan_mask_inverted,
+            b_cast,
         );
+        let res =
+            self.new_binary_op(self.location, BinaryOp::BitwiseOr, mask_type, a_lanes, b_lanes);
         let b = self.new_bitcast(self.location, res, vector_type);
 
         // now do the actual comparison
@@ -2461,8 +2479,12 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         let cmp = self.new_comparison(self.location, comparison_op, a, b);
         let cmp_inverted =
             self.new_unary_op(self.location, UnaryOp::BitwiseNegate, cmp.get_type(), cmp);
+        let a_lanes =
+            self.new_binary_op(self.location, BinaryOp::BitwiseAnd, mask_type, cmp, a_cast);
+        let b_lanes =
+            self.new_binary_op(self.location, BinaryOp::BitwiseAnd, mask_type, cmp_inverted, res);
         let res =
-            self.gcc_or(self.gcc_and(cmp, a_cast), self.gcc_and(cmp_inverted, res), self.location);
+            self.new_binary_op(self.location, BinaryOp::BitwiseOr, mask_type, a_lanes, b_lanes);
         self.new_bitcast(self.location, res, vector_type)
     }
 
@@ -2514,22 +2536,32 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         let result_type = then_val.get_type();
 
         let masks = self.new_comparison(self.location, ComparisonOp::NotEquals, cond, zeros);
+        let mask_type = masks.get_type();
         // NOTE: masks is a vector of integers, but the values can be vectors of floats, so use bitcast to make
         // the & operation work.
-        let then_val = self.bitcast_if_needed(then_val, masks.get_type());
-        let then_vals = self.gcc_and(masks, then_val);
+        let then_val = self.bitcast_if_needed(then_val, mask_type);
+        let then_vals =
+            self.new_binary_op(self.location, BinaryOp::BitwiseAnd, mask_type, masks, then_val);
 
         let minus_ones = vec![self.new_rvalue_from_int(element_type, -1); num_units];
         let minus_ones = self.context.new_rvalue_from_vector(self.location, cond_type, &minus_ones);
-        let inverted_masks = self.gcc_xor(masks, minus_ones);
+        let inverted_masks =
+            self.new_binary_op(self.location, BinaryOp::BitwiseXor, mask_type, masks, minus_ones);
         // NOTE: sometimes, the type of else_val can be different than the type of then_val in
         // libgccjit (vector of int vs vector of int32_t), but they should be the same for the AND
         // operation to work.
         // FIXME: remove bitcast now that vector types can be compared?
         let else_val = self.new_bitcast(self.location, else_val, then_val.get_type());
-        let else_vals = self.gcc_and(inverted_masks, else_val);
+        let else_vals = self.new_binary_op(
+            self.location,
+            BinaryOp::BitwiseAnd,
+            mask_type,
+            inverted_masks,
+            else_val,
+        );
 
-        let res = self.gcc_or(then_vals, else_vals, self.location);
+        let res =
+            self.new_binary_op(self.location, BinaryOp::BitwiseOr, mask_type, then_vals, else_vals);
         self.bitcast_if_needed(res, result_type)
     }
 

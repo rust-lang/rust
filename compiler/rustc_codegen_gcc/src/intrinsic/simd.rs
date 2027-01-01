@@ -369,16 +369,35 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
         };
 
         // Step 3: Mask off the low and high nibbles of each byte in the byte-swapped input.
-        let high_nibbles = bx.gcc_lshr(byte_vector, four_vec);
-        let masked_hi = bx.gcc_and(high_nibbles, mask);
-        let masked_lo = bx.gcc_and(byte_vector, mask);
+        let high_nibbles = bx.new_binary_op(
+            bx.location,
+            BinaryOp::RShift,
+            long_byte_vector_type,
+            byte_vector,
+            four_vec,
+        );
+        let masked_hi = bx.new_binary_op(
+            bx.location,
+            BinaryOp::BitwiseAnd,
+            long_byte_vector_type,
+            high_nibbles,
+            mask,
+        );
+        let masked_lo = bx.new_binary_op(
+            bx.location,
+            BinaryOp::BitwiseAnd,
+            long_byte_vector_type,
+            byte_vector,
+            mask,
+        );
 
         // Step 4: Shuffle the pre-reversed low and high-nibbles using the masked nibbles as a shuffle mask.
         let hi = bx.context.new_rvalue_vector_perm(None, hi_nibble, hi_nibble, masked_lo);
         let lo = bx.context.new_rvalue_vector_perm(None, lo_nibble, lo_nibble, masked_hi);
 
         // Step 5: Combine the results of the shuffle back together and cast back to the original type.
-        let result = bx.gcc_or(hi, lo, bx.location);
+        let result =
+            bx.new_binary_op(bx.location, BinaryOp::BitwiseOr, long_byte_vector_type, hi, lo);
         let cast_ty =
             bx.context.new_vector_type(elem_type, byte_vector_type_size / (elem_size_bytes as u64));
 
@@ -1309,53 +1328,60 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
             }
         };
 
+        // FIXME(antoyo): dyncast_vector should not require a call to unqualified.
+        let arg_type = lhs.get_type().unqualified();
         let result = match (signed, is_add) {
             (false, true) => {
-                let res = bx.gcc_add(lhs, rhs);
+                let res = bx.new_binary_op(bx.location, BinaryOp::Plus, arg_type, lhs, rhs);
                 let cmp = bx.new_comparison(None, ComparisonOp::LessThan, res, lhs);
-                bx.gcc_or(res, cmp, bx.location)
+                bx.new_binary_op(bx.location, BinaryOp::BitwiseOr, arg_type, res, cmp)
             }
             (true, true) => {
                 // Algorithm from: https://codereview.stackexchange.com/questions/115869/saturated-signed-addition
                 // FIXME(antoyo): improve using conditional operators if possible.
-                // FIXME(antoyo): dyncast_vector should not require a call to unqualified.
-                let arg_type = lhs.get_type().unqualified();
                 // FIXME(antoyo): convert lhs and rhs to unsigned.
-                let sum = bx.gcc_add(lhs, rhs);
+                let sum = bx.new_binary_op(bx.location, BinaryOp::Plus, arg_type, lhs, rhs);
                 let vector_type = arg_type.dyncast_vector().expect("vector type");
                 let unit = vector_type.get_num_units();
                 let a = bx.new_rvalue_from_int(elem_ty, ((elem_width as i32) << 3) - 1);
                 let width = bx.context.new_rvalue_from_vector(None, lhs.get_type(), &vec![a; unit]);
 
-                let xor1 = bx.gcc_xor(lhs, rhs);
-                let xor2 = bx.gcc_xor(lhs, sum);
+                let xor1 = bx.new_binary_op(bx.location, BinaryOp::BitwiseXor, arg_type, lhs, rhs);
+                let xor2 = bx.new_binary_op(bx.location, BinaryOp::BitwiseXor, arg_type, lhs, sum);
+                let same_signs = bx.new_unary_op(None, UnaryOp::BitwiseNegate, arg_type, xor1);
                 let and =
-                    bx.gcc_and(bx.new_unary_op(None, UnaryOp::BitwiseNegate, arg_type, xor1), xor2);
-                let mask = bx.gcc_ashr(and, width);
+                    bx.new_binary_op(bx.location, BinaryOp::BitwiseAnd, arg_type, same_signs, xor2);
+                let mask = bx.new_binary_op(bx.location, BinaryOp::RShift, arg_type, and, width);
 
                 let one = bx.new_rvalue_one(elem_ty);
                 let ones =
                     bx.context.new_rvalue_from_vector(None, lhs.get_type(), &vec![one; unit]);
-                let shift1 = bx.gcc_shl(ones, width);
-                let shift2 = bx.gcc_ashr(sum, width);
-                let mask_min = bx.gcc_xor(shift1, shift2);
+                let shift1 = bx.new_binary_op(bx.location, BinaryOp::LShift, arg_type, ones, width);
+                let shift2 = bx.new_binary_op(bx.location, BinaryOp::RShift, arg_type, sum, width);
+                let mask_min =
+                    bx.new_binary_op(bx.location, BinaryOp::BitwiseXor, arg_type, shift1, shift2);
 
-                let and1 =
-                    bx.gcc_and(bx.new_unary_op(None, UnaryOp::BitwiseNegate, arg_type, mask), sum);
-                let and2 = bx.gcc_and(mask, mask_min);
+                let inverted_mask = bx.new_unary_op(None, UnaryOp::BitwiseNegate, arg_type, mask);
+                let and1 = bx.new_binary_op(
+                    bx.location,
+                    BinaryOp::BitwiseAnd,
+                    arg_type,
+                    inverted_mask,
+                    sum,
+                );
+                let and2 =
+                    bx.new_binary_op(bx.location, BinaryOp::BitwiseAnd, arg_type, mask, mask_min);
 
-                bx.gcc_add(and1, and2)
+                bx.new_binary_op(bx.location, BinaryOp::Plus, arg_type, and1, and2)
             }
             (false, false) => {
-                let res = bx.gcc_sub(lhs, rhs);
+                let res = bx.new_binary_op(bx.location, BinaryOp::Minus, arg_type, lhs, rhs);
                 let cmp = bx.new_comparison(None, ComparisonOp::LessThanEquals, res, lhs);
-                bx.gcc_and(res, cmp)
+                bx.new_binary_op(bx.location, BinaryOp::BitwiseAnd, arg_type, res, cmp)
             }
             (true, false) => {
-                // FIXME(antoyo): dyncast_vector should not require a call to unqualified.
-                let arg_type = lhs.get_type().unqualified();
                 // FIXME(antoyo): convert lhs and rhs to unsigned.
-                let difference = bx.gcc_sub(lhs, rhs);
+                let difference = bx.new_binary_op(bx.location, BinaryOp::Minus, arg_type, lhs, rhs);
                 let vector_type = arg_type.dyncast_vector().expect("vector type");
                 let unit = vector_type.get_num_units();
                 let a = bx.new_rvalue_from_int(elem_ty, ((elem_width as i32) << 3) - 1);
@@ -1363,25 +1389,33 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
 
                 // The subtraction overflows when the operands have different signs and the result
                 // has a different sign than the left operand.
-                let xor1 = bx.gcc_xor(lhs, rhs);
-                let xor2 = bx.gcc_xor(lhs, difference);
-                let and = bx.gcc_and(xor1, xor2);
-                let mask = bx.gcc_ashr(and, width);
+                let xor1 = bx.new_binary_op(bx.location, BinaryOp::BitwiseXor, arg_type, lhs, rhs);
+                let xor2 =
+                    bx.new_binary_op(bx.location, BinaryOp::BitwiseXor, arg_type, lhs, difference);
+                let and = bx.new_binary_op(bx.location, BinaryOp::BitwiseAnd, arg_type, xor1, xor2);
+                let mask = bx.new_binary_op(bx.location, BinaryOp::RShift, arg_type, and, width);
 
                 let one = bx.new_rvalue_one(elem_ty);
                 let ones =
                     bx.context.new_rvalue_from_vector(None, lhs.get_type(), &vec![one; unit]);
-                let shift1 = bx.gcc_shl(ones, width);
-                let shift2 = bx.gcc_ashr(difference, width);
-                let mask_min = bx.gcc_xor(shift1, shift2);
+                let shift1 = bx.new_binary_op(bx.location, BinaryOp::LShift, arg_type, ones, width);
+                let shift2 =
+                    bx.new_binary_op(bx.location, BinaryOp::RShift, arg_type, difference, width);
+                let mask_min =
+                    bx.new_binary_op(bx.location, BinaryOp::BitwiseXor, arg_type, shift1, shift2);
 
-                let and1 = bx.gcc_and(
-                    bx.new_unary_op(None, UnaryOp::BitwiseNegate, arg_type, mask),
+                let inverted_mask = bx.new_unary_op(None, UnaryOp::BitwiseNegate, arg_type, mask);
+                let and1 = bx.new_binary_op(
+                    bx.location,
+                    BinaryOp::BitwiseAnd,
+                    arg_type,
+                    inverted_mask,
                     difference,
                 );
-                let and2 = bx.gcc_and(mask, mask_min);
+                let and2 =
+                    bx.new_binary_op(bx.location, BinaryOp::BitwiseAnd, arg_type, mask, mask_min);
 
-                bx.gcc_add(and1, and2)
+                bx.new_binary_op(bx.location, BinaryOp::Plus, arg_type, and1, and2)
             }
         };
 
