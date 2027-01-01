@@ -3154,13 +3154,6 @@ impl<'hir> LoweringContext<'_, 'hir> {
         }))
     }
 
-    fn lower_unsafe_source(&self, u: UnsafeSource) -> hir::UnsafeSource {
-        match u {
-            CompilerGenerated => hir::UnsafeSource::CompilerGenerated,
-            UserProvided => hir::UnsafeSource::UserProvided,
-        }
-    }
-
     fn lower_trait_bound_modifiers(
         &self,
         modifiers: TraitBoundModifiers,

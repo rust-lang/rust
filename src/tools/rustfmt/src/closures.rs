@@ -6,7 +6,7 @@ use tracing::debug;
 use crate::attr::get_attrs_from_stmt;
 use crate::config::StyleEdition;
 use crate::config::lists::*;
-use crate::expr::{block_contains_comment, is_simple_block, is_unsafe_block, rewrite_cond};
+use crate::expr::{block_contains_comment, is_simple_block, rewrite_cond};
 use crate::items::{span_hi_for_param, span_lo_for_param};
 use crate::lists::{ListFormatting, Separator, definitive_tactic, itemize_list, write_list};
 use crate::overflow::OverflowableItem;
@@ -130,7 +130,7 @@ fn needs_block(
         !get_attrs_from_stmt(first_stmt).is_empty()
     });
 
-    is_unsafe_block(block)
+    block.is_unsafe()
         || block.stmts.len() > 1
         || has_attributes
         || block_contains_comment(context, block)
@@ -376,7 +376,7 @@ pub(crate) fn rewrite_last_closure(
         } = **closure;
         let body = match body.kind {
             ast::ExprKind::Block(ref block, ref label)
-                if !is_unsafe_block(block)
+                if !block.is_unsafe()
                     && !context.inside_macro()
                     && is_simple_block(context, block, Some(&body.attrs))
                     && label.is_none() =>
