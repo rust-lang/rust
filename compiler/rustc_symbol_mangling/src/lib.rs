@@ -229,8 +229,8 @@ pub fn symbol_name_from_attrs<'tcx>(
         // be mangled if we're forced to. Note: I don't like this.
         // These kinds of exceptions should be added during the `codegen_attrs` query.
         // However, we don't have the wasm import module map there yet.
-        tcx.is_foreign_item(def_id)
-            && tcx.sess.target.is_like_wasm
+        tcx.sess.target.is_like_wasm
+            && tcx.is_foreign_item(def_id)
             && tcx.wasm_import_module_map(def_id.krate).contains_key(&def_id)
     };
 

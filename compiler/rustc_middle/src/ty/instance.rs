@@ -7,7 +7,6 @@ use rustc_hir as hir;
 use rustc_hir::def::{CtorKind, DefKind, Namespace};
 use rustc_hir::def_id::{CrateNum, DefId};
 use rustc_macros::{Lift, StableHash, TyDecodable, TyEncodable};
-use rustc_span::def_id::LOCAL_CRATE;
 use rustc_span::{DUMMY_SP, Span, bug, span_bug};
 use tracing::{debug, instrument};
 
@@ -254,11 +253,6 @@ impl<'tcx> Instance<'tcx> {
 
         // If this a non-generic instance, it cannot be a shared monomorphization.
         self.args.non_erasable_generics().next()?;
-
-        // compiler_builtins cannot use upstream monomorphizations.
-        if tcx.is_compiler_builtins(LOCAL_CRATE) {
-            return None;
-        }
 
         match self.def {
             InstanceKind::Item(def) => tcx

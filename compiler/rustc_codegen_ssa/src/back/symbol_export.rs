@@ -505,6 +505,11 @@ fn upstream_monomorphizations_provider(
     tcx: TyCtxt<'_>,
     (): (),
 ) -> DefIdMap<UnordMap<GenericArgs<'_>, CrateNum>> {
+    // compiler_builtins cannot use upstream monomorphizations.
+    if tcx.is_compiler_builtins(LOCAL_CRATE) {
+        return Default::default();
+    }
+
     let cnums = tcx.crates(());
 
     let mut instances: DefIdMap<UnordMap<_, _>> = Default::default();
