@@ -2048,13 +2048,13 @@ pub struct Target {
 /// Metadata about a target like the description or tier.
 /// Part of #120745.
 /// Most fields are optional for now, but intended to be required in the future.
-#[derive(PartialEq, Clone, Debug)]
+#[derive(Default, PartialEq, Clone, Debug)]
 pub struct TargetMetadata {
     /// A short description of the target including platform requirements,
     /// for example "64-bit Linux (kernel 3.2+, glibc 2.17+)".
     pub description: Option<StaticCow<str>>,
     /// The tier of the target. 1, 2 or 3.
-    pub tier: u64,
+    pub tier: u64 = 3,
     /// Whether the Rust project ships host tools for a target.
     pub host_tools: Option<bool>,
     /// Whether a target has the `std` library. This is usually true for targets running
@@ -2063,19 +2063,6 @@ pub struct TargetMetadata {
     /// Determine which standard library crates are supported for a target. See [StdSupport] for
     /// more details.
     pub standard_library_support: StdSupport,
-}
-
-impl Default for TargetMetadata {
-    fn default() -> TargetMetadata {
-        // Cannot derive default since we want the tier to default to 3 if unset.
-        TargetMetadata {
-            description: Default::default(),
-            tier: 3,
-            host_tools: Default::default(),
-            std: Default::default(),
-            standard_library_support: Default::default(),
-        }
-    }
 }
 
 /// Information about standard library support. Was introduced in RFC 3874 (`build-std=always`).
