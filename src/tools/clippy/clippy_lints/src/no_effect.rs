@@ -385,7 +385,7 @@ fn reduce_expression<'a>(cx: &LateContext<'_>, expr: &'a Expr<'a>) -> Option<Vec
                 block.expr.as_ref().and_then(|e| {
                     match block.rules {
                         BlockCheckMode::UnsafeUserProvided => None,
-                        BlockCheckMode::DefaultBlock => Some(vec![&**e]),
+                        BlockCheckMode::Default => Some(vec![&**e]),
                         // in case of compiler-inserted signaling blocks
                         BlockCheckMode::UnsafeCompilerGenerated => reduce_expression(cx, e),
                     }

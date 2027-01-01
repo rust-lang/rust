@@ -908,7 +908,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
                 stmts: &[],
                 expr: None,
                 hir_id: self.next_id(),
-                rules: hir::BlockCheckMode::DefaultBlock,
+                rules: hir::BlockCheckMode::Default,
                 span,
                 targeted_by_break: false,
             });

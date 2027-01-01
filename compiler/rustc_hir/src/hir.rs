@@ -1923,7 +1923,7 @@ pub struct ExprField<'hir> {
 
 #[derive(Copy, Clone, PartialEq, Debug, StableHash)]
 pub enum BlockCheckMode {
-    DefaultBlock,
+    Default,
     UnsafeCompilerGenerated,
     UnsafeUserProvided,
 }

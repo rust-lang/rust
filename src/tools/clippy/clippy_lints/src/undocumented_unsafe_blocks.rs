@@ -406,7 +406,7 @@ fn expr_has_unnecessary_safety_comment<'tcx>(
         // `_ = foo()` is desugared to `{ let _ = foo(); }`
         hir::ExprKind::Block(
             Block {
-                rules: BlockCheckMode::DefaultBlock,
+                rules: BlockCheckMode::Default,
                 stmts:
                     [
                         hir::Stmt {

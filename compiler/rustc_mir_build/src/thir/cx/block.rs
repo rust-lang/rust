@@ -21,7 +21,7 @@ impl<'tcx> ThirBuildCx<'tcx> {
             stmts,
             expr: block.expr.map(|expr| self.mirror_expr(expr)),
             safety_mode: match block.rules {
-                hir::BlockCheckMode::DefaultBlock => BlockSafety::Safe,
+                hir::BlockCheckMode::Default => BlockSafety::Safe,
                 hir::BlockCheckMode::UnsafeCompilerGenerated => BlockSafety::BuiltinUnsafe,
                 hir::BlockCheckMode::UnsafeUserProvided => {
                     BlockSafety::ExplicitUnsafe(block.hir_id)
