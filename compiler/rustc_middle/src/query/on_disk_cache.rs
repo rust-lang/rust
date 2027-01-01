@@ -239,6 +239,7 @@ impl OnDiskCache {
                 encoder,
                 type_shorthands: Default::default(),
                 span_shorthands: Default::default(),
+                last_span_shorthand: None,
                 predicate_shorthands: Default::default(),
                 def_id_shorthands: Default::default(),
                 interpret_allocs: Default::default(),
@@ -785,6 +786,7 @@ pub struct CacheEncoder<'tcx> {
     encoder: FileEncoder,
     type_shorthands: FxHashMap<Ty<'tcx>, usize>,
     span_shorthands: FxHashMap<Span, usize>,
+    last_span_shorthand: Option<(Span, usize)>,
     predicate_shorthands: FxHashMap<ty::PredicateKind<'tcx>, usize>,
     def_id_shorthands: FxHashMap<DefId, usize>,
     interpret_allocs: FxIndexSet<interpret::AllocId>,
@@ -898,7 +900,18 @@ impl<'tcx> SpanEncoder for CacheEncoder<'tcx> {
             return;
         }
 
-        match self.span_shorthands.entry(span) {
+        // A micro-optimization to avoid a hash lookup if we encode the same span multiple times
+        // in a row.
+        if let Some((prev_span, shorthand)) = self.last_span_shorthand
+            && prev_span == span
+        {
+            TAG_SHORTHAND_SPAN.encode(self);
+            // Emit a reference to an earlier position of a span
+            self.emit_usize(shorthand);
+            return;
+        }
+
+        let position = match self.span_shorthands.entry(span) {
             Entry::Occupied(shorthand) => {
                 // FIXME: we could encode the shorthand with a relative back-reference, rather than
                 // an absolute one, same as is done in rmeta encoding
@@ -908,6 +921,7 @@ impl<'tcx> SpanEncoder for CacheEncoder<'tcx> {
                 TAG_SHORTHAND_SPAN.encode(self);
                 // Emit a reference to an earlier position of a span
                 self.emit_usize(shorthand);
+                shorthand
             }
             Entry::Vacant(entry) => {
                 let position = self.encoder.position();
@@ -959,8 +973,10 @@ impl<'tcx> SpanEncoder for CacheEncoder<'tcx> {
                 // as the first item, for easier decoding of shorthands.
                 span_data.ctxt.encode(self);
                 span_data.parent.encode(self);
+                position
             }
-        }
+        };
+        self.last_span_shorthand = Some((span, position));
     }
 
     fn encode_symbol(&mut self, sym: Symbol) {
