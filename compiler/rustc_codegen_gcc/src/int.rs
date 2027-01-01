@@ -741,7 +741,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                             );
                             let high_low =
                                 builder.new_cast(builder.location, high_low, native_int_type);
-                            let shift_left = |value| {
+                            let shift_left_by_b = |value| {
                                 builder.new_binary_op(
                                     builder.location,
                                     BinaryOp::LShift,
@@ -751,13 +751,13 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                                 )
                             };
                             let high = builder.gcc_or(
-                                shift_left(builder.high(a)),
+                                shift_left_by_b(builder.high(a)),
                                 high_low,
                                 builder.location,
                             );
                             let array_value = builder.concat_low_high_rvalues(
                                 a_type,
-                                shift_left(builder.low(a)),
+                                shift_left_by_b(builder.low(a)),
                                 high,
                             );
                             builder.assign(result, array_value);

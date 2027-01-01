@@ -1776,16 +1776,15 @@ fn simd_funnel_shift<'a, 'gcc, 'tcx>(
         let b_val = bx.gcc_int_cast(b_val, new_int_type);
         let shift_val = bx.context.new_vector_access(None, shift, index).to_rvalue();
         let shift_val = bx.gcc_int_cast(shift_val, new_int_type);
-        let operation =
-            |operation, left, right| bx.new_binary_op(None, operation, new_int_type, left, right);
-        let high_bits = operation(BinaryOp::LShift, a_val, int_shift_val);
-        let both = operation(BinaryOp::BitwiseOr, high_bits, b_val);
+        let high_bits =
+            bx.new_binary_op(None, BinaryOp::LShift, new_int_type, a_val, int_shift_val);
+        let both = bx.new_binary_op(None, BinaryOp::BitwiseOr, new_int_type, high_bits, b_val);
         let val = if shift_left {
-            let shifted = operation(BinaryOp::LShift, both, shift_val);
-            operation(BinaryOp::RShift, shifted, int_shift_val)
+            let shifted = bx.new_binary_op(None, BinaryOp::LShift, new_int_type, both, shift_val);
+            bx.new_binary_op(None, BinaryOp::RShift, new_int_type, shifted, int_shift_val)
         } else {
-            let shifted = operation(BinaryOp::RShift, both, shift_val);
-            operation(BinaryOp::BitwiseAnd, shifted, int_mask)
+            let shifted = bx.new_binary_op(None, BinaryOp::RShift, new_int_type, both, shift_val);
+            bx.new_binary_op(None, BinaryOp::BitwiseAnd, new_int_type, shifted, int_mask)
         };
         let val = bx.gcc_int_cast(val, elem_type);
         elements.push(val);
