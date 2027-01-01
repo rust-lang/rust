@@ -1,0 +1,8 @@
+error: expected type, found keyword `unsafe`
+  --> $DIR/impl-unsafe-transpose.rs:4:6
+   |
+LL | impl unsafe Add for Foo { fn add(self) {} }
+   |      ^^^^^^ expected type
+
+error: aborting due to 1 previous error
+

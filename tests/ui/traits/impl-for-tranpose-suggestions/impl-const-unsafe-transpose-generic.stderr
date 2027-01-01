@@ -1,0 +1,21 @@
+error: an `fn` pointer type cannot be `const`
+  --> $DIR/impl-const-unsafe-transpose-generic.rs:4:9
+   |
+LL | impl<T> const unsafe Add for Vec<T> { fn add(self) {} }
+   |         ^^^^^ `const` because of this
+   |
+   = note: allowed qualifiers are: `unsafe` and `extern`
+help: remove the `const` qualifier
+   |
+LL - impl<T> const unsafe Add for Vec<T> { fn add(self) {} }
+LL + impl<T> unsafe Add for Vec<T> { fn add(self) {} }
+   |
+
+error: expected one of `extern` or `fn`, found `Add`
+  --> $DIR/impl-const-unsafe-transpose-generic.rs:4:22
+   |
+LL | impl<T> const unsafe Add for Vec<T> { fn add(self) {} }
+   |                      ^^^ expected one of `extern` or `fn`
+
+error: aborting due to 2 previous errors
+

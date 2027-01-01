@@ -1,0 +1,14 @@
+error: expected a trait, found type
+  --> $DIR/impl-const-transpose-generic.rs:4:1
+   |
+LL | impl<T> const Add for Vec<T> { fn add(self) {} }
+   | ^^^^
+   |
+help: move `const` before the `impl<...>`
+   |
+LL - impl<T> const Add for Vec<T> { fn add(self) {} }
+LL + const impl<T> Add for Vec<T> { fn add(self) {} }
+   |
+
+error: aborting due to 1 previous error
+
