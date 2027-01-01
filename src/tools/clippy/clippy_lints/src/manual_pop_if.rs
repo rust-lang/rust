@@ -8,7 +8,7 @@ use clippy_utils::{eq_expr_value, is_else_clause, is_lang_item_or_ctor, span_con
 use rustc_ast::LitKind;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_errors::{Applicability, MultiSpan};
-use rustc_hir::{BlockCheckMode, Expr, ExprKind, PatKind, StmtKind, UnsafeSource};
+use rustc_hir::{BlockCheckMode, Expr, ExprKind, PatKind, StmtKind};
 use rustc_lint::{LateContext, LateLintPass, impl_lint_pass};
 use rustc_middle::ty::TyCtxt;
 use rustc_span::{BytePos, Span, Symbol};
@@ -421,7 +421,7 @@ fn check_pop_unwrap<'tcx>(
     // Peel through an `unsafe` block for `unwrap_unchecked`.
     let peel_unsafe = |expr: &'tcx Expr<'tcx>| -> &'tcx Expr<'tcx> {
         if let ExprKind::Block(block, _) = expr.kind
-            && block.rules == BlockCheckMode::UnsafeBlock(UnsafeSource::UserProvided)
+            && block.rules == BlockCheckMode::UnsafeUserProvided
             && block.stmts.is_empty()
             && let Some(inner) = block.expr
         {

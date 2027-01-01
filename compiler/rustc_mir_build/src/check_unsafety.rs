@@ -845,7 +845,7 @@ impl UnsafeOpKind {
         let note_non_inherited = tcx.hir_parent_iter(hir_context).find(|(id, node)| {
             if let hir::Node::Expr(block) = node
                 && let hir::ExprKind::Block(block, _) = block.kind
-                && let hir::BlockCheckMode::UnsafeBlock(_) = block.rules
+                && block.is_unsafe()
             {
                 true
             } else if let Some(sig) = tcx.hir_fn_sig_by_hir_id(*id)

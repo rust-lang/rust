@@ -2,7 +2,7 @@ use clippy_utils::diagnostics::span_lint_and_then;
 use clippy_utils::source::snippet;
 use rustc_errors::Applicability;
 use rustc_hir::intravisit::FnKind;
-use rustc_hir::{BlockCheckMode, Body, ExprKind, FnDecl, ImplicitSelfKind, UnsafeSource};
+use rustc_hir::{BlockCheckMode, Body, ExprKind, FnDecl, ImplicitSelfKind};
 use rustc_lint::LateContext;
 use rustc_middle::ty;
 use rustc_span::Span;
@@ -51,7 +51,7 @@ pub fn check_fn(cx: &LateContext<'_>, kind: FnKind<'_>, decl: &FnDecl<'_>, body:
             && unsafe_block.stmts.is_empty()
             && matches!(
                 unsafe_block.rules,
-                BlockCheckMode::UnsafeBlock(UnsafeSource::UserProvided)
+                BlockCheckMode::UnsafeUserProvided
             )
             && let Some(unsafe_block_expr) = unsafe_block.expr
         {

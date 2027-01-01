@@ -2364,7 +2364,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
                     stmts: &[],
                     expr: Some(expr),
                     hir_id,
-                    rules: hir::BlockCheckMode::UnsafeBlock(hir::UnsafeSource::CompilerGenerated),
+                    rules: hir::BlockCheckMode::UnsafeCompilerGenerated,
                     span: self.lower_span(span),
                     targeted_by_break: false,
                 }),
