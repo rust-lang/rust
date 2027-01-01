@@ -27,7 +27,7 @@ use rustc_middle::middle::exported_symbols::{self, SymbolExportKind};
 use rustc_middle::middle::lang_items;
 use rustc_middle::mir::interpret::{CTFE_ALLOC_SALT, ErrorHandled, Scalar};
 use rustc_middle::mir::{BinOp, ConstValue};
-use rustc_middle::mono::{CodegenUnit, MonoItem, MonoItemPartitions};
+use rustc_middle::mono::{CodegenUnit, InstantiationMode, MonoItem, MonoItemPartitions};
 use rustc_middle::ty::layout::{HasTyCtxt, HasTypingEnv, LayoutOf, TyAndLayout};
 use rustc_middle::ty::print::with_no_trimmed_paths;
 use rustc_middle::ty::{self, Instance, PatternKind, Ty, TyCtxt, UintTy, Unnormalized};
@@ -973,7 +973,7 @@ fn dump_mono_items_and_cgu_stats<'tcx>(
 
     #[derive(serde::Serialize)]
     struct MonoItemMeta {
-        inlined: bool,
+        mode: &'static str,
         size_estimate: usize,
         linkage: &'static str,
     }
@@ -992,7 +992,10 @@ fn dump_mono_items_and_cgu_stats<'tcx>(
                 instantiation_count += items.len();
                 for (item, data) in items {
                     per_cgu_data.entry(cgu.to_string()).or_default().push(MonoItemMeta {
-                        inlined: data.inlined,
+                        mode: match item.instantiation_mode(tcx) {
+                            InstantiationMode::GloballyShared { .. } => "globally-shared",
+                            InstantiationMode::LocalCopy => "local-copy",
+                        },
                         size_estimate: data.size_estimate,
                         linkage: match data.linkage {
                             rustc_attr_ir::Linkage::AvailableExternally => "available-externally",
@@ -1037,7 +1040,7 @@ fn dump_mono_items_and_cgu_stats<'tcx>(
                     file,
                     "| Item | CGU(s) | Instantiation count | Max. Estimated Cost Per Instantiation | Total Estimated Cost |"
                 )?;
-                writeln!(file, "| --- | --- | | ---: | ---: | ---: |")?;
+                writeln!(file, "| --- | --- | ---: | ---: | ---: |")?;
 
                 for MonoItem {
                     name,
