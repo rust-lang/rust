@@ -11,6 +11,8 @@ use crate::context::CodegenCx;
 
 impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
     /// Records that GCC folds `constant`, so that the operations using it do not need to be stored.
+    /// This method must stay private: recording a value that GCC does not fold can make the code
+    /// grow exponentially.
     fn remember_integer_constant(&self, constant: RValue<'gcc>) -> RValue<'gcc> {
         self.integer_constants.borrow_mut().insert(constant);
         constant
