@@ -1030,23 +1030,35 @@ fn dump_mono_items_and_cgu_stats<'tcx>(
         match format {
             DumpMonoStatsFormat::Json => serde_json::to_writer(file, &stats)?,
             DumpMonoStatsFormat::Markdown => {
+                // It's not trivial to print a list of items in a single Markdown row,
+                // but often there's exactly one CGU per mono item, so we try to print
+                // that.
                 writeln!(
                     file,
-                    "| Item | Instantiation count | Max. Estimated Cost Per Instantiation | Total Estimated Cost |"
+                    "| Item | CGU(s) | Instantiation count | Max. Estimated Cost Per Instantiation | Total Estimated Cost |"
                 )?;
-                writeln!(file, "| --- | ---: | ---: | ---: |")?;
+                writeln!(file, "| --- | --- | | ---: | ---: | ---: |")?;
 
                 for MonoItem {
                     name,
-                    cgus: _,
+                    cgus,
                     instantiation_count,
                     size_estimate_max,
                     total_estimate,
                 } in stats
                 {
+                    // We sort the CGU names below
+                    #[expect(rustc::potential_query_instability)]
+                    let mut cgus = cgus.into_keys().collect::<Vec<_>>();
+                    cgus.sort();
+                    let cgu = match cgus.as_slice() {
+                        [] => String::from("(no CGU)"),
+                        [cgu] => cgu.clone(),
+                        [cgu, ..] => format!("{cgu} (and {} other(s))", cgus.len() - 1),
+                    };
                     writeln!(
                         file,
-                        "| `{name}` | {instantiation_count} | {size_estimate_max} | {total_estimate} |"
+                        "| `{name}` | {cgu} | {instantiation_count} | {size_estimate_max} | {total_estimate} |"
                     )?;
                 }
             }
