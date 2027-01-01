@@ -4,7 +4,6 @@
 #![feature(iter_advance_by)]
 #![feature(slice_from_ptr_range)]
 #![feature(slice_internals)]
-#![feature(slice_partition_dedup)]
 #![feature(slice_shift)]
 #![feature(split_as_slice)]
 #![feature(strict_provenance_lints)]
@@ -1989,40 +1988,38 @@ fn test_align_to_mut_aliasing() {
 fn test_slice_partition_dedup_by() {
     let mut slice: [i32; 9] = [1, -1, 2, 3, 1, -5, 5, -2, 2];
 
-    let (dedup, duplicates) = slice.partition_dedup_by(|a, b| a.abs() == b.abs());
+    let len = slice.partition_dedup_by(|a, b| a.abs() == b.abs());
 
-    assert_eq!(dedup, [1, 2, 3, 1, -5, -2]);
-    assert_eq!(duplicates, [5, -1, 2]);
+    assert_eq!(slice[..len], [1, 2, 3, 1, -5, -2]);
+    assert_eq!(slice[len..], [5, -1, 2]);
 }
 
 #[test]
 fn test_slice_partition_dedup_empty() {
     let mut slice: [i32; 0] = [];
 
-    let (dedup, duplicates) = slice.partition_dedup();
+    let len = slice.partition_dedup();
 
-    assert_eq!(dedup, []);
-    assert_eq!(duplicates, []);
+    assert_eq!(len, slice.len());
 }
 
 #[test]
 fn test_slice_partition_dedup_one() {
     let mut slice = [12];
 
-    let (dedup, duplicates) = slice.partition_dedup();
+    let len = slice.partition_dedup();
 
-    assert_eq!(dedup, [12]);
-    assert_eq!(duplicates, []);
+    assert_eq!(len, slice.len());
 }
 
 #[test]
 fn test_slice_partition_dedup_multiple_ident() {
     let mut slice = [12, 12, 12, 12, 12, 11, 11, 11, 11, 11, 11];
 
-    let (dedup, duplicates) = slice.partition_dedup();
+    let len = slice.partition_dedup();
 
-    assert_eq!(dedup, [12, 11]);
-    assert_eq!(duplicates, [12, 12, 12, 12, 11, 11, 11, 11, 11]);
+    assert_eq!(slice[..len], [12, 11]);
+    assert_eq!(slice[len..], [12, 12, 12, 12, 11, 11, 11, 11, 11]);
 }
 
 #[test]
@@ -2038,10 +2035,36 @@ fn test_slice_partition_dedup_partialeq() {
 
     let mut slice = [Foo(0, 1), Foo(0, 5), Foo(1, 7), Foo(1, 9)];
 
-    let (dedup, duplicates) = slice.partition_dedup();
+    let len = slice.partition_dedup();
 
-    assert_eq!(dedup, [Foo(0, 1), Foo(1, 7)]);
-    assert_eq!(duplicates, [Foo(0, 5), Foo(1, 9)]);
+    assert_eq!(slice[..len], [Foo(0, 1), Foo(1, 7)]);
+    assert_eq!(slice[len..], [Foo(0, 5), Foo(1, 9)]);
+}
+
+#[test]
+fn test_slice_partition_dedup_mutate() {
+    #[derive(Debug)]
+    struct Foo(i32, i32);
+
+    impl PartialEq for Foo {
+        fn eq(&self, other: &Foo) -> bool {
+            self.0 == other.0
+        }
+    }
+
+    let mut slice = [Foo(0, 1), Foo(0, 5), Foo(1, 7), Foo(1, 9)];
+
+    let len = slice.partition_dedup_by(|x, p| {
+        if p == x {
+            p.1 += x.1;
+            true
+        } else {
+            false
+        }
+    });
+
+    assert_eq!(slice[..len], [Foo(0, 6), Foo(1, 16)]);
+    assert_eq!(slice[len..], [Foo(0, 5), Foo(1, 9)]);
 }
 
 #[test]

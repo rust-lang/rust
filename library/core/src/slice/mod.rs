@@ -3714,67 +3714,114 @@ impl<T> [T] {
         sort::select::partition_at_index(self, index, |a: &T, b: &T| f(a).lt(&f(b)))
     }
 
-    /// Moves all consecutive repeated elements to the end of the slice according to the
+    /// Moves all consecutively repeated elements to the end of the slice according to the
     /// [`PartialEq`] trait implementation.
     ///
-    /// Returns two slices. The first contains no consecutive repeated elements.
-    /// The second contains all the duplicates in no specified order.
+    /// Note that "consecutively repeated" means that any contiguous sequence of the same element
+    /// (according to [`PartialEq`]) will move the repeats but *not* the first element in the
+    /// sequence.
     ///
-    /// If the slice is sorted, the first returned slice contains no duplicates.
+    /// This returns the length of the slice without the consecutively repeated elements. If there
+    /// were consecutively repeated elements, they were moved to the end of the slice after the
+    /// returned length without any specified order. The ordering of the kept elements is preserved.
+    ///
+    /// The returned length will always be less than or equal to the length of the slice, meaning
+    /// that it is safe to pass to methods like [`split_at_unchecked`][Self::split_at_unchecked].
+    ///
+    /// If the slice is sorted, then the slice up to the given length will have removed all
+    /// duplicates.
     ///
     /// # Examples
     ///
     /// ```
-    /// #![feature(slice_partition_dedup)]
-    ///
     /// let mut slice = [1, 2, 2, 3, 3, 2, 1, 1];
     ///
-    /// let (dedup, duplicates) = slice.partition_dedup();
+    /// let len = slice.partition_dedup();
     ///
-    /// assert_eq!(dedup, [1, 2, 3, 2, 1]);
-    /// assert_eq!(duplicates, [2, 3, 1]);
+    /// assert_eq!(slice[..len], [1, 2, 3, 2, 1]);
+    ///
+    /// // order not guaranteed!
+    /// slice[len..].sort_unstable();
+    /// assert_eq!(slice[len..], [1, 2, 3]);
     /// ```
-    #[unstable(feature = "slice_partition_dedup", issue = "54279")]
+    #[stable(feature = "slice_partition_dedup", since = "CURRENT_RUSTC_VERSION")]
     #[inline]
-    pub fn partition_dedup(&mut self) -> (&mut [T], &mut [T])
+    pub fn partition_dedup(&mut self) -> usize
     where
         T: PartialEq,
     {
         self.partition_dedup_by(|a, b| a == b)
     }
 
-    /// Moves all but the first of consecutive elements to the end of the slice that are
-    /// "equal" according to the given predicate function.
-    ///
-    /// Returns two slices. The first contains no consecutive repeated elements.
-    /// The second contains all the duplicates in no specified order.
+    /// Moves all consecutively repeated elements to the end of the slice according to an
+    /// "equality" predicate function.
     ///
     /// The predicate `same_bucket(x, p)` is passed references to two elements from
-    /// the slice and must determine if the elements compare equal. The element `p` occurs
-    /// *before* `x` in the slice (`[.., p, .., x, ..]`), so `same_bucket(x, p)`
-    /// is receiving them in reversed order.
+    /// the slice and must determine if the elements compare equal. The element `x` occurs
+    /// *before* `p` in the slice (`[.., x, .., p, ..]`), so `same_bucket(x, p)`
+    /// is receiving them "in reversed order."
     ///
-    /// If the slice is sorted, the first returned slice contains no duplicates. For more
-    /// complicated predicates however, the order (ascending vs. descending) can matter.
+    /// Note that "consecutively repeated" means that any contiguous sequence of the same element
+    /// (according to the predicate) will move the repeats but *not* the first element in the
+    /// sequence.
     ///
-    /// Both references passed to `same_bucket` are mutable.
-    /// This allows merged elements in the first slice by mutating `p` and returning `true`.
+    /// This returns the length of the slice without the consecutively repeated elements. If there
+    /// were consecutively repeated elements, they were moved to the end of the slice after the
+    /// returned length without any specified order. The ordering of the kept elements is preserved.
+    ///
+    /// Both elements passed to `same_bucket(x, p)` are mutable. Because this method will explicitly
+    /// preserve the *first* element, if you want to "merge" repeated elements into the same value,
+    /// you must mutate `p`, not `x`, because only `p` is preserved if the result is `true`.
+    ///
+    /// The returned length will always be less than or equal to the length of the slice, meaning
+    /// that it is safe to pass to methods like [`split_at_unchecked`][Self::split_at_unchecked].
+    ///
+    /// If the slice is "sorted", then the slice up to the given length will have removed all
+    /// duplicates. However, because the predicate only specifies equality, not ordering, this
+    /// assumption rests on the predicate being equivalent to the `eq` method for a valid
+    /// [`PartialEq`] implementation which is part of a valid [`Ord`] implementation.
     ///
     /// # Examples
     ///
     /// ```
-    /// #![feature(slice_partition_dedup)]
+    /// let mut slice = ["Foo", "foo", "bar", "Bar", "baz", "bar"];
     ///
-    /// let mut slice = ["foo", "Foo", "BAZ", "Bar", "bar", "baz", "BAZ"];
+    /// let len = slice.dedup_by(|x, p| x.eq_ignore_ascii_case(p));
     ///
-    /// let (dedup, duplicates) = slice.partition_dedup_by(|x, p| x.eq_ignore_ascii_case(p));
+    /// assert_eq!(slice[..len], ["Foo", "bar", "baz", "bar"]);
     ///
-    /// assert_eq!(dedup, ["foo", "BAZ", "Bar", "baz"]);
-    /// assert_eq!(duplicates, ["bar", "Foo", "BAZ"]);
+    /// // order not guaranteed!
+    /// slice[len..].sort_unstable();
+    /// assert_eq!(slice[len..], ["Bar", "foo"]);
     /// ```
-    #[unstable(feature = "slice_partition_dedup", issue = "54279")]
+    ///
+    /// Both references passed to `same_bucket` are mutable.
+    /// This allows merging elements by mutating `p` and returning `true`:
+    ///
+    /// ```
+    /// let mut ranges = [1..2, 2..4, 2..5, 8..9, 0..1];
+    ///
+    /// // Merge touching (`1..2` and `2..4`) and then overlapping (`1..4` and `2..5`) ranges
+    /// let len = ranges.dedup_by(|x, p| {
+    ///     if p.end >= x.start {
+    ///         p.end = p.end.max(x.end);
+    ///         true
+    ///     } else {
+    ///         false
+    ///     }
+    /// });
+    ///
+    /// assert_eq!(ranges[..len], [1..5, 8..9, 0..1]);
+    ///
+    /// // order not guaranteed!
+    /// ranges[len..].sort_unstable_by_key(|x| (x.start, x.end));
+    ///
+    /// // merged ranges were not mutated
+    /// assert_eq!(ranges[len..], [2..4, 2..5]);
+    /// ```
+    #[stable(feature = "slice_partition_dedup", since = "CURRENT_RUSTC_VERSION")]
     #[inline]
-    pub fn partition_dedup_by<F>(&mut self, mut same_bucket: F) -> (&mut [T], &mut [T])
+    pub fn partition_dedup_by<F>(&mut self, mut same_bucket: F) -> usize
     where
         F: FnMut(&mut T, &mut T) -> bool,
     {
@@ -3837,7 +3884,7 @@ impl<T> [T] {
 
         let len = self.len();
         if len <= 1 {
-            return (self, &mut []);
+            return self.len();
         }
 
         let ptr = self.as_mut_ptr();
@@ -3875,32 +3922,42 @@ impl<T> [T] {
             }
         }
 
-        self.split_at_mut(next_write)
+        next_write
     }
 
-    /// Moves all but the first of consecutive elements to the end of the slice that resolve
-    /// to the same key.
+    /// Moves all consecutively repeated elements to the end of the slice according to a
+    /// the [`PartialEq`] implementation of a provided key.
     ///
-    /// Returns two slices. The first contains no consecutive repeated elements.
-    /// The second contains all the duplicates in no specified order.
+    /// Note that "consecutively repeated" means that any contiguous sequence of the same element
+    /// (according to the predicate) will move the repeats but *not* the first element in the
+    /// sequence.
     ///
-    /// If the slice is sorted, the first returned slice contains no duplicates.
+    /// This returns the length of the slice without the consecutively repeated elements. If there
+    /// were consecutively repeated elements, they were moved to the end of the slice after the
+    /// returned length without any specified order. The ordering of the kept elements is preserved.
+    ///
+    /// The returned length will always be less than or equal to the length of the slice, meaning
+    /// that it is safe to pass to methods like [`split_at_unchecked`][Self::split_at_unchecked].
+    ///
+    /// If the slice is sorted according to the key, all duplicates according to the key
+    /// will be moved after the returned length.
     ///
     /// # Examples
     ///
     /// ```
-    /// #![feature(slice_partition_dedup)]
-    ///
     /// let mut slice = [10, 20, 21, 30, 30, 20, 11, 13];
     ///
-    /// let (dedup, duplicates) = slice.partition_dedup_by_key(|i| *i / 10);
+    /// let len = slice.partition_dedup_by_key(|i| *i / 10);
     ///
-    /// assert_eq!(dedup, [10, 20, 30, 20, 11]);
-    /// assert_eq!(duplicates, [21, 30, 13]);
+    /// assert_eq!(slice[..len], [10, 20, 30, 20, 11]);
+    ///
+    /// // order not guaranteed!
+    /// slice[len..].sort_unstable();
+    /// assert_eq!(slice[len..], [13, 21, 30]);
     /// ```
-    #[unstable(feature = "slice_partition_dedup", issue = "54279")]
+    #[stable(feature = "slice_partition_dedup", since = "CURRENT_RUSTC_VERSION")]
     #[inline]
-    pub fn partition_dedup_by_key<K, F>(&mut self, mut key: F) -> (&mut [T], &mut [T])
+    pub fn partition_dedup_by_key<K, F>(&mut self, mut key: F) -> usize
     where
         F: FnMut(&mut T) -> K,
         K: PartialEq,

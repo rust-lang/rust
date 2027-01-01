@@ -43,7 +43,6 @@
 #![feature(seek_io_take_position)]
 #![feature(seek_stream_len)]
 #![feature(slice_partial_sort_unstable)]
-#![feature(slice_partition_dedup)]
 #![feature(slice_ptr_get)]
 #![feature(slice_range)]
 #![feature(str_as_str)]

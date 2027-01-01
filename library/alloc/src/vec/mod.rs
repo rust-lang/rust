@@ -2592,19 +2592,27 @@ impl<T, A: Allocator> Vec<T, A> {
         }
     }
 
-    /// Removes all but the first of consecutive elements in the vector that resolve to the same
-    /// key.
+    /// Removes consecutively repeated elements to the end of the slice according to
+    /// the [`PartialEq`] implementation of a provided key.
     ///
-    /// If the vector is sorted, this removes all duplicates.
+    /// Note that "consecutively repeated" means that any contiguous sequence of the same element
+    /// (according to the predicate) will move the repeats but *not* the first element in the
+    /// sequence.
+    ///
+    /// If the vec is sorted by the key, this removes all duplicates according to the key.
+    ///
+    /// This is *mostly* equivalent to [`slice::partition_dedup_by_key`] followed by
+    /// [`Vec::truncate`]. In particular, this method may drop elements before the partition is
+    /// complete and out of order, which can change the result in niche circumstances.
     ///
     /// # Examples
     ///
     /// ```
-    /// let mut vec = vec![10, 20, 21, 30, 20];
+    /// let mut vec = vec![10, 20, 21, 30, 30, 20, 11, 13];
     ///
-    /// vec.dedup_by_key(|i| *i / 10);
+    /// let len = vec.dedup_by_key(|i| *i / 10);
     ///
-    /// assert_eq!(vec, [10, 20, 30, 20]);
+    /// assert_eq!(vec, [10, 20, 30, 20, 11]);
     /// ```
     #[stable(feature = "dedup_by", since = "1.16.0")]
     #[inline]
@@ -2616,37 +2624,45 @@ impl<T, A: Allocator> Vec<T, A> {
         self.dedup_by(|a, b| key(a) == key(b))
     }
 
-    /// Removes all but the first of consecutive elements in the vector that are
-    /// "equal" according to the given predicate function.
+    /// Removes consecutively repeated elements according to an "equality" predicate function.
     ///
-    /// The predicate `same_bucket(x, p)` is passed references to two elements.
-    /// If it returns `true`, the element `x` is removed from the vector.
+    /// The predicate `same_bucket(x, p)` is passed references to two elements from
+    /// the vec and must determine if the elements compare equal. The element `x` occurs
+    /// *before* `p` in the vec (`[.., x, .., p, ..]`), so `same_bucket(x, p)`
+    /// is receiving them "in reversed order."
     ///
-    /// The element `p` occurs *before* `x` in the vector (`[.., p, .., x, ..]`),
-    /// so `same_bucket(x, p)` is receiving them in reversed order (unlike [`windows`]).
+    /// Note that "consecutively repeated" means that any contiguous sequence of the same element
+    /// (according to the predicate) will remove the repeats but *not* the first element in the
+    /// sequence.
     ///
-    /// If the vector is sorted, this removes all duplicates. For more complicated predicates
-    /// however, the order (ascending vs. descending) can matter.
+    /// Both elements passed to `same_bucket(x, p)` are mutable. Because this method will explicitly
+    /// preserve the *first* element, if you want to "merge" repeated elements into the same value,
+    /// you must mutate `p`, not `x`, because only `p` is preserved if the result is `true`.
     ///
-    /// [`windows`]: slice::windows
+    /// If the vec is "sorted," all duplicates are removed. However, because the predicate only
+    /// specifies equality, not ordering, this assumption rests on the predicate being equivalent
+    /// to the `eq` method for a valid [`PartialEq`] implementation which is part of a valid
+    /// [`Ord`] implementation.
+    ///
+    /// This is *mostly* equivalent to [`slice::partition_dedup_by`] followed by [`Vec::truncate`].
+    /// In particular, this method may drop elements before the partition is complete and out of
+    /// order, which can change the result in niche circumstances.
     ///
     /// # Examples
     ///
     /// ```
-    /// let mut vec = vec!["foo", "bar", "Bar", "baz", "bar"];
+    /// let mut vec = vec!["Foo", "foo", "bar", "Bar", "baz", "bar"];
+    ///
     /// vec.dedup_by(|x, p| x.eq_ignore_ascii_case(p));
-    /// assert_eq!(vec, ["foo", "bar", "baz", "bar"]);
+    ///
+    /// assert_eq!(vec, ["Foo", "bar", "baz", "bar"]);
     /// ```
     ///
     /// Both references passed to `same_bucket` are mutable.
     /// This allows merging elements by mutating `p` and returning `true`:
     ///
     /// ```
-    /// let mut ranges = vec![1..2, 2..4, 2..5, 8..9];
-    ///
-    /// // Sort ranges by start, and if equal, by end (lexicographically)
-    /// // Sorting in reverse instead (`x.start.cmp(&p.start)...`) would later fail
-    /// ranges.sort_unstable_by(|p, x| p.start.cmp(&x.start).then(p.end.cmp(&x.end)));
+    /// let mut ranges = vec![1..2, 2..4, 2..5, 8..9, 0..1];
     ///
     /// // Merge touching (`1..2` and `2..4`) and then overlapping (`1..4` and `2..5`) ranges
     /// ranges.dedup_by(|x, p| {
@@ -2658,7 +2674,7 @@ impl<T, A: Allocator> Vec<T, A> {
     ///     }
     /// });
     ///
-    /// assert_eq!(ranges, [1..5, 8..9]);
+    /// assert_eq!(ranges, [1..5, 8..9, 0..1]);
     /// ```
     #[stable(feature = "dedup_by", since = "1.16.0")]
     pub fn dedup_by<F>(&mut self, mut same_bucket: F)
@@ -3806,19 +3822,26 @@ impl<T: Clone, A: Allocator> Vec<T, A> {
 }
 
 impl<T: PartialEq, A: Allocator> Vec<T, A> {
-    /// Removes consecutive repeated elements in the vector according to the
-    /// [`PartialEq`] trait implementation.
+    /// Removes consecutively repeated elements according to the [`PartialEq`] trait implementation.
     ///
-    /// If the vector is sorted, this removes all duplicates.
+    /// Note that "consecutively repeated" means that any contiguous sequence of the same element
+    /// (according to [`PartialEq`]) will remove the repeats but *not* the first element in the
+    /// sequence.
+    ///
+    /// If the vec is sorted, this removes all duplicates.
+    ///
+    /// This is *mostly* equivalent to [`slice::partition_dedup`] followed by [`Vec::truncate`].
+    /// In particular, this method may drop elements before the partition is complete and out of
+    /// order, which can change the result in niche circumstances.
     ///
     /// # Examples
     ///
     /// ```
-    /// let mut vec = vec![1, 2, 2, 3, 2];
+    /// let mut vec = vec![1, 2, 2, 3, 3, 2, 1, 1];
     ///
-    /// vec.dedup();
+    /// let len = vec.dedup();
     ///
-    /// assert_eq!(vec, [1, 2, 3, 2]);
+    /// assert_eq!(vec, [1, 2, 3, 2, 1]);
     /// ```
     #[stable(feature = "rust1", since = "1.0.0")]
     #[inline]

@@ -675,10 +675,7 @@ fn bench_dedup_slice_truncate(b: &mut Bencher, sz: usize) {
     let mut vec = template.clone();
     b.iter(|| {
         let vec = black_box(&mut vec);
-        let len = {
-            let (dedup, _) = vec.partition_dedup();
-            dedup.len()
-        };
+        let len = vec.partition_dedup();
         vec.truncate(len);
 
         black_box(vec.first());

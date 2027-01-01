@@ -294,8 +294,13 @@ fn check_duplicate_params<'tcx>(
 ) -> Result<(), ErrorGuaranteed> {
     let mut base_params = cgp::parameters_for(tcx, parent_args, true);
     base_params.sort_unstable();
-    if let (_, [duplicate, ..]) = base_params.partition_dedup() {
-        let param = impl1_args[duplicate.0 as usize];
+    let len = cfg_select! {
+        bootstrap => base_params.partition_dedup().0.len(),
+        not(bootstrap) => base_params.partition_dedup(),
+    };
+
+    if len < base_params.len() {
+        let param = impl1_args[base_params[len].0 as usize];
         return Err(tcx
             .dcx()
             .struct_span_err(span, format!("specializing impl repeats parameter `{param}`"))
