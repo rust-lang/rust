@@ -365,7 +365,7 @@ where
             if new_capture_rules
                 && let Some((use_idx, captured_args, capturing_span)) =
                     opaque.bounds.iter().enumerate().find_map(|(i, bound)| match *bound {
-                        hir::GenericBound::Use(a, s) => Some((i, a, s)),
+                        hir::GenericBound::Use(a, s, _) => Some((i, a, s)),
                         _ => None,
                     })
             {

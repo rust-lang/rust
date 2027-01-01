@@ -577,7 +577,7 @@ fn report_mismatched_rpitit_captures<'tcx>(
     let Some(use_bound_span) =
         tcx.hir_node_by_def_id(impl_opaque_def_id).expect_opaque_ty().bounds.iter().find_map(
             |bound| match *bound {
-                rustc_hir::GenericBound::Use(_, span) => Some(span),
+                rustc_hir::GenericBound::Use(_, span, _) => Some(span),
                 hir::GenericBound::Trait(_) | hir::GenericBound::Outlives(_) => None,
             },
         )

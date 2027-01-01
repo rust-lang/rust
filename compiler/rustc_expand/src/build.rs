@@ -188,7 +188,7 @@ impl<'a> ExtCtxt<'a> {
             attrs: Default::default(),
             kind: ast::WherePredicateKind::RegionPredicate(ast::WhereRegionPredicate {
                 lifetime: left,
-                bounds: thin_vec![ast::GenericBound::Outlives(right)],
+                bounds: thin_vec![ast::GenericBound::new_outlives(right, AttrVec::new())],
             }),
             id: ast::DUMMY_NODE_ID,
             span: DUMMY_SP,
@@ -237,7 +237,7 @@ impl<'a> ExtCtxt<'a> {
     }
 
     pub fn trait_bound(&self, path: Path, is_const: bool) -> ast::GenericBound {
-        ast::GenericBound::Trait(self.poly_trait_ref(path.span, path, is_const))
+        ast::GenericBound::new_trait(self.poly_trait_ref(path.span, path, is_const), AttrVec::new())
     }
 
     pub fn lifetime(&self, span: Span, ident: Ident) -> ast::Lifetime {

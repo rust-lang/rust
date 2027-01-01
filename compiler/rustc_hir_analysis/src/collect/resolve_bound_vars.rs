@@ -2486,8 +2486,8 @@ impl<'a, 'tcx> BoundVarContext<'a, 'tcx> {
                                             yield def_id;
                                         }
                                     }
-                                    hir::GenericBound::Outlives(_)
-                                    | hir::GenericBound::Use(_, _) => {}
+                                    hir::GenericBound::Outlives(_) | hir::GenericBound::Use(..) => {
+                                    }
                                 }
                             }
                         }

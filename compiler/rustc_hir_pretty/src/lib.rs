@@ -211,6 +211,7 @@ impl<'a> State<'a> {
             }
             Node::Lifetime(a) => self.print_lifetime(a),
             Node::GenericParam(_) => panic!("cannot print Node::GenericParam"),
+            Node::UseBound(_) => panic!("cannot print Node::UseBound"),
             Node::Field(_) => panic!("cannot print Node::Field"),
             // These cases do not carry enough information in the
             // `hir_map` to reconstruct their full structure for pretty
@@ -2476,6 +2477,8 @@ impl<'a> State<'a> {
                 self.word_space("+");
             }
 
+            // TODO(waffle): print attributes
+
             match bound {
                 GenericBound::Trait(tref) => {
                     self.print_poly_trait_ref(tref);
@@ -2483,7 +2486,7 @@ impl<'a> State<'a> {
                 GenericBound::Outlives(lt) => {
                     self.print_lifetime(lt);
                 }
-                GenericBound::Use(args, _) => {
+                GenericBound::Use(args, _, _) => {
                     self.word("use <");
 
                     self.commasep(Inconsistent, *args, |s, arg| {

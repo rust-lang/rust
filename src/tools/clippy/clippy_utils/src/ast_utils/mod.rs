@@ -937,10 +937,11 @@ fn eq_generic_param(l: &GenericParam, r: &GenericParam) -> bool {
 }
 
 fn eq_generic_bound(l: &GenericBound, r: &GenericBound) -> bool {
-    use GenericBound::*;
-    match (l, r) {
+    use GenericBoundKind::*;
+    match (&l.kind, &r.kind) {
         (Trait(ptr1), Trait(ptr2)) => eq_poly_ref_trait(ptr1, ptr2),
         (Outlives(l), Outlives(r)) => eq_id(l.ident, r.ident),
+        // FIXME: handle use<>
         _ => false,
     }
 }

@@ -192,6 +192,13 @@ impl<'a, 'hir> Visitor<'hir> for NodeCollector<'a, 'hir> {
         intravisit::walk_generic_param(self, param);
     }
 
+    fn visit_param_bound(&mut self, bound: &'hir GenericBound<'hir>) -> Self::Result {
+        if let &GenericBound::Use(_, sp, hir_id) = bound {
+            self.insert(sp, hir_id, Node::UseBound(bound));
+        }
+        intravisit::walk_param_bound(self, bound)
+    }
+
     fn visit_const_param_default(&mut self, param: HirId, ct: &'hir ConstArg<'hir>) {
         self.with_parent(param, |this| {
             intravisit::walk_const_param_default(this, ct);

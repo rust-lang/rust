@@ -6,9 +6,9 @@ use rustc_abi::ExternAbi;
 pub use rustc_ast::visit::AssocCtxt;
 use rustc_ast::{
     Arm, AssocItemKind, Closure, ConstBlockItem, ConstItem, Crate, EnumDef, Expr, ExprField,
-    FieldDef, Fn, ForeignItemKind, ForeignMod, GenericParam, GenericParamKind, Generics, Impl,
-    InlineAsm, MacroDef, ModKind, Param, Pat, Safety, StaticItem, Stmt, Trait, TraitAlias, TyAlias,
-    UseTree, Variant, VariantData, WherePredicate, ast,
+    FieldDef, Fn, ForeignItemKind, ForeignMod, GenericBound, GenericParam, GenericParamKind,
+    Generics, Impl, InlineAsm, MacroDef, ModKind, Param, Pat, Safety, StaticItem, Stmt, Trait,
+    TraitAlias, TyAlias, UseTree, Variant, VariantData, WherePredicate, ast,
 };
 use rustc_macros::{Decodable, Encodable, StableHash};
 use rustc_span::{Ident, Symbol};
@@ -59,6 +59,7 @@ pub enum AstTarget<'a> {
     ExprField(&'a ExprField),
     Field(&'a FieldDef),
     GenericParam(&'a GenericParam),
+    GenericBound(&'a GenericBound),
     Param(&'a Param),
     PatField(&'a Pat),
     Statement(&'a Stmt),
@@ -125,6 +126,9 @@ pub enum Target {
     LifetimeParam,
     TypeParam,
     ConstParam,
+    OutlivesBound,
+    TraitBound,
+    UseBound,
     MacroDef,
     Param,
     PatField,
@@ -278,6 +282,11 @@ impl Target {
                 GenericParamKind::Lifetime => Target::LifetimeParam,
                 GenericParamKind::Const { .. } => Target::ConstParam,
             },
+            AstTarget::GenericBound(g) => match g.kind {
+                ast::GenericBoundKind::Trait(..) => Target::TraitBound,
+                ast::GenericBoundKind::Outlives(..) => Target::OutlivesBound,
+                ast::GenericBoundKind::Use(..) => Target::UseBound,
+            },
             AstTarget::Param(_) => Target::Param,
             AstTarget::PatField(_) => Target::PatField,
             AstTarget::Statement(_) => Target::Statement,
@@ -318,6 +327,9 @@ impl Target {
             | Target::TypeParam
             | Target::LifetimeParam
             | Target::ConstParam
+            | Target::OutlivesBound
+            | Target::TraitBound
+            | Target::UseBound
             | Target::MacroDef
             | Target::Param
             | Target::PatField
@@ -433,6 +445,7 @@ impl Target {
             Target::Method(MethodKind::Trait { body: true }) => "provided trait method",
             Target::Method(MethodKind::TraitImpl) => "trait method in an impl block",
             Target::Mod => "module",
+            Target::OutlivesBound => "outlvies bound",
             Target::Param => "function param",
             Target::PatField => "pattern field",
             Target::Statement => "statement",
@@ -440,10 +453,12 @@ impl Target {
             Target::Struct => "struct",
             Target::Trait => "trait",
             Target::TraitAlias => "trait alias",
+            Target::TraitBound => "trait bound",
             Target::TyAlias => "type alias",
             Target::TypeParam => "type parameter",
             Target::Union => "union",
             Target::Use => "use",
+            Target::UseBound => "use bound",
             Target::Variant => "enum variant",
             Target::WherePredicate => "where predicate",
             Target::While => "while loop",
@@ -486,6 +501,7 @@ impl Target {
             Target::Method(MethodKind::Trait { body: true }) => "provided trait methods",
             Target::Method(MethodKind::TraitImpl) => "trait methods in impl blocks",
             Target::Mod => "modules",
+            Target::OutlivesBound => "outlvies bounds",
             Target::Param => "function params",
             Target::PatField => "pattern fields",
             Target::Statement => "statements",
@@ -493,10 +509,12 @@ impl Target {
             Target::Struct => "structs",
             Target::Trait => "traits",
             Target::TraitAlias => "trait aliases",
+            Target::TraitBound => "trait bounds",
             Target::TyAlias => "type aliases",
             Target::TypeParam => "type parameters",
             Target::Union => "unions",
             Target::Use => "use statements",
+            Target::UseBound => "use bounds",
             Target::Variant => "enum variants",
             Target::WherePredicate => "where predicates",
             Target::While => "while loops",

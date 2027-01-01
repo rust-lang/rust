@@ -1444,7 +1444,7 @@ fn suggest_precise_capturing<'tcx>(
     let new_lifetime = Symbol::intern(&captured_lifetime.to_string());
 
     if let Some((args, span)) = bounds.iter().find_map(|bound| match bound {
-        hir::GenericBound::Use(args, span) => Some((args, span)),
+        hir::GenericBound::Use(args, span, _) => Some((args, span)),
         _ => None,
     }) {
         // '_ is an elision marker, not a lifetime name, so it cannot appear twice in a

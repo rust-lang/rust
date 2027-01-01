@@ -627,18 +627,21 @@ impl Rewrite for ast::GenericBound {
     }
 
     fn rewrite_result(&self, context: &RewriteContext<'_>, shape: Shape) -> RewriteResult {
-        match *self {
-            ast::GenericBound::Trait(ref poly_trait_ref) => {
+        // TODO: handle attributes?
+        match self.kind {
+            ast::GenericBoundKind::Trait(ref poly_trait_ref) => {
                 let snippet = context.snippet(self.span());
                 let has_paren = snippet.starts_with('(') && snippet.ends_with(')');
                 poly_trait_ref
                     .rewrite_result(context, shape)
                     .map(|s| if has_paren { format!("({})", s) } else { s })
             }
-            ast::GenericBound::Use(ref args, span) => {
+            ast::GenericBoundKind::Use(ref args, span) => {
                 overflow::rewrite_with_angle_brackets(context, "use", args.iter(), shape, span)
             }
-            ast::GenericBound::Outlives(ref lifetime) => lifetime.rewrite_result(context, shape),
+            ast::GenericBoundKind::Outlives(ref lifetime) => {
+                lifetime.rewrite_result(context, shape)
+            }
         }
     }
 }
@@ -1139,9 +1142,9 @@ fn rewrite_fn_ptr(
 }
 
 fn is_generic_bounds_in_order(generic_bounds: &[ast::GenericBound]) -> bool {
-    let is_trait = |b: &ast::GenericBound| match b {
-        ast::GenericBound::Outlives(..) => false,
-        ast::GenericBound::Trait(..) | ast::GenericBound::Use(..) => true,
+    let is_trait = |b: &ast::GenericBound| match b.kind {
+        ast::GenericBoundKind::Outlives(..) => false,
+        ast::GenericBoundKind::Trait(..) | ast::GenericBoundKind::Use(..) => true,
     };
     let is_lifetime = |b: &ast::GenericBound| !is_trait(b);
     let last_trait_index = generic_bounds.iter().rposition(is_trait);
@@ -1173,16 +1176,18 @@ fn join_bounds_inner(
     debug_assert!(!items.is_empty());
 
     let generic_bounds_in_order = is_generic_bounds_in_order(items);
-    let is_bound_extendable = |s: &str, b: &ast::GenericBound| match b {
-        ast::GenericBound::Outlives(..) => true,
+    let is_bound_extendable = |s: &str, b: &ast::GenericBound| match b.kind {
+        ast::GenericBoundKind::Outlives(..) => true,
         // We treat `use<>` like a trait bound here.
-        ast::GenericBound::Trait(..) | ast::GenericBound::Use(..) => last_line_extendable(s),
+        ast::GenericBoundKind::Trait(..) | ast::GenericBoundKind::Use(..) => {
+            last_line_extendable(s)
+        }
     };
 
     // Whether a GenericBound item is a PathSegment segment that includes internal array
     // that contains more than one item
-    let is_item_with_multi_items_array = |item: &ast::GenericBound| match item {
-        ast::GenericBound::Trait(ref poly_trait_ref, ..) => {
+    let is_item_with_multi_items_array = |item: &ast::GenericBound| match &item.kind {
+        ast::GenericBoundKind::Trait(ref poly_trait_ref, ..) => {
             let segments = &poly_trait_ref.trait_ref.path.segments;
             if segments.len() > 1 {
                 true
@@ -1198,7 +1203,7 @@ fn join_bounds_inner(
                 }
             }
         }
-        ast::GenericBound::Use(args, _) => args.len() > 1,
+        ast::GenericBoundKind::Use(args, _) => args.len() > 1,
         _ => false,
     };
 

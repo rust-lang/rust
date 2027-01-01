@@ -737,10 +737,7 @@ impl<'v> ast_visit::Visitor<'v> for StatCollector<'v> {
     }
 
     fn visit_param_bound(&mut self, b: &'v ast::GenericBound, _ctxt: BoundKind) {
-        record_variants!(
-            (self, b, b, None, ast, GenericBound, GenericBound),
-            [Trait, Outlives, Use]
-        );
+        self.record("GenericBound", None, b);
         ast_visit::walk_param_bound(self, b)
     }
 

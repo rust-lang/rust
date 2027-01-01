@@ -27,8 +27,10 @@ impl<'a> Parser<'a> {
     /// ```
     pub(crate) fn parse_lt_param_bounds(&mut self) -> GenericBounds {
         let mut lifetimes = ThinVec::new();
+
+        // FIXME(waffle): support attributes here
         while self.check_lifetime() {
-            lifetimes.push(ast::GenericBound::Outlives(self.expect_lifetime()));
+            lifetimes.push(ast::GenericBound::new_outlives(self.expect_lifetime(), ThinVec::new()));
 
             if !self.eat_plus() {
                 break;

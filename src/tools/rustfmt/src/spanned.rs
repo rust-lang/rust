@@ -170,10 +170,10 @@ impl Spanned for ast::GenericArg {
 
 impl Spanned for ast::GenericBound {
     fn span(&self) -> Span {
-        match *self {
-            ast::GenericBound::Trait(ref ptr) => ptr.span,
-            ast::GenericBound::Outlives(ref l) => l.ident.span,
-            ast::GenericBound::Use(_, span) => span,
+        match self.kind {
+            ast::GenericBoundKind::Trait(ref ptr) => ptr.span,
+            ast::GenericBoundKind::Outlives(ref l) => l.ident.span,
+            ast::GenericBoundKind::Use(_, span) => span,
         }
     }
 }

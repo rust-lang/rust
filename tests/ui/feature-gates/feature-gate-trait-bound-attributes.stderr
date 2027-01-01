@@ -1,0 +1,48 @@
+error[E0658]: attributes on trait bounds are experimental
+  --> $DIR/feature-gate-trait-bound-attributes.rs:1:12
+   |
+LL | fn test<T: #[meow] Sized>()
+   |            ^^^^^^^^^^^^^
+   |
+   = help: add `#![feature(trait_bound_attributes)]` to the crate attributes to enable
+   = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+
+error[E0658]: attributes on trait bounds are experimental
+  --> $DIR/feature-gate-trait-bound-attributes.rs:5:8
+   |
+LL |     T: #[meow] Sized,
+   |        ^^^^^^^^^^^^^
+   |
+   = help: add `#![feature(trait_bound_attributes)]` to the crate attributes to enable
+   = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+
+error[E0658]: attributes on trait bounds are experimental
+  --> $DIR/feature-gate-trait-bound-attributes.rs:8:8
+   |
+LL |     T: #[meow] Fn(),
+   |        ^^^^^^^^^^^^
+   |
+   = help: add `#![feature(trait_bound_attributes)]` to the crate attributes to enable
+   = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+
+error: no attributes on bounds are supported yet
+  --> $DIR/feature-gate-trait-bound-attributes.rs:1:12
+   |
+LL | fn test<T: #[meow] Sized>()
+   |            ^^^^^^^^^^^^^
+
+error: no attributes on bounds are supported yet
+  --> $DIR/feature-gate-trait-bound-attributes.rs:5:8
+   |
+LL |     T: #[meow] Sized,
+   |        ^^^^^^^^^^^^^
+
+error: no attributes on bounds are supported yet
+  --> $DIR/feature-gate-trait-bound-attributes.rs:8:8
+   |
+LL |     T: #[meow] Fn(),
+   |        ^^^^^^^^^^^^
+
+error: aborting due to 6 previous errors
+
+For more information about this error, try `rustc --explain E0658`.

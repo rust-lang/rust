@@ -183,7 +183,7 @@ fn first_explicit_lifetime_span_in_bounds(bounds: hir::GenericBounds<'_>) -> Opt
             first_explicit_lifetime_span_in_path(poly_trait_ref.trait_ref.path)
         }
         hir::GenericBound::Outlives(lifetime) => first_explicit_lifetime_span(lifetime),
-        hir::GenericBound::Use(args, _) => args.iter().find_map(|arg| match arg {
+        hir::GenericBound::Use(args, ..) => args.iter().find_map(|arg| match arg {
             hir::PreciseCapturingArgKind::Lifetime(lifetime) => {
                 first_explicit_lifetime_span(lifetime)
             }
