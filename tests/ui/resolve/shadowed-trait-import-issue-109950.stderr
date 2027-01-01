@@ -1,0 +1,14 @@
+error[E0404]: expected trait, found type parameter `B`
+  --> $DIR/shadowed-trait-import-issue-109950.rs:8:13
+   |
+LL | use crate::a::B;
+   |               - you might have meant to refer to this trait
+...
+LL | struct C<B: B>(B);
+   |          -  ^ not a trait
+   |          |
+   |          found this type parameter
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0404`.
