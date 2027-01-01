@@ -352,7 +352,7 @@ impl<'tcx> TypeckResults<'tcx> {
         DenseLocalTableInContext {
             hir_owner: self.hir_owner,
             data: &self.node_types,
-            offset: &self.node_offset,
+            offset: self.node_offset,
         }
     }
 
@@ -375,8 +375,7 @@ impl<'tcx> TypeckResults<'tcx> {
     }
 
     pub fn node_type_opt(&self, id: HirId) -> Option<Ty<'tcx>> {
-        validate_hir_id_for_typeck_results(self.hir_owner, id);
-        self.node_types.get(id.local_id).copied().flatten()
+        self.node_types().get(id).copied()
     }
 
     pub fn node_args_mut(&mut self) -> LocalTableInContextMut<'_, GenericArgs<'tcx>> {
@@ -794,29 +793,37 @@ impl<'a, V> LocalTableInContextMut<'a, V> {
 pub struct DenseLocalTableInContext<'a, V> {
     hir_owner: OwnerId,
     data: &'a IndexVec<ItemLocalId, Option<V>>,
-    offset: &'a ItemLocalId,
+    offset: ItemLocalId,
 }
 
 impl<'a, V> DenseLocalTableInContext<'a, V> {
     pub fn contains_key(&self, id: HirId) -> bool {
-        validate_hir_id_for_typeck_results(self.hir_owner, id);
-        self.data.contains(id.local_id)
+        self.get(id).is_some()
     }
 
     pub fn get(&self, id: HirId) -> Option<&'a V> {
         validate_hir_id_for_typeck_results(self.hir_owner, id);
-        self.data.get(id.local_id).and_then(Option::as_ref)
+
+        let id = id.local_id.as_usize().checked_sub(self.offset.as_usize())?;
+        self.data.get(ItemLocalId::from_usize(id)).and_then(Option::as_ref)
     }
 
     pub fn items(
         &self,
     ) -> UnordItems<(hir::ItemLocalId, &'a V), impl Iterator<Item = (hir::ItemLocalId, &'a V)>>
     {
-        UnordItems::new(self.data.iter_enumerated().filter_map(|(id, v)| Some((id, v.as_ref()?))))
+        UnordItems::new(
+            self.data
+                .iter_enumerated()
+                .filter_map(|(id, v)| Some((id + self.offset.as_usize(), v.as_ref()?))),
+        )
     }
 
     pub fn items_in_stable_order(&self) -> Vec<(ItemLocalId, &'a V)> {
-        self.data.iter_enumerated().filter_map(|(id, v)| Some((id, v.as_ref()?))).collect()
+        self.data
+            .iter_enumerated()
+            .filter_map(|(id, v)| Some((id + self.offset.as_usize(), v.as_ref()?)))
+            .collect()
     }
 }
 
@@ -839,12 +846,16 @@ pub struct DenseLocalTableInContextMut<'a, V> {
 impl<'a, V> DenseLocalTableInContextMut<'a, V> {
     pub fn get_mut(&mut self, id: HirId) -> Option<&mut V> {
         validate_hir_id_for_typeck_results(self.hir_owner, id);
-        self.data.get_mut(id.local_id).and_then(Option::as_mut)
+
+        let id = id.local_id.as_usize().checked_sub(self.offset.as_usize())?;
+        self.data.get_mut(ItemLocalId::from_usize(id)).and_then(Option::as_mut)
     }
 
     pub fn get(&mut self, id: HirId) -> Option<&V> {
         validate_hir_id_for_typeck_results(self.hir_owner, id);
-        self.data.get(id.local_id).and_then(Option::as_ref)
+
+        let id = id.local_id.as_usize().checked_sub(self.offset.as_usize())?;
+        self.data.get(ItemLocalId::from_usize(id)).and_then(Option::as_ref)
     }
 
     pub fn insert(&mut self, id: HirId, val: V) -> Option<V> {
@@ -866,7 +877,9 @@ impl<'a, V> DenseLocalTableInContextMut<'a, V> {
 
     pub fn remove(&mut self, id: HirId) -> Option<V> {
         validate_hir_id_for_typeck_results(self.hir_owner, id);
-        self.data.remove(id.local_id)
+
+        let id = id.local_id.as_usize().checked_sub(self.offset.as_usize())?;
+        self.data.remove(ItemLocalId::from_usize(id))
     }
 }
 
