@@ -1,0 +1,13 @@
+error: expected one of `!`, `+`, `,`, `::`, or `>`, found `x`
+  --> $DIR/const-arg-recovery-after-generic-type-124298.rs:7:23
+   |
+LL | impl From<Option<Foo> x> for Bar {}
+   |                       ^ expected one of `!`, `+`, `,`, `::`, or `>`
+   |
+help: you might have meant to end the type parameters here
+   |
+LL | impl From<Option<Foo>> x> for Bar {}
+   |                      +
+
+error: aborting due to 1 previous error
+
