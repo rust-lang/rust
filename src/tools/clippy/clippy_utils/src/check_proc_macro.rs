@@ -24,7 +24,7 @@ use rustc_hir::{
     Block, BlockCheckMode, Body, BoundConstness, BoundPolarity, Closure, Destination, Expr, ExprKind, FieldDef,
     FnHeader, FnRetTy, HirId, Impl, ImplItem, ImplItemImplKind, ImplItemKind, IsAuto, Item, ItemKind, Lit, LoopSource,
     MatchSource, Node, PatExpr, PatExprKind, PatKind, Path, PolyTraitRef, QPath, Safety, TraitBoundModifiers,
-    TraitImplHeader, TraitItem, TraitItemKind, TraitRef, Ty, TyKind, UnOp, UnsafeSource, Variant, VariantData,
+    TraitImplHeader, TraitItem, TraitItemKind, TraitRef, Ty, TyKind, UnOp, Variant, VariantData,
     YieldSource,
 };
 use rustc_lint::{EarlyContext, LateContext, LintContext};
@@ -210,7 +210,7 @@ fn expr_search_pat(tcx: TyCtxt<'_>, e: &Expr<'_>) -> (Pat, Pat) {
             ),
             ExprKind::Block(
                 Block {
-                    rules: BlockCheckMode::UnsafeBlock(UnsafeSource::UserProvided),
+                    rules: BlockCheckMode::UnsafeUserProvided,
                     ..
                 },
                 None,

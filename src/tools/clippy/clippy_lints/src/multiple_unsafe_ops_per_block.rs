@@ -1,7 +1,7 @@
 use clippy_utils::desugar_await;
 use clippy_utils::diagnostics::span_lint_and_then;
 use hir::def::{DefKind, Res};
-use hir::{BlockCheckMode, ExprKind, QPath, UnOp};
+use hir::{ExprKind, QPath, UnOp};
 use rustc_ast::{BorrowKind, Mutability};
 use rustc_data_structures::fx::FxHashMap;
 use rustc_hir as hir;
@@ -76,7 +76,7 @@ declare_lint_pass!(MultipleUnsafeOpsPerBlock => [MULTIPLE_UNSAFE_OPS_PER_BLOCK])
 
 impl<'tcx> LateLintPass<'tcx> for MultipleUnsafeOpsPerBlock {
     fn check_block(&mut self, cx: &LateContext<'tcx>, block: &'tcx hir::Block<'_>) {
-        if !matches!(block.rules, BlockCheckMode::UnsafeBlock(_)) || block.span.from_expansion() {
+        if !block.is_unsafe() || block.span.from_expansion() {
             return;
         }
         let unsafe_ops = UnsafeExprCollector::collect_unsafe_exprs(cx, block);
@@ -203,7 +203,7 @@ impl<'tcx> Visitor<'tcx> for UnsafeExprCollector<'tcx> {
             },
 
             // Do not recurse inside an inner `unsafe` block, it will be checked on its own
-            ExprKind::Block(block, _) if matches!(block.rules, BlockCheckMode::UnsafeBlock(_)) => return,
+            ExprKind::Block(block, _) if block.is_unsafe() => return,
 
             ExprKind::InlineAsm(_) => self.insert_span(expr.span, "inline assembly used here"),
 

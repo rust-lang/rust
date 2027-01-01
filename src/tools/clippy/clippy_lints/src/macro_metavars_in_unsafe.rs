@@ -5,7 +5,7 @@ use itertools::Itertools as _;
 use rustc_attr_ir::find_attr;
 use rustc_hir::def_id::LocalDefId;
 use rustc_hir::intravisit::{Visitor, walk_block, walk_expr, walk_stmt};
-use rustc_hir::{BlockCheckMode, Expr, ExprKind, HirId, Stmt, UnsafeSource};
+use rustc_hir::{BlockCheckMode, Expr, ExprKind, HirId, Stmt};
 use rustc_lint::{LateContext, LateLintPass, LintContext as _, impl_lint_pass};
 use rustc_span::{OrdSpan, Span, SyntaxContext};
 use std::collections::BTreeMap;
@@ -166,7 +166,7 @@ impl<'tcx> Visitor<'tcx> for BodyVisitor<'_, 'tcx> {
         let ctxt = e.span.ctxt();
 
         if let ExprKind::Block(block, _) = e.kind
-            && let BlockCheckMode::UnsafeBlock(UnsafeSource::UserProvided) = block.rules
+            && let BlockCheckMode::UnsafeUserProvided = block.rules
             && !ctxt.is_root()
             && let Some(macro_def_id) = ctxt.outer_expn_data().macro_def_id
             && let Some(macro_def_id) = macro_def_id.as_local()

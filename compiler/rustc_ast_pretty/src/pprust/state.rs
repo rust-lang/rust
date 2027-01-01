@@ -13,10 +13,9 @@ use rustc_ast::attr::AttrIdGenerator;
 use rustc_ast::comments::{Comment, CommentStyle};
 use rustc_ast::tokenstream::{Spacing, TokenStream, TokenTree};
 use rustc_ast::{
-    self as ast, AttrArgs, AttrKind, BindingMode, BlockCheckMode, ByRef, DelimArgs, GenericArg,
-    GenericBound, InlineAsmOperand, InlineAsmOptions, InlineAsmRegOrRegClass,
-    InlineAsmTemplatePiece, PatKind, RangeEnd, RangeSyntax, SelfKind, Term, attr, classify,
-    token as tk,
+    self as ast, AttrArgs, AttrKind, BindingMode, ByRef, DelimArgs, GenericArg, GenericBound,
+    InlineAsmOperand, InlineAsmOptions, InlineAsmRegOrRegClass, InlineAsmTemplatePiece, PatKind,
+    RangeEnd, RangeSyntax, SelfKind, Term, attr, classify, token as tk,
 };
 use rustc_span::edition::Edition;
 use rustc_span::source_map::SourceMap;
@@ -1579,9 +1578,8 @@ impl<'a> State<'a> {
         cb: Option<BoxMarker>,
         ib: BoxMarker,
     ) {
-        match blk.rules {
-            BlockCheckMode::Unsafe(..) => self.word_space("unsafe"),
-            BlockCheckMode::Default => (),
+        if blk.is_unsafe() {
+            self.word_space("unsafe");
         }
         self.maybe_print_comment(blk.span.lo());
         self.ann.pre(self, AnnNode::Block(blk));

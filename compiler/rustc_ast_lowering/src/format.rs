@@ -516,7 +516,7 @@ fn expand_format_args<'hir>(
             stmts: &[],
             expr: Some(call),
             hir_id: ctx.next_id(),
-            rules: hir::BlockCheckMode::UnsafeBlock(hir::UnsafeSource::CompilerGenerated),
+            rules: hir::BlockCheckMode::UnsafeCompilerGenerated,
             span: macsp,
             targeted_by_break: false,
         }),

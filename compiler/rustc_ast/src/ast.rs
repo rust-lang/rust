@@ -23,7 +23,6 @@ use std::borrow::{Borrow, Cow};
 use std::{cmp, fmt};
 
 pub use GenericArgs::*;
-pub use UnsafeSource::*;
 pub use rustc_ast_ir::{FloatTy, IntTy, Movability, Mutability, Pinnedness, UintTy};
 use rustc_data_structures::packed::Pu128;
 use rustc_data_structures::stable_hash::{StableHash, StableHashCtxt, StableHasher};
@@ -624,6 +623,15 @@ pub struct Block {
     /// Distinguishes between `unsafe { ... }` and `{ ... }`.
     pub rules: BlockCheckMode,
     pub span: Span,
+}
+
+impl Block {
+    pub fn is_unsafe(&self) -> bool {
+        matches!(
+            self.rules,
+            BlockCheckMode::UnsafeCompilerGenerated | BlockCheckMode::UnsafeUserProvided
+        )
+    }
 }
 
 /// A match pattern.
@@ -1422,13 +1430,8 @@ pub struct ExprField {
 #[derive(Clone, PartialEq, Encodable, Decodable, Debug, Copy, Walkable)]
 pub enum BlockCheckMode {
     Default,
-    Unsafe(UnsafeSource),
-}
-
-#[derive(Clone, PartialEq, Encodable, Decodable, Debug, Copy, Walkable)]
-pub enum UnsafeSource {
-    CompilerGenerated,
-    UserProvided,
+    UnsafeCompilerGenerated,
+    UnsafeUserProvided,
 }
 
 /// An anonymous constant.

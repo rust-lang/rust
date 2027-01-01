@@ -77,7 +77,7 @@ impl<'tcx> LateLintPass<'tcx> for BlocksInConditions {
                 // do not lint.
                 return;
             }
-            if block.rules == BlockCheckMode::DefaultBlock {
+            if block.rules == BlockCheckMode::Default {
                 if block.stmts.is_empty() {
                     if let Some(ex) = &block.expr {
                         // don't dig into the expression here, just suggest that they remove

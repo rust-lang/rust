@@ -957,7 +957,7 @@ impl<'a> State<'a> {
                     self.print_block_unclosed_indent(blk, ib);
 
                     // If it is a user-provided unsafe block, print a comma after it.
-                    if let BlockCheckMode::Unsafe(ast::UserProvided) = blk.rules {
+                    if let BlockCheckMode::UnsafeUserProvided = blk.rules {
                         self.word(",");
                     }
                 }

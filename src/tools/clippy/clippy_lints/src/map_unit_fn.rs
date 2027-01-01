@@ -129,7 +129,7 @@ fn reduce_unit_expression(cx: &LateContext<'_>, expr: &hir::Expr<'_>) -> Option<
             Some((expr.span, false))
         },
         hir::ExprKind::Block(block, _) => {
-            let is_unsafe = matches!(block.rules, hir::BlockCheckMode::UnsafeBlock(_));
+            let is_unsafe = block.is_unsafe();
             match (block.stmts, block.expr.as_ref()) {
                 ([], Some(inner_expr)) => {
                     // If block only contains an expression,

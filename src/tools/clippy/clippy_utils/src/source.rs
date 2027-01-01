@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use rustc_ast::{LitKind, StrStyle};
 use rustc_errors::Applicability;
-use rustc_hir::{BlockCheckMode, Expr, ExprKind, UnsafeSource};
+use rustc_hir::{BlockCheckMode, Expr, ExprKind};
 use rustc_lexer::{FrontmatterAllowed, LiteralKind, TokenKind, tokenize};
 use rustc_lint::{EarlyContext, LateContext};
 use rustc_middle::ty::TyCtxt;
@@ -384,7 +384,7 @@ pub fn expr_block<'sm>(
     let (code, from_macro) = snippet_block_with_context(sm, expr.span, outer, default, indent_relative_to, app);
     if !from_macro
         && let ExprKind::Block(block, None) = expr.kind
-        && block.rules != BlockCheckMode::UnsafeBlock(UnsafeSource::UserProvided)
+        && block.rules != BlockCheckMode::UnsafeUserProvided
     {
         code
     } else {
