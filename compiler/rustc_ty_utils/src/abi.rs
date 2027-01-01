@@ -620,7 +620,7 @@ fn fn_abi_new_uncached<'tcx>(
                 .into_iter()
                 .map(|i| {
                     if args.contains(&i) {
-                        let res = inputs.len() + erased_idx;
+                        let res = inputs.len() + extra_args.len() + erased_idx;
                         erased_idx += 1;
                         Some(res)
                     } else {
@@ -630,9 +630,6 @@ fn fn_abi_new_uncached<'tcx>(
                 .collect::<Box<[_]>>()
         })
         .unwrap_or_default();
-    // Polymorphization is not (or should not) be supported yet with variadics,
-    // and the counting will get messed up here if they are combined naively.
-    assert!(xtable_args_map.iter().all(|x| x.is_none()) || extra_args.is_empty());
 
     let arg_of = |ty: Ty<'tcx>, arg_idx: Option<usize>| -> Result<_, &'tcx FnAbiError<'tcx>> {
         let span = tracing::debug_span!("arg_of");

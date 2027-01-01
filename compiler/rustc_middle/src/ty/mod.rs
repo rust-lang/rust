@@ -1243,6 +1243,10 @@ impl<'tcx> rustc_type_ir::inherent::TypingEnv<TyCtxt<'tcx>> for TypingEnv<'tcx> 
         Self::fully_monomorphized()
     }
 
+    fn post_analysis_empty_env() -> TypingEnv<'tcx> {
+        Self::post_analysis_empty_env()
+    }
+
     fn layout_size(self, tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Size {
         tcx.layout_of(self.as_query_input(ty))
             .unwrap_or_else(|e| panic!("could not compute layout for {ty:?}: {e:?}"))
@@ -1272,6 +1276,10 @@ impl<'tcx> TypingEnv<'tcx> {
     /// in scope.
     pub fn fully_monomorphized() -> TypingEnv<'tcx> {
         Self::new(ParamEnv::empty(), TypingMode::Codegen)
+    }
+
+    pub fn post_analysis_empty_env() -> TypingEnv<'tcx> {
+        Self::new(ParamEnv::empty(), TypingMode::PostAnalysis)
     }
 
     /// Create a typing environment for use during analysis outside of a body.

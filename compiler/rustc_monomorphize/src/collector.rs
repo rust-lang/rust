@@ -976,31 +976,36 @@ fn visit_fn_use<'tcx>(
 ) {
     let typing_env = ty::TypingEnv::fully_monomorphized();
     if let ty::FnDef(def_id, args) = ty.kind() {
-        let supplied_args = args.no_bound_vars().unwrap();
-        let args = sanitize_erased_params(tcx, supplied_args);
-        let instance = match is_direct_call {
-            DirectCall::Yes => ty::Instance::expect_resolve(tcx, typing_env, def_id, args, source),
-            DirectCall::No => match ty::Instance::resolve_for_fn_ptr(tcx, typing_env, def_id, args)
-            {
+        let args = sanitize_erased_params(tcx, args.no_bound_vars().unwrap());
+        let instance_concrete = match is_direct_call {
+            DirectCall::Yes => {
+                ty::Instance::expect_resolve_unpolymorphized(tcx, typing_env, def_id, args, source)
+            }
+            DirectCall::No => match ty::Instance::resolve_for_fn_ptr_unpolymorphized(
+                tcx, typing_env, def_id, args,
+            ) {
                 Some(instance) => instance,
                 _ => bug!("failed to resolve instance for {ty}"),
             },
         };
+        let instance_poly = tcx.polymorphize_instance(instance_concrete);
 
         // TODO: HACK drop glue is implemented in a super janky way rn that uses extra fake params
-        if !matches!(instance.def, InstanceKind::Shim(ShimKind::DropGlue(..))) {
+        if !matches!(instance_poly.def, InstanceKind::Shim(ShimKind::DropGlue(..))) {
             // TODO: need to re-add erase_escaping to all places that call create_fn_mono_item.
             // (also need to figure out more principled approach than that)
-            for (i, arg) in instance.args.into_iter().enumerate() {
-                if arg.as_type().is_some_and(|t| t.is_erased()) {
-                    let supplied_ty = supplied_args[i].expect_ty();
-                    if !supplied_ty.is_erased() {
-                        create_mono_items_for_xtable_methods(tcx, supplied_ty, source, output);
+            for (arg_concrete, arg_poly) in
+                instance_concrete.args.iter().zip(instance_poly.args.iter())
+            {
+                if arg_poly.as_type().is_some_and(|t| t.is_erased()) {
+                    let concrete_ty = arg_concrete.expect_ty();
+                    if !concrete_ty.is_erased() {
+                        create_mono_items_for_xtable_methods(tcx, concrete_ty, source, output);
                     }
                 }
             }
         }
-        visit_instance_use(tcx, instance, is_direct_call, source, output);
+        visit_instance_use(tcx, instance_poly, is_direct_call, source, output);
     }
 }
 
@@ -1475,6 +1480,7 @@ fn visit_mentioned_item<'tcx>(
         }
         MentionedItem::Closure(source_ty) => {
             if let ty::Closure(def_id, args) = source_ty.kind() {
+                let args = sanitize_erased_params(tcx, args);
                 let instance =
                     Instance::resolve_closure(tcx, def_id, args, ty::ClosureKind::FnOnce);
                 if tcx.should_codegen_locally(instance) {

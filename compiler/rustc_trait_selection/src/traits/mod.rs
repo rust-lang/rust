@@ -782,7 +782,7 @@ pub fn try_evaluate_const<'tcx, E: Debug>(
 
                     // Since there is no generic parameter, we can just drop the environment
                     // to prevent query cycle.
-                    let typing_env = ty::TypingEnv::fully_monomorphized();
+                    let typing_env = ty::TypingEnv::post_analysis_empty_env();
 
                     (alias_const.args, typing_env)
                 }

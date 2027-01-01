@@ -1020,10 +1020,10 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
         // Create the callee. This is a fn ptr or zero-sized and hence a kind of scalar.
         let callee = self.codegen_operand(bx, func);
 
-        let (instance_and_supplied_args, mut llfn) = match callee.layout.ty.kind() {
+        let (instance_unpoly, mut llfn) = match callee.layout.ty.kind() {
             ty::FnDef(def_id, generic_args) => {
                 let generic_args = generic_args.no_bound_vars().unwrap();
-                let instance = ty::Instance::expect_resolve(
+                let instance = ty::Instance::expect_resolve_unpolymorphized(
                     bx.tcx(),
                     bx.typing_env(),
                     def_id,
@@ -1164,7 +1164,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                                         backend, but isn't",
                                     );
                                 }
-                                (Some((instance, generic_args)), None)
+                                (Some(instance), None)
                             }
                         }
                     }
@@ -1180,7 +1180,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                             }));
                         }
 
-                        let instance = ty::Instance::resolve_for_fn_ptr(
+                        let instance = ty::Instance::resolve_for_fn_ptr_unpolymorphized(
                             bx.tcx(),
                             bx.typing_env(),
                             def_id,
@@ -1196,14 +1196,15 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                             )),
                         )
                     }
-                    _ => (Some((instance, generic_args)), None),
+                    _ => (Some(instance), None),
                 }
             }
             ty::FnPtr(..) => (None, Some(callee.immediate())),
             _ => bug!("{} is not callable", callee.layout.ty),
         };
+        let instance = instance_unpoly.map(|i| self.cx.tcx().polymorphize_instance(i));
 
-        if let Some((instance, _)) = instance_and_supplied_args
+        if let Some(instance) = instance
             && let ty::InstanceKind::LlvmIntrinsic(_) = instance.def
             && let Some(name) = bx.tcx().codegen_fn_attrs(instance.def_id()).symbol_name
             // This is the only LLVM intrinsic we use that unwinds
@@ -1271,8 +1272,8 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
             self.monomorphize(op_ty)
         }));
 
-        let fn_abi = match instance_and_supplied_args {
-            Some((instance, _)) => bx.fn_abi_of_instance(instance, extra_args),
+        let fn_abi = match instance {
+            Some(instance) => bx.fn_abi_of_instance(instance, extra_args),
             None => bx.fn_abi_of_fn_ptr(sig, extra_args),
         };
 
@@ -1370,9 +1371,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
         'make_args: for (i, arg) in first_args.iter().enumerate() {
             let mut op = self.codegen_operand(bx, &arg.node);
 
-            if let (0, Some(ty::InstanceKind::Virtual(_, idx))) =
-                (i, instance_and_supplied_args.map(|(i, _)| i.def))
-            {
+            if let (0, Some(ty::InstanceKind::Virtual(_, idx))) = (i, instance.map(|i| i.def)) {
                 match op.val {
                     Pair(data_ptr, meta) => {
                         // In the case of Rc<Self>, we need to explicitly pass a
@@ -1492,13 +1491,16 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
             )
         });
 
-        if let Some((_, generic_args_supplied)) = instance_and_supplied_args {
-            debug!("codegenning xtable args for call: {:?}", fn_abi.xtable_args_map);
+        if let Some(instance_unpoly) = instance_unpoly
+            && let Some(instance) = instance
+        {
+            debug!("codegenning xtable args for {instance:?} -- unpoly was {instance_unpoly:?}");
+            debug!("required xtable args are: {:?}", fn_abi.xtable_args_map);
             debug!("my xtable args are: {:?}", self.xtable_args);
             for (param_index, &xtable_arg_index) in fn_abi.xtable_args_map.iter().enumerate() {
                 let Some(xtable_arg_index) = xtable_arg_index else { continue };
                 let xtable_arg_abi = &fn_abi.args[xtable_arg_index];
-                let supplied_ty = generic_args_supplied.type_at(param_index);
+                let supplied_ty = instance_unpoly.args[param_index].expect_ty();
                 let xtable = match supplied_ty.kind() {
                     ty::Erased(Some(my_param), ..) => self.xtable_args[&my_param.index],
                     ty::Erased(None, ..) => todo!(),
@@ -1524,7 +1526,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
             }
         }
 
-        if let Some((instance, _)) = instance_and_supplied_args
+        if let Some(instance) = instance
             && instance.def.requires_caller_location(self.cx.tcx())
         {
             let mir_args = if let Some(num_untupled) = num_untupled {
@@ -1555,8 +1557,8 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
             );
         }
 
-        let fn_ptr = match (instance_and_supplied_args, llfn) {
-            (Some((instance, _)), None) => {
+        let fn_ptr = match (instance, llfn) {
+            (Some(instance), None) => {
                 bx.get_fn_addr(instance, bx.sess().pointer_authentication_functions())
             }
             (_, Some(llfn)) => llfn,
@@ -1573,7 +1575,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
             destination,
             unwind,
             &lifetime_ends_after_call,
-            instance_and_supplied_args.map(|(i, _)| i),
+            instance,
             kind,
             mergeable_succ,
         )

@@ -671,6 +671,7 @@ pub trait ScalarInt<I: Interner>: Copy + Debug + Hash + Eq {
 
 pub trait TypingEnv<I: Interner>: Copy + Clone + Debug + PartialEq + Eq + Hash {
     fn fully_monomorphized() -> Self;
+    fn post_analysis_empty_env() -> Self;
     fn layout_size(self, interner: I, ty: I::Ty) -> Size;
     fn post_analysis_no_rigid_aliases(interner: I, def_id: I::DefId) -> Self;
 }

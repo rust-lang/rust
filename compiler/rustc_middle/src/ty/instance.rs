@@ -591,8 +591,18 @@ impl<'tcx> Instance<'tcx> {
     /// couldn't complete due to errors elsewhere - this is distinct
     /// from `Ok(None)` to avoid misleading diagnostics when an error
     /// has already been/will be emitted, for the original cause
-    #[instrument(level = "debug", skip(tcx), ret)]
     pub fn try_resolve(
+        tcx: TyCtxt<'tcx>,
+        typing_env: ty::TypingEnv<'tcx>,
+        def_id: DefId,
+        args: GenericArgs<'tcx>,
+    ) -> Result<Option<Instance<'tcx>>, ErrorGuaranteed> {
+        Self::try_resolve_unpolymorphized(tcx, typing_env, def_id, args)
+            .map(|r| r.map(|i| i.polymorphize(tcx, typing_env)))
+    }
+
+    #[instrument(level = "debug", skip(tcx), ret)]
+    pub fn try_resolve_unpolymorphized(
         tcx: TyCtxt<'tcx>,
         typing_env: ty::TypingEnv<'tcx>,
         def_id: DefId,
@@ -640,6 +650,17 @@ impl<'tcx> Instance<'tcx> {
         args: GenericArgs<'tcx>,
         span: Span,
     ) -> Instance<'tcx> {
+        Self::expect_resolve_unpolymorphized(tcx, typing_env, def_id, args, span)
+            .polymorphize(tcx, typing_env)
+    }
+
+    pub fn expect_resolve_unpolymorphized(
+        tcx: TyCtxt<'tcx>,
+        typing_env: ty::TypingEnv<'tcx>,
+        def_id: DefId,
+        args: GenericArgs<'tcx>,
+        span: Span,
+    ) -> Instance<'tcx> {
         // We compute the span lazily, to avoid unnecessary query calls.
         // If `span` is a DUMMY_SP, and the def id is local, then use the
         // def span of the def id.
@@ -675,7 +696,30 @@ impl<'tcx> Instance<'tcx> {
         }
     }
 
+    fn polymorphize(self, tcx: TyCtxt<'tcx>, typing_env: ty::TypingEnv<'tcx>) -> Self {
+        match typing_env.typing_mode() {
+            ty::TypingMode::Codegen => tcx.polymorphize_instance(self),
+            ty::TypingMode::Coherence
+            | ty::TypingMode::Typeck { .. }
+            | ty::TypingMode::PostTypeckThroughBorrowck { .. }
+            | ty::TypingMode::PostBorrowck { .. }
+            | ty::TypingMode::Reflection
+            | ty::TypingMode::PostAnalysis
+            | ty::TypingMode::ErasedNotCoherence(_) => self,
+        }
+    }
+
     pub fn resolve_for_fn_ptr(
+        tcx: TyCtxt<'tcx>,
+        typing_env: ty::TypingEnv<'tcx>,
+        def_id: DefId,
+        args: GenericArgs<'tcx>,
+    ) -> Option<Instance<'tcx>> {
+        Self::resolve_for_fn_ptr_unpolymorphized(tcx, typing_env, def_id, args)
+            .map(|i| i.polymorphize(tcx, typing_env))
+    }
+
+    pub fn resolve_for_fn_ptr_unpolymorphized(
         tcx: TyCtxt<'tcx>,
         typing_env: ty::TypingEnv<'tcx>,
         def_id: DefId,
@@ -685,43 +729,45 @@ impl<'tcx> Instance<'tcx> {
         // Use either `resolve_closure` or `resolve_for_vtable`
         assert!(!tcx.is_closure_like(def_id), "Called `resolve_for_fn_ptr` on closure: {def_id:?}");
         let reason = tcx.sess.is_sanitizer_kcfi_enabled().then_some(ReifyReason::FnPtr);
-        Instance::try_resolve(tcx, typing_env, def_id, args).ok().flatten().map(|mut resolved| {
-            match resolved.def {
-                InstanceKind::Item(def) if resolved.def.requires_caller_location(tcx) => {
-                    debug!(" => fn pointer created for function with #[track_caller]");
-                    resolved.def = InstanceKind::Shim(ShimKind::Reify(def, reason));
-                }
-                InstanceKind::Virtual(def_id, _) => {
-                    debug!(" => fn pointer created for virtual call");
-                    resolved.def = InstanceKind::Shim(ShimKind::Reify(def_id, reason));
-                }
-                _ if tcx.sess.is_sanitizer_kcfi_enabled() => {
-                    // Reify `::call`-like method implementations
-                    if tcx.is_closure_like(resolved.def_id()) {
-                        // Reroute through a reify via the *unresolved* instance. The resolved one can't
-                        // be directly reified because it's closure-like. The reify can handle the
-                        // unresolved instance.
-                        resolved = Instance {
-                            def: InstanceKind::Shim(ShimKind::Reify(def_id, reason)),
-                            args,
-                        }
-                    // Reify `Trait::method` implementations if the trait is dyn-compatible.
-                    } else if let Some(assoc) = tcx.opt_associated_item(def_id)
-                        && let AssocContainer::Trait | AssocContainer::TraitImpl(Ok(_)) =
-                            assoc.container
-                        && tcx.is_dyn_compatible(assoc.container_id(tcx))
-                    {
-                        // If this function could also go in a vtable, we need to `ReifyShim` it with
-                        // KCFI because it can only attach one type per function.
-                        resolved.def =
-                            InstanceKind::Shim(ShimKind::Reify(resolved.def_id(), reason))
+        Instance::try_resolve_unpolymorphized(tcx, typing_env, def_id, args).ok().flatten().map(
+            |mut resolved| {
+                match resolved.def {
+                    InstanceKind::Item(def) if resolved.def.requires_caller_location(tcx) => {
+                        debug!(" => fn pointer created for function with #[track_caller]");
+                        resolved.def = InstanceKind::Shim(ShimKind::Reify(def, reason));
                     }
+                    InstanceKind::Virtual(def_id, _) => {
+                        debug!(" => fn pointer created for virtual call");
+                        resolved.def = InstanceKind::Shim(ShimKind::Reify(def_id, reason));
+                    }
+                    _ if tcx.sess.is_sanitizer_kcfi_enabled() => {
+                        // Reify `::call`-like method implementations
+                        if tcx.is_closure_like(resolved.def_id()) {
+                            // Reroute through a reify via the *unresolved* instance. The resolved one can't
+                            // be directly reified because it's closure-like. The reify can handle the
+                            // unresolved instance.
+                            resolved = Instance {
+                                def: InstanceKind::Shim(ShimKind::Reify(def_id, reason)),
+                                args,
+                            }
+                        // Reify `Trait::method` implementations if the trait is dyn-compatible.
+                        } else if let Some(assoc) = tcx.opt_associated_item(def_id)
+                            && let AssocContainer::Trait | AssocContainer::TraitImpl(Ok(_)) =
+                                assoc.container
+                            && tcx.is_dyn_compatible(assoc.container_id(tcx))
+                        {
+                            // If this function could also go in a vtable, we need to `ReifyShim` it with
+                            // KCFI because it can only attach one type per function.
+                            resolved.def =
+                                InstanceKind::Shim(ShimKind::Reify(resolved.def_id(), reason))
+                        }
+                    }
+                    _ => {}
                 }
-                _ => {}
-            }
 
-            resolved
-        })
+                resolved
+            },
+        )
     }
 
     pub fn resolve_for_vtable(

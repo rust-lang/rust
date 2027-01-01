@@ -2901,7 +2901,9 @@ rustc_queries! {
     }
 
     query polymorphize_instance(instance: ty::Instance<'tcx>) -> ty::Instance<'tcx> {
-        desc { "polymorphizing an instance by erasing its concrete generic arguments" }
+        desc {
+            "polymorphizing instance `{instance}` by erasing its concrete generic arguments"
+        }
     }
 
     query polymorphizable_fns(cnum: CrateNum) -> &'tcx FxIndexSet<DefId> {
