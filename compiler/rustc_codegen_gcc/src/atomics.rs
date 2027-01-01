@@ -32,7 +32,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         ptr: RValue<'gcc>,
         size: Size,
     ) -> RValue<'gcc> {
-        let zero = self.context.new_rvalue_zero(self.type_ix(size.bits()));
+        let zero = self.new_rvalue_zero(self.type_ix(size.bits()));
         let value = self.sync_compare_and_swap(ptr, zero, zero, size.bytes());
         self.new_cast(self.location, value, typ)
     }
@@ -210,7 +210,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         let current = self.new_temp(func, self.location, int_type);
         // Start from 0 instead of loading first: if `dst` holds something else, the first swap
         // fails and returns the actual value, which the next iteration uses.
-        self.llbb().add_assignment(self.location, current, self.context.new_rvalue_zero(int_type));
+        self.llbb().add_assignment(self.location, current, self.new_rvalue_zero(int_type));
 
         self.do_while(|builder| {
             let desired = new_value(builder, current.to_rvalue());

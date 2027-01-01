@@ -190,7 +190,7 @@ pub fn adjust_intrinsic_arguments<'a, 'b, 'gcc, 'tcx>(
                     .to_rvalue();
                 new_args.push(first_arg);
                 let arg4_type = gcc_func.get_param_type(3);
-                let minus_one = builder.context.new_rvalue_from_int(arg4_type, -1);
+                let minus_one = builder.new_rvalue_from_int(arg4_type, -1);
                 new_args.push(minus_one);
                 args = new_args.into();
             }
@@ -269,13 +269,13 @@ pub fn adjust_intrinsic_arguments<'a, 'b, 'gcc, 'tcx>(
                 let mut new_args = args.to_vec();
                 let arg3_type = gcc_func.get_param_type(2);
                 let vector_type = arg3_type.dyncast_vector().expect("vector type");
-                let zero = builder.context.new_rvalue_zero(vector_type.get_element_type());
+                let zero = builder.new_rvalue_zero(vector_type.get_element_type());
                 let num_units = vector_type.get_num_units();
                 let first_arg =
                     builder.context.new_rvalue_from_vector(None, arg3_type, &vec![zero; num_units]);
                 new_args.push(first_arg);
                 let arg4_type = gcc_func.get_param_type(3);
-                let minus_one = builder.context.new_rvalue_from_int(arg4_type, -1);
+                let minus_one = builder.new_rvalue_from_int(arg4_type, -1);
                 new_args.push(minus_one);
                 args = new_args.into();
             }
@@ -285,13 +285,13 @@ pub fn adjust_intrinsic_arguments<'a, 'b, 'gcc, 'tcx>(
                 let mut new_args = args.to_vec();
                 let arg4_type = gcc_func.get_param_type(3);
                 let vector_type = arg4_type.dyncast_vector().expect("vector type");
-                let zero = builder.context.new_rvalue_zero(vector_type.get_element_type());
+                let zero = builder.new_rvalue_zero(vector_type.get_element_type());
                 let num_units = vector_type.get_num_units();
                 let first_arg =
                     builder.context.new_rvalue_from_vector(None, arg4_type, &vec![zero; num_units]);
                 new_args.push(first_arg);
                 let arg5_type = gcc_func.get_param_type(4);
-                let minus_one = builder.context.new_rvalue_from_int(arg5_type, -1);
+                let minus_one = builder.new_rvalue_from_int(arg5_type, -1);
                 new_args.push(minus_one);
                 args = new_args.into();
             }
@@ -318,13 +318,13 @@ pub fn adjust_intrinsic_arguments<'a, 'b, 'gcc, 'tcx>(
                 new_args.pop();
                 let arg2_type = gcc_func.get_param_type(1);
                 let vector_type = arg2_type.dyncast_vector().expect("vector type");
-                let zero = builder.context.new_rvalue_zero(vector_type.get_element_type());
+                let zero = builder.new_rvalue_zero(vector_type.get_element_type());
                 let num_units = vector_type.get_num_units();
                 let first_arg =
                     builder.context.new_rvalue_from_vector(None, arg2_type, &vec![zero; num_units]);
                 new_args.push(first_arg);
                 let arg3_type = gcc_func.get_param_type(2);
-                let minus_one = builder.context.new_rvalue_from_int(arg3_type, -1);
+                let minus_one = builder.new_rvalue_from_int(arg3_type, -1);
                 new_args.push(minus_one);
                 args = new_args.into();
             }
@@ -337,13 +337,13 @@ pub fn adjust_intrinsic_arguments<'a, 'b, 'gcc, 'tcx>(
                 let mut new_args = args.to_vec();
                 let arg2_type = gcc_func.get_param_type(1);
                 let vector_type = arg2_type.dyncast_vector().expect("vector type");
-                let zero = builder.context.new_rvalue_zero(vector_type.get_element_type());
+                let zero = builder.new_rvalue_zero(vector_type.get_element_type());
                 let num_units = vector_type.get_num_units();
                 let first_arg =
                     builder.context.new_rvalue_from_vector(None, arg2_type, &vec![zero; num_units]);
                 new_args.push(first_arg);
                 let arg3_type = gcc_func.get_param_type(2);
-                let minus_one = builder.context.new_rvalue_from_int(arg3_type, -1);
+                let minus_one = builder.new_rvalue_from_int(arg3_type, -1);
                 new_args.push(minus_one);
                 args = new_args.into();
             }
@@ -355,7 +355,7 @@ pub fn adjust_intrinsic_arguments<'a, 'b, 'gcc, 'tcx>(
             | "__builtin_ia32_pternlogq128_mask" => {
                 let mut new_args = args.to_vec();
                 let arg5_type = gcc_func.get_param_type(4);
-                let minus_one = builder.context.new_rvalue_from_int(arg5_type, -1);
+                let minus_one = builder.new_rvalue_from_int(arg5_type, -1);
                 new_args.push(minus_one);
                 args = new_args.into();
             }
@@ -368,7 +368,7 @@ pub fn adjust_intrinsic_arguments<'a, 'b, 'gcc, 'tcx>(
                 }
 
                 let arg4_type = gcc_func.get_param_type(3);
-                let minus_one = builder.context.new_rvalue_from_int(arg4_type, -1);
+                let minus_one = builder.new_rvalue_from_int(arg4_type, -1);
                 new_args.push(minus_one);
 
                 if args.len() == 3 {
@@ -376,7 +376,7 @@ pub fn adjust_intrinsic_arguments<'a, 'b, 'gcc, 'tcx>(
                     // the same GCC intrinsic, but the former has 3 parameters and the
                     // latter has 4 so it doesn't require this additional argument.
                     let arg5_type = gcc_func.get_param_type(4);
-                    new_args.push(builder.context.new_rvalue_from_int(arg5_type, 4));
+                    new_args.push(builder.new_rvalue_from_int(arg5_type, 4));
                 }
 
                 if let Some(last_arg) = last_arg {
@@ -406,7 +406,7 @@ pub fn adjust_intrinsic_arguments<'a, 'b, 'gcc, 'tcx>(
                     .to_rvalue();
                 new_args.push(undefined);
                 let arg4_type = gcc_func.get_param_type(3);
-                let minus_one = builder.context.new_rvalue_from_int(arg4_type, -1);
+                let minus_one = builder.new_rvalue_from_int(arg4_type, -1);
                 new_args.push(minus_one);
                 new_args.push(last_arg);
                 args = new_args.into();
@@ -419,7 +419,7 @@ pub fn adjust_intrinsic_arguments<'a, 'b, 'gcc, 'tcx>(
                 let mut new_args = args.to_vec();
                 let last_arg = new_args.pop().expect("last arg");
                 let arg4_type = gcc_func.get_param_type(3);
-                let minus_one = builder.context.new_rvalue_from_int(arg4_type, -1);
+                let minus_one = builder.new_rvalue_from_int(arg4_type, -1);
                 new_args.push(minus_one);
                 new_args.push(last_arg);
                 args = new_args.into();
@@ -442,7 +442,7 @@ pub fn adjust_intrinsic_arguments<'a, 'b, 'gcc, 'tcx>(
             | "__builtin_ia32_vfmaddsubph256_mask" => {
                 let mut new_args = args.to_vec();
                 let arg4_type = gcc_func.get_param_type(3);
-                let minus_one = builder.context.new_rvalue_from_int(arg4_type, -1);
+                let minus_one = builder.new_rvalue_from_int(arg4_type, -1);
                 new_args.push(minus_one);
                 args = new_args.into();
             }
@@ -459,7 +459,7 @@ pub fn adjust_intrinsic_arguments<'a, 'b, 'gcc, 'tcx>(
                     .to_rvalue();
                 new_args.push(undefined);
                 let arg3_type = gcc_func.get_param_type(2);
-                let minus_one = builder.context.new_rvalue_from_int(arg3_type, -1);
+                let minus_one = builder.new_rvalue_from_int(arg3_type, -1);
                 new_args.push(minus_one);
                 new_args.push(last_arg);
                 args = new_args.into();
@@ -505,7 +505,7 @@ pub fn adjust_intrinsic_arguments<'a, 'b, 'gcc, 'tcx>(
             | "__builtin_ia32_vpermt2varhi128_mask" => {
                 let new_args = args.to_vec();
                 let arg4_type = gcc_func.get_param_type(3);
-                let minus_one = builder.context.new_rvalue_from_int(arg4_type, -1);
+                let minus_one = builder.new_rvalue_from_int(arg4_type, -1);
                 args = vec![new_args[1], new_args[0], new_args[2], minus_one].into();
             }
             "__builtin_ia32_fpclassph128_mask"
@@ -522,7 +522,7 @@ pub fn adjust_intrinsic_arguments<'a, 'b, 'gcc, 'tcx>(
             | "__builtin_ia32_vpshufbitqmb512_mask" => {
                 let new_args = args.to_vec();
                 let arg3_type = gcc_func.get_param_type(2);
-                let minus_one = builder.context.new_rvalue_from_int(arg3_type, -1);
+                let minus_one = builder.new_rvalue_from_int(arg3_type, -1);
                 args = vec![new_args[0], new_args[1], minus_one].into();
             }
             "__builtin_ia32_xrstor"
@@ -534,7 +534,7 @@ pub fn adjust_intrinsic_arguments<'a, 'b, 'gcc, 'tcx>(
             | "__builtin_ia32_xsaveopt"
             | "__builtin_ia32_xsaveopt64" => {
                 let new_args = args.to_vec();
-                let thirty_two = builder.context.new_rvalue_from_int(new_args[1].get_type(), 32);
+                let thirty_two = builder.new_rvalue_from_int(new_args[1].get_type(), 32);
                 let arg2 = builder.new_binary_op(
                     builder.location,
                     BinaryOp::LShift,
@@ -578,13 +578,13 @@ pub fn adjust_intrinsic_arguments<'a, 'b, 'gcc, 'tcx>(
                 new_args.push(old_args.swap_remove(0));
                 let arg2_type = gcc_func.get_param_type(1);
                 let vector_type = arg2_type.dyncast_vector().expect("vector type");
-                let zero = builder.context.new_rvalue_zero(vector_type.get_element_type());
+                let zero = builder.new_rvalue_zero(vector_type.get_element_type());
                 let num_units = vector_type.get_num_units();
                 let first_arg =
                     builder.context.new_rvalue_from_vector(None, arg2_type, &vec![zero; num_units]);
                 new_args.push(first_arg);
                 let arg3_type = gcc_func.get_param_type(2);
-                let minus_one = builder.context.new_rvalue_from_int(arg3_type, -1);
+                let minus_one = builder.new_rvalue_from_int(arg3_type, -1);
                 new_args.push(minus_one);
                 new_args.push(old_args.swap_remove(0));
                 args = new_args.into();
@@ -600,14 +600,14 @@ pub fn adjust_intrinsic_arguments<'a, 'b, 'gcc, 'tcx>(
 
                 let arg3_type = gcc_func.get_param_type(2);
                 let vector_type = arg3_type.dyncast_vector().expect("vector type");
-                let zero = builder.context.new_rvalue_zero(vector_type.get_element_type());
+                let zero = builder.new_rvalue_zero(vector_type.get_element_type());
                 let num_units = vector_type.get_num_units();
                 let first_arg =
                     builder.context.new_rvalue_from_vector(None, arg3_type, &vec![zero; num_units]);
                 new_args.push(first_arg);
 
                 let arg4_type = gcc_func.get_param_type(3);
-                let minus_one = builder.context.new_rvalue_from_int(arg4_type, -1);
+                let minus_one = builder.new_rvalue_from_int(arg4_type, -1);
                 new_args.push(minus_one);
                 new_args.push(last_arg);
                 args = new_args.into();
@@ -622,7 +622,7 @@ pub fn adjust_intrinsic_arguments<'a, 'b, 'gcc, 'tcx>(
                 let a = builder.context.new_rvalue_from_vector(None, arg1_type, &[new_args[0]; 8]);
                 let b = builder.context.new_rvalue_from_vector(None, arg2_type, &[new_args[1]; 8]);
                 let c = builder.context.new_rvalue_from_vector(None, arg3_type, &[new_args[2]; 8]);
-                let arg4 = builder.context.new_rvalue_from_int(arg4_type, -1);
+                let arg4 = builder.new_rvalue_from_int(arg4_type, -1);
                 args = vec![a, b, c, arg4, new_args[3]].into();
             }
             "__builtin_ia32_encodekey128_u32" => {
@@ -841,7 +841,7 @@ pub fn adjust_intrinsic_return_value<'a, 'gcc, 'tcx>(
         | "__builtin_ia32_vfmaddsh3_mask" => {
             #[cfg(feature = "master")]
             {
-                let zero = builder.context.new_rvalue_zero(builder.int_type);
+                let zero = builder.new_rvalue_zero(builder.int_type);
                 return_value =
                     builder.context.new_vector_access(None, return_value, zero).to_rvalue();
             }
@@ -878,7 +878,7 @@ pub fn adjust_intrinsic_return_value<'a, 'gcc, 'tcx>(
             builder.llbb().add_assignment(None, ptr.dereference(None), return_value);
             // The return value was assigned to the result pointer above. In order to not call the
             // builtin twice, we overwrite the return value with a dummy value.
-            return_value = builder.context.new_rvalue_zero(builder.int_type);
+            return_value = builder.new_rvalue_zero(builder.int_type);
         }
         "__builtin_ia32_rdrand64_step" => {
             let random_number = args[0].dereference(None).to_rvalue();

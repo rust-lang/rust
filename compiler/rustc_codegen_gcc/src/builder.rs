@@ -63,7 +63,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
     fn store_exception_pointer(&self, handler: Block<'gcc>, exception: LValue<'gcc>) {
         let eh_pointer_builtin =
             self.cx.context.get_target_builtin_function("__builtin_eh_pointer");
-        let zero = self.cx.context.new_rvalue_zero(self.int_type);
+        let zero = self.cx.new_rvalue_zero(self.int_type);
         let eh_pointer = self.cx.context.new_call(self.location, eh_pointer_builtin, &[zero]);
         let eh_pointer = self.new_cast(self.location, eh_pointer, exception.to_rvalue().get_type());
         handler.add_assignment(self.location, exception, eh_pointer);
@@ -81,7 +81,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             return pointer;
         }
         let assume_aligned = self.context.get_builtin_function("__builtin_assume_aligned");
-        let alignment = self.context.new_rvalue_from_long(self.type_size_t(), align.bytes() as i64);
+        let alignment = self.new_rvalue_from_long(self.type_size_t(), align.bytes() as i64);
         let pointer_type = pointer.get_type();
         let const_void_ptr_type = self.context.new_type::<()>().make_const().make_pointer();
         let pointer = self.new_cast(self.location, pointer, const_void_ptr_type);
@@ -179,9 +179,9 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         let size = get_maybe_pointer_size(src);
         let compare_exchange =
             self.context.get_builtin_function(format!("__atomic_compare_exchange_{}", size));
-        let order = self.context.new_rvalue_from_int(self.i32_type, order.to_gcc());
-        let failure_order = self.context.new_rvalue_from_int(self.i32_type, failure_order.to_gcc());
-        let weak = self.context.new_rvalue_from_int(self.bool_type, weak as i32);
+        let order = self.new_rvalue_from_int(self.i32_type, order.to_gcc());
+        let failure_order = self.new_rvalue_from_int(self.i32_type, failure_order.to_gcc());
+        let weak = self.new_rvalue_from_int(self.bool_type, weak as i32);
 
         let void_ptr_type = self.context.new_type::<*mut ()>();
         let volatile_void_ptr_type = void_ptr_type.make_volatile();
@@ -436,7 +436,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             // needs to synthesize a non-void LLVM-level result from out-parameters.
             llvm::adjust_intrinsic_return_value(
                 self,
-                self.context.new_rvalue_zero(self.isize_type),
+                self.new_rvalue_zero(self.isize_type),
                 &func_name,
                 &args,
                 args_adjusted,
@@ -738,7 +738,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         instance: Option<Instance<'tcx>>,
     ) -> RValue<'gcc> {
         let call_site = self.call(typ, fn_attrs, fn_abi, func, return_slot, args, None, instance);
-        let condition = self.context.new_rvalue_from_int(self.bool_type, 1);
+        let condition = self.new_rvalue_from_int(self.bool_type, 1);
         self.llbb().end_with_conditional(self.location, condition, then, catch);
         if let Some(_fn_abi) = fn_abi {
             // FIXME(bjorn3): Apply function attributes
@@ -911,7 +911,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
             let num_units = vector_type.get_num_units();
             let new_elements: Vec<_> = (0..num_units)
                 .map(|i| {
-                    let index = self.context.new_rvalue_from_long(self.cx.type_u32(), i as _);
+                    let index = self.new_rvalue_from_long(self.cx.type_u32(), i as _);
                     let x = self.extract_element(a, index).to_rvalue();
                     let y = self.extract_element(b, index).to_rvalue();
                     self.frem(x, y)
@@ -959,13 +959,13 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         if let Some(vector) = ty.fully_unqualified().dyncast_vector() {
             let lane_type = vector.get_element_type();
             if self.cx.is_emulated_f16(lane_type) {
-                let sign_bit = self.context.new_rvalue_from_int(lane_type, 0x8000);
+                let sign_bit = self.new_rvalue_from_int(lane_type, 0x8000);
                 let lanes = vec![sign_bit; vector.get_num_units()];
                 let mask = self.context.new_rvalue_from_vector(self.location, ty, &lanes);
                 return self.xor(a, mask);
             }
         } else if self.cx.is_emulated_f16(ty) {
-            let sign_bit = self.context.new_rvalue_from_int(ty, 0x8000);
+            let sign_bit = self.new_rvalue_from_int(ty, 0x8000);
             return self.xor(a, sign_bit);
         }
         self.new_unary_op(self.location, UnaryOp::Minus, ty, a)
@@ -1112,7 +1112,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         // FIXME(antoyo): handle alignment.
         let atomic_load =
             self.context.get_builtin_function(format!("__atomic_load_{}", size.bytes()));
-        let ordering = self.context.new_rvalue_from_int(self.i32_type, order.to_gcc());
+        let ordering = self.new_rvalue_from_int(self.i32_type, order.to_gcc());
 
         let volatile_const_void_ptr_type =
             self.context.new_type::<()>().make_const().make_volatile().make_pointer();
@@ -1273,7 +1273,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         // FIXME(antoyo): handle alignment.
         let atomic_store =
             self.context.get_builtin_function(format!("__atomic_store_{}", size.bytes()));
-        let ordering = self.context.new_rvalue_from_int(self.i32_type, order.to_gcc());
+        let ordering = self.new_rvalue_from_int(self.i32_type, order.to_gcc());
         let volatile_const_void_ptr_type =
             self.context.new_type::<()>().make_volatile().make_pointer();
         let ptr = self.new_cast(self.location, ptr, volatile_const_void_ptr_type);
@@ -1596,7 +1596,6 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
 
         if value_type.dyncast_array().is_some() {
             let index = self
-                .context
                 .new_rvalue_from_long(self.u64_type, i64::try_from(idx).expect("i64::try_from"));
             let element = self.context.new_array_access(self.location, aggregate_value, index);
             element.get_address(self.location)
@@ -1626,7 +1625,6 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
 
         let lvalue = if value_type.dyncast_array().is_some() {
             let index = self
-                .context
                 .new_rvalue_from_long(self.u64_type, i64::try_from(idx).expect("i64::try_from"));
             self.context.new_array_access(self.location, new_val, index)
         } else if value_type.dyncast_vector().is_some() {
@@ -1669,7 +1667,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
 
         // The cleanup ends with `resume`, which passes this exception to `_Unwind_Resume`.
         let value1 = exception.to_rvalue();
-        let value2 = self.context.new_rvalue_zero(self.i32_type);
+        let value2 = self.new_rvalue_zero(self.i32_type);
         (value1, value2)
     }
 
@@ -1822,7 +1820,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         };
 
         let atomic_function = self.context.get_builtin_function(name);
-        let order = self.context.new_rvalue_from_int(self.i32_type, order.to_gcc());
+        let order = self.new_rvalue_from_int(self.i32_type, order.to_gcc());
 
         // FIXME: If `ret_ptr` is true and `src` is an integer, we should really tell GCC
         // that this is a pointer operation that needs to preserve provenance -- but like LLVM,
@@ -1845,7 +1843,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
             SynchronizationScope::CrossThread => "__atomic_thread_fence",
         };
         let thread_fence = self.context.get_builtin_function(name);
-        let order = self.context.new_rvalue_from_int(self.i32_type, order.to_gcc());
+        let order = self.new_rvalue_from_int(self.i32_type, order.to_gcc());
         self.llbb()
             .add_eval(self.location, self.context.new_call(self.location, thread_fence, &[order]));
     }
@@ -2168,7 +2166,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             let mask_num_units = vector_type.get_num_units();
             let mut mask_elements = vec![];
             for i in 0..mask_num_units {
-                let index = self.context.new_rvalue_from_long(self.cx.type_u32(), i as _);
+                let index = self.new_rvalue_from_long(self.cx.type_u32(), i as _);
                 let element = self.extract_element(mask, index);
                 mask_elements.push(self.new_cast(self.location, element, mask_element_type));
             }
@@ -2192,7 +2190,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         // NOTE: the mask needs to be the same length as the input vectors, so add the missing
         // elements in the mask if needed.
         for _ in mask_num_units..vec_num_units {
-            mask_elements.push(self.context.new_rvalue_zero(mask_element_type));
+            mask_elements.push(self.new_rvalue_zero(mask_element_type));
         }
 
         let result_type = self.context.new_vector_type(element_type, mask_num_units as u64);
@@ -2206,7 +2204,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                         .new_vector_access(
                             self.location,
                             v1,
-                            self.context.new_rvalue_from_int(self.int_type, i as i32),
+                            self.new_rvalue_from_int(self.int_type, i as i32),
                         )
                         .to_rvalue(),
                 );
@@ -2217,13 +2215,13 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                         .new_vector_access(
                             self.location,
                             v2,
-                            self.context.new_rvalue_from_int(self.int_type, i as i32),
+                            self.new_rvalue_from_int(self.int_type, i as i32),
                         )
                         .to_rvalue(),
                 );
             }
             let v1 = self.context.new_rvalue_from_vector(self.location, result_type, &elements);
-            let zero = self.context.new_rvalue_zero(element_type);
+            let zero = self.new_rvalue_zero(element_type);
             let v2 = self.context.new_rvalue_from_vector(
                 self.location,
                 result_type,
@@ -2249,7 +2247,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                         .new_vector_access(
                             self.location,
                             result,
-                            self.context.new_rvalue_from_int(self.int_type, i as i32),
+                            self.new_rvalue_from_int(self.int_type, i as i32),
                         )
                         .to_rvalue(),
                 );
@@ -2294,7 +2292,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             let vector_elements: Vec<_> = vector_elements
                 .iter()
                 .map(|i| {
-                    self.context.new_rvalue_from_int(
+                    self.new_rvalue_from_int(
                         mask_element_type,
                         ((i + shift) % element_count) as i32,
                     )
@@ -2307,7 +2305,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             self.block.add_assignment(self.location, result, op(res, shifted, self));
         }
         self.context
-            .new_vector_access(self.location, res, self.context.new_rvalue_zero(self.int_type))
+            .new_vector_access(self.location, res, self.new_rvalue_zero(self.int_type))
             .to_rvalue()
     }
 
@@ -2343,7 +2341,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                     .new_vector_access(
                         self.location,
                         src,
-                        self.context.new_rvalue_from_int(self.int_type, i as _),
+                        self.new_rvalue_from_int(self.int_type, i as _),
                     )
                     .to_rvalue()
             })
@@ -2375,7 +2373,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                     .new_vector_access(
                         self.location,
                         src,
-                        self.context.new_rvalue_from_int(self.int_type, i as _),
+                        self.new_rvalue_from_int(self.int_type, i as _),
                     )
                     .to_rvalue()
             })
@@ -2499,7 +2497,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
 
         let cond_type = cond.get_type();
 
-        let zeros = vec![self.context.new_rvalue_zero(element_type); num_units];
+        let zeros = vec![self.new_rvalue_zero(element_type); num_units];
         let zeros = self.context.new_rvalue_from_vector(self.location, cond_type, &zeros);
 
         let result_type = then_val.get_type();
@@ -2510,7 +2508,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         let then_val = self.bitcast_if_needed(then_val, masks.get_type());
         let then_vals = self.gcc_and(masks, then_val);
 
-        let minus_ones = vec![self.context.new_rvalue_from_int(element_type, -1); num_units];
+        let minus_ones = vec![self.new_rvalue_from_int(element_type, -1); num_units];
         let minus_ones = self.context.new_rvalue_from_vector(self.location, cond_type, &minus_ones);
         let inverted_masks = self.gcc_xor(masks, minus_ones);
         // NOTE: sometimes, the type of else_val can be different than the type of then_val in
@@ -2584,7 +2582,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                     sret_ptr.dereference(self.location),
                     call,
                 );
-                self.context.new_rvalue_zero(self.cx.type_u32())
+                self.new_rvalue_zero(self.cx.type_u32())
             }
         }
     }

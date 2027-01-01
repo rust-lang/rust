@@ -188,6 +188,6 @@ pub(super) fn codegen_tile_intrinsic<'a, 'gcc, 'tcx>(
     Some(match result {
         Some(result) => result.to_rvalue(),
         // Dummy return value for void intrinsics, matching Builder::call.
-        None => builder.context.new_rvalue_zero(builder.isize_type),
+        None => builder.new_rvalue_zero(builder.isize_type),
     })
 }

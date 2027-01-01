@@ -8,9 +8,54 @@ use crate::context::CodegenCx;
 
 impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
     /// Records that GCC folds `constant`, so that the operations using it do not need to be stored.
-    pub fn remember_integer_constant(&self, constant: RValue<'gcc>) -> RValue<'gcc> {
+    fn remember_integer_constant(&self, constant: RValue<'gcc>) -> RValue<'gcc> {
         self.integer_constants.borrow_mut().insert(constant);
         constant
+    }
+
+    /// `zero` and `one` also create floats and vectors, which are not recorded.
+    fn remember_if_integer(&self, constant: RValue<'gcc>) -> RValue<'gcc> {
+        if self.is_native_int_type_or_bool(constant.get_type()) {
+            return self.remember_integer_constant(constant);
+        }
+        constant
+    }
+
+    #[expect(clippy::disallowed_methods)]
+    pub fn new_rvalue_from_int(&self, typ: Type<'gcc>, value: i32) -> RValue<'gcc> {
+        self.remember_if_integer(self.context.new_rvalue_from_int(typ, value))
+    }
+
+    #[expect(clippy::disallowed_methods)]
+    pub fn new_rvalue_from_long(&self, typ: Type<'gcc>, value: i64) -> RValue<'gcc> {
+        self.remember_if_integer(self.context.new_rvalue_from_long(typ, value))
+    }
+
+    #[expect(clippy::disallowed_methods)]
+    pub fn new_rvalue_zero(&self, typ: Type<'gcc>) -> RValue<'gcc> {
+        self.remember_if_integer(self.context.new_rvalue_zero(typ))
+    }
+
+    #[expect(clippy::disallowed_methods)]
+    pub fn new_rvalue_one(&self, typ: Type<'gcc>) -> RValue<'gcc> {
+        self.remember_if_integer(self.context.new_rvalue_one(typ))
+    }
+
+    /// GCC folds these operations into one constant.
+    // FIXME(antoyo): libgccjit cannot create 128-bit values yet.
+    #[expect(clippy::disallowed_methods)]
+    pub fn new_rvalue_from_u128(&self, typ: Type<'gcc>, value: u128) -> RValue<'gcc> {
+        let low = self.new_rvalue_from_long(self.u64_type, value as u64 as i64);
+        let low = self.new_cast(None, low, typ);
+        let high = (value >> 64) as u64 as i64;
+        if high == 0 {
+            return low;
+        }
+        let high = self.new_rvalue_from_long(typ, high);
+        let sixty_four = self.new_rvalue_from_long(typ, 64);
+        let high = self.context.new_binary_op(None, BinaryOp::LShift, typ, high, sixty_four);
+        let constant = self.context.new_binary_op(None, BinaryOp::BitwiseOr, typ, high, low);
+        self.remember_integer_constant(constant)
     }
 
     fn is_integer_constant(&self, value: RValue<'gcc>) -> bool {

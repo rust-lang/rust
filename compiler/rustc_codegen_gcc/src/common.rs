@@ -163,10 +163,8 @@ pub fn bytes_in_context<'gcc, 'tcx>(cx: &CodegenCx<'gcc, 'tcx>, bytes: &[u8]) ->
     #[cfg(not(feature = "master"))]
     {
         let byte_type = cx.type_u8();
-        let elements: Vec<_> = bytes
-            .iter()
-            .map(|&byte| cx.context.new_rvalue_from_int(byte_type, byte as i32))
-            .collect();
+        let elements: Vec<_> =
+            bytes.iter().map(|&byte| cx.new_rvalue_from_int(byte_type, byte as i32)).collect();
         cx.context.new_array_constructor(None, typ, &elements)
     }
 }
@@ -324,8 +322,7 @@ impl<'gcc, 'tcx> ConstCodegenMethods for CodegenCx<'gcc, 'tcx> {
                 };
                 let ptr_type = base_addr.get_type();
                 let base_addr = self.new_cast(None, base_addr, self.usize_type);
-                let offset =
-                    self.context.new_rvalue_from_long(self.usize_type, offset.bytes() as i64);
+                let offset = self.new_rvalue_from_long(self.usize_type, offset.bytes() as i64);
                 // Constants are created outside of any block, so there is nowhere to store the result.
                 #[expect(clippy::disallowed_methods)]
                 let address = self.context.new_binary_op(

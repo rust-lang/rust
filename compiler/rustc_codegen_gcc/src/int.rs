@@ -555,9 +555,9 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                 }
             }
 
-            let less = self.context.new_rvalue_zero(self.int_type);
-            let equal = self.context.new_rvalue_one(self.int_type);
-            let greater = self.context.new_rvalue_from_int(self.int_type, 2);
+            let less = self.new_rvalue_zero(self.int_type);
+            let equal = self.new_rvalue_one(self.int_type);
+            let greater = self.new_rvalue_from_int(self.int_type, 2);
             self.three_way_comparison(
                 lhs_high,
                 rhs_high,
@@ -581,7 +581,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                         self.location,
                         ComparisonOp::Equals,
                         cmp,
-                        self.context.new_rvalue_one(self.int_type),
+                        self.new_rvalue_one(self.int_type),
                     );
                 }
                 IntPredicate::IntNE => {
@@ -589,7 +589,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                         self.location,
                         ComparisonOp::NotEquals,
                         cmp,
-                        self.context.new_rvalue_one(self.int_type),
+                        self.new_rvalue_one(self.int_type),
                     );
                 }
                 // FIXME(antoyo): cast to u128 for unsigned comparison. See below.
@@ -606,7 +606,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                 self.location,
                 op,
                 cmp,
-                self.context.new_rvalue_from_int(self.int_type, limit),
+                self.new_rvalue_from_int(self.int_type, limit),
             )
         } else if a_type.get_pointee().is_some() && b_type.get_pointee().is_some() {
             // NOTE: gcc cannot compare pointers to different objects, but rustc does that, so cast them to usize.
@@ -800,8 +800,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
 impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
     pub fn gcc_int(&self, typ: Type<'gcc>, int: i64) -> RValue<'gcc> {
         if self.is_native_int_type_or_bool(typ) {
-            let constant = self.context.new_rvalue_from_long(typ, int);
-            self.remember_integer_constant(constant)
+            self.new_rvalue_from_long(typ, int)
         } else {
             // NOTE: set the sign in high.
             self.concat_low_high(typ, int, -(int.is_negative() as i64))
@@ -818,29 +817,16 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         if !self.is_native_int_type_or_bool(typ) {
             return self.concat_low_high(typ, low, high);
         }
-        #[expect(clippy::disallowed_methods)]
-        let constant = if typ.is_u128(self) || typ.is_i128(self) {
-            // FIXME(antoyo): libgccjit cannot create 128-bit values yet.
-            let low = self.context.new_rvalue_from_long(self.u64_type, low);
-            let low = self.new_cast(None, low, typ);
-            if high == 0 {
-                low
-            } else {
-                let high = self.context.new_rvalue_from_long(typ, high);
-                let sixty_four = self.context.new_rvalue_from_long(typ, 64);
-                let high =
-                    self.context.new_binary_op(None, BinaryOp::LShift, typ, high, sixty_four);
-                self.context.new_binary_op(None, BinaryOp::BitwiseOr, typ, high, low)
-            }
+        if typ.is_u128(self) || typ.is_i128(self) {
+            self.new_rvalue_from_u128(typ, num)
         } else {
-            self.context.new_rvalue_from_long(typ, low)
-        };
-        self.remember_integer_constant(constant)
+            self.new_rvalue_from_long(typ, low)
+        }
     }
 
     pub fn gcc_zero(&self, typ: Type<'gcc>) -> RValue<'gcc> {
         if self.is_native_int_type_or_bool(typ) {
-            self.remember_integer_constant(self.context.new_rvalue_zero(typ))
+            self.new_rvalue_zero(typ)
         } else {
             self.concat_low_high(typ, 0, 0)
         }
@@ -863,8 +849,8 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
 
         let native_int_type = typ.dyncast_array().expect("get element type");
         let values = [
-            self.context.new_rvalue_from_long(native_int_type, first),
-            self.context.new_rvalue_from_long(native_int_type, last),
+            self.new_rvalue_from_long(native_int_type, first),
+            self.new_rvalue_from_long(native_int_type, last),
         ];
         self.context.new_array_constructor(None, typ, &values)
     }
@@ -928,7 +914,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             let dest_element_type = dest_typ.dyncast_array().expect("get element type");
 
             // NOTE: set the sign of the value.
-            let zero = self.context.new_rvalue_zero(value_type);
+            let zero = self.new_rvalue_zero(value_type);
             let is_negative =
                 self.new_comparison(self.location, ComparisonOp::LessThan, value, zero);
             let is_negative = self.gcc_int_cast(is_negative, dest_element_type);
@@ -1056,7 +1042,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             Endian::Big => 0,
         };
         self.context
-            .new_array_access(None, value, self.context.new_rvalue_from_int(self.int_type, index))
+            .new_array_access(None, value, self.new_rvalue_from_int(self.int_type, index))
             .to_rvalue()
     }
 
@@ -1066,7 +1052,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             Endian::Big => 1,
         };
         self.context
-            .new_array_access(None, value, self.context.new_rvalue_from_int(self.int_type, index))
+            .new_array_access(None, value, self.new_rvalue_from_int(self.int_type, index))
             .to_rvalue()
     }
 

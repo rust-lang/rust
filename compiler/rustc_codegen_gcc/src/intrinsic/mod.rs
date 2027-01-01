@@ -647,7 +647,7 @@ impl<'a, 'gcc, 'tcx> IntrinsicCallBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tc
 
         // Pre-C23 requires that the last "normal" argument was passed to va_start.
         // Just pass 0, this appears to be handled correctly.
-        let last_normal_arg = self.context.new_rvalue_from_int(self.int_type, 0);
+        let last_normal_arg = self.new_rvalue_from_int(self.int_type, 0);
 
         let call = self.context.new_call(self.location, func, &[va_list, last_normal_arg]);
         self.block.add_eval(self.location, call);
@@ -834,26 +834,25 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         let value =
             if result_type.is_signed(self.cx) { self.gcc_int_cast(value, typ) } else { value };
 
-        let context = &self.cx.context;
         let result = match width {
             8 | 16 | 32 | 64 => {
                 let mask = ((1u128 << width) - 1) as u64;
                 let (m0, m1, m2) = if width > 16 {
                     (
-                        context.new_rvalue_from_long(typ, (0x5555555555555555u64 & mask) as i64),
-                        context.new_rvalue_from_long(typ, (0x3333333333333333u64 & mask) as i64),
-                        context.new_rvalue_from_long(typ, (0x0f0f0f0f0f0f0f0fu64 & mask) as i64),
+                        self.new_rvalue_from_long(typ, (0x5555555555555555u64 & mask) as i64),
+                        self.new_rvalue_from_long(typ, (0x3333333333333333u64 & mask) as i64),
+                        self.new_rvalue_from_long(typ, (0x0f0f0f0f0f0f0f0fu64 & mask) as i64),
                     )
                 } else {
                     (
-                        context.new_rvalue_from_int(typ, (0x5555u64 & mask) as i32),
-                        context.new_rvalue_from_int(typ, (0x3333u64 & mask) as i32),
-                        context.new_rvalue_from_int(typ, (0x0f0fu64 & mask) as i32),
+                        self.new_rvalue_from_int(typ, (0x5555u64 & mask) as i32),
+                        self.new_rvalue_from_int(typ, (0x3333u64 & mask) as i32),
+                        self.new_rvalue_from_int(typ, (0x0f0fu64 & mask) as i32),
                     )
                 };
-                let one = context.new_rvalue_from_int(typ, 1);
-                let two = context.new_rvalue_from_int(typ, 2);
-                let four = context.new_rvalue_from_int(typ, 4);
+                let one = self.new_rvalue_from_int(typ, 1);
+                let two = self.new_rvalue_from_int(typ, 2);
+                let four = self.new_rvalue_from_int(typ, 4);
 
                 // First step.
                 let left = self.lshr(value, one);
@@ -1012,7 +1011,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             result.to_rvalue()
         } else {
             let byte_diff = self.ulonglong_type.get_size() as i64 - arg_type.get_size() as i64;
-            let diff = self.context.new_rvalue_from_long(self.int_type, byte_diff * 8);
+            let diff = self.new_rvalue_from_long(self.int_type, byte_diff * 8);
             let ull_arg = self.new_cast(self.location, arg, self.ulonglong_type);
 
             let res = if count_leading {
@@ -1021,7 +1020,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                 self.gcc_sub(count, diff)
             } else {
                 let count_trailing_zeroes = self.context.get_builtin_function("__builtin_ctzll");
-                let mask = self.context.new_rvalue_from_long(arg_type, -1); // To get the value with all bits set.
+                let mask = self.new_rvalue_from_long(arg_type, -1); // To get the value with all bits set.
                 let masked = self.gcc_and(
                     mask,
                     self.new_unary_op(self.location, UnaryOp::BitwiseNegate, arg_type, arg),
