@@ -720,7 +720,9 @@ impl<'a> Parser<'a> {
         };
 
         const ALL_QUALS: &[Symbol] = &[kw::Const, kw::Unsafe];
-        let qual_and_span =  self.look_ahead(0, |t| ALL_QUALS.iter().copied().find(|&q| t.is_keyword(q)).map(|q| (q, t.span)));
+        let qual_and_span = self.look_ahead(0, |t| {
+            ALL_QUALS.iter().copied().find(|&q| t.is_keyword(q)).map(|q| (q, t.span))
+        });
         let qual_next_token_span = self.look_ahead(1, |t| t.span);
 
         if let Const::Yes(span) = constness {
@@ -809,26 +811,33 @@ impl<'a> Parser<'a> {
                         } else {
                             if let Some((qual, span)) = qual_and_span {
                                 let lo = match qual {
-                                    kw::Const if !matches!(constness, Const::Yes(_)) => Some(lo_const),
-                                    kw::Unsafe if !matches!(safety, Safety::Unsafe(_)) => Some(lo_unsafe),
+                                    kw::Const if !matches!(constness, Const::Yes(_)) => {
+                                        Some(lo_const)
+                                    }
+                                    kw::Unsafe if !matches!(safety, Safety::Unsafe(_)) => {
+                                        Some(lo_unsafe)
+                                    }
                                     _ => None,
                                 };
                                 if let Some(lo) = lo {
-                                    return Err(self.dcx().create_err(diagnostics::ExpectedTraitInTraitImplFoundType {
-                                        span: lo,
-                                        sugg: Some(diagnostics::TransposeImplModifier {
-                                            removal_span: span.with_hi(qual_next_token_span.lo()),
-                                            insertion_span: lo.shrink_to_lo(),
-                                            modifier: qual.as_str(),
-                                        }),
-                                    }));
+                                    return Err(self.dcx().create_err(
+                                        diagnostics::ExpectedTraitInTraitImplFoundType {
+                                            span: lo,
+                                            sugg: Some(diagnostics::TransposeImplModifier {
+                                                removal_span: span
+                                                    .with_hi(qual_next_token_span.lo()),
+                                                insertion_span: lo.shrink_to_lo(),
+                                                modifier: qual.as_str(),
+                                            }),
+                                        },
+                                    ));
                                 }
                             }
                             return Err(self.dcx().create_err(
-                                    diagnostics::ExpectedTraitInTraitImplFoundType {
-                                        span: ty_first.span,
-                                        sugg: None
-                                    },
+                                diagnostics::ExpectedTraitInTraitImplFoundType {
+                                    span: ty_first.span,
+                                    sugg: None,
+                                },
                             ));
                         }
                     }
