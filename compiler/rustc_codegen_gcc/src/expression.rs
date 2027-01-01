@@ -120,12 +120,33 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         left: RValue<'gcc>,
         right: RValue<'gcc>,
     ) -> RValue<'gcc> {
+        let right = match operation {
+            BinaryOp::LShift | BinaryOp::RShift => self.mask_constant_shift_amount(left, right),
+            _ => right,
+        };
         let result = self.context.new_binary_op(location, operation, typ, left, right);
         match operation {
             // GCC does not fold a division by zero.
             BinaryOp::Divide | BinaryOp::Modulo => self.assign_to_var(result),
             _ => self.store_unless_constant(result, &[left, right]),
         }
+    }
+
+    /// GCC does not fold a shift by a negative amount. Masking the amount is safe, since executing
+    /// such a shift is undefined behavior.
+    #[expect(clippy::disallowed_methods)]
+    fn mask_constant_shift_amount(
+        &self,
+        value: RValue<'gcc>,
+        amount: RValue<'gcc>,
+    ) -> RValue<'gcc> {
+        if !self.is_integer_constant(value) || !self.is_integer_constant(amount) {
+            return amount;
+        }
+        let typ = amount.get_type();
+        let mask = self.new_rvalue_from_long(typ, self.gcc_int_width(value.get_type()) as i64 - 1);
+        let masked = self.context.new_binary_op(None, BinaryOp::BitwiseAnd, typ, amount, mask);
+        self.remember_integer_constant(masked)
     }
 
     #[expect(clippy::disallowed_methods)]

@@ -8,7 +8,7 @@
 #![allow(internal_features)]
 #![crate_type = "lib"]
 
-use std::intrinsics::{unchecked_div, unchecked_rem};
+use std::intrinsics::{unchecked_div, unchecked_rem, unchecked_shr};
 
 macro_rules! repeat_24_times {
     ($step:stmt) => {
@@ -63,5 +63,6 @@ macro_rules! constant_chains {
 constant_chains! {
     division_by_zero(value: u64 = unchecked_div(1_u64, 0)) => value ^ (value >> 3);
     remainder_by_zero(value: u64 = unchecked_rem(1_u64, 0)) => value ^ (value >> 3);
+    shift_by_negative_amount(value: i32 = unchecked_shr(77_i32, -5_i32)) => value ^ (value >> 3);
     float_to_integer(value: i32 = (i32::MAX as f32 * 4_i32 as f32) as i32) => value ^ (value >> 3);
 }
