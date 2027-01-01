@@ -192,7 +192,11 @@ impl<'a> Parser<'a> {
         while let Some(op) = self.check_assoc_op() {
             let lhs_span = self.interpolated_or_expr_span(&lhs);
             let restrictions = if op.node.is_assign_like() {
-                self.restrictions & Restrictions::NO_STRUCT_LITERAL
+                if let ExprKind::Call(_, _) = &lhs.kind {
+                    self.restrictions & (Restrictions::NO_STRUCT_LITERAL | Restrictions::ALLOW_LET)
+                } else {
+                    self.restrictions & Restrictions::NO_STRUCT_LITERAL
+                }
             } else {
                 self.restrictions
             };
@@ -3910,24 +3914,28 @@ impl MutVisitor for CondChecker<'_> {
         match e.kind {
             ExprKind::Let(_, _, _, ref mut recovered @ Recovered::No) => {
                 if let Some(reason) = self.forbid_let_reason {
-                    let error = match reason {
-                        crate::diagnostics::ForbiddenLetReason::NotSupportedOr(or_span) => self
-                            .parser
-                            .dcx()
-                            .emit_err(crate::diagnostics::OrInLetChain { span: or_span }),
-                        _ => {
-                            let guar = self.parser.dcx().emit_err(
-                                crate::diagnostics::ExpectedExpressionFoundLet {
-                                    span,
-                                    reason,
-                                    missing_let: self.missing_let,
-                                    comparison: self.comparison,
-                                },
-                            );
-                            if let Some(_) = self.missing_let {
-                                self.found_incorrect_let_chain = Some(guar);
+                    let error = if let Some(guar) = self.found_incorrect_let_chain {
+                        guar
+                    } else {
+                        match reason {
+                            crate::diagnostics::ForbiddenLetReason::NotSupportedOr(or_span) => self
+                                .parser
+                                .dcx()
+                                .emit_err(crate::diagnostics::OrInLetChain { span: or_span }),
+                            _ => {
+                                let guar = self.parser.dcx().emit_err(
+                                    crate::diagnostics::ExpectedExpressionFoundLet {
+                                        span,
+                                        reason,
+                                        missing_let: self.missing_let,
+                                        comparison: self.comparison,
+                                    },
+                                );
+                                if let Some(_) = self.missing_let {
+                                    self.found_incorrect_let_chain = Some(guar);
+                                }
+                                guar
                             }
-                            guar
                         }
                     };
                     *recovered = Recovered::Yes(error);

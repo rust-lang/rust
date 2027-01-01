@@ -7,12 +7,10 @@ fn main() {
         //~| NOTE: only supported directly in conditions of `if` and `while` expressions
     {}
 
-    if Some(_) = y && //~ NOTE: expected an expression after this
+    if Some(_) = y &&
     //~^ NOTE expected `let` expression, found assignment
     //~| ERROR let-chain with missing `let`
         let Some(_) = z
-        //~^ ERROR: expected expression, found `let` statement
-        //~| NOTE: let expression later in the condition
-        //~| NOTE: only supported directly in conditions of `if` and `while` expressions
+        //~^ NOTE: let expression later in the condition
     {}
 }
