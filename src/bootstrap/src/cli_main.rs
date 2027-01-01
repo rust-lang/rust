@@ -6,7 +6,7 @@
 //! directory in each respective module.
 
 use std::fs::{self, OpenOptions, TryLockError};
-use std::io::{self, BufRead, BufReader, IsTerminal, Read, Write};
+use std::io::{self, BufRead, BufReader, IsTerminal, Write};
 use std::path::Path;
 use std::str::FromStr;
 use std::sync::Once;
@@ -86,19 +86,20 @@ pub fn main() {
             if let TryLockError::Error(e) = e {
                 return Err(e);
             }
-            let mut pid = String::new();
-            t!(build_lock.read_to_string(&mut pid));
-            // #135972: We can reach this point when the lock has been taken,
-            // but the locker has not yet written its PID to the file
-            if !pid.is_empty() {
+            if let Some(pid) = read_lock_file(&build_lock)
+                && !pid.is_empty()
+            {
                 println!("WARNING: build directory locked by process {pid}, waiting for lock");
             } else {
+                // #135972: We can reach this point when the lock has been taken,
+                // but the locker has not yet written its PID to the file
                 println!("WARNING: build directory locked, waiting for lock");
             }
             build_lock.lock()
         }));
         t!(build_lock.set_len(0));
-        t!(build_lock.write_all(process::id().to_string().as_bytes()));
+        // writes a new line after the content as an EOF marker.
+        t!(writeln!(build_lock, "{}", process::id().to_string()));
     }
 
     // check_version warnings are not printed during setup, or during CI
@@ -274,4 +275,81 @@ fn check_version(config: &Config) -> Option<String> {
     }
 
     Some(msg)
+}
+
+/// Read through bootstrap's lock file while a lock is held.
+///
+/// This swallows errors since it's only used for diagnostic purposes.
+fn read_lock_file(f: &fs::File) -> Option<String> {
+    cfg_select! {
+        windows => read_lock_file_windows(f),
+        _ => {
+            use std::io::Read;
+            let mut f = f;
+            let mut pid = String::new();
+            f.read_to_string(&mut pid).ok()?;
+            pid.truncate(pid.trim_suffix('\n').len());
+            Some(pid)
+        }
+    }
+}
+
+/// Read through a lock on Windows by using a memory map.
+#[cfg(windows)]
+fn read_lock_file_windows(f: &fs::File) -> Option<String> {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle};
+
+    use windows_sys::Win32::System::Memory::{
+        CreateFileMappingW, FILE_MAP_READ, MEMORY_BASIC_INFORMATION, MapViewOfFile, PAGE_READONLY,
+        UnmapViewOfFile, VirtualQuery,
+    };
+
+    // Creating a memory mapping may fail if the file is empty.
+    // SAFETY: We use a valid file handle and pass null for everything else except the page protection.
+    let map = unsafe {
+        CreateFileMappingW(
+            f.as_raw_handle(),
+            std::ptr::null_mut(),
+            PAGE_READONLY,
+            0,
+            0,
+            std::ptr::null_mut(),
+        )
+    };
+    if map.is_null() {
+        return None;
+    }
+    // SAFETY: `map` is a valid handle that can be closed on drop.
+    let addr = unsafe {
+        // We use `File` only for its `CloseHandle` on drop semantics.
+        let map = std::fs::File::from_raw_handle(map);
+        let addr = MapViewOfFile(map.as_raw_handle(), FILE_MAP_READ, 0, 0, 0);
+        if addr.Value.is_null() {
+            return None;
+        }
+        std::mem::DropGuard::new(addr, |addr| {
+            UnmapViewOfFile(addr);
+        })
+    };
+
+    // To guard against file size changes causing out of bound reads,
+    // we limit access to the size of the virtual memory reserved for the mapped view.
+    let mut info: MEMORY_BASIC_INFORMATION = MEMORY_BASIC_INFORMATION::default();
+    if unsafe { VirtualQuery(addr.Value.cast(), &mut info, size_of_val(&info)) } == 0 {
+        return None;
+    }
+    let Ok(file_size) = f.metadata().map(|m| m.len()) else { return None };
+    let size: usize = std::cmp::min(file_size, info.RegionSize as u64).try_into().ok()?;
+    let mut bytes = vec![0; size];
+    // We use raw pointers instead of slices due to the possibility of UB when using slices
+    // with memory mapped files.
+    // SAFETY: Both src and dest point to memory that's writeable up to at least `size`.
+    unsafe { std::ptr::copy_nonoverlapping(addr.Value.cast::<u8>(), bytes.as_mut_ptr(), size) };
+
+    let mut content = String::from_utf8(bytes).ok()?;
+    // Truncate at either the first new line or the first null (the virtual memory will be zeroed by default).
+    if let Some(end) = content.find(|c| c == '\n' || c == '\0') {
+        content.truncate(end);
+    }
+    Some(content)
 }
