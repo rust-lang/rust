@@ -8,7 +8,7 @@
 
 macro_rules! repeat_8_times {
     ($step:stmt) => {
-        $step; $step; $step; $step; $step; $step; $step; $step;
+        $step $step $step $step $step $step $step $step
     };
 }
 
