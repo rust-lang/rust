@@ -45,7 +45,7 @@ pub(crate) fn target() -> Target {
 
         metadata: TargetMetadata {
             description: Some("PowerPC64 (big endian) Sony PlayStation 3 (PS3)".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: Some(false),
             standard_library_support: StdSupport::from_crate(StdCrate::Alloc),

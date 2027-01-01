@@ -14,7 +14,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "x86_64-unknown-dragonfly".into(),
         metadata: TargetMetadata {
             description: Some("64-bit DragonFlyBSD".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(true),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

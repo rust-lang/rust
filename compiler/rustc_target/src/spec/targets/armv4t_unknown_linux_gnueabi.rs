@@ -7,7 +7,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "armv4t-unknown-linux-gnueabi".into(),
         metadata: TargetMetadata {
             description: Some("Armv4T Linux".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

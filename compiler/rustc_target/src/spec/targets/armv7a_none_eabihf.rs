@@ -9,7 +9,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "arm-none-eabihf".into(),
         metadata: TargetMetadata {
             description: Some("Bare Armv7-A, hardfloat".into()),
-            tier: Some(2),
+            tier: 2,
             host_tools: Some(false),
             std: Some(false),
             standard_library_support: StdSupport::from_crate(StdCrate::Alloc),

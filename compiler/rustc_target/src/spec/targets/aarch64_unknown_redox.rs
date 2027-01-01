@@ -10,7 +10,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "aarch64-unknown-redox".into(),
         metadata: TargetMetadata {
             description: Some("ARM64 RedoxOS".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: None, // ?
             standard_library_support: StdSupport::empty(), // ?

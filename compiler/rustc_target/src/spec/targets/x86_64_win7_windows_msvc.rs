@@ -16,7 +16,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "x86_64-pc-windows-msvc".into(),
         metadata: TargetMetadata {
             description: Some("64-bit MSVC (Windows 7+)".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

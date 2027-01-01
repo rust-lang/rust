@@ -90,7 +90,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "i686-unknown-windows-gnu".into(),
         metadata: TargetMetadata {
             description: Some("32-bit UEFI".into()),
-            tier: Some(2),
+            tier: 2,
             host_tools: Some(false),
             std: None,                                     // ?
             standard_library_support: StdSupport::empty(), // ?

@@ -11,7 +11,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "arm-unknown-linux-gnueabihf".into(),
         metadata: TargetMetadata {
             description: Some("Armv7-A Linux, hardfloat (kernel 3.2, glibc 2.17)".into()),
-            tier: Some(2),
+            tier: 2,
             host_tools: Some(true),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

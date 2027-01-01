@@ -8,7 +8,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "aarch64-unknown-linux-pauthtest".into(),
         metadata: TargetMetadata {
             description: Some("ARM64 Linux with pauth enabled musl".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

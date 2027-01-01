@@ -7,7 +7,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "mips64el-unknown-linux-gnuabi64".into(),
         metadata: TargetMetadata {
             description: Some("MIPS64 Linux, N64 ABI (kernel 4.4, glibc 2.23)".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(true),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

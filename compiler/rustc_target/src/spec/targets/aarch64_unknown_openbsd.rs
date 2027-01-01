@@ -7,7 +7,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "aarch64-unknown-openbsd".into(),
         metadata: TargetMetadata {
             description: Some("ARM64 OpenBSD".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(true),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

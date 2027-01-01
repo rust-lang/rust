@@ -36,7 +36,7 @@ impl Target {
         // custom targets.
         if let Some(metadata) = json.metadata {
             base.metadata.description = metadata.description;
-            base.metadata.tier = metadata.tier.filter(|tier| (1..=3).contains(tier));
+            base.metadata.tier = metadata.tier.filter(|tier| (1..=3).contains(tier)).unwrap_or(3);
             base.metadata.host_tools = metadata.host_tools;
             base.metadata.std = metadata.std;
             base.metadata.standard_library_support =

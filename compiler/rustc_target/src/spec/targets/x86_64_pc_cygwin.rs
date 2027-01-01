@@ -16,7 +16,7 @@ pub(crate) fn target() -> Target {
         options: base,
         metadata: crate::spec::TargetMetadata {
             description: Some("64-bit x86 Cygwin".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

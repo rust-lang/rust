@@ -15,7 +15,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "powerpc-unknown-netbsd".into(),
         metadata: TargetMetadata {
             description: Some("NetBSD 32-bit powerpc systems".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(true),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

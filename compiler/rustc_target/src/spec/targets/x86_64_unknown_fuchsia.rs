@@ -18,7 +18,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "x86_64-unknown-fuchsia".into(),
         metadata: TargetMetadata {
             description: Some("64-bit x86 Fuchsia".into()),
-            tier: Some(2),
+            tier: 2,
             host_tools: Some(false),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

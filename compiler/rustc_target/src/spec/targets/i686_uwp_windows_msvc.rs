@@ -10,7 +10,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "i686-pc-windows-msvc".into(),
         metadata: TargetMetadata {
             description: None,
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: None,                                     // ?
             standard_library_support: StdSupport::empty(), // ?

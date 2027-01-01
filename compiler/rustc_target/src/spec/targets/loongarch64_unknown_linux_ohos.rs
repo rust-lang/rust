@@ -8,7 +8,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "loongarch64-unknown-linux-ohos".into(),
         metadata: TargetMetadata {
             description: Some("LoongArch64 OpenHarmony".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

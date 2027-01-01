@@ -20,7 +20,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "x86_64-unknown-none-elf".into(),
         metadata: TargetMetadata {
             description: Some("x86_64 Hyperlight guest".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: Some(false),
             standard_library_support: StdSupport::from_crate(StdCrate::Alloc),

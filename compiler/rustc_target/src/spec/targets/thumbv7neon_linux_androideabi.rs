@@ -18,7 +18,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "armv7-none-linux-android".into(),
         metadata: TargetMetadata {
             description: Some("Thumb2-mode ARMv7-A Android with NEON".into()),
-            tier: Some(2),
+            tier: 2,
             host_tools: Some(false),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

@@ -11,7 +11,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "aarch64-unknown-l4re-uclibc".into(),
         metadata: crate::spec::TargetMetadata {
             description: Some("Arm64 L4Re".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

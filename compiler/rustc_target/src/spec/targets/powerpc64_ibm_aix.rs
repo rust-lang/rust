@@ -18,7 +18,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "powerpc64-ibm-aix".into(),
         metadata: TargetMetadata {
             description: Some("64-bit AIX (7.2 and newer)".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: None,                                     // ?
             standard_library_support: StdSupport::empty(), // ?

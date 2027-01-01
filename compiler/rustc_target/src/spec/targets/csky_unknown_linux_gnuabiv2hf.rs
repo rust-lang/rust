@@ -11,7 +11,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "csky-unknown-linux-gnuabiv2".into(),
         metadata: TargetMetadata {
             description: Some("C-SKY abiv2 Linux, hardfloat (little endian)".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

@@ -30,7 +30,7 @@ pub(crate) fn target() -> Target {
             description: Some("S390x Linux".into()),
             host_tools: Some(false),
             std: Some(false),
-            tier: Some(2),
+            tier: 2,
             standard_library_support: StdSupport::from_crate(StdCrate::Alloc),
         },
         arch: Arch::S390x,

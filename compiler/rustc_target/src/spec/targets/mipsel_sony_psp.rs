@@ -16,7 +16,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "mipsel-sony-psp".into(),
         metadata: TargetMetadata {
             description: Some("MIPS (LE) Sony PlatStation Portable (PSP)".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: Some(false),
             standard_library_support: StdSupport::from_crate(StdCrate::Alloc),

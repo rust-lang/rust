@@ -9,7 +9,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "mipsisa64r6-unknown-linux-gnuabi64".into(),
         metadata: TargetMetadata {
             description: Some("64-bit MIPS Release 6 Big Endian".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

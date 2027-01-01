@@ -12,7 +12,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "powerpc-unknown-helenos".into(),
         metadata: TargetMetadata {
             description: Some("PowerPC HelenOS".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

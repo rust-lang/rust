@@ -19,7 +19,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "powerpc64le-unknown-freebsd".into(),
         metadata: TargetMetadata {
             description: Some("PPC64LE FreeBSD".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(true),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

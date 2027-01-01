@@ -34,7 +34,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "i686-unknown-linux-musl".into(),
         metadata: TargetMetadata {
             description: Some("32-bit Linux with musl 1.2.5".into()),
-            tier: Some(2),
+            tier: 2,
             host_tools: Some(false),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

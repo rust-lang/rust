@@ -12,7 +12,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "sparc64-unknown-linux-gnu".into(),
         metadata: TargetMetadata {
             description: Some("SPARC Linux (kernel 4.4, glibc 2.23)".into()),
-            tier: Some(2),
+            tier: 2,
             host_tools: Some(false),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

@@ -31,7 +31,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "hexagon-unknown-elf".into(),
         metadata: TargetMetadata {
             description: Some("Hexagon QuRT".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: Some(false),
             standard_library_support: StdSupport::from_crate(StdCrate::Core),

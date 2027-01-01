@@ -38,7 +38,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "wasm64-unknown-unknown".into(),
         metadata: TargetMetadata {
             description: Some("WebAssembly with Memory64".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: None,                                     // ?
             standard_library_support: StdSupport::empty(), // ?

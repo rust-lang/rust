@@ -5,7 +5,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "riscv64-unknown-managarm-mlibc".into(),
         metadata: crate::spec::TargetMetadata {
             description: Some("managarm/riscv64".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: Some(false),
             standard_library_support: StdSupport::from_crate(StdCrate::Core),

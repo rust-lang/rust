@@ -6,7 +6,7 @@ pub(crate) fn target() -> Target {
         description: Some(
             "64-bit Linux (kernel 3.2+, glibc 2.17+) with TSAN enabled by default".into(),
         ),
-        tier: Some(2),
+        tier: 2,
         host_tools: Some(false),
         std: Some(true),
         standard_library_support: StdSupport::from_crate(StdCrate::Std),

@@ -14,7 +14,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "x86_64-unknown-redox".into(),
         metadata: TargetMetadata {
             description: Some("Redox OS".into()),
-            tier: Some(2),
+            tier: 2,
             host_tools: Some(false),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

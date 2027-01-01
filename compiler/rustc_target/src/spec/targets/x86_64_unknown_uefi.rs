@@ -34,7 +34,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "x86_64-unknown-uefi".into(),
         metadata: TargetMetadata {
             description: Some("64-bit UEFI".into()),
-            tier: Some(2),
+            tier: 2,
             host_tools: Some(false),
             std: None,                                     // ?
             standard_library_support: StdSupport::empty(), // ?

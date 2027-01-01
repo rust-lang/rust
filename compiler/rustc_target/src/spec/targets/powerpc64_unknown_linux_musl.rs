@@ -18,7 +18,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "powerpc64-unknown-linux-musl".into(),
         metadata: TargetMetadata {
             description: Some("64-bit PowerPC Linux with musl 1.2.5".into()),
-            tier: Some(2),
+            tier: 2,
             host_tools: Some(true),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

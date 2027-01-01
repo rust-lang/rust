@@ -10,7 +10,7 @@ pub(crate) fn target() -> Target {
             description: Some(StaticCow::Borrowed(
                 "Trusted Applications running on QTEE for ARM64",
             )),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: None,
             standard_library_support: StdSupport::empty(),

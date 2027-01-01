@@ -2047,14 +2047,14 @@ pub struct Target {
 
 /// Metadata about a target like the description or tier.
 /// Part of #120745.
-/// All fields are optional for now, but intended to be required in the future.
+/// Most fields are optional for now, but intended to be required in the future.
 #[derive(Default, PartialEq, Clone, Debug)]
 pub struct TargetMetadata {
     /// A short description of the target including platform requirements,
     /// for example "64-bit Linux (kernel 3.2+, glibc 2.17+)".
     pub description: Option<StaticCow<str>>,
     /// The tier of the target. 1, 2 or 3.
-    pub tier: Option<u64>,
+    pub tier: u64,
     /// Whether the Rust project ships host tools for a target.
     pub host_tools: Option<bool>,
     /// Whether a target has the `std` library. This is usually true for targets running

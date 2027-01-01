@@ -21,7 +21,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "aarch64-unknown-none".into(),
         metadata: TargetMetadata {
             description: Some("ARM64 Hyperlight guest".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: Some(false),
             standard_library_support: StdSupport::from_crate(StdCrate::Alloc),

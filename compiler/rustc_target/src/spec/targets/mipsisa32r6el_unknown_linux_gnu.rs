@@ -7,7 +7,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "mipsisa32r6el-unknown-linux-gnu".into(),
         metadata: TargetMetadata {
             description: Some("32-bit MIPS Release 6 Little Endian".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

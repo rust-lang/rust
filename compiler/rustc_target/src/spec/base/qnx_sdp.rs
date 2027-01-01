@@ -26,7 +26,7 @@ pub(crate) fn opts() -> TargetOptions {
 pub(crate) fn meta() -> TargetMetadata {
     TargetMetadata {
         description: None,
-        tier: Some(3),
+        tier: 3,
         host_tools: Some(false),
         std: Some(true),
         standard_library_support: StdSupport::from_crate(StdCrate::Std),

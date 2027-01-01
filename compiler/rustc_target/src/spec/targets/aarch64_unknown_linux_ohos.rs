@@ -11,7 +11,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "aarch64-unknown-linux-ohos".into(),
         metadata: TargetMetadata {
             description: Some("ARM64 OpenHarmony".into()),
-            tier: Some(2),
+            tier: 2,
             host_tools: Some(true),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

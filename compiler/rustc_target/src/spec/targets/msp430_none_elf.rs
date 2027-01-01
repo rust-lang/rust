@@ -10,7 +10,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "msp430-none-elf".into(),
         metadata: TargetMetadata {
             description: Some("16-bit MSP430 microcontrollers".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: Some(false),
             standard_library_support: StdSupport::from_crate(StdCrate::Core),
