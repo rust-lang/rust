@@ -411,17 +411,15 @@ fn push_tree_to_internal<F>(
         }
         TokenTree::Ident(Ident { sym, kind, span }) => {
             rustc.psess().symbol_gallery.insert(sym, span);
-            push_token(builder, Token::new(
-                    tk::Ident(sym, kind.to_internal()),
-                    span
-                ), Spacing::Alone);
+            push_token(
+                builder,
+                Token::new(tk::Ident(sym, kind.to_internal()), span),
+                Spacing::Alone,
+            );
         }
-        TokenTree::Literal(self::Literal {
-            kind: LitKind::Integer,
-            symbol,
-            suffix,
-            span})
-         if let Some(symbol) = symbol.as_str().strip_prefix('-') => {
+        TokenTree::Literal(self::Literal { kind: LitKind::Integer, symbol, suffix, span })
+            if let Some(symbol) = symbol.as_str().strip_prefix('-') =>
+        {
             let symbol = Symbol::intern(symbol);
             let integer = tk::TokenKind::lit(tk::Integer, symbol, suffix);
             push_token(builder, Token::new(tk::Minus, span), Spacing::JointHidden);
@@ -715,19 +713,15 @@ impl server::Server for Rustc<'_, '_> {
         base: Option<Self::TokenStream>,
         trees: Vec<TokenTree<Self::TokenStream, Self::Span, Self::Symbol>>,
     ) -> Self::TokenStream {
-        let mut builder = if let Some(base) = base {
-            base.into_builder()
-        } else {
-            ArenaTokenStreamBuilder::new()
-        };
-        for tree in trees {
-            push_tree_to_internal(tree, self, &mut builder, |builder, token, spacing| {
-                if !builder.try_glue_to_last_top_level_token(&token, spacing) {
-                    builder.push_token(token, spacing);
-                }
-            });
-        }
-        builder.finish()
+        base.unwrap_or_default().try_append_in_place(|builder| {
+            for tree in trees {
+                push_tree_to_internal(tree, self, builder, |builder, token, spacing| {
+                    if !builder.try_glue_to_last_top_level_token(&token, spacing) {
+                        builder.push_token(token, spacing);
+                    }
+                });
+            }
+        })
     }
 
     fn ts_concat_streams(
@@ -735,22 +729,18 @@ impl server::Server for Rustc<'_, '_> {
         base: Option<Self::TokenStream>,
         streams: Vec<Self::TokenStream>,
     ) -> Self::TokenStream {
-        let mut builder = if let Some(base) = base {
-            base.into_builder()
-        } else {
-            ArenaTokenStreamBuilder::new()
-        };
-        for s in streams {
-            let mut iter = s.iter_top_level_trees();
-            if let Some(ArenaTokenTree::Token(token, spacing)) = iter.peek()
-                && builder.try_glue_to_last_top_level_token(&token, *spacing)
-            {
-                // Skip the first token, as it was glued
-                iter.next();
+        base.unwrap_or_default().try_append_in_place(|builder| {
+            for s in streams {
+                let mut iter = s.iter_top_level_trees();
+                if let Some(ArenaTokenTree::Token(token, spacing)) = iter.peek()
+                    && builder.try_glue_to_last_top_level_token(&token, *spacing)
+                {
+                    // Skip the first token, as it was glued
+                    iter.next();
+                }
+                builder.push_iter(iter);
             }
-            builder.push_iter(iter);
-        }
-        builder.finish()
+        })
     }
 
     fn ts_into_trees(

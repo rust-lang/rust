@@ -593,30 +593,60 @@ impl ArenaTokenStream {
         TokenStream::new(tokens)
     }
 
-    /// Try to reuse the tokens of this stream into a builder, if we are the only copy.
-    /// If it is not the only copy, clones the inner tokens.
-    pub fn into_builder(self) -> ArenaTokenStreamBuilder {
-        // Reuse the whole thing
-        if self.range.start.as_u32() == 0 && self.range.end.as_usize() == self.tokens.len() {
-            let last_push_was_token = self.last_push_was_token;
-            ArenaTokenStreamBuilder {
-                tokens: self.try_take_tokens(),
-                current_delimited_sequence: None,
-                last_push_was_token,
-            }
-        } else {
-            // Copy out the given range
-            let mut builder = ArenaTokenStreamBuilder::with_capacity(self.range.len());
-            builder.push_stream(self);
-            builder
-        }
-    }
+    /// This is an optimization for situations where you want to append data to the token stream in
+    /// a way that reduces unnecessary copies of tokens and Arc construction and destruction,
+    /// where possible.
+    ///
+    /// It consumes the token stream and receives a closure with a builder that corresponds to the
+    /// current tokens of this stream. You can use the closure to append tokens to the stream.
+    ///
+    /// The function returns a new token stream with the possibly extended tokens.
+    ///
+    /// This function is only efficient is this stream is the only owner of the inner data, and if
+    /// it is not only a view inside a subset of those tokens.
+    /// Otherwise, the tokens are copied to a new stream.
+    pub fn try_append_in_place(mut self, f: impl FnOnce(&mut ArenaTokenStreamBuilder)) -> Self {
+        let covers_all_tokens =
+            self.range.start.as_u32() == 0 && self.range.end.as_usize() == self.tokens.len();
+        if covers_all_tokens && let Some(tokens) = Arc::get_mut(&mut self.tokens) {
+            // This stream covers all the tokens, and we have the only Arc pointing to them.
+            // We construct a new builder out of those tokens, so that the provided closure can
+            // append to them.
+            // Notably, we do not destroy and recreate the Arc, because that can be expensive if
+            // this function is called a lot. Instead, we reuse the same Arc.
 
-    /// Try to reuse the tokens of this stream, if we are the only copy.
-    /// If it is not the only copy, clones the inner tokens.
-    fn try_take_tokens(mut self) -> Vec<ArenaTokenTree> {
-        let tokens = Arc::make_mut(&mut self.tokens);
-        std::mem::take(tokens)
+            // `self.range` becomes out of sync temporarily, until we update it after the closure
+            // ends. That is not a problem though, because this function consumed this stream, so
+            // those changes are not observable from the outside.
+            let mut builder = ArenaTokenStreamBuilder {
+                tokens: std::mem::take(tokens),
+                current_delimited_sequence: None,
+                last_push_was_token: self.last_push_was_token,
+            };
+            f(&mut builder);
+
+            // Ensure we don't have any in-progress delimited sequence here
+            assert!(builder.current_delimited_sequence.is_none());
+
+            // Fix-up the range
+            self.range = TokenTreeRange::full(&builder.tokens);
+            self.last_push_was_token = builder.last_push_was_token;
+
+            // We have checked above that we are the only owner.
+            *Arc::get_mut(&mut self.tokens).unwrap() = builder.tokens;
+            self
+        } else {
+            let mut builder = if self.is_empty() {
+                ArenaTokenStreamBuilder::new()
+            } else {
+                // Copy out the given range
+                let mut builder = ArenaTokenStreamBuilder::with_capacity(self.range.len());
+                builder.push_stream(self);
+                builder
+            };
+            f(&mut builder);
+            builder.finish()
+        }
     }
 
     /// Create a token stream containing a single token with alone spacing. The
