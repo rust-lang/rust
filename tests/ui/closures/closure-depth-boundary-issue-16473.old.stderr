@@ -1,0 +1,134 @@
+error[E0275]: overflow evaluating the requirement `T: D`
+  --> $DIR/closure-depth-boundary-issue-16473.rs:15:9
+   |
+LL | impl<T: B> A for T {}
+   |         ^
+   |
+   = help: consider increasing the recursion limit by adding a `#![recursion_limit = "8"]` attribute to your crate (`closure_depth_boundary_issue_16473`)
+note: required for `T` to implement `C`
+  --> $DIR/closure-depth-boundary-issue-16473.rs:17:12
+   |
+LL | impl<T: D> C for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+note: required for `T` to implement `B`
+  --> $DIR/closure-depth-boundary-issue-16473.rs:16:12
+   |
+LL | impl<T: C> B for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+
+error[E0275]: overflow evaluating the requirement `impl A: D`
+  --> $DIR/closure-depth-boundary-issue-16473.rs:20:27
+   |
+LL | fn register_exact(_: impl A) {}
+   |                           ^
+   |
+   = help: consider increasing the recursion limit by adding a `#![recursion_limit = "8"]` attribute to your crate (`closure_depth_boundary_issue_16473`)
+note: required for `impl A` to implement `C`
+  --> $DIR/closure-depth-boundary-issue-16473.rs:17:12
+   |
+LL | impl<T: D> C for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+note: required for `impl A` to implement `B`
+  --> $DIR/closure-depth-boundary-issue-16473.rs:16:12
+   |
+LL | impl<T: C> B for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+note: required for `impl A` to implement `A`
+  --> $DIR/closure-depth-boundary-issue-16473.rs:15:12
+   |
+LL | impl<T: B> A for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+
+error[E0275]: overflow evaluating the requirement `T: I`
+  --> $DIR/closure-depth-boundary-issue-16473.rs:28:9
+   |
+LL | impl<T: F> E for T {}
+   |         ^
+   |
+   = help: consider increasing the recursion limit by adding a `#![recursion_limit = "8"]` attribute to your crate (`closure_depth_boundary_issue_16473`)
+note: required for `T` to implement `H`
+  --> $DIR/closure-depth-boundary-issue-16473.rs:31:12
+   |
+LL | impl<T: I> H for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+note: required for `T` to implement `G`
+  --> $DIR/closure-depth-boundary-issue-16473.rs:30:12
+   |
+LL | impl<T: H> G for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+note: required for `T` to implement `F`
+  --> $DIR/closure-depth-boundary-issue-16473.rs:29:12
+   |
+LL | impl<T: G> F for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+
+error[E0275]: overflow evaluating the requirement `T: I`
+  --> $DIR/closure-depth-boundary-issue-16473.rs:29:9
+   |
+LL | impl<T: G> F for T {}
+   |         ^
+   |
+   = help: consider increasing the recursion limit by adding a `#![recursion_limit = "8"]` attribute to your crate (`closure_depth_boundary_issue_16473`)
+note: required for `T` to implement `H`
+  --> $DIR/closure-depth-boundary-issue-16473.rs:31:12
+   |
+LL | impl<T: I> H for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+note: required for `T` to implement `G`
+  --> $DIR/closure-depth-boundary-issue-16473.rs:30:12
+   |
+LL | impl<T: H> G for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+
+error[E0275]: overflow evaluating the requirement `impl E: H`
+  --> $DIR/closure-depth-boundary-issue-16473.rs:34:26
+   |
+LL | fn register_over(_: impl E) {}
+   |                          ^
+   |
+   = help: consider increasing the recursion limit by adding a `#![recursion_limit = "8"]` attribute to your crate (`closure_depth_boundary_issue_16473`)
+note: required for `impl E` to implement `G`
+  --> $DIR/closure-depth-boundary-issue-16473.rs:30:12
+   |
+LL | impl<T: H> G for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+note: required for `impl E` to implement `F`
+  --> $DIR/closure-depth-boundary-issue-16473.rs:29:12
+   |
+LL | impl<T: G> F for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+note: required for `impl E` to implement `E`
+  --> $DIR/closure-depth-boundary-issue-16473.rs:28:12
+   |
+LL | impl<T: F> E for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+
+error: aborting due to 5 previous errors
+
+For more information about this error, try `rustc --explain E0275`.

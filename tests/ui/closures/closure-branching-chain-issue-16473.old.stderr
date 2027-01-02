@@ -1,0 +1,14 @@
+error[E0282]: type annotations needed
+  --> $DIR/closure-branching-chain-issue-16473.rs:20:15
+   |
+LL |     register(|x| x.reverse_bits());
+   |               ^  - type must be known at this point
+   |
+help: consider giving this closure parameter an explicit type
+   |
+LL |     register(|x: /* Type */| x.reverse_bits());
+   |                ++++++++++++
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0282`.
