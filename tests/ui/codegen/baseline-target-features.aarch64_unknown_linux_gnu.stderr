@@ -1,0 +1,2 @@
+note: $DIR/baseline-target-features.rs:51:0 target-features (analysis): Enabled features for @default_features: el2vmsa,el3,enable-select-opt,ete,fixed-load-latency-4,fp-armv8,fuse-adrp-add,fuse-aes,neon,outline-atomics,trbe,use-postra-scheduler,v8a
+
