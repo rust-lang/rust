@@ -12,9 +12,13 @@ error[E0283]: type annotations needed
   --> $DIR/import-trait-method.rs:7:13
    |
 LL | fn main() { foo(); }
-   |             ^^^^^ cannot infer type
+   |             ^^^
    |
    = note: the type must implement `Foo`
+help: try using a fully qualified path to specify the expected types
+   |
+LL | fn main() { <_ as Foo>::foo(); }
+   |             ++++++++++++
 
 error: aborting due to 2 previous errors
 
