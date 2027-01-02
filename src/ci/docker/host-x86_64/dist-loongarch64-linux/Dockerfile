@@ -29,6 +29,12 @@ RUN sh /scripts/sccache.sh
 
 ENV PATH=/usr/lib/llvm-23/bin:$PATH:/x-tools/loongarch64-unknown-linux-gnu/bin
 
+COPY scripts/build-zlib.sh /scripts/
+RUN CROSS_PREFIX=loongarch64-unknown-linux-gnu- CFLAGS="-mcmodel=medium" \
+  /scripts/build-zlib.sh /opt/zlib-loongarch64-unknown-linux-gnu
+
+ENV ZLIB_ROOT=/opt/zlib-loongarch64-unknown-linux-gnu/usr
+
 # --no-rosegment keeps read-only code in the first LOAD segment, matching the
 # segment layout produced by GNU ld. This allows Linux to make better use of
 # file-backed PMD mappings and reduces iTLB misses.
