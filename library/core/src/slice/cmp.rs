@@ -32,7 +32,9 @@ where
 #[rustc_const_unstable(feature = "const_cmp", issue = "143800")]
 const impl<T: [const] Eq> Eq for [T] {}
 
-/// Implements comparison of slices [lexicographically](Ord#lexicographical-comparison).
+/// Implements comparison of slices [lexicographically].
+///
+/// [lexicographically]: https://en.wikipedia.org/wiki/Lexicographic_order
 #[stable(feature = "rust1", since = "1.0.0")]
 #[rustc_const_unstable(feature = "const_cmp", issue = "143800")]
 const impl<T: [const] Ord> Ord for [T] {
@@ -52,7 +54,9 @@ const fn as_underlying(x: ControlFlow<bool>) -> u8 {
     unsafe { crate::mem::transmute(x) }
 }
 
-/// Implements comparison of slices [lexicographically](Ord#lexicographical-comparison).
+/// Implements comparison of slices [lexicographically].
+///
+/// [lexicographically]: https://en.wikipedia.org/wiki/Lexicographic_order
 #[stable(feature = "rust1", since = "1.0.0")]
 #[rustc_const_unstable(feature = "const_cmp", issue = "143800")]
 const impl<T: [const] PartialOrd> PartialOrd for [T] {
