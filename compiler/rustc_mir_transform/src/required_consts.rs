@@ -24,9 +24,10 @@ impl<'tcx> RequiredConstsVisitor<'tcx> {
             return;
         }
         let def_id = body.source.def_id();
+        let typing_env = body.typing_env(tcx);
         for (clause, span) in tcx.clauses_of(def_id).instantiate_identity(tcx) {
             let mut collector =
-                WhereClauseConstCollector { tcx, span, required_consts: Vec::new() };
+                WhereClauseConstCollector { tcx, typing_env, span, required_consts: Vec::new() };
             clause.visit_with(&mut collector);
             self.required_consts.extend(collector.required_consts);
         }
@@ -43,6 +44,7 @@ impl<'tcx> Visitor<'tcx> for RequiredConstsVisitor<'tcx> {
 
 struct WhereClauseConstCollector<'tcx> {
     tcx: TyCtxt<'tcx>,
+    typing_env: ty::TypingEnv<'tcx>,
     span: Span,
     required_consts: Vec<ConstOperand<'tcx>>,
 }
@@ -50,13 +52,16 @@ struct WhereClauseConstCollector<'tcx> {
 impl<'tcx> TypeVisitor<TyCtxt<'tcx>> for WhereClauseConstCollector<'tcx> {
     fn visit_const(&mut self, ct: ty::Const<'tcx>) {
         if !ct.has_escaping_bound_vars()
-            && let ty::ConstKind::Alias(_, alias) = ct.kind()
+            && let ty::ConstKind::Alias(..) = ct.kind()
+            && let Ok(normalized) =
+                self.tcx.try_normalize_erasing_regions(self.typing_env, ty::Unnormalized::new(ct))
+            && let ty::ConstKind::Alias(_, alias) = normalized.kind()
         {
             let ty = alias.type_of(self.tcx).skip_normalization();
             self.required_consts.push(ConstOperand {
                 span: self.span,
                 user_ty: None,
-                const_: Const::Ty(ty, ct),
+                const_: Const::Ty(ty, normalized),
             });
         }
         ct.super_visit_with(self);
