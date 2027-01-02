@@ -24,7 +24,9 @@ use rustc_infer::infer::canonical::{Canonical, OriginalQueryValues, QueryRespons
 use rustc_infer::infer::{DefineOpaqueTypes, InferResult};
 use rustc_infer::traits::{TraitErrors, WellFormedLoc};
 use rustc_lint_defs::builtin::{SELF_CONSTRUCTOR_FROM_OUTER_ITEM, UNREACHABLE_CODE};
-use rustc_middle::ty::adjustment::{Adjust, Adjustment, AutoBorrow, DerefAdjustKind};
+use rustc_middle::ty::adjustment::{
+    Adjust, Adjustment, AutoBorrow, AutoBorrowMutability, DerefAdjustKind,
+};
 use rustc_middle::ty::{
     self, AdtKind, CanonicalUserType, GenericArgs, GenericParamDefKind, IsIdentity, SizedTraitKind,
     SplattedDef, Ty, TyCtxt, TypeFoldable, TypeVisitable, TypeVisitableExt, Unnormalized, UserArgs,
@@ -352,6 +354,55 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         }
 
         let mut expr_ty = self.typeck_results.borrow().expr_ty_adjusted(expr);
+
+        let adj = match adj.len() {
+            1 => adj,
+            _ => {
+                // As a special case, if we would produce `&'a *x`, that's
+                // a total no-op. We end up with the type `&'a T` just as
+                // we started with. In that case, just skip it altogether.
+
+                let mut filtered_adj: Vec<Adjustment<'_>> = Vec::with_capacity(adj.len());
+                let mut deref_of_imm_ref = false;
+
+                for a in adj {
+                    match a.kind {
+                        Adjust::Deref(DerefAdjustKind::Builtin) => {
+                            let ty_before_deref =
+                                filtered_adj.last().map_or(expr_ty, |prev_a| prev_a.target);
+
+                            deref_of_imm_ref = ty_before_deref.ref_mutability()
+                                == Some(ty::Mutability::Not)
+                                // FIXME: Inside a closure, reborrows can affect capture inference.
+                                // So we have to keep the existing elision behavior stable.
+                                // Ideally we wouldn't have to do this, as it makes lifetime
+                                // annotations affect codegen.
+                                // See `tests/ui/coercion/structural_identity_dependent_reborrows.rs`
+                                && !self.tcx.is_closure_like(self.body_def_id.to_def_id());
+
+                            filtered_adj.push(a);
+                        }
+
+                        Adjust::Borrow(AutoBorrow::Ref(AutoBorrowMutability::Not))
+                            if deref_of_imm_ref =>
+                        {
+                            deref_of_imm_ref = false;
+                            filtered_adj.pop().unwrap();
+                        }
+
+                        _ => {
+                            deref_of_imm_ref = false;
+                            filtered_adj.push(a);
+                        }
+                    }
+                }
+                filtered_adj
+            }
+        };
+
+        if adj.is_empty() {
+            return;
+        }
 
         for a in &adj {
             match a.kind {

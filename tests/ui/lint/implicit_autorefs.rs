@@ -71,8 +71,7 @@ struct Test2 {
 }
 
 fn test_more_manual_deref(ptr: *const Test2) -> usize {
-    unsafe { (*ptr).field.len() }
-    //~^ ERROR implicit autoref
+    unsafe { (*ptr).field.len() } // There's no implicit autoref here
 }
 
 unsafe fn test_no_attr(ptr: *mut ManuallyDrop<u8>) {

@@ -5,7 +5,7 @@ use clippy_utils::sym;
 use rustc_errors::Applicability;
 use rustc_hir::Expr;
 use rustc_lint::LateContext;
-use rustc_middle::ty::adjustment::{Adjust, Adjustment, DerefAdjustKind};
+use rustc_middle::ty::adjustment::Adjust;
 use rustc_middle::ty::print::with_forced_trimmed_paths;
 use rustc_middle::ty::{self, ExistentialPredicate, Ty, Unnormalized};
 use rustc_span::Span;
@@ -42,9 +42,11 @@ fn is_subtrait_of_any(cx: &LateContext<'_>, ty: Ty<'_>) -> bool {
 
 pub(super) fn check(cx: &LateContext<'_>, receiver: &Expr<'_>, call_span: Span) {
     let recv_adjusts = cx.typeck_results().expr_adjustments(receiver);
+    let recv_ty = recv_adjusts
+        .last()
+        .map_or_else(|| cx.typeck_results().expr_ty(receiver), |a| a.target);
 
-    if let Some(Adjustment { target: recv_ty, .. }) = recv_adjusts.last()
-        && let ty::Ref(_, ty, _) = recv_ty.kind()
+    if let ty::Ref(_, ty, _) = recv_ty.kind()
         && let ty::Adt(adt, args) = ty.kind()
         && adt.is_box()
         && let inner_box_ty = args.type_at(0)
@@ -58,11 +60,6 @@ pub(super) fn check(cx: &LateContext<'_>, receiver: &Expr<'_>, call_span: Span) 
             call_span,
             format!("calling `.type_id()` on `{ty_name}`"),
             |diag| {
-                let derefs = recv_adjusts
-                    .iter()
-                    .filter(|adj| matches!(adj.kind, Adjust::Deref(DerefAdjustKind::Builtin)))
-                    .count();
-
                 diag.note(
                     "this returns the type id of the literal type `Box<_>` instead of the \
                     type id of the boxed value, which is most likely not what you want",
@@ -73,7 +70,17 @@ pub(super) fn check(cx: &LateContext<'_>, receiver: &Expr<'_>, call_span: Span) 
                 ));
 
                 if is_subtrait_of_any(cx, inner_box_ty) {
-                    let mut sugg = "*".repeat(derefs + 1);
+                    let mut derefs = 2;
+
+                    for adj in recv_adjusts {
+                        match adj.kind {
+                            Adjust::Deref(_) => derefs += 1,
+                            Adjust::Borrow(_) => derefs -= 1,
+                            _ => {},
+                        }
+                    }
+
+                    let mut sugg = "*".repeat(derefs);
                     sugg += &snippet(cx, receiver.span, "<expr>");
 
                     diag.span_suggestion(

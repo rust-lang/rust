@@ -59,7 +59,7 @@ error: unnecessary use of `to_path_buf` to create a slice from a reference
   --> tests/ui/cloned_ref_to_slice_refs.rs:116:14
    |
 LL |     let _b = &[w.to_path_buf()];
-   |              ^^^^^^^^^^^^^^^^^^ help: try: `std::slice::from_ref(&***w)`
+   |              ^^^^^^^^^^^^^^^^^^ help: try: `std::slice::from_ref(**w)`
 
 error: unnecessary use of `to_path_buf` to create a slice from a reference
   --> tests/ui/cloned_ref_to_slice_refs.rs:135:14
