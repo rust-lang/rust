@@ -88,7 +88,7 @@ use crate::middle::debugger_visualizer::DebuggerVisualizerFile;
 use crate::middle::deduced_param_attrs::DeducedParamAttrs;
 use crate::middle::exported_symbols::{ExportedSymbol, SymbolExportInfo};
 use crate::middle::lib_features::LibFeatures;
-use crate::middle::privacy::EffectiveVisibilities;
+use crate::middle::privacy::{self, EffectiveVisibilities};
 use crate::middle::resolve::{
     AstOwner, DocLinkResMap, ModChild, ResolverAstLowering, ResolverGlobalCtxt,
 };
@@ -1433,6 +1433,15 @@ rustc_queries! {
     query effective_visibilities(_: ()) -> &'tcx EffectiveVisibilities {
         eval_always
         desc { "checking effective visibilities" }
+    }
+    /// Gets the effective visibility of a given item, local or foreign. This is different
+    /// from `effective_visibilities`, which only returns local visibilities.
+    query effective_visibility_level(key: DefId) -> Option<privacy::Level> {
+        desc {
+            "checking effective visibility level for `{}`",
+            tcx.def_path_str(key)
+        }
+        separate_provide_extern
     }
     query check_private_in_public(module_def_id: LocalModId) {
         desc {

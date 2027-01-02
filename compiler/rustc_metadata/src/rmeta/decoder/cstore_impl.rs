@@ -320,6 +320,7 @@ provide! { tcx, def_id, other, cdata,
     associated_types_for_impl_traits_in_trait_or_impl => { table }
 
     visibility => { cdata.get_visibility(tcx, def_id.index) }
+    effective_visibility_level => { table_direct }
     adt_def => { cdata.get_adt_def(tcx, def_id.index) }
     adt_destructor => { table }
     adt_async_destructor => { table }
