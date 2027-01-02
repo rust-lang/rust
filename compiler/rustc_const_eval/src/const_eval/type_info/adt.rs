@@ -4,8 +4,8 @@ use rustc_infer::infer::TyCtxtInferExt;
 use rustc_infer::traits::{Obligation, ObligationCause};
 use rustc_middle::ty::layout::{HasTyCtxt, HasTypingEnv};
 use rustc_middle::ty::{
-    self, AssocItem, AssocTag, Const, ConstKind, GenericArgKind, GenericArgs, Region, ScalarInt,
-    Ty, TypeVisitableExt,
+    self, AdtDef, AssocItem, AssocTag, Const, ConstKind, FieldDef, GenericArgKind, GenericArgs,
+    Region, ScalarInt, Ty, TypeVisitableExt, VariantDef,
 };
 use rustc_span::{DUMMY_SP, Ident, Symbol, bug, span_bug, sym};
 use rustc_trait_selection::traits::ObligationCtxt;
@@ -197,5 +197,45 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
 
             Some((*item, impl_args))
         })
+    }
+
+    /// Get the fields of `variant_def` which are exposed through reflection APIs.
+    /// For SemVer reasons, we only expose public fields, and we also sort the fields
+    /// by their name.
+    ///
+    /// **Note**: Fields of the same name from different hygiene contexts are still in
+    /// their original order. This is a SemVer hazard!
+    pub(super) fn get_reflected_fields(
+        &self,
+        variant_def: &'tcx VariantDef,
+    ) -> Vec<(FieldIdx, &'tcx FieldDef)> {
+        let mut sorted_fields = variant_def
+            .fields
+            .iter_enumerated()
+            .filter(|(_idx, field)| field.vis.is_public())
+            .collect::<Vec<_>>();
+        sorted_fields.sort_by_key(|(_idx, field)| field.name.as_str());
+
+        sorted_fields
+    }
+
+    /// Get the variants of `adt_def` which are exposed through reflection APIs.
+    /// For SemVer reasons, we sort the variants by their name.
+    ///
+    /// **Note**: Variants of the same name from different hygiene contexts are still in
+    /// their original order. This is a SemVer hazard!
+    pub(super) fn get_reflected_variants(
+        &self,
+        adt_def: AdtDef<'tcx>,
+    ) -> Vec<(VariantIdx, &'tcx VariantDef)> {
+        let mut sorted_variants = adt_def.variants().iter_enumerated().collect::<Vec<_>>();
+        sorted_variants.sort_by_key(|(_idx, variant)| variant.name.as_str());
+
+        sorted_variants
+    }
+
+    /// Get the amount of variants on `adt_def` which are exposed through reflection APIs.
+    pub(super) fn get_reflected_variants_count(&self, adt_def: AdtDef<'tcx>) -> usize {
+        adt_def.variants().iter().count()
     }
 }

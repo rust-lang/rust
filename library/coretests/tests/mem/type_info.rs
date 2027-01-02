@@ -77,11 +77,12 @@ fn test_structs() {
             #[reflective_tool::first(2)]
             #[doc = "first-doc 1"]
             ///first-doc 2
-            first: u8,
+            pub f3_first: u8,
             #[reflective_tool::second]
             ///    second-doc
-            second: u16,
-            reference: &'static u16,
+            pub f0_second: u16,
+            pub f1_reference: &'static u16,
+            f2_third: u32,
         }
 
         let ty_id = TypeId::of::<TestStruct>();
@@ -93,23 +94,23 @@ fn test_structs() {
         assert!(ty_id.name() == "TestStruct");
         assert!(ty_id.variants() == 1);
         assert!(ty_id.fields(0) == 3);
-        assert!(ty_id.field(0, 0).type_id() == TypeId::of::<u8>());
-        assert!(ty_id.field(0, 0).offset() == offset_of!(TestStruct, first));
-        assert!(ty_id.field(0, 0).name() == "first");
+        assert!(ty_id.field(0, 2).type_id() == TypeId::of::<u8>());
+        assert!(ty_id.field(0, 2).offset() == offset_of!(TestStruct, f3_first));
+        assert!(ty_id.field(0, 2).name() == "f3_first");
         assert!(
-            ty_id.field(0, 0).reflected_attrs()
+            ty_id.field(0, 2).reflected_attrs()
                 == &["#[reflective_tool::first(1)]", "#[reflective_tool::first(2)]"]
         );
-        assert!(ty_id.field(0, 0).docs() == &["first-doc 1", "first-doc 2"]);
-        assert!(ty_id.field(0, 1).type_id() == TypeId::of::<u16>());
-        assert!(ty_id.field(0, 1).offset() == offset_of!(TestStruct, second));
-        assert!(ty_id.field(0, 1).name() == "second");
-        assert!(ty_id.field(0, 1).reflected_attrs() == &["#[reflective_tool::second]"]);
-        assert!(ty_id.field(0, 1).docs() == &["    second-doc"]);
-        assert!(ty_id.field(0, 2).type_id() == TypeId::of::<&u16>());
-        assert!(ty_id.field(0, 2).offset() == offset_of!(TestStruct, reference));
-        assert!(ty_id.field(0, 2).name() == "reference");
-        assert!(ty_id.field(0, 2).docs() == &[""; 0]);
+        assert!(ty_id.field(0, 2).docs() == &["first-doc 1", "first-doc 2"]);
+        assert!(ty_id.field(0, 0).type_id() == TypeId::of::<u16>());
+        assert!(ty_id.field(0, 0).offset() == offset_of!(TestStruct, f0_second));
+        assert!(ty_id.field(0, 0).name() == "f0_second");
+        assert!(ty_id.field(0, 0).reflected_attrs() == &["#[reflective_tool::second]"]);
+        assert!(ty_id.field(0, 0).docs() == &["    second-doc"]);
+        assert!(ty_id.field(0, 1).type_id() == TypeId::of::<&u16>());
+        assert!(ty_id.field(0, 1).offset() == offset_of!(TestStruct, f1_reference));
+        assert!(ty_id.field(0, 1).name() == "f1_reference");
+        assert!(ty_id.field(0, 1).docs() == &[""; 0]);
     }
 
     const {
@@ -122,7 +123,7 @@ fn test_structs() {
     }
 
     const {
-        struct TupleStruct(u8, u16);
+        struct TupleStruct(bool, pub u8, pub u16);
 
         let ty_id = TypeId::of::<TupleStruct>();
         assert!(ty_id.size() == Some(size_of::<TupleStruct>()));
@@ -130,10 +131,10 @@ fn test_structs() {
         assert!(ty_id.variants() == 1);
         assert!(ty_id.fields(0) == 2);
         assert!(ty_id.field(0, 0).type_id() == TypeId::of::<u8>());
-        assert!(ty_id.field(0, 0).name() == "0");
+        assert!(ty_id.field(0, 0).name() == "1");
         assert!(ty_id.field(0, 0).docs() == &[""; 0]);
         assert!(ty_id.field(0, 1).type_id() == TypeId::of::<u16>());
-        assert!(ty_id.field(0, 1).name() == "1");
+        assert!(ty_id.field(0, 1).name() == "2");
         assert!(ty_id.field(0, 1).docs() == &[""; 0]);
     }
 
@@ -141,7 +142,7 @@ fn test_structs() {
         #[reflective_tool::a]
         ///doc
         struct Generics<'a, T, const C: u64> {
-            a: &'a T,
+            pub a: &'a T,
         }
 
         let ty_id = TypeId::of::<Generics<'static, i32, 1_u64>>();
@@ -170,10 +171,11 @@ fn test_unions() {
         union TestUnion {
             #[reflective_tool::first]
             #[doc = "first-doc"]
-            first: i16,
+            pub a1_first: i16,
             #[reflective_tool::second]
             ///second-doc
-            second: u16,
+            pub a0_second: u16,
+            a2_third: u16,
         }
 
         let ty_id = TypeId::of::<TestUnion>();
@@ -183,22 +185,22 @@ fn test_unions() {
         assert!(ty_id.variants() == 1);
         assert!(ty_id.fields(0) == 2);
         assert!(ty_id.reflected_attrs() == &["#[reflective_tool::a]"]);
-        assert!(ty_id.field(0, 0).name() == "first");
-        assert!(ty_id.field(0, 0).docs() == &["first-doc"]);
-        assert!(ty_id.field(0, 0).type_id() == TypeId::of::<i16>());
-        assert!(ty_id.field(0, 0).reflected_attrs() == &["#[reflective_tool::first]"]);
-        assert!(ty_id.field(0, 1).name() == "second");
-        assert!(ty_id.field(0, 1).docs() == &["second-doc"]);
-        assert!(ty_id.field(0, 1).type_id() == TypeId::of::<u16>());
-        assert!(ty_id.field(0, 1).reflected_attrs() == &["#[reflective_tool::second]"]);
+        assert!(ty_id.field(0, 1).name() == "a1_first");
+        assert!(ty_id.field(0, 1).docs() == &["first-doc"]);
+        assert!(ty_id.field(0, 1).type_id() == TypeId::of::<i16>());
+        assert!(ty_id.field(0, 1).reflected_attrs() == &["#[reflective_tool::first]"]);
+        assert!(ty_id.field(0, 0).name() == "a0_second");
+        assert!(ty_id.field(0, 0).docs() == &["second-doc"]);
+        assert!(ty_id.field(0, 0).type_id() == TypeId::of::<u16>());
+        assert!(ty_id.field(0, 0).reflected_attrs() == &["#[reflective_tool::second]"]);
     }
 
     const {
         #[reflective_tool::a]
         ///doc
         union Generics<'a, T: Copy, const C: u64> {
-            a: T,
-            z: &'a (),
+            pub a: T,
+            pub z: &'a (),
         }
 
         let ty_id = TypeId::of::<Generics<'static, i32, 1_u64>>();
@@ -225,17 +227,17 @@ fn test_enums() {
     const {
         #[reflective_tool::a]
         ///doc
-        enum E {
+        pub enum E {
             #[reflective_tool::some]
             ///somedoc
-            Some(u32),
+            V1Some(u32),
             #[reflective_tool::none]
             ///nonedoc
-            None,
+            V0None,
             #[reflective_tool::foomp]
             #[non_exhaustive]
             ///foompdoc
-            Foomp {
+            V2Foomp {
                 a: (),
                 #[reflective_tool::b]
                 ///bdoc
@@ -251,20 +253,20 @@ fn test_enums() {
         assert!(ty_id.name() == "E");
         assert!(ty_id.variants() == 3);
 
-        assert!(ty_id.variant(0).name() == "Some");
-        assert!(ty_id.variant(0).reflected_attrs() == &["#[reflective_tool::some]"]);
-        assert!(ty_id.variant(0).docs() == &["somedoc"]);
-        assert!(!ty_id.variant(0).non_exhaustive());
-        assert!(ty_id.fields(0) == 1);
-        assert!(ty_id.field(0, 0).type_id() == TypeId::of::<u32>());
-
-        assert!(ty_id.variant(1).name() == "None");
-        assert!(ty_id.variant(1).reflected_attrs() == &["#[reflective_tool::none]"]);
-        assert!(ty_id.variant(1).docs() == &["nonedoc"]);
+        assert!(ty_id.variant(1).name() == "V1Some");
+        assert!(ty_id.variant(1).reflected_attrs() == &["#[reflective_tool::some]"]);
+        assert!(ty_id.variant(1).docs() == &["somedoc"]);
         assert!(!ty_id.variant(1).non_exhaustive());
-        assert!(ty_id.fields(1) == 0);
+        assert!(ty_id.fields(1) == 1);
+        assert!(ty_id.field(1, 0).type_id() == TypeId::of::<u32>());
 
-        assert!(ty_id.variant(2).name() == "Foomp");
+        assert!(ty_id.variant(0).name() == "V0None");
+        assert!(ty_id.variant(0).reflected_attrs() == &["#[reflective_tool::none]"]);
+        assert!(ty_id.variant(0).docs() == &["nonedoc"]);
+        assert!(!ty_id.variant(0).non_exhaustive());
+        assert!(ty_id.fields(0) == 0);
+
+        assert!(ty_id.variant(2).name() == "V2Foomp");
         assert!(ty_id.variant(2).reflected_attrs() == &["#[reflective_tool::foomp]"]);
         assert!(ty_id.variant(2).docs() == &["foompdoc"]);
         assert!(ty_id.variant(2).non_exhaustive());

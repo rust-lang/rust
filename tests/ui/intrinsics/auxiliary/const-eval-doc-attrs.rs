@@ -10,7 +10,7 @@ pub const N: usize = {
     struct TestStruct {
         /// aaa
         #[doc = "bbb"]
-        field: u8,
+        pub field: u8,
     }
     let ty_id = TypeId::of::<TestStruct>();
     ty_id.field(0, 0).docs().len()
