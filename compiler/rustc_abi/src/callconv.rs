@@ -34,14 +34,21 @@ impl HomogeneousAggregate {
 
     /// Try to combine two `HomogeneousAggregate`s, e.g. from two fields in
     /// the same `struct`. Only succeeds if only one of them has any data,
-    /// or both units are identical.
+    /// or both units are identical, or both units are vectors of the same size.
     #[cfg(feature = "nightly")]
     fn merge(self, other: HomogeneousAggregate) -> Result<HomogeneousAggregate, Heterogeneous> {
         match (self, other) {
             (x, HomogeneousAggregate::NoData) | (HomogeneousAggregate::NoData, x) => Ok(x),
 
             (HomogeneousAggregate::Homogeneous(a), HomogeneousAggregate::Homogeneous(b)) => {
-                if a != b {
+                let same_unit = match (a.kind, b.kind) {
+                    // The vector element type is only a hint (see `RegKind::Vector`), and AAPCS64
+                    // says "the type of the elements in the short vector does not form part of
+                    // the test for homogeneity".
+                    (RegKind::Vector { .. }, RegKind::Vector { .. }) => a.size == b.size,
+                    _ => a == b,
+                };
+                if !same_unit {
                     return Err(Heterogeneous);
                 }
                 Ok(self)
