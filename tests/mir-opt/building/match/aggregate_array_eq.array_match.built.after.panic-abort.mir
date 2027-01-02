@@ -4,14 +4,24 @@ fn array_match(_1: [u8; 4]) -> bool {
     debug x => _1;
     let mut _0: bool;
     let mut _2: &[u8; 4];
-    let mut _3: bool;
+    let mut _3: *const [u8; 4];
+    let mut _4: *const u8;
+    let mut _5: *const [u8; 4];
+    let mut _6: *const u8;
+    let mut _7: usize;
+    let mut _8: i32;
     scope 1 {
     }
 
     bb0: {
         PlaceMention(_1);
-        _2 = &_1;
-        _3 = raw_eq::<[u8; 4]>(copy _2, const &*b"\x01\x02\x03\x04") -> [return: bb4, unwind unreachable];
+        _2 = const &*b"\x01\x02\x03\x04";
+        _3 = &raw const _1;
+        _4 = move _3 as *const u8 (PtrToPtr);
+        _5 = &raw const (*_2);
+        _6 = move _5 as *const u8 (PtrToPtr);
+        _7 = const 4_usize;
+        _8 = compare_bytes(move _4, move _6, move _7) -> [return: bb4, unwind unreachable];
     }
 
     bb1: {
@@ -28,7 +38,7 @@ fn array_match(_1: [u8; 4]) -> bool {
     }
 
     bb4: {
-        switchInt(move _3) -> [0: bb1, otherwise: bb2];
+        switchInt(move _8) -> [0: bb2, otherwise: bb1];
     }
 
     bb5: {

@@ -1,7 +1,7 @@
 //! Verify that matching against array/slice patterns expanded from constants
 //! produces correct results at runtime, complementing the MIR test in
 //! `tests/mir-opt/building/match/aggregate_array_eq.rs` which checks that
-//! a single aggregate `raw_eq` or `compare_bytes` call is emitted.
+//! a single aggregate `compare_bytes` call is emitted.
 //!
 //! Also verify that the variants which fall back to element-by-element
 //! comparison (hand-written patterns and const contexts) produce the same

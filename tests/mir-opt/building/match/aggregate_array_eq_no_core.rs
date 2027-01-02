@@ -1,9 +1,9 @@
 //@ add-minicore
 //@ compile-flags: -Zmir-opt-level=0
 
-// Verify that a `#![no_core]` crate that does not define the `raw_eq` and
-// `compare_bytes` lang items still compares an array pattern expanded from a
-// constant element by element, rather than failing to find the intrinsics.
+// Verify that a `#![no_core]` crate that does not define the `compare_bytes`
+// lang item still compares an array pattern expanded from a constant element by
+// element, rather than failing to find the intrinsic.
 
 #![crate_type = "lib"]
 #![feature(no_core, lang_items)]
@@ -39,7 +39,7 @@ impl PartialEq for [u8; 4] {
 // EMIT_MIR aggregate_array_eq_no_core.array_match.built.after.mir
 pub fn array_match(x: [u8; 4]) -> bool {
     // CHECK-LABEL: fn array_match(
-    // CHECK-NOT: raw_eq
+    // CHECK-NOT: compare_bytes
     // CHECK: switchInt(copy _1[0 of 4])
     // CHECK: switchInt(copy _1[1 of 4])
     // CHECK: switchInt(copy _1[2 of 4])

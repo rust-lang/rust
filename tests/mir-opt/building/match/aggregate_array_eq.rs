@@ -3,9 +3,9 @@
 
 // Verify that matching against an array/slice pattern of a bytewise-comparable
 // primitive type that was expanded from a constant (a named constant or a
-// byte-string literal) produces a single call to the `raw_eq` or `compare_bytes`
-// intrinsic rather than element-by-element comparisons. The call must be marked
-// as non-unwinding.
+// byte-string literal) produces a single call to the `compare_bytes` intrinsic
+// rather than element-by-element comparisons. The call must be marked as
+// non-unwinding.
 //
 // Hand-written patterns and patterns in const contexts are still compared
 // element by element.
@@ -16,7 +16,7 @@
 pub fn array_match(x: [u8; 4]) -> bool {
     // CHECK-LABEL: fn array_match(
     // CHECK-NOT: _1[
-    // CHECK: raw_eq::<[u8; 4]>(
+    // CHECK: compare_bytes(
     // CHECK-SAME: unwind unreachable
     // CHECK-NOT: _1[
     const EXPECTED: [u8; 4] = [1, 2, 3, 4];
@@ -26,7 +26,7 @@ pub fn array_match(x: [u8; 4]) -> bool {
 // EMIT_MIR aggregate_array_eq.handwritten_array_match.built.after.mir
 pub fn handwritten_array_match(x: [u8; 4]) -> bool {
     // CHECK-LABEL: fn handwritten_array_match(
-    // CHECK-NOT: raw_eq
+    // CHECK-NOT: compare_bytes
     // CHECK: switchInt(copy _1[0 of 4])
     // CHECK: switchInt(copy _1[1 of 4])
     // CHECK: switchInt(copy _1[2 of 4])
@@ -38,7 +38,7 @@ pub fn handwritten_array_match(x: [u8; 4]) -> bool {
 // EMIT_MIR aggregate_array_eq.short_array_match.built.after.mir
 pub fn short_array_match(x: [u8; 3]) -> bool {
     // CHECK-LABEL: fn short_array_match(
-    // CHECK-NOT: raw_eq
+    // CHECK-NOT: compare_bytes
     // CHECK: switchInt(copy _1[0 of 3])
     // CHECK: switchInt(copy _1[1 of 3])
     // CHECK: switchInt(copy _1[2 of 3])
@@ -54,7 +54,7 @@ pub struct Element(u8);
 // EMIT_MIR aggregate_array_eq.custom_element_array_match.built.after.mir
 pub fn custom_element_array_match(x: [Element; 4]) -> bool {
     // CHECK-LABEL: fn custom_element_array_match(
-    // CHECK-NOT: raw_eq
+    // CHECK-NOT: compare_bytes
     // CHECK: switchInt(copy (_1[0 of 4].0: u8))
     // CHECK: switchInt(copy (_1[1 of 4].0: u8))
     // CHECK: switchInt(copy (_1[2 of 4].0: u8))
@@ -68,16 +68,16 @@ pub fn custom_element_array_match(x: [Element; 4]) -> bool {
 // EMIT_MIR aggregate_array_eq.nested_array_match.built.after.mir
 pub fn nested_array_match(x: [[u8; 4]; 4]) -> bool {
     // CHECK-LABEL: fn nested_array_match(
-    // CHECK-NOT: raw_eq::<{{\[\[}}u8; 4]; 4]>
-    // CHECK: = &_1[0 of 4];
-    // CHECK: raw_eq::<[u8; 4]>(
-    // CHECK: = &_1[1 of 4];
-    // CHECK: raw_eq::<[u8; 4]>(
-    // CHECK: = &_1[2 of 4];
-    // CHECK: raw_eq::<[u8; 4]>(
-    // CHECK: = &_1[3 of 4];
-    // CHECK: raw_eq::<[u8; 4]>(
-    // CHECK-NOT: raw_eq::<{{\[\[}}u8; 4]; 4]>
+    // CHECK-NOT: = &raw const _1;
+    // CHECK: = &raw const _1[0 of 4];
+    // CHECK: compare_bytes(
+    // CHECK: = &raw const _1[1 of 4];
+    // CHECK: compare_bytes(
+    // CHECK: = &raw const _1[2 of 4];
+    // CHECK: compare_bytes(
+    // CHECK: = &raw const _1[3 of 4];
+    // CHECK: compare_bytes(
+    // CHECK-NOT: = &raw const _1;
     const EXPECTED: [[u8; 4]; 4] = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]];
     matches!(x, EXPECTED)
 }
@@ -147,7 +147,7 @@ pub fn try_from_matched(value: [u8; 4]) -> Result<MyEnum, ()> {
     // CHECK-LABEL: fn try_from_matched(
     // CHECK: [[SCRUTINEE:_[0-9]+]] = &_1;
     // CHECK-NOT: (*[[SCRUTINEE]])[
-    // CHECK: raw_eq::<[u8; 4]>(
+    // CHECK: compare_bytes(
     // CHECK-NOT: (*[[SCRUTINEE]])[
     match &value {
         b"ABCD" => Ok(MyEnum::A),
@@ -163,7 +163,7 @@ pub fn try_from_matched(value: [u8; 4]) -> Result<MyEnum, ()> {
 // EMIT_MIR aggregate_array_eq.const_array_match.built.after.mir
 pub const fn const_array_match(x: [u8; 4]) -> bool {
     // CHECK-LABEL: fn const_array_match(
-    // CHECK-NOT: raw_eq
+    // CHECK-NOT: compare_bytes
     // CHECK: switchInt(copy _1[0 of 4])
     // CHECK: switchInt(copy _1[1 of 4])
     // CHECK: switchInt(copy _1[2 of 4])
@@ -175,7 +175,7 @@ pub const fn const_array_match(x: [u8; 4]) -> bool {
 // EMIT_MIR aggregate_array_eq.const_try_from_matched.built.after.mir
 pub const fn const_try_from_matched(value: [u8; 4]) -> Result<MyEnum, ()> {
     // CHECK-LABEL: fn const_try_from_matched(
-    // CHECK-NOT: raw_eq
+    // CHECK-NOT: compare_bytes
     // CHECK: [[SCRUTINEE:_[0-9]+]] = &_1;
     // CHECK: switchInt(copy (*[[SCRUTINEE]])[0 of 4])
     // CHECK: switchInt(copy (*[[SCRUTINEE]])[1 of 4])

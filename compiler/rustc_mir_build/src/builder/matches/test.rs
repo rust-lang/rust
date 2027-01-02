@@ -197,34 +197,26 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
                 let expected_value_operand =
                     self.literal_operand(test.span, Const::from_ty_value(tcx, expected_value));
 
-                // Unlike strings, aggregates are compared with the `raw_eq` and
-                // `compare_bytes` intrinsics rather than `PartialEq::eq`. These
-                // cannot unwind, and an unwind edge would make borrow-checking
-                // stricter than for the element-by-element `SwitchInt`s they
-                // replace. Comparing bytes agrees with structural equality because
-                // the element types are restricted to primitives without padding
+                // Unlike strings, aggregates are compared with the `compare_bytes`
+                // intrinsic rather than `PartialEq::eq`. It cannot unwind, and an
+                // unwind edge would make borrow-checking stricter than for the
+                // element-by-element `SwitchInt`s it replaces. Comparing bytes
+                // agrees with structural equality because the element types are
+                // restricted to primitives without padding
                 // (see `is_bytewise_comparable`).
-                match value.ty.kind() {
-                    ty::Array(..) => self.array_raw_eq(
-                        block,
-                        success_block,
-                        fail_block,
-                        source_info,
-                        place,
-                        expected_value_operand,
-                    ),
-                    ty::Slice(element_ty) => self.slice_compare_bytes(
-                        block,
-                        success_block,
-                        fail_block,
-                        source_info,
-                        place,
-                        expected_value_operand,
-                        element_ty,
-                        value.valtree.to_branch().len(),
-                    ),
-                    _ => bug!("unexpected value type for AggregateEq test: {value:?}"),
-                }
+                let (ty::Array(element_ty, _) | ty::Slice(element_ty)) = value.ty.kind() else {
+                    bug!("unexpected value type for AggregateEq test: {value:?}")
+                };
+                self.aggregate_compare_bytes(
+                    block,
+                    success_block,
+                    fail_block,
+                    source_info,
+                    place,
+                    expected_value_operand,
+                    element_ty,
+                    value.valtree.to_branch().len(),
+                );
             }
 
             TestKind::ScalarEq { value } => {
@@ -512,51 +504,13 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
         );
     }
 
-    /// Compares the array at `place` with the expected array constant using the
-    /// `raw_eq` intrinsic.
-    fn array_raw_eq(
-        &mut self,
-        block: BasicBlock,
-        success_block: BasicBlock,
-        fail_block: BasicBlock,
-        source_info: SourceInfo,
-        place: Place<'tcx>,
-        expected_value_operand: Operand<'tcx>,
-    ) {
-        let tcx = self.tcx;
-        let array_ty = place.ty(&self.local_decls, tcx).ty;
-        let ref_ty = Ty::new_imm_ref(tcx, tcx.lifetimes.re_erased, array_ty);
-        let actual_value_ref_place = self.temp(ref_ty, source_info.span);
-        self.cfg.push_assign(
-            block,
-            source_info,
-            actual_value_ref_place,
-            Rvalue::Ref(tcx.lifetimes.re_erased, BorrowKind::Shared, place),
-        );
-
-        let eq_result = self.temp(tcx.types.bool, source_info.span);
-        let eq_block = self.call_nounwind_intrinsic(
-            block,
-            source_info,
-            LangItem::RawEq,
-            &[array_ty.into()],
-            [Operand::Copy(actual_value_ref_place), expected_value_operand],
-            eq_result,
-        );
-        self.cfg.terminate(
-            eq_block,
-            source_info,
-            TerminatorKind::if_(Operand::Move(eq_result), success_block, fail_block),
-        );
-    }
-
-    /// Compares the slice at `place` with the expected slice constant of `len`
-    /// elements using the `compare_bytes` intrinsic.
+    /// Compares the array or slice at `place` with the expected constant of
+    /// `len` elements using the `compare_bytes` intrinsic.
     ///
-    /// `compare_bytes` only looks at as many bytes as it is told to, so this
-    /// relies on the enclosing slice length test having already checked that
-    /// the slice at `place` has `len` elements too.
-    fn slice_compare_bytes(
+    /// `compare_bytes` only looks at as many bytes as it is told to, so for
+    /// slices this relies on the enclosing slice length test having already
+    /// checked that the slice at `place` has `len` elements too.
+    fn aggregate_compare_bytes(
         &mut self,
         block: BasicBlock,
         success_block: BasicBlock,
@@ -576,9 +530,12 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
             expected_value_ref_place,
             Rvalue::Use(expected_value_operand, WithRetag::Yes),
         );
-        let actual_bytes = self.slice_bytes_ptr(block, source_info, place);
-        let expected_bytes =
-            self.slice_bytes_ptr(block, source_info, tcx.mk_place_deref(expected_value_ref_place));
+        let actual_bytes = self.aggregate_bytes_ptr(block, source_info, place);
+        let expected_bytes = self.aggregate_bytes_ptr(
+            block,
+            source_info,
+            tcx.mk_place_deref(expected_value_ref_place),
+        );
         let byte_len = self.push_usize(
             block,
             source_info,
@@ -590,7 +547,6 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
             block,
             source_info,
             LangItem::CompareBytes,
-            &[],
             [Operand::Move(actual_bytes), Operand::Move(expected_bytes), Operand::Move(byte_len)],
             cmp_result,
         );
@@ -605,20 +561,24 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
         );
     }
 
-    /// Returns a `*const u8` temporary pointing to the start of the slice at `place`.
-    fn slice_bytes_ptr(
+    /// Returns a `*const u8` temporary pointing to the start of the array or
+    /// slice at `place`.
+    ///
+    /// This takes a raw pointer to `place` rather than a reference, because
+    /// `place` may be an under-aligned field of a packed struct.
+    fn aggregate_bytes_ptr(
         &mut self,
         block: BasicBlock,
         source_info: SourceInfo,
         place: Place<'tcx>,
     ) -> Place<'tcx> {
         let tcx = self.tcx;
-        let slice_ty = place.ty(&self.local_decls, tcx).ty;
-        let slice_ptr = self.temp(Ty::new_imm_ptr(tcx, slice_ty), source_info.span);
+        let aggregate_ty = place.ty(&self.local_decls, tcx).ty;
+        let aggregate_ptr = self.temp(Ty::new_imm_ptr(tcx, aggregate_ty), source_info.span);
         self.cfg.push_assign(
             block,
             source_info,
-            slice_ptr,
+            aggregate_ptr,
             Rvalue::RawPtr(RawPtrKind::Const, place),
         );
 
@@ -628,19 +588,18 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
             block,
             source_info,
             bytes_ptr,
-            Rvalue::Cast(CastKind::PtrToPtr, Operand::Move(slice_ptr), bytes_ptr_ty),
+            Rvalue::Cast(CastKind::PtrToPtr, Operand::Move(aggregate_ptr), bytes_ptr_ty),
         );
         bytes_ptr
     }
 
-    /// Calls the `#[rustc_nounwind]` intrinsic that is the given lang item,
-    /// and returns the block that the call returns to.
+    /// Calls the non-generic `#[rustc_nounwind]` intrinsic that is the given
+    /// lang item, and returns the block that the call returns to.
     fn call_nounwind_intrinsic(
         &mut self,
         block: BasicBlock,
         source_info: SourceInfo,
         lang_item: LangItem,
-        generic_args: &[GenericArg<'tcx>],
         args: impl IntoIterator<Item = Operand<'tcx>>,
         destination: Place<'tcx>,
     ) -> BasicBlock {
@@ -654,7 +613,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
             block,
             source_info,
             TerminatorKind::Call {
-                func: Operand::function_handle(self.tcx, def_id, generic_args, source_info.span),
+                func: Operand::function_handle(self.tcx, def_id, &[], source_info.span),
                 args: args.into_iter().map(|node| Spanned { node, span: DUMMY_SP }).collect(),
                 destination,
                 target: Some(target),
