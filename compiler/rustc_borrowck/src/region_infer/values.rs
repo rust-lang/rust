@@ -340,6 +340,18 @@ impl<'tcx, N: Idx> RegionValues<'tcx, N> {
         }
     }
 
+    pub(crate) fn contains_placeholders(&self, sup_region: N, sub_region: N) -> bool {
+        if let Some(sub_row) = self.placeholders.row(sub_region) {
+            if let Some(sup_row) = self.placeholders.row(sup_region) {
+                sup_row.superset(sub_row)
+            } else {
+                sub_row.is_empty()
+            }
+        } else {
+            true
+        }
+    }
+
     /// Returns the locations contained within a given region `r`.
     pub(crate) fn locations_outlived_by(&self, r: N) -> impl Iterator<Item = Location> {
         self.points

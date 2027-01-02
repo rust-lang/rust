@@ -888,17 +888,6 @@ impl<'tcx> UnsolvedRegionInferenceContext<'tcx> {
         }
     }
 
-    /// Returns `true` if all the placeholders in the value of `scc_b` are nameable
-    /// in `scc_a`. Used during constraint propagation, and only once
-    /// the value of `scc_b` has been computed.
-    fn can_name_all_placeholders(
-        &self,
-        scc_a: ConstraintSccIndex,
-        scc_b: ConstraintSccIndex,
-    ) -> bool {
-        self.scc_annotations[scc_a].can_name_all_placeholders(self.scc_annotations[scc_b])
-    }
-
     /// Once regions have been propagated, this method is used to see
     /// whether the "type tests" produced by typeck were satisfied;
     /// type tests encode type-outlives relationships like `T:
@@ -1308,16 +1297,16 @@ impl<'tcx> UnsolvedRegionInferenceContext<'tcx> {
         let fr_static = self.universal_regions().fr_static;
 
         // If we are checking that `'sup: 'sub`, and `'sub` contains
-        // some placeholder that `'sup` cannot name, then this is only
+        // some placeholder that `'sup` does not contain, then this is only
         // true if `'sup` outlives static.
         //
         // Avoid infinite recursion if `sub_region` is already `'static`
         if sub_region != fr_static
-            && !self.can_name_all_placeholders(sup_region_scc, sub_region_scc)
+            && !self.scc_values.contains_placeholders(sup_region_scc, sub_region_scc)
         {
             debug!(
-                "sub universe `{sub_region_scc:?}` is not nameable \
-                by super `{sup_region_scc:?}`, promoting to static",
+                "sub `{sub_region_scc:?}` contains placeholders not in \
+                super `{sup_region_scc:?}`, promoting to static",
             );
 
             return self.eval_outlives(sup_region, fr_static);

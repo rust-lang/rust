@@ -1,0 +1,26 @@
+error: `<T as Assoc<'_>>::Out` does not live long enough
+  --> $DIR/type-test-placeholder-outlives.rs:37:5
+   |
+LL |     require_all::<T>();
+   |     ^^^^^^^^^^^^^^^^
+
+error: `<T as Assoc<'_>>::Out` does not live long enough
+  --> $DIR/type-test-placeholder-outlives.rs:62:5
+   |
+LL |     to_static::<T>(<T as Assoc<'b>>::wrap(s))
+   |     ^^^^^^^^^^^^^^
+
+error: `<T as Higher<'_>>::Out` does not live long enough
+  --> $DIR/type-test-placeholder-outlives.rs:90:5
+   |
+LL |     require_nested::<T>();
+   |     ^^^^^^^^^^^^^^^^^^^
+   |
+note: due to a current limitation of the type system, this implies a `'static` lifetime
+  --> $DIR/type-test-placeholder-outlives.rs:81:16
+   |
+LL |     for<'x> T: RequireNested<'x>,
+   |                ^^^^^^^^^^^^^^^^^
+
+error: aborting due to 3 previous errors
+
