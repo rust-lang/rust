@@ -9,6 +9,8 @@ error[E0451]: field `b` of struct `Foo` is private
    |
 LL |     let f = bar::Foo{ a: 0, b: 0 };
    |                             ^ private field
+   |
+   = help: initializer expressions cannot construct structs with private fields
 
 error: aborting due to 2 previous errors
 

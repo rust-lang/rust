@@ -744,6 +744,8 @@ LL |         let _ = nested::DeprecatedStruct {
 LL |
 LL |             i: 0
    |             ^ private field
+   |
+   = help: initializer expressions cannot construct structs with private fields
 
 error: aborting due to 123 previous errors
 

@@ -962,6 +962,7 @@ impl<'tcx> NamePrivacyVisitor<'tcx> {
         def: ty::AdtDef<'tcx>, // definition of the struct or enum
         update_syntax: Option<Span>,
         struct_span: Span,
+        expr: Option<&'tcx hir::Expr<'_>>,
     ) {
         if def.is_enum() || fields.is_empty() {
             return;
@@ -1016,6 +1017,7 @@ impl<'tcx> NamePrivacyVisitor<'tcx> {
             def_path_str: self.tcx.def_path_str(def.did()),
             labels,
             len: fields.len(),
+            expr_span: expr.map(|_| ()),
         });
     }
 
@@ -1024,6 +1026,7 @@ impl<'tcx> NamePrivacyVisitor<'tcx> {
         adt: ty::AdtDef<'tcx>,
         variant: &'tcx ty::VariantDef,
         fields: &[hir::ExprField<'tcx>],
+        expr: &'tcx hir::Expr<'_>,
         span: Span,
         struct_span: Span,
     ) {
@@ -1043,7 +1046,7 @@ impl<'tcx> NamePrivacyVisitor<'tcx> {
                 failed_fields.push((name, span, field.is_some()));
             }
         }
-        self.emit_unreachable_field_error(failed_fields, adt, Some(span), struct_span);
+        self.emit_unreachable_field_error(failed_fields, adt, Some(span), struct_span, Some(expr));
     }
 }
 
@@ -1069,10 +1072,10 @@ impl<'tcx> Visitor<'tcx> for NamePrivacyVisitor<'tcx> {
                     // If the expression uses FRU we need to make sure all the unmentioned fields
                     // are checked for privacy (RFC 736). Rather than computing the set of
                     // unmentioned fields, just check them all.
-                    self.check_expanded_fields(adt, variant, fields, base.span, qpath.span());
+                    self.check_expanded_fields(adt, variant, fields, expr, base.span, qpath.span());
                 }
                 hir::StructTailExpr::DefaultFields(span) => {
-                    self.check_expanded_fields(adt, variant, fields, span, qpath.span());
+                    self.check_expanded_fields(adt, variant, fields, expr, span, qpath.span());
                 }
                 hir::StructTailExpr::None | hir::StructTailExpr::NoneWithError(_) => {
                     let mut failed_fields = vec![];
@@ -1089,7 +1092,13 @@ impl<'tcx> Visitor<'tcx> for NamePrivacyVisitor<'tcx> {
                             failed_fields.push((name, field.ident.span, true));
                         }
                     }
-                    self.emit_unreachable_field_error(failed_fields, adt, None, qpath.span());
+                    self.emit_unreachable_field_error(
+                        failed_fields,
+                        adt,
+                        None,
+                        qpath.span(),
+                        Some(expr),
+                    );
                 }
             }
         }
@@ -1109,7 +1118,7 @@ impl<'tcx> Visitor<'tcx> for NamePrivacyVisitor<'tcx> {
                     failed_fields.push((field.ident.name, field.ident.span, true));
                 }
             }
-            self.emit_unreachable_field_error(failed_fields, adt, None, qpath.span());
+            self.emit_unreachable_field_error(failed_fields, adt, None, qpath.span(), None);
         }
 
         intravisit::walk_pat(self, pat);
