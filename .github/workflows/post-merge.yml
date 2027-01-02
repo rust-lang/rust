@@ -11,6 +11,8 @@ on:
     branches:
       - main
 
+permissions: {}
+
 jobs:
   analysis:
     runs-on: ubuntu-26.04
@@ -37,12 +39,12 @@ jobs:
           echo "Parent: ${PARENT_COMMIT}"
 
           # Find PR for the current commit
-          HEAD_PR=`gh pr list --search "${{ github.sha }}" --state merged --json number --jq '.[0].number'`
+          HEAD_PR=`gh pr list --search "${GITHUB_SHA}" --state merged --json number --jq '.[0].number'`
           if [ -z "${HEAD_PR}" ]; then
-            echo "PR for commit SHA ${{ github.sha }} not found, exiting"
+            echo "PR for commit SHA ${GITHUB_SHA} not found, exiting"
             exit 1
           fi
-          echo "HEAD: ${{ github.sha }} (#${HEAD_PR})"
+          echo "HEAD: ${GITHUB_SHA} (#${HEAD_PR})"
 
           cd src/ci/citool
 
@@ -50,7 +52,7 @@ jobs:
           printf "This is an experimental post-merge analysis report that shows differences in test outcomes between the merged PR and its parent PR.\n" >> output.log
           printf "</details>\n\n" >> output.log
 
-          cargo run --locked --release post-merge-report ${PARENT_COMMIT} ${{ github.sha }} >> output.log
+          cargo run --locked --release post-merge-report ${PARENT_COMMIT} ${GITHUB_SHA} >> output.log
 
           cat output.log
 
