@@ -1,0 +1,15 @@
+error[E0271]: type mismatch resolving `ADD1<Vec::<i32> { buf: RawVec::<i32> { inner: RawVecInner { ptr: NonNull::<u8> { pointer: {0x4 as *const u8} is !null }, cap: UsizeNoHighBit(0 is 0..=2147483647), alloc: Global }, _marker: PhantomData::<i32> }, len: 0 }> == _`
+  --> $DIR/vec-param-type-mismatch.rs:18:12
+   |
+LL |     let _: [(); ADD1::<{ VEC }>] = [()];
+   |            ^^^^^^^^^^^^^^^^^^^^^ types differ
+
+error: the type `[(); ADD1::<Vec::<i32> { buf: alloc::raw_vec::RawVec::<i32> { inner: alloc::raw_vec::RawVecInner { ptr: NonNull::<u8> { pointer: {0x4 as *const u8} is !null }, cap: core::num::niche_types::UsizeNoHighBit(0 is 0..=2147483647), alloc: std::alloc::Global }, _marker: PhantomData::<i32> }, len: 0 }>]` is not well-formed
+  --> $DIR/vec-param-type-mismatch.rs:18:12
+   |
+LL |     let _: [(); ADD1::<{ VEC }>] = [()];
+   |            ^^^^^^^^^^^^^^^^^^^^^
+
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0271`.
