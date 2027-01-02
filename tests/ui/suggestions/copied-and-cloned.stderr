@@ -8,6 +8,12 @@ LL |     lol.x = x.clone();
    |
    = note: expected enum `Option<String>`
               found enum `Option<&String>`
+note: expected `Option<String>` because of this field
+  --> $DIR/copied-and-cloned.rs:6:5
+   |
+LL | struct Issue114925 {
+LL |     x: Option<String>,
+   |     ^^^^^^^^^^^^^^^^^
 help: use `Option::cloned` to clone the value inside the `Option`
    |
 LL |     lol.x = x.clone().cloned();
