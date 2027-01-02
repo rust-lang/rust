@@ -1,10 +1,23 @@
-//@ revisions: aarch64-neon aarch64-sve2
+//@ revisions: aarch64-neon aarch64-sve2 aarch64-sve2-ext aarch64-sve2-sve-ext aarch64-sve-ext-only
 //@ revisions: hexagon-v60 hexagon-v68 hexagon-hvxv66
 //@ compile-flags: -Zunstable-target-features
 //@ [aarch64-neon] compile-flags: -Ctarget-feature=+neon --target=aarch64-unknown-linux-gnu
 //@ [aarch64-neon] needs-llvm-components: aarch64
 //@ [aarch64-sve2] compile-flags: -Ctarget-feature=-neon,+sve2 --target=aarch64-unknown-linux-gnu
 //@ [aarch64-sve2] needs-llvm-components: aarch64
+//@ [aarch64-sve2-ext] compile-flags: -Ctarget-feature=+sve2-aes,+sve2-sha3,+sve2-sm4,+sve2-bitperm
+//@ [aarch64-sve2-ext] compile-flags: --target=aarch64-unknown-linux-gnu
+//@ [aarch64-sve2-ext] needs-llvm-components: aarch64
+//@ [aarch64-sve2-sve-ext] compile-flags: -Zllvm-target-feature=+sve2,+sve-aes,+sve-sha3
+//@ [aarch64-sve2-sve-ext] compile-flags: -Zllvm-target-feature=+sve-sm4,+sve-bitperm
+//@ [aarch64-sve2-sve-ext] compile-flags: --target=aarch64-unknown-linux-gnu
+//@ [aarch64-sve2-sve-ext] needs-llvm-components: aarch64
+//@ [aarch64-sve2-sve-ext] ignore-backends: gcc
+//@ [aarch64-sve-ext-only] compile-flags: -Zllvm-target-feature=+sve-aes,+sve-sha3
+//@ [aarch64-sve-ext-only] compile-flags: -Zllvm-target-feature=+sve-sm4,+sve-bitperm
+//@ [aarch64-sve-ext-only] compile-flags: --target=aarch64-unknown-linux-gnu
+//@ [aarch64-sve-ext-only] needs-llvm-components: aarch64
+//@ [aarch64-sve-ext-only] ignore-backends: gcc
 //@ [hexagon-v60] compile-flags: -Ctarget-feature=+v60 --target=hexagon-unknown-linux-musl
 //@ [hexagon-v60] needs-llvm-components: hexagon
 //@ [hexagon-v68] compile-flags: -Ctarget-feature=+v68 --target=hexagon-unknown-linux-musl
@@ -61,6 +74,40 @@ fn check_sve2_includes_neon() {
     // This checks that aarch64's sve2 includes neon
     assert!(cfg!(target_feature = "neon"));
     assert!(cfg!(target_feature = "sve2"));
+}
+
+#[cfg(aarch64_sve2_ext)]
+fn check_sve2_ext() {
+    // Confirm that user setting sve2-* target-features activates dependencies.
+    assert!(cfg!(target_feature = "sve2"));
+    assert!(cfg!(target_feature = "sve2-aes"));
+    assert!(cfg!(target_feature = "sve2-sha3"));
+    assert!(cfg!(target_feature = "sve2-sm4"));
+    assert!(cfg!(target_feature = "sve2-bitperm"));
+    assert!(cfg!(target_feature = "aes"));
+    assert!(cfg!(target_feature = "sha3"));
+    assert!(cfg!(target_feature = "sm4"));
+}
+
+#[cfg(aarch64_sve2_sve_ext)]
+fn check_sve2_detected_from_llvm() {
+    // This test confirms features are detected from LLVM.
+    assert!(cfg!(target_feature = "sve2-aes"));
+    assert!(cfg!(target_feature = "sve2-sha3"));
+    assert!(cfg!(target_feature = "sve2-sm4"));
+    assert!(cfg!(target_feature = "sve2-bitperm"));
+}
+
+#[cfg(aarch64_sve_ext_only)]
+fn check_no_sve2_ext_without_sve2() {
+    // Rust requires `sve2` for `sve2-*` target features and LLVM does not.
+    // Confirm that Rust does not enable `sve2-*` features on a target CPU lacking `sve2`.
+    // compiler/rustc_target/src/target_features.rs
+    assert!(cfg!(not(target_feature = "sve2")));
+    assert!(cfg!(not(target_feature = "sve2-aes")));
+    assert!(cfg!(not(target_feature = "sve2-sha3")));
+    assert!(cfg!(not(target_feature = "sve2-sm4")));
+    assert!(cfg!(not(target_feature = "sve2-bitperm")));
 }
 
 #[cfg(hexagon_v60)]
