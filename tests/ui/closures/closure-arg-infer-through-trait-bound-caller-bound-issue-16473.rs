@@ -9,8 +9,11 @@ impl<F: Fn(u32) -> u32> Handler for F {}
 fn register(_: impl Handler) {}
 
 // The bound on T cannot satisfy the obligation for the closure itself.
-fn generic<T: Handler>() {
+fn generic<T: Handler>(handler: T) {
+    register(handler);
     register(|x| x.reverse_bits());
 }
 
-fn main() {}
+fn main() {
+    generic(|x| x.reverse_bits());
+}
