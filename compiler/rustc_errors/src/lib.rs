@@ -332,6 +332,9 @@ pub enum StashKey {
     UndeterminedMacroResolution,
     /// Used by `Parser::maybe_recover_trailing_expr`
     ExprInPat,
+    /// A `let` followed by an expression and no `=`. Held until `hir_typeck`, which knows the
+    /// expression's type and can suggest the right fix.
+    LetWithoutEq,
     /// If in the parser we detect a field expr with turbofish generic params it's possible that
     /// it's a method call without parens. If later on in `hir_typeck` we find out that this is
     /// the case we suppress this message and we give a better suggestion.
@@ -640,6 +643,32 @@ impl<'a> DiagCtxtHandle<'a> {
             None => {}
         };
         new_err.emit_err()
+    }
+
+    /// Cancels the error stashed under `old_span` and `old_key`, and stashes `new_err` in its
+    /// place under `new_span` and `new_key`. Does nothing, and cancels `new_err`, if there is no
+    /// old error.
+    pub fn try_replace_stashed_err(
+        self,
+        old_span: Span,
+        old_key: StashKey,
+        new_span: Span,
+        new_key: StashKey,
+        new_err: Diag<'_>,
+    ) -> Option<ErrorGuaranteed> {
+        let old_err = self.dcx.inner.borrow_mut().stashed_diagnostics.get_mut(&old_key).and_then(
+            |stashed_diagnostics| stashed_diagnostics.swap_remove(&ParentlessSpan::new(old_span)),
+        );
+        let Some((old_err, guar, _)) = old_err else {
+            new_err.cancel();
+            return None;
+        };
+        assert_eq!(old_err.level, Error);
+        assert!(guar.is_some());
+        assert_eq!(new_err.level, Error);
+        // Safe to cancel, because `new_err` supplants it.
+        Diag::new_diagnostic(self, old_err).cancel();
+        new_err.stash(new_span, new_key)
     }
 
     pub fn has_stashed_diagnostic(&self, span: Span, key: StashKey) -> bool {

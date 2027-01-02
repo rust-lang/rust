@@ -28,6 +28,7 @@ use rustc_span::{
 use thin_vec::{ThinVec, thin_vec};
 
 use self::diagnostics::Argument;
+use super::diagnostics::SnapshotParser;
 use super::pat::{CommaRecoveryMode, Expected, RecoverColon, RecoverComma};
 use super::ty::{AllowPlus, RecoverQPath, RecoverReturnSign};
 use super::{
@@ -2404,6 +2405,40 @@ impl<'a> Parser<'a> {
         })
     }
 
+    /// Recovers from `let <expr>` with no `=`. Keeps the expression as the scrutinee, so that
+    /// later stages can resolve and type check it, and moves the pattern parser's error to
+    /// [`StashKey::LetWithoutEq`].
+    fn recover_let_without_eq(
+        &mut self,
+        mut snapshot: SnapshotParser<'a>,
+        pat_span: Span,
+    ) -> Option<(Box<Expr>, ErrorGuaranteed)> {
+        if !self.dcx().has_stashed_diagnostic(pat_span, StashKey::ExprInPat) {
+            return None;
+        }
+        // Use the scrutinee's precedence, so that we don't consume the rest of a let chain.
+        let expr = snapshot
+            .parse_expr_assoc(Bound::Excluded(prec_let_scrutinee_needs_par()))
+            .map_err(|err| err.cancel())
+            .ok()?;
+        if snapshot.token == token::Eq {
+            return None;
+        }
+        let new_err = self.dcx().create_err(crate::diagnostics::UnexpectedExpressionInPattern {
+            span: expr.span,
+            is_bound: false,
+        });
+        let guar = self.dcx().try_replace_stashed_err(
+            pat_span,
+            StashKey::ExprInPat,
+            expr.span,
+            StashKey::LetWithoutEq,
+            new_err,
+        )?;
+        self.restore_snapshot(snapshot);
+        Some((expr, guar))
+    }
+
     /// Parses a `let $pat = $expr` pseudo-expression.
     fn parse_expr_let(&mut self, restrictions: Restrictions) -> PResult<'a, Box<Expr>> {
         let recovered: Recovered = if !restrictions.contains(Restrictions::ALLOW_LET) {
@@ -2431,12 +2466,11 @@ impl<'a> Parser<'a> {
         };
         self.bump(); // Eat `let` token
         let lo = self.prev_token.span;
-        let pat = self.parse_pat_no_top_guard(
-            None,
-            RecoverComma::Yes,
-            RecoverColon::Yes,
-            CommaRecoveryMode::LikelyTuple,
-        )?;
+        // If the pattern turns out to be an expression, we rewind to here and reparse it.
+        let before_pat = self.may_recover().then(|| self.create_snapshot_for_diagnostic());
+        // `parse_expr_bottom` cleared `ALLOW_LET`, but pattern recovery needs to know that we are
+        // in a `let` condition, so that it stops before `&&` and `||`.
+        let pat = self.parse_pat_for_let_expr(matches!(recovered, Recovered::No))?;
         if self.token == token::EqEq {
             self.dcx().emit_err(crate::diagnostics::ExpectedEqForLetExpr {
                 span: self.token.span,
@@ -2444,6 +2478,18 @@ impl<'a> Parser<'a> {
             });
             self.bump();
         } else {
+            // Only recover where `let` is allowed. Elsewhere, a suggestion wouldn't help.
+            if matches!(recovered, Recovered::No)
+                && self.token != token::Eq
+                && matches!(pat.kind, ast::PatKind::Err(_))
+                && let Some(before_pat) = before_pat
+                && let Some((expr, guar)) = self.recover_let_without_eq(before_pat, pat.span)
+            {
+                let span = lo.to(expr.span);
+                let pat = self.mk_pat(expr.span, ast::PatKind::Err(guar));
+                let kind = ExprKind::Let(Box::new(pat), expr, span, Recovered::Yes(guar));
+                return Ok(self.mk_expr(span, kind));
+            }
             self.expect(exp!(Eq))?;
         }
         let expr = self.parse_expr_assoc(Bound::Excluded(prec_let_scrutinee_needs_par()))?;
@@ -3853,6 +3899,35 @@ impl MutVisitor for CondChecker<'_> {
 
         let span = e.span;
         match e.kind {
+            // A `let` without `=` in a forbidden position: report that instead.
+            ExprKind::Let(_, ref init, _, ref mut recovered @ Recovered::Yes(_))
+                if self.forbid_let_reason.is_some()
+                    && self
+                        .parser
+                        .dcx()
+                        .has_stashed_diagnostic(init.span, StashKey::LetWithoutEq) =>
+            {
+                let dcx = self.parser.dcx();
+                let error = match self.forbid_let_reason {
+                    Some(crate::diagnostics::ForbiddenLetReason::NotSupportedOr(or_span)) => {
+                        dcx.create_err(crate::diagnostics::OrInLetChain { span: or_span })
+                    }
+                    Some(reason) => {
+                        dcx.create_err(crate::diagnostics::ExpectedExpressionFoundLet {
+                            span,
+                            reason,
+                            missing_let: self.missing_let,
+                            comparison: self.comparison,
+                        })
+                    }
+                    None => unreachable!(),
+                };
+                *recovered = Recovered::Yes(dcx.try_steal_replace_and_emit_err(
+                    init.span,
+                    StashKey::LetWithoutEq,
+                    error,
+                ));
+            }
             ExprKind::Let(_, _, _, ref mut recovered @ Recovered::No) => {
                 if let Some(reason) = self.forbid_let_reason {
                     let error = match reason {

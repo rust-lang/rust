@@ -1,0 +1,233 @@
+error: expected a pattern, found an expression
+  --> $DIR/let-expr-without-equals.rs:76:12
+   |
+LL |     if let x.abs() = 1 {}
+   |            ^^^^^^^ not a pattern
+   |
+   = note: arbitrary expressions are not allowed in patterns: <https://doc.rust-lang.org/book/ch19-00-patterns.html>
+help: consider extracting the expression into a `const`
+   |
+LL +     const VAL: /* Type */ = x.abs();
+LL ~     if let VAL = 1 {}
+   |
+
+error: `||` operators are not supported in let chain conditions
+  --> $DIR/let-expr-without-equals.rs:81:13
+   |
+LL |     if true || let x.is_positive() {}
+   |             ^^
+
+error: `||` operators are not supported in let chain conditions
+  --> $DIR/let-expr-without-equals.rs:86:28
+   |
+LL |     if let x.is_positive() || true {}
+   |                            ^^
+
+error: expected expression, found `let` statement
+  --> $DIR/let-expr-without-equals.rs:91:9
+   |
+LL |     if (let x.is_positive()) {}
+   |         ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: only supported directly in conditions of `if` and `while` expressions
+note: `let`s wrapped in parentheses are not supported in a context with let chains
+  --> $DIR/let-expr-without-equals.rs:91:9
+   |
+LL |     if (let x.is_positive()) {}
+   |         ^^^^^^^^^^^^^^^^^^^
+
+error: expected expression, found `let` statement
+  --> $DIR/let-expr-without-equals.rs:96:18
+   |
+LL |     let result = let x.checked_abs();
+   |                - ^^^
+   |                |
+   |                expected an expression after this
+   |
+   = note: only supported directly in conditions of `if` and `while` expressions
+
+error: expected one of `.`, `=`, `?`, `|`, or an operator, found `;`
+  --> $DIR/let-expr-without-equals.rs:96:37
+   |
+LL |     let result = let x.checked_abs();
+   |                                     ^ expected one of `.`, `=`, `?`, `|`, or an operator
+
+error[E0425]: cannot find value `y` in this scope
+  --> $DIR/let-expr-without-equals.rs:53:12
+   |
+LL |     if let y.abs() {}
+   |            ^ not found in this scope
+   |
+note: similarly named unit struct `S` defined here
+  --> $DIR/let-expr-without-equals.rs:34:1
+   |
+LL | struct S;
+   | ^^^^^^^^^
+help: a unit struct with a similar name exists
+   |
+LL -     if let y.abs() {}
+LL +     if let S.abs() {}
+   |
+
+error: expected a pattern, found an expression
+  --> $DIR/let-expr-without-equals.rs:5:40
+   |
+LL |     if let Some(x) = Some(1i32) && let x.abs() {}
+   |                                        ^^^^^^^ not a pattern
+   |
+   = note: arbitrary expressions are not allowed in patterns: <https://doc.rust-lang.org/book/ch19-00-patterns.html>
+
+error: expected a pattern, found an expression
+  --> $DIR/let-expr-without-equals.rs:10:12
+   |
+LL |     if let x.abs() {}
+   |            ^^^^^^^ not a pattern
+   |
+   = note: arbitrary expressions are not allowed in patterns: <https://doc.rust-lang.org/book/ch19-00-patterns.html>
+
+error: expected a pattern, found an expression
+  --> $DIR/let-expr-without-equals.rs:15:15
+   |
+LL |     while let x.abs() {}
+   |               ^^^^^^^ not a pattern
+   |
+   = note: arbitrary expressions are not allowed in patterns: <https://doc.rust-lang.org/book/ch19-00-patterns.html>
+
+error: expected a pattern, found an expression
+  --> $DIR/let-expr-without-equals.rs:20:20
+   |
+LL |     if true && let x.is_positive() {}
+   |                    ^^^^^^^^^^^^^^^ not a pattern
+   |
+   = note: arbitrary expressions are not allowed in patterns: <https://doc.rust-lang.org/book/ch19-00-patterns.html>
+help: remove `let` to use the expression as a condition
+   |
+LL -     if true && let x.is_positive() {}
+LL +     if true && x.is_positive() {}
+   |
+
+error: expected a pattern, found an expression
+  --> $DIR/let-expr-without-equals.rs:25:12
+   |
+LL |     if let x.checked_abs() {}
+   |            ^^^^^^^^^^^^^^^ not a pattern
+   |
+   = note: arbitrary expressions are not allowed in patterns: <https://doc.rust-lang.org/book/ch19-00-patterns.html>
+help: add a pattern to match the value against
+   |
+LL |     if let Some(value) = x.checked_abs() {}
+   |            +++++++++++++
+
+error: expected a pattern, found an expression
+  --> $DIR/let-expr-without-equals.rs:30:12
+   |
+LL |     if let x.parse::<i32>() && true {}
+   |            ^^^^^^^^^^^^^^^^ not a pattern
+   |
+   = note: arbitrary expressions are not allowed in patterns: <https://doc.rust-lang.org/book/ch19-00-patterns.html>
+help: add a pattern to match the value against
+   |
+LL |     if let Ok(value) = x.parse::<i32>() && true {}
+   |            +++++++++++
+
+error: expected a pattern, found an expression
+  --> $DIR/let-expr-without-equals.rs:43:12
+   |
+LL |     if let s.check() {}
+   |            ^^^^^^^^^ not a pattern
+   |
+   = note: arbitrary expressions are not allowed in patterns: <https://doc.rust-lang.org/book/ch19-00-patterns.html>
+help: remove `let` to use the expression as a condition
+   |
+LL -     if let s.check() {}
+LL +     if s.check() {}
+   |
+
+error: expected a pattern, found an expression
+  --> $DIR/let-expr-without-equals.rs:48:20
+   |
+LL |     if true && let x.is_positive() && true {}
+   |                    ^^^^^^^^^^^^^^^ not a pattern
+   |
+   = note: arbitrary expressions are not allowed in patterns: <https://doc.rust-lang.org/book/ch19-00-patterns.html>
+help: remove `let` to use the expression as a condition
+   |
+LL -     if true && let x.is_positive() && true {}
+LL +     if true && x.is_positive() && true {}
+   |
+
+error: expected a pattern, found an expression
+  --> $DIR/let-expr-without-equals.rs:53:12
+   |
+LL |     if let y.abs() {}
+   |            ^^^^^^^ not a pattern
+   |
+   = note: arbitrary expressions are not allowed in patterns: <https://doc.rust-lang.org/book/ch19-00-patterns.html>
+
+error: expected a pattern, found an expression
+  --> $DIR/let-expr-without-equals.rs:59:12
+   |
+LL |     if let x.is_positive() && let Some(_y) = Some(1) {}
+   |            ^^^^^^^^^^^^^^^ not a pattern
+   |
+   = note: arbitrary expressions are not allowed in patterns: <https://doc.rust-lang.org/book/ch19-00-patterns.html>
+help: remove `let` to use the expression as a condition
+   |
+LL -     if let x.is_positive() && let Some(_y) = Some(1) {}
+LL +     if x.is_positive() && let Some(_y) = Some(1) {}
+   |
+
+error: expected a pattern, found an expression
+  --> $DIR/let-expr-without-equals.rs:64:12
+   |
+LL |     if let x.is_positive() && let x.checked_abs() {}
+   |            ^^^^^^^^^^^^^^^ not a pattern
+   |
+   = note: arbitrary expressions are not allowed in patterns: <https://doc.rust-lang.org/book/ch19-00-patterns.html>
+help: remove `let` to use the expression as a condition
+   |
+LL -     if let x.is_positive() && let x.checked_abs() {}
+LL +     if x.is_positive() && let x.checked_abs() {}
+   |
+
+error: expected a pattern, found an expression
+  --> $DIR/let-expr-without-equals.rs:64:35
+   |
+LL |     if let x.is_positive() && let x.checked_abs() {}
+   |                                   ^^^^^^^^^^^^^^^ not a pattern
+   |
+   = note: arbitrary expressions are not allowed in patterns: <https://doc.rust-lang.org/book/ch19-00-patterns.html>
+help: add a pattern to match the value against
+   |
+LL |     if let x.is_positive() && let Some(value) = x.checked_abs() {}
+   |                                   +++++++++++++
+
+error[E0599]: no method named `nope` found for type `i32` in the current scope
+  --> $DIR/let-expr-without-equals.rs:70:14
+   |
+LL |     if let x.nope() {}
+   |              ^^^^
+   |
+help: there is a method `ne` with a similar name, but with different arguments
+  --> $SRC_DIR/core/src/cmp.rs:LL:COL
+
+error: expected a pattern, found an expression
+  --> $DIR/let-expr-without-equals.rs:70:12
+   |
+LL |     if let x.nope() {}
+   |            ^^^^^^^^ not a pattern
+   |
+   = note: arbitrary expressions are not allowed in patterns: <https://doc.rust-lang.org/book/ch19-00-patterns.html>
+
+error: expected a pattern, found an expression
+  --> $DIR/let-expr-without-equals.rs:96:22
+   |
+LL |     let result = let x.checked_abs();
+   |                      ^^^^^^^^^^^^^^^ not a pattern
+   |
+   = note: arbitrary expressions are not allowed in patterns: <https://doc.rust-lang.org/book/ch19-00-patterns.html>
+
+error: aborting due to 22 previous errors
+
+Some errors have detailed explanations: E0425, E0599.
+For more information about an error, try `rustc --explain E0425`.
