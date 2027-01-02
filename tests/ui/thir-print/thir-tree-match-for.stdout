@@ -175,7 +175,7 @@ body:
                                                                                                 ascriptions: []
                                                                                             }
                                                                                             kind: PatKind {
-                                                                                                Range ( PatRange { lo: Finite(Leaf(0x00000002)), hi: Finite(Leaf(0x00000003)), end: Excluded, ty: u32 } )
+                                                                                                Range ( PatRange { lo: Finite { valtree: Leaf(0x00000002) }, hi: Finite { valtree: Leaf(0x00000003) }, end: Excluded, ty: u32 } )
                                                                                             }
                                                                                         }
                                                                                     guard: None
