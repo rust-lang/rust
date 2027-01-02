@@ -732,6 +732,9 @@ impl UnusedDelimLint for UnusedParens {
         match value.kind {
             ast::ExprKind::Paren(ref inner) => {
                 if !Self::is_expr_delims_necessary(inner, ctx, followed_by_block)
+                    // `$e:expr_2021` can't start with `const { .. }` so these parentheses may be
+                    // required by a macro call that is no longer visible after expansion.
+                    && !matches!(classify::leading_expr(inner).kind, ast::ExprKind::ConstBlock(_))
                     && value.attrs.is_empty()
                     && !value.span.from_expansion()
                     && (ctx != UnusedDelimsCtx::LetScrutineeExpr

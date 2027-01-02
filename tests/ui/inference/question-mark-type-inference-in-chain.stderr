@@ -12,6 +12,8 @@ LL |     tags.sort();
 error[E0599]: no method named `sort` found for type `!` in the current scope
   --> $DIR/question-mark-type-inference-in-chain.rs:35:10
    |
+LL |     let mut tags = lines.iter().map(|e| parse(e)).collect()?;
+LL |
 LL |     tags.sort();
    |          ^^^^ method not found in `!`
 
@@ -50,6 +52,8 @@ LL |     tags.sort();
 error[E0599]: no method named `sort` found for type `!` in the current scope
   --> $DIR/question-mark-type-inference-in-chain.rs:66:10
    |
+LL |     let mut tags = lines.iter().map(|e| parse(e)).collect::<Vec<_>>()?;
+...
 LL |     tags.sort();
    |          ^^^^ method not found in `!`
 

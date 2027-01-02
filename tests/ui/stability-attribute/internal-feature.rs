@@ -30,4 +30,7 @@ fn wrong_mismatch_first() {}
 //~^ ERROR feature `mismatch_internal` is declared non-internal, but was previously declared internal
 fn wrong_mismatch_second() {}
 
+#[unstable(feature = "internal_without_issue", internal)]
+fn internal_without_issue() {}
+
 fn main() {}

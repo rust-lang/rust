@@ -19,11 +19,7 @@ use crate::{
 
 #[derive_where(Clone, Copy, PartialEq, Eq, Hash; I: Interner)]
 #[cfg_attr(feature = "nightly", derive(StableHash_NoContext))]
-#[cfg_attr(
-    feature = "nightly",
-    cfg_attr(bootstrap, rustc_pass_by_value),
-    cfg_attr(not(bootstrap), lint::pass_by_value)
-)]
+#[cfg_attr(feature = "nightly", lint::pass_by_value)]
 #[derive(GenericTypeVisitable, Lift_Generic)]
 pub struct Const<I: Interner>(pub I::InternedConstKind);
 
@@ -232,14 +228,24 @@ impl<I: Interner> Const<I> {
     /// Creates an interned bool constant.
     pub fn from_bool(interner: I, v: bool) -> Self {
         let bool_ty = I::Ty::new_bool(interner);
-        Self::from_bits(interner, v as u128, I::TypingEnv::fully_monomorphized(), bool_ty)
+        Self::from_bits(
+            interner,
+            v as u128,
+            I::TypingEnv::fully_monomorphized_no_rigid_aliases(),
+            bool_ty,
+        )
     }
 
     #[inline]
     /// Creates an interned usize constant.
     pub fn from_target_usize(interner: I, n: u64) -> Self {
         let usize_ty = I::Ty::new_usize(interner);
-        Self::from_bits(interner, n as u128, I::TypingEnv::fully_monomorphized(), usize_ty)
+        Self::from_bits(
+            interner,
+            n as u128,
+            I::TypingEnv::fully_monomorphized_no_rigid_aliases(),
+            usize_ty,
+        )
     }
 
     /// Convenience method to extract the value of a usize constant,

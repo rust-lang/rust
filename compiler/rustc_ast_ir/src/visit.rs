@@ -10,11 +10,7 @@ pub trait VisitorResult {
 }
 
 impl VisitorResult for () {
-    #[cfg(feature = "nightly")]
     type Residual = !;
-
-    #[cfg(not(feature = "nightly"))]
-    type Residual = core::convert::Infallible;
 
     fn output() -> Self {}
     fn from_residual(_: Self::Residual) -> Self {}

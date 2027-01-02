@@ -463,7 +463,7 @@ msrv_aliases! {
 
 In order to access the project-configured MSRV, you need to have an `msrv` field
 in the LintPass struct, and a constructor to initialize the field. The `msrv`
-value is passed to the constructor in `clippy_lints/lib.rs`.
+value is passed to the constructor in `clippy_lints/src/lib.rs`.
 
 ```rust
 pub struct ManualStrip {

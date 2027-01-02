@@ -1,6 +1,7 @@
 error[E0308]: mismatched types
   --> $DIR/issue-107775.rs:35:16
    |
+LL |         let mut map = HashMap::new();
 LL |         map.insert(1, Struct::do_something);
    |         ---           -------------------- this argument has type `fn(u8) -> Pin<Box<dyn Future<Output = ()> + Send>> {<Struct as Trait>::do_something::<'_>}`...
    |         |

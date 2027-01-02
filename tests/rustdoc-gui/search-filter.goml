@@ -3,7 +3,7 @@ include: "utils.goml"
 go-to: "file://" + |DOC_PATH| + "/test_docs/index.html"
 show-text: true
 call-function: ("perform-search", {"query": "test"})
-assert-text: ("#results .externcrate", "test_docs")
+assert-text: (".search-out .content .externcrate", "test_docs")
 
 wait-for: "#crate-search"
 // We now want to change the crate filter to "lib2".
@@ -11,7 +11,7 @@ click: "#crate-search option[value='lib2']"
 call-function: ("wait-for-search-results", {})
 assert-document-property: ({"URL": "&filter-crate="}, CONTAINS)
 // We check that there is no more "test_docs" appearing.
-assert-false: "#results .externcrate"
+assert-false: ".search-out .content .externcrate"
 // We also check that "lib2" is the filter crate.
 assert-property: ("#crate-search", {"value": "lib2"})
 
@@ -23,7 +23,7 @@ click: "#search-button"
 wait-for: ".search-input"
 wait-for-css: ("#main-content", {"display": "none"})
 // We check that there is no more "test_docs" appearing.
-assert-false: "#results .externcrate"
+assert-false: ".search-out .content .externcrate"
 assert-property: ("#crate-search", {"value": "lib2"})
 
 // Selecting back "All crates"
@@ -35,7 +35,7 @@ assert-property: ("#crate-search", {"value": "all crates"})
 go-to: "file://" + |DOC_PATH| + "/test_docs/index.html?search=test&filter-crate=lib2"
 wait-for: "#crate-search"
 assert-property: ("#crate-search", {"value": "lib2"})
-assert-false: "#results .externcrate"
+assert-false: ".search-out .content .externcrate"
 
 // Checking that the text for the "title" is correct (the "all crates" comes from the "<select>").
 assert-text: (".search-switcher", "Search results in all crates", STARTS_WITH)

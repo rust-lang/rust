@@ -151,7 +151,7 @@ impl NonCamelCaseTypes {
             cx.emit_span_lint(
                 NON_CAMEL_CASE_TYPES,
                 ident.span,
-                NonCamelCaseType { sort, name, sub },
+                NonCamelCaseType { sort, ident, sub },
             );
         }
     }

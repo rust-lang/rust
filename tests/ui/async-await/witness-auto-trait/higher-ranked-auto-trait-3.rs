@@ -2,7 +2,7 @@
 //@ check-pass
 //@ edition: 2021
 //@ revisions: assumptions no_assumptions
-//@[assumptions] compile-flags: -Zhigher-ranked-assumptions
+//@[assumptions] compile-flags: -Znext-solver=coherence -Zhigher-ranked-assumptions
 
 #![feature(impl_trait_in_assoc_type)]
 

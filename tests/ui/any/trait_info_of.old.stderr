@@ -1,5 +1,5 @@
 error[E0277]: the trait bound `dyn Trait<Assoc = &'a Box<i32>>: TryAsDynCompatible<'_>` is not satisfied
-  --> $DIR/trait_info_of.rs:30:30
+  --> $DIR/trait_info_of.rs:31:30
    |
 LL |             .trait_info_of::<dyn Trait<Assoc = &'a Payload>>()
    |              -------------   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the nightly-only, unstable trait `TryAsDynCompatible<'_>` is not implemented for `dyn Trait<Assoc = &'a Box<i32>>`

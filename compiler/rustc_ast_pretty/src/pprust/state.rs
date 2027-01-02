@@ -22,7 +22,7 @@ use rustc_span::edition::Edition;
 use rustc_span::source_map::SourceMap;
 use rustc_span::symbol::IdentPrinter;
 use rustc_span::{
-    BytePos, CharPos, DUMMY_SP, FileName, Ident, Pos, Span, Spanned, Symbol, kw, sym,
+    BytePos, CharPos, DUMMY_SP, Ident, Pos, SourceFile, Span, Spanned, Symbol, kw, sym,
 };
 
 use crate::pp::Breaks::{Consistent, Inconsistent};
@@ -100,10 +100,8 @@ fn split_block_comment_into_lines(text: &str, col: CharPos) -> Vec<String> {
     res
 }
 
-fn gather_comments(sm: &SourceMap, path: FileName, src: String) -> Vec<Comment> {
-    let sm = SourceMap::new(sm.path_mapping().clone());
-    let source_file = sm.new_source_file(path, src);
-    let text = Arc::clone(&(*source_file.src.as_ref().unwrap()));
+fn gather_comments(source_file: &SourceFile) -> Vec<Comment> {
+    let text = Arc::clone(source_file.src.as_ref().expect("source file should have source text"));
 
     let text: &str = text.as_str();
     let start_bpos = source_file.start_pos;
@@ -190,8 +188,8 @@ fn gather_comments(sm: &SourceMap, path: FileName, src: String) -> Vec<Comment> 
 }
 
 impl<'a> Comments<'a> {
-    pub fn new(sm: &'a SourceMap, filename: FileName, input: String) -> Comments<'a> {
-        let mut comments = gather_comments(sm, filename, input);
+    pub fn new(sm: &'a SourceMap, src_file: &SourceFile) -> Comments<'a> {
+        let mut comments = gather_comments(src_file);
         comments.reverse();
         Comments { sm, reversed_comments: comments }
     }
@@ -234,13 +232,12 @@ pub struct State<'a> {
 
 const INDENT_UNIT: isize = 4;
 
-/// Requires you to pass an input filename and reader so that
+/// Requires you to pass an input [`SourceFile`] so that
 /// it can scan the input text for comments to copy forward.
 pub fn print_crate<'a>(
     sm: &'a SourceMap,
     krate: &ast::Crate,
-    filename: FileName,
-    input: String,
+    src_file: &SourceFile,
     ann: &'a dyn PpAnn,
     is_expanded: bool,
     edition: Edition,
@@ -248,7 +245,7 @@ pub fn print_crate<'a>(
 ) -> String {
     let mut s = State {
         s: pp::Printer::new(),
-        comments: Some(Comments::new(sm, filename, input)),
+        comments: Some(Comments::new(sm, src_file)),
         ann,
         is_sdylib_interface: false,
     };

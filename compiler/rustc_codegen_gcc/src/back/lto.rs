@@ -153,10 +153,8 @@ fn fat_lto(
             FatLtoInput::InMemory(m) => in_memory.push(m),
             FatLtoInput::Serialized { name, bitcode_path } => {
                 info!("pushing serialized module {:?}", name);
-                serialized_modules.push((
-                    SerializedModule::from_file(&bitcode_path),
-                    CString::new(name).unwrap(),
-                ));
+                serialized_modules
+                    .push((SerializedModule::from_file(bitcode_path), CString::new(name).unwrap()));
             }
         }
     }
@@ -249,7 +247,7 @@ fn fat_lto(
                         .add_driver_option(module_buffer.0.to_str().expect("path"));
                 }
                 SerializedModule::FromRlib(_) => unimplemented!("from rlib"),
-                SerializedModule::FromUncompressedFile(_) => {
+                SerializedModule::FromUncompressedFile(_, _) => {
                     unimplemented!("from uncompressed file")
                 }
             }

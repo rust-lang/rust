@@ -139,6 +139,7 @@ pub use self::dirs::MediaDirs;
 #[stable(feature = "rust1", since = "1.0.0")]
 #[cfg_attr(not(test), rustc_diagnostic_item = "File")]
 #[diagnostic::on_move(note = "you can use `File::try_clone` to duplicate a `File` instance")]
+#[repr(transparent)]
 pub struct File {
     inner: fs_imp::File,
 }

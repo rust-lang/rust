@@ -1,0 +1,9 @@
+error[E0747]: type provided when a constant was expected
+  --> $DIR/wrong-type-passed-to-fn.rs:15:30
+   |
+LL |     array_like::<Struct, u8, ()>;
+   |                              ^^
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0747`.

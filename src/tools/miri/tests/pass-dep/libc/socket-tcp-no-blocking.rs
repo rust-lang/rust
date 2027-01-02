@@ -141,7 +141,7 @@ fn test_accept4_sock_nonblock_opt(
         .unwrap();
         let peerfd = libc::c_int::try_from(peerfd).unwrap();
 
-        let flags = unsafe { errno_result(libc::fcntl(peerfd, libc::F_GETFL, 0)).unwrap() };
+        let flags = unsafe { errno_result(libc::fcntl(peerfd, libc::F_GETFL)).unwrap() };
 
         // Ensure that peer socket is non-blocking.
         assert_eq!(flags & libc::O_NONBLOCK, libc::O_NONBLOCK);

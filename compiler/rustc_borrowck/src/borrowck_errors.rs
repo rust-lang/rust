@@ -220,7 +220,7 @@ impl<'diag, 'tcx> crate::MirBorrowckCtxt<'_, 'diag, 'tcx> {
             err.span_label(
                 span,
                 format!(
-                    "{kind_new} borrow of {msg_new} -- which overlaps with {msg_old} -- occurs here",
+                    "{kind_new} borrow of {msg_new}, which overlaps with {msg_old}, occurs here",
                 ),
             );
             err.span_label(old_span, format!("{} borrow occurs here{}", kind_old, via(msg_old)));

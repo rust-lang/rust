@@ -203,7 +203,9 @@ fn check_static_inhabited(tcx: TyCtxt<'_>, def_id: LocalDefId) {
     // reason to allow any statics to be uninhabited.
     let ty = tcx.type_of(def_id).instantiate_identity().skip_norm_wip();
     let span = tcx.def_span(def_id);
-    let layout = match tcx.layout_of(ty::TypingEnv::fully_monomorphized().as_query_input(ty)) {
+    let layout = match tcx
+        .layout_of(ty::TypingEnv::fully_monomorphized_no_rigid_aliases().as_query_input(ty))
+    {
         Ok(l) => l,
         // Foreign statics that overflow their allowed size should emit an error
         Err(LayoutError::SizeOverflow(_))
@@ -2333,14 +2335,13 @@ pub(super) fn check_potentially_region_dependent_goals<'tcx>(
     if !tcx.next_trait_solver_globally() {
         return Ok(());
     }
-    let typeck_results = tcx.typeck(def_id);
     let param_env = tcx.param_env(def_id);
 
     // We use `TypingMode::PostTypeckThroughBorrowck` as we want to use the opaque types computed by HIR typeck.
     let typing_mode = TypingMode::borrowck(tcx, def_id);
     let infcx = tcx.infer_ctxt().ignoring_regions().build(typing_mode);
     let ocx = ObligationCtxt::new_with_diagnostics(&infcx);
-    for (predicate, cause) in &typeck_results.potentially_region_dependent_goals {
+    for (predicate, cause) in tcx.potentially_region_dependent_goals_in_hir_typeck(def_id) {
         let predicate = fold_regions(tcx, *predicate, |_, _| {
             infcx.next_region_var(RegionVariableOrigin::Misc(cause.span))
         });

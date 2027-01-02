@@ -1,5 +1,5 @@
 error[E0271]: expected `foo` to return `{integer}`, but it returns `impl Sized`
-  --> $DIR/normalize-assoc-ty-expected-int-var-no-ice-2.rs:13:10
+  --> $DIR/normalize-assoc-ty-expected-int-var-no-ice-2.rs:14:10
    |
 LL | fn foo() -> impl Sized {}
    |             ---------- the found opaque type
@@ -12,7 +12,7 @@ LL |     proj(x, 1);
    = note:     expected type `{integer}`
            found opaque type `impl Sized`
 note: required by a bound in `proj`
-  --> $DIR/normalize-assoc-ty-expected-int-var-no-ice-2.rs:9:24
+  --> $DIR/normalize-assoc-ty-expected-int-var-no-ice-2.rs:10:24
    |
 LL | fn proj<T: FnOnce() -> U, U>(x: Option<T>, y: U) {}
    |                        ^ required by this bound in `proj`

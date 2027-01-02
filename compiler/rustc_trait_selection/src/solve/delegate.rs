@@ -29,6 +29,8 @@ use rustc_transmute::TransmuteTypeEnv;
 use thin_vec::{ThinVec, thin_vec};
 
 use super::inspect::InferCtxtProofTreeExt;
+use crate::error_reporting::InferCtxtErrorExt;
+use crate::error_reporting::traits::OverflowCause;
 use crate::solve::inspect::{self, InspectConfig, ProofTreeVisitor};
 use crate::traits::{EvaluateConstErr, ObligationCause, implicit_fast_path, specialization_graph};
 
@@ -390,7 +392,7 @@ impl<'tcx> rustc_next_trait_solver::delegate::SolverDelegate for SolverDelegate<
         let region_constraints = self.0.with_region_constraints(|region_constraints| {
             make_query_region_constraints(
                 type_outlives_constraints,
-                region_constraints,
+                region_constraints.unwrap_legacy(),
                 region_assumptions,
                 None,
             )
@@ -518,19 +520,18 @@ impl<'tcx> rustc_next_trait_solver::delegate::SolverDelegate for SolverDelegate<
     }
 
     fn obtain_canonicalizer_state(&self) -> Box<CanonicalizerState<Self::Interner>> {
-        // Get the top state, or create a new one if none are available.
+        // Get the state, or create a new one if it is None.
         self.cx()
             .caches
             .canonicalizer_states
-            .lock()
-            .pop()
+            .take()
             .unwrap_or_else(|| Box::new(CanonicalizerState::default()))
     }
 
     fn release_canonicalizer_state(&self, mut state: Box<CanonicalizerState<Self::Interner>>) {
         // Clear (don't deallocate) the state for later reuse.
         state.clear();
-        self.cx().caches.canonicalizer_states.lock().push(state);
+        self.cx().caches.canonicalizer_states.replace(Some(state));
     }
 
     fn emit_next_solver_overflow_fcw(&self, goal: Goal<'tcx, ty::Predicate<'tcx>>, span: Span) {
@@ -578,6 +579,15 @@ impl<'tcx> rustc_next_trait_solver::delegate::SolverDelegate for SolverDelegate<
                      per-function basis",
                 );
             }),
+        )
+    }
+
+    fn report_normalization_overflow(&self, alias: ty::AliasTerm<'tcx>) -> ! {
+        self.err_ctxt().report_overflow_error(
+            OverflowCause::DeeplyNormalize(alias),
+            DUMMY_SP,
+            true,
+            |_| {},
         )
     }
 }

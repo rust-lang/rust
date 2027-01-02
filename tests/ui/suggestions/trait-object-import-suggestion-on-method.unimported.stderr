@@ -1,12 +1,16 @@
 error: the `wait` method cannot be invoked on a trait object
   --> $DIR/trait-object-import-suggestion-on-method.rs:24:9
    |
-LL |         fn wait(&self) where Self: Sized;
-   |                                    ----- this has a `Sized` requirement
-...
 LL |     arg.wait();
    |         ^^^^
    |
+note: this has a `Sized` requirement
+  --> $DIR/trait-object-import-suggestion-on-method.rs:11:36
+   |
+LL |     pub trait Future {
+LL |
+LL |         fn wait(&self) where Self: Sized;
+   |                                    ^^^^^
 help: another candidate was found in the following trait, perhaps add a `use` for it:
    |
 LL + use crate::private::Future;

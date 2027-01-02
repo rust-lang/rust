@@ -1,5 +1,5 @@
 error[E0284]: type annotations needed
-  --> $DIR/too_generic_eval_ice.rs:11:13
+  --> $DIR/too_generic_eval_ice.rs:12:13
    |
 LL |         [5; Self::HOST_SIZE] == [6; 0]
    |             ^^^^^^^^^^^^^^^ cannot infer the value of the constant `_`

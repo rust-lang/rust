@@ -27,6 +27,9 @@ fn main() {
     test_localtime_r_posix_tz_string();
     test_localtime_r_epoch();
     test_localtime_r_invalid_tz();
+    if libc::time_t::BITS == 64 {
+        test_localtime_r_range();
+    }
     #[cfg(any(
         target_os = "linux",
         target_os = "macos",
@@ -360,6 +363,16 @@ fn test_localtime_r_future_64b() {
         zone: "GMT",
     };
     expected.assert_eq(&tm);
+}
+
+/// Check timestamps outside the supported range.
+fn test_localtime_r_range() {
+    set_tz("UTC0");
+    let mut tm = mem::MaybeUninit::<libc::tm>::uninit();
+    for timestamp in [libc::time_t::MIN, libc::time_t::MAX] {
+        assert!(unsafe { libc::localtime_r(&timestamp, tm.as_mut_ptr()) }.is_null());
+        assert_eq!(libc_utils::errno(), libc::EOVERFLOW);
+    }
 }
 
 /// Future date test (testing large values for 32b target).

@@ -55,6 +55,7 @@ error[E0308]: mismatched types
    |
 LL | fn d() -> X<X<String, String>, String> {
    |           ---------------------------- expected `X<X<String, String>, String>` because of return type
+LL |     let x = X {
 ...
 LL |     x
    |     ^ expected `X<X<String, String>, String>`, found `X<X<String, {integer}>, {integer}>`
@@ -67,6 +68,7 @@ error[E0308]: mismatched types
    |
 LL | fn e() -> X<X<String, String>, String> {
    |           ---------------------------- expected `X<X<String, String>, String>` because of return type
+LL |     let x = X {
 ...
 LL |     x
    |     ^ expected `X<X<String, String>, String>`, found `X<X<String, {integer}>, String>`

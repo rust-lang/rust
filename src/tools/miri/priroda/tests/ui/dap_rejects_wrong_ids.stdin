@@ -14,6 +14,8 @@ Content-Length: 85
 
 {"seq":7,"type":"request","command":"next","arguments":{"threadId":2}}Content-Length: 72
 
-{"seq":8,"type":"request","command":"stepIn","arguments":{"threadId":2}}Content-Length: 65
+{"seq":8,"type":"request","command":"stepIn","arguments":{"threadId":2}}Content-Length: 74
 
-{"seq":9,"type":"request","command":"disconnect","arguments":{}}
+{"seq":9,"type":"request","command":"continue","arguments":{"threadId":2}}Content-Length: 65
+
+{"seq":10,"type":"request","command":"disconnect","arguments":{}}

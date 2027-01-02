@@ -6,6 +6,13 @@ LL |     local_unstable!();
    |
    = help: add `#![feature(local_unstable)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/macro-stability.rs:10:1
+   |
+LL | #[unstable(feature = "local_unstable", issue = "none")]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL | macro_rules! local_unstable { () => () }
+   |
 
 error[E0658]: use of unstable library feature `local_unstable`
   --> $DIR/macro-stability.rs:23:5
@@ -15,6 +22,13 @@ LL |     local_unstable_modern!();
    |
    = help: add `#![feature(local_unstable)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/macro-stability.rs:13:1
+   |
+LL | #[unstable(feature = "local_unstable", issue = "none")]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL | macro local_unstable_modern() {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_macros`
   --> $DIR/macro-stability.rs:24:5
@@ -24,6 +38,14 @@ LL |     unstable_macro!();
    |
    = help: add `#![feature(unstable_macros)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable-macros.rs:5:1
+   |
+LL | #[unstable(feature = "unstable_macros", issue = "none")]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL | #[macro_export]
+LL | macro_rules! unstable_macro{ () => () }
+   |
 
 warning: use of deprecated macro `deprecated_macro`: deprecation note
   --> $DIR/macro-stability.rs:27:5

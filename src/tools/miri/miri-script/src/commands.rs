@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::fmt::Write as _;
 use std::fs::{self, File};
-use std::io::{self, BufRead, BufReader, BufWriter};
+use std::io::{self, BufRead, BufReader, BufWriter, IsTerminal, Write};
 use std::path::PathBuf;
 use std::{env, process};
 
@@ -75,7 +75,7 @@ impl Command {
 
         // `toolchain` goes first as it could affect the others
         if config.auto.toolchain {
-            Self::toolchain(None, None, vec![], config)?;
+            Self::toolchain(None, None, vec![], config, /* is_auto */ true)?;
         }
         if config.auto.fmt {
             Self::fmt(vec![])?;
@@ -119,7 +119,7 @@ impl Command {
             Command::Bench { target, no_install, save_baseline, load_baseline, benches } =>
                 Self::bench(target, no_install, save_baseline, load_baseline, benches),
             Command::Toolchain { name, commit, flags } =>
-                Self::toolchain(name, commit, flags, config),
+                Self::toolchain(name, commit, flags, config, /* is_auto */ false),
             Command::Squash => Self::squash(),
         }
     }
@@ -129,6 +129,7 @@ impl Command {
         new_commit: Option<String>,
         flags: Vec<String>,
         config: &Config,
+        is_auto: bool,
     ) -> Result<()> {
         let name =
             name.as_deref().or(config.toolchain.name.as_deref()).unwrap_or(Toolchain::DEFAULT_NAME);
@@ -160,6 +161,24 @@ impl Command {
                 cmd!(sh, "rustup override set {name}").run()?;
             }
             return Ok(());
+        }
+        // If we are in auto mode and running interactively, confirm with the user.
+        if is_auto && io::stdin().is_terminal() {
+            let mut buf = String::new();
+            print!(
+                "I will install/replace the `{name}` toolchain with commit {new_commit}. Proceed? [Y/n] "
+            );
+            io::stdout().flush()?;
+            io::stdin().read_line(&mut buf)?;
+            let proceed = match buf.trim().to_lowercase().as_ref() {
+                // Proceed.
+                "" | "y" | "yes" => true,
+                "n" | "no" => false,
+                a => bail!("invalid answer `{}`", a),
+            };
+            if !proceed {
+                return Ok(());
+            }
         }
 
         // Compute rustup-toolchain-install-master flags for additional components.

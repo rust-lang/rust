@@ -1,20 +1,24 @@
 error[E0599]: no method named `foo` found for struct `Bar` in the current scope
   --> $DIR/issue-21659-show-relevant-trait-impls-3.rs:20:8
    |
-LL | struct Bar;
-   | ---------- method `foo` not found for this struct
-...
+LL |     let f1 = Bar;
+LL |
 LL |     f1.foo(1usize);
    |        ^^^ method not found in `Bar`
    |
    = help: items from traits can only be used if the trait is implemented and in scope
 note: `Foo` defines an item `foo`, perhaps you need to implement it
-  --> $DIR/issue-21659-show-relevant-trait-impls-3.rs:1:1
+  --> $DIR/issue-21659-show-relevant-trait-impls-3.rs:1:7
    |
 LL | trait Foo<A> {
-   | ^^^^^^^^^^^^
+   |       ^^^
 LL |     fn foo(&self, a: A) -> A {
    |
+note: method `foo` not found for this struct
+  --> $DIR/issue-21659-show-relevant-trait-impls-3.rs:13:1
+   |
+LL | struct Bar;
+   | ^^^^^^^^^^
 
 error: aborting due to 1 previous error
 

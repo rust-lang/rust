@@ -1255,6 +1255,15 @@ rustc_queries! {
         cache_on_disk
     }
 
+    query potentially_region_dependent_goals_in_hir_typeck(
+        key: LocalDefId
+    ) -> &'tcx FxIndexSet<(ty::Predicate<'tcx>, ObligationCause<'tcx>)> {
+        desc {
+            "collecting potentially region dependent goals in HIR typeck of `{}`",
+            tcx.def_path_str(key),
+        }
+    }
+
     query used_trait_imports(key: LocalDefId) -> &'tcx UnordSet<LocalDefId> {
         desc { "finding used_trait_imports `{}`", tcx.def_path_str(key) }
         cache_on_disk

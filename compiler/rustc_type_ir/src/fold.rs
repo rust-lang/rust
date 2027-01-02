@@ -45,7 +45,6 @@
 //! - u.fold_with(folder)
 //! ```
 
-use std::convert::Infallible;
 use std::mem;
 use std::sync::Arc;
 
@@ -332,7 +331,7 @@ impl<I: Interner, T: TypeFoldable<I>> TypeFoldable<I> for Arc<T> {
     }
 
     fn fold_with<F: TypeFolder<I>>(self, folder: &mut F) -> Self {
-        match fold_arc::<T, Infallible>(self, |t| Ok(t.fold_with(folder))) {
+        match fold_arc::<T, !>(self, |t| Ok(t.fold_with(folder))) {
             Ok(t) => t,
         }
     }

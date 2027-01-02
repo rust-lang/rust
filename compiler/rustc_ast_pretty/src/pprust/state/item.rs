@@ -219,7 +219,7 @@ impl<'a> State<'a> {
                 {
                     let cb = self.cbox(0);
                     let ib = self.ibox(0);
-                    self.print_block_with_attrs(block, &[], cb, ib);
+                    self.print_block(block, cb, ib);
                 }
                 self.end(ib);
             }

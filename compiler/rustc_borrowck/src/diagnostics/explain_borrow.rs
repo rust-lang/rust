@@ -86,10 +86,24 @@ impl<'tcx> BorrowExplanation<'tcx> {
                     if let hir::ExprKind::Path(hir::QPath::Resolved(None, p)) = expr.kind
                         && let [hir::PathSegment { ident, args: None, .. }] = p.segments
                         && let hir::def::Res::Local(hir_id) = p.res
-                        && let hir::Node::Pat(pat) = tcx.hir_node(hir_id)
+                        && let hir::Node::Pat(mut pat) = tcx.hir_node(hir_id)
                     {
                         if !ident.span.in_external_macro(tcx.sess.source_map()) {
                             err.span_label(pat.span, format!("binding `{ident}` declared here"));
+                            while let hir::Node::Pat(p) = tcx.parent_hir_node(pat.hir_id) {
+                                pat = p;
+                            }
+                            let node = tcx.parent_hir_node(pat.hir_id);
+                            if let hir::Node::Expr(expr) = node
+                                && let hir::ExprKind::Let(expr) = expr.kind
+                            {
+                                err.span_suggestion_verbose(
+                                    expr.init.span.shrink_to_lo(),
+                                    "consider borrowing here",
+                                    "&",
+                                    Applicability::MaybeIncorrect,
+                                );
+                            }
                         }
                     }
                 }

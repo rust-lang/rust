@@ -659,6 +659,7 @@ impl<'a, 'tcx> CastCheck<'tcx> {
                     self.expr_ty,
                 );
                 self.try_suggest_collection_to_bool(fcx, &mut err);
+                self.try_suggest_unwrap_with_try(fcx, &mut err);
 
                 err.emit();
             }
@@ -1351,6 +1352,63 @@ impl<'a, 'tcx> CastCheck<'tcx> {
                     expr_ty: self.expr_ty,
                 });
             }
+        }
+    }
+
+    /// Attempt to suggest using a try expression when trying to cast from a `Result` or an `Option`
+    /// to a primitive.
+    fn try_suggest_unwrap_with_try(&self, fcx: &FnCtxt<'a, 'tcx>, err: &mut Diag<'_>) {
+        if !self.expr_span.can_be_used_for_suggestions() {
+            return;
+        }
+        let ty::Adt(adt, args) = self.expr_ty.kind() else { return };
+        let owner = fcx.tcx.hir_enclosing_body_owner(self.expr.hir_id);
+        let ret_ty = if fcx.tcx.is_coroutine(owner.to_def_id()) {
+            let hir_id = fcx.tcx.local_def_id_to_hir_id(owner);
+            let ty = fcx.deeply_resolve_ignoring_regions(fcx.node_ty(hir_id));
+            let ty::Coroutine(_, args) = ty.kind() else { return };
+            args.as_coroutine().return_ty()
+        } else {
+            let typeck_results = fcx.typeck_results.borrow();
+            match typeck_results.liberated_fn_sigs().get(fcx.tcx.local_def_id_to_hir_id(owner)) {
+                Some(sig) => fcx.deeply_resolve_ignoring_regions(sig.output()),
+                None => return,
+            }
+        };
+        if ret_ty.has_infer_types() {
+            return;
+        }
+        let ty::Adt(ret_adt, ret_args) = ret_ty.kind() else { return };
+        if fcx.tcx.is_diagnostic_item(sym::Result, adt.did()) && adt == ret_adt {
+            let (ok_ty, err_ty) =
+                (args.type_at(0), fcx.deeply_resolve_ignoring_regions(args.type_at(1)));
+            if err_ty != fcx.deeply_resolve_ignoring_regions(ret_args.type_at(1)) {
+                return;
+            }
+            let probe_check = Self { expr_ty: ok_ty, ..*self };
+            let cast_ok = fcx.probe(|_| probe_check.do_check(fcx).is_ok());
+            if cast_ok {
+                err.span_suggestion(
+                    self.expr_span.shrink_to_hi(),
+                    "consider using the `?` operator to propagate the `Err` value",
+                    "?",
+                    Applicability::MaybeIncorrect,
+                );
+            }
+        } else if fcx.tcx.is_diagnostic_item(sym::Option, adt.did()) && adt == ret_adt {
+            let some_ty = args.type_at(0);
+            let probe_check = Self { expr_ty: some_ty, ..*self };
+            let cast_some = fcx.probe(|_| probe_check.do_check(fcx).is_ok());
+            if cast_some {
+                err.span_suggestion(
+                    self.expr_span.shrink_to_hi(),
+                    "consider using the `?` operator to propagate the `None` value",
+                    "?",
+                    Applicability::MaybeIncorrect,
+                );
+            }
+        } else {
+            return;
         }
     }
 }

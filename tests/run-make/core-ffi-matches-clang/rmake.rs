@@ -20,9 +20,6 @@ const SKIPPED_TARGETS: &[&str] = &[
 const MISMATCHING_TARGETS: &[&str] = &[
     // Clang uses unsigned char, GCC and rustc use signed char
     "thumbv7a-sony-vita-eabihf",
-    // FIXME: remove when https://github.com/rust-lang/rust/pull/166571 is merged.
-    "x86_64-unknown-uefi",
-    "aarch64-unknown-uefi",
 ];
 
 // These targets are mapped because clang doesn't recognize the left-side variants

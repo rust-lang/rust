@@ -4,8 +4,9 @@
 //! failed to normalize when the `Bar` bound was reached through a trait object,
 //! so passing the object to a function expecting `Foo<u32>` was rejected.
 
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@ check-pass
 

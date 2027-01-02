@@ -1,0 +1,57 @@
+error: `default` is only allowed on items in trait impls
+  --> $DIR/inherent-default-associated-items.rs:10:5
+   |
+LL |     default type Assoc = ();
+   |     -------^^^^^^^^^^^^^^^^^
+   |     |
+   |     `default` because of this
+
+error: `default` is only allowed on items in trait impls
+  --> $DIR/inherent-default-associated-items.rs:15:5
+   |
+LL |     default const VALUE: i32 = 42;
+   |     -------^^^^^^^^^^^^^^^^^^^^^^^
+   |     |
+   |     `default` because of this
+
+error: `default` is only allowed on items in trait impls
+  --> $DIR/inherent-default-associated-items.rs:20:5
+   |
+LL |     default fn f(&self) {}
+   |     -------^^^^^^^^^^^^
+   |     |
+   |     `default` because of this
+
+error[E0658]: specialization is experimental
+  --> $DIR/inherent-default-associated-items.rs:10:5
+   |
+LL |     default type Assoc = ();
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: see issue #31844 <https://github.com/rust-lang/rust/issues/31844> for more information
+   = help: add `#![feature(specialization)]` to the crate attributes to enable
+   = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+
+error[E0658]: specialization is experimental
+  --> $DIR/inherent-default-associated-items.rs:15:5
+   |
+LL |     default const VALUE: i32 = 42;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: see issue #31844 <https://github.com/rust-lang/rust/issues/31844> for more information
+   = help: add `#![feature(specialization)]` to the crate attributes to enable
+   = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+
+error[E0658]: specialization is experimental
+  --> $DIR/inherent-default-associated-items.rs:20:5
+   |
+LL |     default fn f(&self) {}
+   |     ^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: see issue #31844 <https://github.com/rust-lang/rust/issues/31844> for more information
+   = help: add `#![feature(specialization)]` to the crate attributes to enable
+   = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+
+error: aborting due to 6 previous errors
+
+For more information about this error, try `rustc --explain E0658`.

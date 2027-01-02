@@ -1,6 +1,8 @@
 error[E0277]: the trait bound `T: Trait` is not satisfied
   --> $DIR/issue-89686.rs:19:9
    |
+LL | type G<'a, T> = impl Future<Output = ()>;
+...
 LL |         async move { self.f().await }
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `Trait` is not implemented for `T`
    |

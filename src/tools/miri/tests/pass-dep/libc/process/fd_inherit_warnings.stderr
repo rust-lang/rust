@@ -1,0 +1,34 @@
+warning: non-default standard file descriptor (FD 0/1/2) ignored during process spawning
+  --> tests/pass-dep/libc/process/fd_inherit_warnings.rs:LL:CC
+   |
+LL |           let ret = libc::posix_spawnp(
+   |  ___________________^
+LL | |             /* pid */ &mut child_pid,
+LL | |             /* path */ path.as_ptr(),
+LL | |             /* file_actions */ ptr::null(),
+...  |
+LL | |             /* envp */ ptr::null(),
+LL | |         );
+   | |_________^ spawning process with non-default standard FD in place
+   |
+   = note: this process was supposed to inherit a non-default standard file descriptor (stdin/stdout/stderr), which is not supported by Miri
+   = note: this warning is only shown once per program execution
+
+warning: non-CLOEXEC file descriptor not inherited during process spawning
+  --> tests/pass-dep/libc/process/fd_inherit_warnings.rs:LL:CC
+   |
+LL |           let ret = libc::posix_spawnp(
+   |  ___________________^
+LL | |             /* pid */ &mut child_pid,
+LL | |             /* path */ path.as_ptr(),
+LL | |             /* file_actions */ ptr::null(),
+...  |
+LL | |             /* envp */ ptr::null(),
+LL | |         );
+   | |_________^ spawning process with non-CLOEXEC FD in place
+   |
+   = note: this process was supposed to inherit non-CLOEXEC file descriptor 3 (FD kind: pipe), which is not supported by Miri
+   = note: this warning is only shown once per program execution
+
+warning: 2 warnings emitted
+

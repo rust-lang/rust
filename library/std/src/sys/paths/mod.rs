@@ -4,10 +4,10 @@ cfg_select! {
         #[expect(dead_code)]
         mod unsupported;
         mod imp {
-            pub use super::hermit::{getcwd, temp_dir};
+            pub use super::hermit::{chdir, getcwd, temp_dir};
             pub use super::unsupported::{
-                JoinPathsError, SplitPaths, SplitPathsRef, chdir, current_exe, home_dir,
-                join_paths, split_paths, split_paths_ref,
+                JoinPathsError, SplitPaths, SplitPathsRef, current_exe, home_dir, join_paths,
+                split_paths, split_paths_ref,
             };
         }
     }

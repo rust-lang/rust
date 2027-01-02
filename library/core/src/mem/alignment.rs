@@ -9,7 +9,7 @@ use crate::{cmp, fmt, hash, mem, num};
 ///
 /// Note that particularly large alignments, while representable in this type,
 /// are likely not to be supported by actual allocators and linkers.
-#[stable(feature = "alignment_type", since = "CURRENT_RUSTC_VERSION")]
+#[stable(feature = "alignment_type", since = "1.102.0")]
 #[derive(Copy)]
 #[derive_const(Clone, PartialEq, Eq)]
 #[repr(transparent)]
@@ -40,15 +40,15 @@ impl Alignment {
     ///
     /// assert_eq!(Alignment::MIN.as_usize(), 1);
     /// ```
-    #[stable(feature = "alignment_type", since = "CURRENT_RUSTC_VERSION")]
+    #[stable(feature = "alignment_type", since = "1.102.0")]
     pub const MIN: Self = Self::new(1).unwrap();
 
     /// Returns the alignment for a type.
     ///
     /// This provides the same numerical value as [`align_of`],
     /// but in an `Alignment` instead of a `usize`.
-    #[stable(feature = "alignment_type", since = "CURRENT_RUSTC_VERSION")]
-    #[rustc_const_stable(feature = "alignment_type", since = "CURRENT_RUSTC_VERSION")]
+    #[stable(feature = "alignment_type", since = "1.102.0")]
+    #[rustc_const_stable(feature = "alignment_type", since = "1.102.0")]
     #[inline]
     #[must_use]
     pub const fn of<T>() -> Self {
@@ -94,8 +94,8 @@ impl Alignment {
     /// [type-layout]: ../../reference/type-layout.html#r-layout.primitive
     #[inline]
     #[must_use]
-    #[stable(feature = "alignment_type", since = "CURRENT_RUSTC_VERSION")]
-    #[rustc_const_stable(feature = "alignment_type", since = "CURRENT_RUSTC_VERSION")]
+    #[stable(feature = "alignment_type", since = "1.102.0")]
+    #[rustc_const_stable(feature = "alignment_type", since = "1.102.0")]
     pub const fn of_val<T: ?Sized>(val: &T) -> Self {
         let align = mem::align_of_val(val);
         // SAFETY: `align_of_val` returns valid alignment
@@ -150,8 +150,8 @@ impl Alignment {
     /// [type-layout]: ../../reference/type-layout.html#r-layout.primitive
     #[inline]
     #[must_use]
-    #[stable(feature = "alignment_type", since = "CURRENT_RUSTC_VERSION")]
-    #[rustc_const_stable(feature = "alignment_type", since = "CURRENT_RUSTC_VERSION")]
+    #[stable(feature = "alignment_type", since = "1.102.0")]
+    #[rustc_const_stable(feature = "alignment_type", since = "1.102.0")]
     pub const unsafe fn of_val_raw<T: ?Sized>(val: *const T) -> Self {
         // SAFETY: precondition propagated to the caller
         let align = unsafe { mem::align_of_val_raw(val) };
@@ -163,8 +163,8 @@ impl Alignment {
     /// not a power of two.
     ///
     /// Note that `0` is not a power of two, nor a valid alignment.
-    #[stable(feature = "alignment_type", since = "CURRENT_RUSTC_VERSION")]
-    #[rustc_const_stable(feature = "alignment_type", since = "CURRENT_RUSTC_VERSION")]
+    #[stable(feature = "alignment_type", since = "1.102.0")]
+    #[rustc_const_stable(feature = "alignment_type", since = "1.102.0")]
     #[inline]
     pub const fn new(align: usize) -> Option<Self> {
         if align.is_power_of_two() {
@@ -183,8 +183,8 @@ impl Alignment {
     ///
     /// Equivalently, it must be `1 << exp` for some `exp` in `0..usize::BITS`.
     /// It must *not* be zero.
-    #[stable(feature = "alignment_type", since = "CURRENT_RUSTC_VERSION")]
-    #[rustc_const_stable(feature = "alignment_type", since = "CURRENT_RUSTC_VERSION")]
+    #[stable(feature = "alignment_type", since = "1.102.0")]
+    #[rustc_const_stable(feature = "alignment_type", since = "1.102.0")]
     #[inline]
     #[track_caller]
     pub const unsafe fn new_unchecked(align: usize) -> Self {
@@ -200,8 +200,8 @@ impl Alignment {
     }
 
     /// Returns the alignment as a [`usize`].
-    #[stable(feature = "alignment_type", since = "CURRENT_RUSTC_VERSION")]
-    #[rustc_const_stable(feature = "alignment_type", since = "CURRENT_RUSTC_VERSION")]
+    #[stable(feature = "alignment_type", since = "1.102.0")]
+    #[rustc_const_stable(feature = "alignment_type", since = "1.102.0")]
     #[inline]
     pub const fn as_usize(self) -> usize {
         // Going through `as_nonzero_usize` helps this be more clearly the inverse of
@@ -211,8 +211,8 @@ impl Alignment {
     }
 
     /// Returns the alignment as a <code>[NonZero]<[usize]></code>.
-    #[stable(feature = "alignment_type", since = "CURRENT_RUSTC_VERSION")]
-    #[rustc_const_stable(feature = "alignment_type", since = "CURRENT_RUSTC_VERSION")]
+    #[stable(feature = "alignment_type", since = "1.102.0")]
+    #[rustc_const_stable(feature = "alignment_type", since = "1.102.0")]
     #[inline]
     pub const fn as_nonzero_usize(self) -> NonZero<usize> {
         // This transmutes directly to avoid the UbCheck in `NonZero::new_unchecked`
@@ -280,14 +280,14 @@ impl Alignment {
     }
 }
 
-#[stable(feature = "alignment_type", since = "CURRENT_RUSTC_VERSION")]
+#[stable(feature = "alignment_type", since = "1.102.0")]
 impl fmt::Debug for Alignment {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{:?} (1 << {:?})", self.as_nonzero_usize(), self.log2())
     }
 }
 
-#[stable(feature = "alignment_type", since = "CURRENT_RUSTC_VERSION")]
+#[stable(feature = "alignment_type", since = "1.102.0")]
 #[rustc_const_unstable(feature = "const_convert", issue = "143773")]
 const impl TryFrom<NonZero<usize>> for Alignment {
     type Error = num::TryFromIntError;
@@ -298,7 +298,7 @@ const impl TryFrom<NonZero<usize>> for Alignment {
     }
 }
 
-#[stable(feature = "alignment_type", since = "CURRENT_RUSTC_VERSION")]
+#[stable(feature = "alignment_type", since = "1.102.0")]
 #[rustc_const_unstable(feature = "const_convert", issue = "143773")]
 const impl TryFrom<usize> for Alignment {
     type Error = num::TryFromIntError;
@@ -309,7 +309,7 @@ const impl TryFrom<usize> for Alignment {
     }
 }
 
-#[stable(feature = "alignment_type", since = "CURRENT_RUSTC_VERSION")]
+#[stable(feature = "alignment_type", since = "1.102.0")]
 #[rustc_const_unstable(feature = "const_convert", issue = "143773")]
 const impl From<Alignment> for NonZero<usize> {
     #[inline]
@@ -318,7 +318,7 @@ const impl From<Alignment> for NonZero<usize> {
     }
 }
 
-#[stable(feature = "alignment_type", since = "CURRENT_RUSTC_VERSION")]
+#[stable(feature = "alignment_type", since = "1.102.0")]
 #[rustc_const_unstable(feature = "const_convert", issue = "143773")]
 const impl From<Alignment> for usize {
     #[inline]
@@ -327,7 +327,7 @@ const impl From<Alignment> for usize {
     }
 }
 
-#[stable(feature = "alignment_type", since = "CURRENT_RUSTC_VERSION")]
+#[stable(feature = "alignment_type", since = "1.102.0")]
 #[rustc_const_unstable(feature = "const_cmp", issue = "143800")]
 const impl cmp::Ord for Alignment {
     #[inline]
@@ -336,7 +336,7 @@ const impl cmp::Ord for Alignment {
     }
 }
 
-#[stable(feature = "alignment_type", since = "CURRENT_RUSTC_VERSION")]
+#[stable(feature = "alignment_type", since = "1.102.0")]
 #[rustc_const_unstable(feature = "const_cmp", issue = "143800")]
 const impl cmp::PartialOrd for Alignment {
     #[inline]
@@ -345,7 +345,7 @@ const impl cmp::PartialOrd for Alignment {
     }
 }
 
-#[stable(feature = "alignment_type", since = "CURRENT_RUSTC_VERSION")]
+#[stable(feature = "alignment_type", since = "1.102.0")]
 impl hash::Hash for Alignment {
     #[inline]
     fn hash<H: hash::Hasher>(&self, state: &mut H) {
@@ -354,7 +354,7 @@ impl hash::Hash for Alignment {
 }
 
 /// Returns [`Alignment::MIN`], which is valid for any type.
-#[stable(feature = "alignment_type", since = "CURRENT_RUSTC_VERSION")]
+#[stable(feature = "alignment_type", since = "1.102.0")]
 #[rustc_const_unstable(feature = "const_default", issue = "143894")]
 const impl Default for Alignment {
     fn default() -> Alignment {

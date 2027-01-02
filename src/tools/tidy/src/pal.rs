@@ -42,8 +42,7 @@ const EXCEPTION_PATHS: &[&str] = &[
     "library/panic_abort",
     "library/panic_unwind",
     "library/unwind",
-    "library/rtstartup", // Not sure what to do about this. magic stuff for mingw
-    "library/test",      // Probably should defer to unstable `std::sys` APIs.
+    "library/test", // Probably should defer to unstable `std::sys` APIs.
     // The `VaList` implementation must have platform specific code.
     // The Windows implementation of a `va_list` is always a character
     // pointer regardless of the target architecture. As a result,

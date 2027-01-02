@@ -13,8 +13,10 @@ use rustc_target::spec::Os;
 use super::fd::EvalContextExt as _;
 use crate::concurrency::VClock;
 use crate::concurrency::scheduler::DelayedCallbacks;
+use crate::helpers::{Flags, OptionExt};
 use crate::shims::files::{
-    EvalContextExt as _, FileDescription, FileDescriptionRef, WeakFileDescriptionRef,
+    EvalContextExt as _, FileDescription, FileDescriptionRef, FileDescriptorFlags,
+    WeakFileDescriptionRef,
 };
 use crate::shims::unix::UnixFileDescription;
 use crate::shims::unix::socket::UnixSocketFileDescription;
@@ -172,7 +174,7 @@ impl FileDescription for VirtualSocket {
         Some(&self.watched)
     }
 
-    fn readiness(&self) -> Readiness {
+    fn readiness<'tcx>(&self, tcx: TyCtxt<'tcx>) -> Readiness {
         // We only check the "readable", "writable", "read closed" and "write closed" readiness.
         // If other event flags need to be supported in the future, the check should be added here.
 
@@ -205,14 +207,17 @@ impl FileDescription for VirtualSocket {
             // as we do not support `shutdown` that could be used to partially close the stream.
             readiness.read_closed = true;
             readiness.write_closed = true;
-            // Since the peer is closed, even if no data is available reads will return EOF and
-            // writes will return EPIPE. In other words, they won't block, so we mark this as ready
-            // for read and write.
+            // Since the peer is closed, even if no data is available reads will return EOF. In
+            // other words, they won't block, so we mark this as ready for read.
             readiness.readable = true;
-            readiness.writable = true;
-            // If there is data lost in peer_fd, set error readiness.
-            if self.peer_lost_data.get() {
-                readiness.error = true;
+            // Writes return an error in this situation. Linux then marks the socket readable,
+            // but BSD does not. (FIXME: confirm native Solarish behavior.)
+            if !matches!(tcx.sess.target.os, Os::MacOs | Os::FreeBsd) {
+                readiness.writable = true;
+                // If there is data lost in peer_fd, Linux further sets error readiness.
+                if self.peer_lost_data.get() {
+                    readiness.error = true;
+                }
             }
         }
         readiness
@@ -249,25 +254,16 @@ impl UnixFileDescription for VirtualSocket {
 
     fn set_flags<'tcx>(
         &self,
-        mut flag: i32,
+        flags: i32,
         ecx: &mut MiriInterpCx<'tcx>,
     ) -> InterpResult<'tcx, Scalar> {
-        let o_nonblock = ecx.eval_libc_i32("O_NONBLOCK");
+        let mut flags = Flags(flags);
 
         // O_NONBLOCK flag can be set / unset by user.
-        if flag & o_nonblock == o_nonblock {
-            self.is_nonblock.set(true);
-            flag &= !o_nonblock;
-        } else {
-            self.is_nonblock.set(false);
-        }
+        self.is_nonblock.set(flags.take(ecx.eval_libc_i32("O_NONBLOCK")));
 
         // Throw error if there is any unsupported flag.
-        if flag != 0 {
-            throw_unsup_format!(
-                "fcntl: only O_NONBLOCK is supported for F_SETFL on socketpairs and pipes"
-            )
-        }
+        flags.check_empty("`fcntl` on a socketpair or pipe")?;
 
         interp_ok(Scalar::from_i32(0))
     }
@@ -543,31 +539,26 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let ecx = self.eval_context_mut();
 
         let domain = ecx.read_scalar(domain)?.to_i32()?;
-        let mut flags = ecx.read_scalar(type_)?.to_i32()?;
+        let type_ = ecx.read_scalar(type_)?.to_i32()?;
         let protocol = ecx.read_scalar(protocol)?.to_i32()?;
         // This is really a pointer to `[i32; 2]` but we use a ptr-to-first-element representation.
         let sv = ecx.deref_pointer(sv)?;
 
+        // Interpret the flags, which are stored in the type.
+        let mut flags = Flags(type_);
         let mut is_sock_nonblock = false;
-
-        // Interpret the flag. Every flag we recognize is "subtracted" from `flags`, so
-        // if there is anything left at the end, that's an unsupported flag.
+        let mut is_cloexec = false;
         if matches!(
             ecx.tcx.sess.target.os,
             Os::Linux | Os::Android | Os::FreeBsd | Os::Solaris | Os::Illumos
         ) {
             // SOCK_NONBLOCK and SOCK_CLOEXEC only exist on Linux, Android, FreeBSD,
             // Solaris, and Illumos targets.
-            let sock_nonblock = ecx.eval_libc_i32("SOCK_NONBLOCK");
-            let sock_cloexec = ecx.eval_libc_i32("SOCK_CLOEXEC");
-            if flags & sock_nonblock == sock_nonblock {
-                is_sock_nonblock = true;
-                flags &= !sock_nonblock;
-            }
-            if flags & sock_cloexec == sock_cloexec {
-                flags &= !sock_cloexec;
-            }
+            is_sock_nonblock = flags.take(ecx.eval_libc_i32("SOCK_NONBLOCK"));
+            is_cloexec = flags.take(ecx.eval_libc_i32("SOCK_CLOEXEC"));
         }
+        // The remaining bits are the type.
+        let type_ = flags.into_inner();
 
         // Fail on unsupported input.
         // AF_UNIX and AF_LOCAL are synonyms, so we accept both in case
@@ -578,13 +569,13 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                                  and AF_LOCAL are allowed",
                 domain
             );
-        } else if flags != ecx.eval_libc_i32("SOCK_STREAM") {
+        }
+        if type_ != ecx.eval_libc_i32("SOCK_STREAM") {
             throw_unsup_format!(
-                "socketpair: type {:#x} is unsupported, only SOCK_STREAM, \
-                                 SOCK_CLOEXEC and SOCK_NONBLOCK are allowed",
-                flags
+                "socketpair: type {type_:#x} is unsupported, only SOCK_STREAM is allowed",
             );
-        } else if protocol != 0 {
+        }
+        if protocol != 0 {
             throw_unsup_format!(
                 "socketpair: socket protocol {protocol} is unsupported, \
                                  only 0 is allowed",
@@ -621,10 +612,11 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         fd1.peer_fd.set(FileDescriptionRef::downgrade(&fd0)).unwrap();
 
         // Insert the file description to the fd table, generating the file descriptors.
-        let Some(sv0) = fds.insert(fd0) else {
+        let fd_flags = FileDescriptorFlags { is_cloexec };
+        let Some(sv0) = fds.insert(fd0, fd_flags) else {
             return ecx.set_errno_and_return_neg1_i32(LibcError("EMFILE"));
         };
-        let Some(sv1) = fds.insert(fd1) else {
+        let Some(sv1) = fds.insert(fd1, fd_flags) else {
             ecx.close(sv0)?; // don't leak the first FD
             return ecx.set_errno_and_return_neg1_i32(LibcError("EMFILE"));
         };
@@ -644,28 +636,13 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let ecx = self.eval_context_mut();
 
         let pipefd = ecx.deref_pointer(pipefd)?;
-        let mut flags = match flags {
-            Some(flags) => ecx.read_scalar(flags)?.to_i32()?,
-            None => 0,
-        };
+        let flags = flags.try_map(|flags| ecx.read_scalar(flags)?.to_i32())?.unwrap_or(0);
 
-        let cloexec = ecx.eval_libc_i32("O_CLOEXEC");
-        let o_nonblock = ecx.eval_libc_i32("O_NONBLOCK");
-
-        // Interpret the flag. Every flag we recognize is "subtracted" from `flags`, so
-        // if there is anything left at the end, that's an unsupported flag.
-        let mut is_nonblock = false;
-        if flags & o_nonblock == o_nonblock {
-            is_nonblock = true;
-            flags &= !o_nonblock;
-        }
-        // As usual we ignore CLOEXEC.
-        if flags & cloexec == cloexec {
-            flags &= !cloexec;
-        }
-        if flags != 0 {
-            throw_unsup_format!("unsupported flags in `pipe2`");
-        }
+        // Interpret the flags.
+        let mut flags = Flags(flags);
+        let is_nonblock = flags.take(ecx.eval_libc_i32("O_NONBLOCK"));
+        let is_cloexec = flags.take(ecx.eval_libc_i32("O_CLOEXEC"));
+        flags.check_empty("`pipe2`")?;
 
         // Generate file descriptions.
         // pipefd[0] refers to the read end of the pipe.
@@ -698,10 +675,11 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         fd1.peer_fd.set(FileDescriptionRef::downgrade(&fd0)).unwrap();
 
         // Insert the file description to the fd table, generating the file descriptors.
-        let Some(pipefd0) = fds.insert(fd0) else {
+        let fd_flags = FileDescriptorFlags { is_cloexec };
+        let Some(pipefd0) = fds.insert(fd0, fd_flags) else {
             return ecx.set_errno_and_return_neg1_i32(LibcError("EMFILE"));
         };
-        let Some(pipefd1) = fds.insert(fd1) else {
+        let Some(pipefd1) = fds.insert(fd1, fd_flags) else {
             ecx.close(pipefd0)?; // don't leak the first FD
             return ecx.set_errno_and_return_neg1_i32(LibcError("EMFILE"));
         };

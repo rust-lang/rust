@@ -48,7 +48,7 @@ You can add attributes to your code to `allow`/`warn`/`deny` Clippy lints:
 * all lints using both the `clippy` and `clippy::pedantic` lint groups (`#![warn(clippy::all, clippy::pedantic)]`. Note
   that `clippy::pedantic` contains some very aggressive lints prone to false positives.
 
-* only some lints (`#![deny(clippy::single_match, clippy::box_vec)]`, etc.)
+* only some lints (`#![deny(clippy::single_match, clippy::box_collection)]`, etc.)
 
 * `allow`/`warn`/`deny` can be limited to a single function or module using `#[allow(...)]`, etc.
 

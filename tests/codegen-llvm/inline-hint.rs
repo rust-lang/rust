@@ -1,7 +1,10 @@
-// Checks that closures, constructors, and shims except
-// for a drop glue receive inline hint by default.
+// Checks that in optimized builds, small closures receive an inline hint by default.
+// Constructors and shims (except for a drop glue) always receive an inline hint by default.
 //
+//@ revisions: DBG OPT
 //@ compile-flags: -Cno-prepopulate-passes -Csymbol-mangling-version=v0 -Zinline-mir=no
+//@[DBG] compile-flags: -Copt-level=0
+//@[OPT] compile-flags: -Copt-level=3
 #![crate_type = "lib"]
 
 pub fn f() {
@@ -24,8 +27,11 @@ struct A(String, String);
 // CHECK:      ; <(i32, i32, i32, *const i{{16|32|64}}) as core::clone::Clone>::clone
 // CHECK-NEXT: ; Function Attrs: inlinehint
 
-// CHECK:      ; inline_hint::f::{closure#0}
-// CHECK-NEXT: ; Function Attrs: inlinehint
+// CHECK:    ; inline_hint::f::{closure#0}
+// OPT-NEXT: ; Function Attrs: inlinehint
+// DBG-NEXT: ; Function Attrs:
+// DBG-NOT:  inlinehint
+// DBG-SAME: {{$}}
 
 // CHECK:      ; inline_hint::A
 // CHECK-NEXT: ; Function Attrs: inlinehint

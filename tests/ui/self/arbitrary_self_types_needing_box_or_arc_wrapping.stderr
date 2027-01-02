@@ -6,13 +6,17 @@ LL |     trait Foo { fn m(self: Box<Self>); }
    |                    |
    |                    the method is available for `Box<T>` here
 LL |     fn foo<T: Foo>(a: T) {
-   |            - method `m` not found for this type parameter
 LL |         a.m();
    |           ^ method not found in `T`
 ...
 LL |     trait Bar { fn m(self: Arc<Self>); }
    |                            --------- the method might not be found because of this arbitrary self type
    |
+note: method `m` not found for this type parameter
+  --> $DIR/arbitrary_self_types_needing_box_or_arc_wrapping.rs:5:12
+   |
+LL |     fn foo<T: Foo>(a: T) {
+   |            ^
 help: consider wrapping the receiver expression with the appropriate type
    |
 LL |         Box::new(a).m();
@@ -29,10 +33,14 @@ LL |     trait Bar { fn m(self: Arc<Self>); }
    |                    |
    |                    the method is available for `Arc<impl Bar>` here
 LL |     fn bar(b: impl Bar) {
-   |               -------- method `m` not found for this type parameter
 LL |         b.m();
    |           ^ method not found in `impl Bar`
    |
+note: method `m` not found for this type parameter
+  --> $DIR/arbitrary_self_types_needing_box_or_arc_wrapping.rs:12:15
+   |
+LL |     fn bar(b: impl Bar) {
+   |               ^^^^^^^^
 help: consider wrapping the receiver expression with the appropriate type
    |
 LL |         Arc::new(b).m();

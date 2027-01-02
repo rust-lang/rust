@@ -1,11 +1,11 @@
 error[E0277]: the trait bound `(): BaseWithAssoc` is not satisfied
-  --> $DIR/issue-103899.rs:24:54
+  --> $DIR/issue-103899.rs:26:54
    |
 LL | fn trigger<L: WrapperWithAssoc<BaseAssoc = ()>>() -> DoubleProject<L> {
    |                                                      ^^^^^^^^^^^^^^^^ the trait `BaseWithAssoc` is not implemented for `()`
    |
 help: this trait has no implementations, consider adding one
-  --> $DIR/issue-103899.rs:4:1
+  --> $DIR/issue-103899.rs:6:1
    |
 LL | trait BaseWithAssoc {
    | ^^^^^^^^^^^^^^^^^^^

@@ -1,9 +1,6 @@
 error[E0599]: no method named `len` found for struct `A` in the current scope
   --> $DIR/double-reference-ty-in-self-ty.rs:10:7
    |
-LL | struct A;
-   | -------- method `len` not found for this struct
-...
 LL |     A.len();
    |       ^^^ method not found in `A`
    |
@@ -16,6 +13,11 @@ LL |     fn len(self: &&A) {}
    = help: items from traits can only be used if the trait is implemented and in scope
    = note: the following trait defines an item `len`, perhaps you need to implement it:
            candidate #1: `ExactSizeIterator`
+note: method `len` not found for this struct
+  --> $DIR/double-reference-ty-in-self-ty.rs:3:1
+   |
+LL | struct A;
+   | ^^^^^^^^
 
 error: aborting due to 1 previous error
 

@@ -24,7 +24,7 @@ error[E0502]: cannot borrow `u` (via `u.b`) as mutable because it is also borrow
 LL |             let ra = &u.a;
    |                      ---- immutable borrow occurs here (via `u.a`)
 LL |             let rmb = &mut u.b;
-   |                       ^^^^^^^^ mutable borrow of `u.b` -- which overlaps with `u.a` -- occurs here
+   |                       ^^^^^^^^ mutable borrow of `u.b`, which overlaps with `u.a`, occurs here
 LL |             drop(ra);
    |                  -- immutable borrow later used here
    |
@@ -86,7 +86,7 @@ error[E0502]: cannot borrow `u` (via `u.b`) as immutable because it is also borr
 LL |             let rma = &mut u.a;
    |                       -------- mutable borrow occurs here (via `u.a`)
 LL |             let rb = &u.b;
-   |                      ^^^^ immutable borrow of `u.b` -- which overlaps with `u.a` -- occurs here
+   |                      ^^^^ immutable borrow of `u.b`, which overlaps with `u.a`, occurs here
 LL |             drop(rma);
    |                  --- mutable borrow later used here
    |

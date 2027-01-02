@@ -2070,8 +2070,8 @@ impl Visitor<'_> for AstValidator<'_> {
         self.check_defaultness(
             item.span,
             defaultness,
-            // `default` is allowed on all associated items in impls.
-            AllowDefault::when(matches!(ctxt, AssocCtxt::Impl { .. })),
+            // `default` is allowed on all associated items in trait impls.
+            AllowDefault::when(matches!(ctxt, AssocCtxt::Impl { of_trait: true })),
             // `final` is allowed on all associated *functions* in traits.
             AllowFinal::when(
                 ctxt == AssocCtxt::Trait && matches!(item.kind, AssocItemKind::Fn(..)),

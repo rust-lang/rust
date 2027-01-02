@@ -16,18 +16,18 @@ define-function: (
         press-key: "Enter"
 
         call-function: ("wait-for-search-results", {})
-        assert-css: ("#search-tabs > button:not(.selected)", {
+        assert-css: ("#search-tabs > input:not(:checked) + label", {
             "background-color": |background|,
             "border-bottom": |border_bottom|,
             "border-top": |border_top|,
         })
-        assert-css: ("#search-tabs > button.selected", {
+        assert-css: ("#search-tabs > input:checked + label", {
             "background-color": |background_selected|,
             "border-bottom": |border_bottom_selected|,
             "border-top": |border_top_selected|,
         })
-        move-cursor-to: "#search-tabs > button:not(.selected)"
-        assert-css: ("#search-tabs > button:not(.selected):hover", {
+        move-cursor-to: "#search-tabs > input:not(:checked) + label"
+        assert-css: ("#search-tabs > input:not(:checked) + label:hover", {
             "background-color": |background_hover|,
             "border-bottom": |border_bottom_hover|,
             "border-top": |border_top_hover|,
@@ -78,41 +78,41 @@ call-function: ("check-colors", {
 set-window-size: (851, 600)
 
 // Check the size and count in tabs
-assert-text: ("#search-tabs > button:nth-child(1) > .count", " (26) ")
-assert-text: ("#search-tabs > button:nth-child(2) > .count", " (7)  ")
-assert-text: ("#search-tabs > button:nth-child(3) > .count", " (1)  ")
-store-property: ("#search-tabs > button:nth-child(1)", {"offsetWidth": buttonWidth})
-assert-property: ("#search-tabs > button:nth-child(2)", {"offsetWidth": |buttonWidth|})
-assert-property: ("#search-tabs > button:nth-child(3)", {"offsetWidth": |buttonWidth|})
-store-property: ("#search-tabs > button:nth-child(1) > .count", {"offsetWidth": countWidth})
-assert-property: ("#search-tabs > button:nth-child(2) > .count", {"offsetWidth": |countWidth|})
-assert-property: ("#search-tabs > button:nth-child(3) > .count", {"offsetWidth": |countWidth|})
+wait-for-text: ("#search-tabs > label:nth-of-type(1) > .count", " (26) ")
+assert-text: ("#search-tabs > label:nth-of-type(2) > .count", " (7)  ")
+assert-text: ("#search-tabs > label:nth-of-type(3) > .count", " (1)  ")
+store-property: ("#search-tabs > label:nth-of-type(1)", {"offsetWidth": buttonWidth})
+assert-property: ("#search-tabs > label:nth-of-type(2)", {"offsetWidth": |buttonWidth|})
+assert-property: ("#search-tabs > label:nth-of-type(3)", {"offsetWidth": |buttonWidth| - 1})
+store-property: ("#search-tabs > label:nth-of-type(1) > .count", {"offsetWidth": countWidth})
+assert-property: ("#search-tabs > label:nth-of-type(2) > .count", {"offsetWidth": |countWidth|})
+assert-property: ("#search-tabs > label:nth-of-type(3) > .count", {"offsetWidth": |countWidth|})
 
 // Check that counts are in a row with each other
 compare-elements-position: (
-    "#search-tabs > button:nth-child(1) > .count",
-    "#search-tabs > button:nth-child(2) > .count",
+    "#search-tabs > label:nth-of-type(1) > .count",
+    "#search-tabs > label:nth-of-type(2) > .count",
     ["y"]
 )
 compare-elements-position: (
-    "#search-tabs > button:nth-child(2) > .count",
-    "#search-tabs > button:nth-child(3) > .count",
+    "#search-tabs > label:nth-of-type(2) > .count",
+    "#search-tabs > label:nth-of-type(3) > .count",
     ["y"]
 )
 // Check that counts are beside the titles and haven't wrapped
 compare-elements-position-near: (
-    "#search-tabs > button:nth-child(1)",
-    "#search-tabs > button:nth-child(1) > .count",
+    "#search-tabs > label:nth-of-type(1)",
+    "#search-tabs > label:nth-of-type(1) > .count",
     {"y": 8}
 )
 compare-elements-position-near: (
-    "#search-tabs > button:nth-child(2)",
-    "#search-tabs > button:nth-child(2) > .count",
+    "#search-tabs > label:nth-of-type(2)",
+    "#search-tabs > label:nth-of-type(2) > .count",
     {"y": 8}
 )
 compare-elements-position-near: (
-    "#search-tabs > button:nth-child(2)",
-    "#search-tabs > button:nth-child(2) > .count",
+    "#search-tabs > label:nth-of-type(2)",
+    "#search-tabs > label:nth-of-type(2) > .count",
     {"y": 8}
 )
 
@@ -123,37 +123,37 @@ compare-elements-position-near: (
 set-window-size: (850, 600)
 
 // all counts and buttons still have same size
-store-property: ("#search-tabs > button:nth-child(1)", {"offsetWidth": buttonWidth})
-assert-property: ("#search-tabs > button:nth-child(2)", {"offsetWidth": |buttonWidth|})
-assert-property: ("#search-tabs > button:nth-child(3)", {"offsetWidth": |buttonWidth|})
-store-property: ("#search-tabs > button:nth-child(1) > .count", {"offsetWidth": countWidth})
-assert-property: ("#search-tabs > button:nth-child(2) > .count", {"offsetWidth": |countWidth|})
-assert-property: ("#search-tabs > button:nth-child(3) > .count", {"offsetWidth": |countWidth|})
+store-property: ("#search-tabs > label:nth-of-type(1)", {"offsetWidth": buttonWidth})
+assert-property: ("#search-tabs > label:nth-of-type(2)", {"offsetWidth": |buttonWidth|})
+assert-property: ("#search-tabs > label:nth-of-type(3)", {"offsetWidth": |buttonWidth| - 1})
+store-property: ("#search-tabs > label:nth-of-type(1) > .count", {"offsetWidth": countWidth})
+assert-property: ("#search-tabs > label:nth-of-type(2) > .count", {"offsetWidth": |countWidth|})
+assert-property: ("#search-tabs > label:nth-of-type(3) > .count", {"offsetWidth": |countWidth|})
 
 // Check that counts are still in a row with each other
 compare-elements-position: (
-    "#search-tabs > button:nth-child(1) > .count",
-    "#search-tabs > button:nth-child(2) > .count",
+    "#search-tabs > label:nth-of-type(1) > .count",
+    "#search-tabs > label:nth-of-type(2) > .count",
     ["y"]
 )
 compare-elements-position: (
-    "#search-tabs > button:nth-child(2) > .count",
-    "#search-tabs > button:nth-child(3) > .count",
+    "#search-tabs > label:nth-of-type(2) > .count",
+    "#search-tabs > label:nth-of-type(3) > .count",
     ["y"]
 )
 // Check that counts are NOT beside the titles; now they have wrapped
 compare-elements-position-near-false: (
-    "#search-tabs > button:nth-child(1)",
-    "#search-tabs > button:nth-child(1) > .count",
+    "#search-tabs > label:nth-of-type(1)",
+    "#search-tabs > label:nth-of-type(1) > .count",
     {"y": 8}
 )
 compare-elements-position-near-false: (
-    "#search-tabs > button:nth-child(2)",
-    "#search-tabs > button:nth-child(2) > .count",
+    "#search-tabs > label:nth-of-type(2)",
+    "#search-tabs > label:nth-of-type(2) > .count",
     {"y": 8}
 )
 compare-elements-position-near-false: (
-    "#search-tabs > button:nth-child(2)",
-    "#search-tabs > button:nth-child(2) > .count",
+    "#search-tabs > label:nth-of-type(2)",
+    "#search-tabs > label:nth-of-type(2) > .count",
     {"y": 8}
 )

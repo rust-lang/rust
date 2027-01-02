@@ -1,5 +1,5 @@
 #![allow(unused)]
-fn main() {
+fn main() { //~ HELP: trait `Read` which provides `take` is implemented but not in scope
     let arr = &[0, 1, 2, 3];
     for _i in 0..arr.len().rev() {
         //~^ ERROR can't call method

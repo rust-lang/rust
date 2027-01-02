@@ -1,6 +1,8 @@
 error[E0277]: the trait bound `String: From<impl ToString>` is not satisfied
   --> $DIR/issue-97576.rs:8:22
    |
+LL |     pub fn new(bar: impl ToString) -> Self {
+LL |         Self {
 LL |             bar: bar.into(),
    |                      ^^^^ the trait `From<impl ToString>` is not implemented for `String`
    |

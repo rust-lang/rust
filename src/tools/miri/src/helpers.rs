@@ -1,6 +1,6 @@
 use std::num::NonZero;
 use std::sync::Mutex;
-use std::{assert_matches, cmp, iter};
+use std::{assert_matches, cmp, fmt, iter, ops};
 
 use rand::Rng;
 use rustc_abi::{Align, ExternAbi, FieldIdx, FieldsShape, Signedness, Size, Variants};
@@ -11,7 +11,7 @@ use rustc_middle::middle::codegen_fn_attrs::CodegenFnAttrFlags;
 use rustc_middle::middle::dependency_format::Linkage;
 use rustc_middle::middle::exported_symbols::ExportedSymbol;
 use rustc_middle::ty::layout::{LayoutOf, TyAndLayout};
-use rustc_middle::ty::{self, FnSigKind, IntTy, Ty, TyCtxt, UintTy};
+use rustc_middle::ty::{self, FnSigKind, IntTy, Ty, UintTy};
 use rustc_span::{Span, Symbol};
 use rustc_structures::CrateType;
 use rustc_symbol_mangling::mangle_internal_symbol;
@@ -163,6 +163,11 @@ pub fn iter_exported_symbols<'tcx>(
         }
     }
     interp_ok(())
+}
+
+/// Returns whether the current target OS is part of the Unix family of OSes.
+pub fn target_os_is_unix<'tcx>(tcx: TyCtxt<'tcx>) -> bool {
+    tcx.sess.target.families.iter().any(|f| f == "unix")
 }
 
 impl<'tcx> EvalContextExt<'tcx> for crate::MiriInterpCx<'tcx> {}
@@ -737,7 +742,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     }
 
     fn target_os_is_unix(&self) -> bool {
-        self.eval_context_ref().tcx.sess.target.families.iter().any(|f| f == "unix")
+        target_os_is_unix(*self.eval_context_ref().tcx)
     }
 
     /// Read bytes from a byte slice.
@@ -1147,5 +1152,40 @@ impl<T> OptionExt<T> for Option<T> {
             None => interp_ok(None),
             Some(x) => interp_ok(Some(f(x)?)),
         }
+    }
+}
+
+/// A helper type for processing the bits of a flag one-by-one and checking whether
+/// any unsupported bits are present.
+pub struct Flags<T>(pub T);
+impl<T> Flags<T>
+where
+    T: ops::BitAnd<Output = T> + ops::Not<Output = T> + PartialEq + Copy + From<u8> + fmt::LowerHex,
+{
+    // Remove the given `mask` from `self`, and return whether it was set.
+    pub fn take(&mut self, mask: T) -> bool {
+        if self.0 & mask == mask {
+            self.0 = self.0 & !mask;
+            true
+        } else {
+            false
+        }
+    }
+    // Remove all bits in `mask` from `self` and return them.
+    pub fn take_bits(&mut self, mask: T) -> T {
+        let mask_set = self.0 & mask;
+        self.0 = self.0 & !mask;
+        mask_set
+    }
+    /// Check that all bits have been taken. Throws "unsupported" if there are still flags left.
+    pub fn check_empty(self, name: &str) -> InterpResult<'_, ()> {
+        if self.0 != T::from(0u8) {
+            throw_unsup_format!("unsupported flags for {name}: {:#x}", self.0);
+        }
+        interp_ok(())
+    }
+    /// Return the remaining flags.
+    pub fn into_inner(self) -> T {
+        self.0
     }
 }

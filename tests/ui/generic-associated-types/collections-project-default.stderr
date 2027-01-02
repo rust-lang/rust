@@ -4,6 +4,8 @@ error[E0308]: mismatched types
 LL | fn floatify_sibling<C>(ints: &C) -> <C as Collection<i32>>::Sibling<f32>
    |                                     ------------------------------------ expected `<C as Collection<i32>>::Sibling<f32>` because of return type
 ...
+LL |     let mut res = <C::Family as CollectionFamily>::Member::<f32>::empty();
+...
 LL |     res
    |     ^^^ expected `Collection::Sibling`, found `CollectionFamily::Member`
    |

@@ -1,12 +1,15 @@
 error[E0599]: no method named `bar` found for struct `Thing` in the current scope
   --> $DIR/too-many-field-suggestions.rs:25:7
    |
-LL | struct Thing {
-   | ------------ method `bar` not found for this struct
-...
+LL | fn bar(t: Thing) {
 LL |     t.bar();
    |       ^^^ method not found in `Thing`
    |
+note: method `bar` not found for this struct
+  --> $DIR/too-many-field-suggestions.rs:1:1
+   |
+LL | struct Thing {
+   | ^^^^^^^^^^^^
 help: some of the expressions' fields have a method of the same name
    |
 LL |     t.a0.bar();

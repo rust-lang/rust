@@ -19,6 +19,8 @@
 
 //@ gdb-command:print r.get_x()
 //@ gdb-check:$3 = 4
+//@ gdb-command:print g.get_x()
+//@ gdb-check:$4 = 123
 
 #![allow(dead_code, unused_variables)]
 
@@ -32,10 +34,22 @@ impl RegularStruct {
     }
 }
 
+struct GenericStruct<T> {
+    x: T
+}
+
+impl<T: Copy> GenericStruct<T> {
+    fn get_x(&self) -> T {
+        self.x
+    }
+}
+
 fn main() {
     let _ = fun(4, true);
     let r = RegularStruct{x: 4};
     let _ = r.get_x();
+    let g = GenericStruct{x: 123u64};
+    let _ = g.get_x();
 
     zzz(); // #break
 }

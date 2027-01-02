@@ -1,11 +1,15 @@
 error[E0624]: associated function `new` is private
   --> $DIR/static-method-privacy.rs:9:19
    |
-LL |         fn new() -> S { S }
-   |         ------------- private associated function defined here
-...
 LL |     let _ = a::S::new();
    |                   ^^^ private associated function
+   |
+note: private associated function defined here
+  --> $DIR/static-method-privacy.rs:4:12
+   |
+LL |     impl S {
+LL |         fn new() -> S { S }
+   |            ^^^
 
 error: aborting due to 1 previous error
 

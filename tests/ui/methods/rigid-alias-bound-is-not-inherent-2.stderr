@@ -2,7 +2,6 @@ error[E0599]: no method named `method` found for type parameter `impl Deref<Targ
   --> $DIR/rigid-alias-bound-is-not-inherent-2.rs:14:7
    |
 LL | fn foo(x: impl Deref<Target: module::Trait>) {
-   |           --------------------------------- method `method` not found for this type parameter
 LL |     x.method();
    |       ^^^^^^ method not found in `impl Deref<Target : module::Trait>`
    |
@@ -13,6 +12,11 @@ LL |     pub trait Trait {
 LL |         fn method(&self);
    |            ^^^^^^ the method is available here
    = help: items from traits can only be used if the trait is in scope
+note: method `method` not found for this type parameter
+  --> $DIR/rigid-alias-bound-is-not-inherent-2.rs:13:11
+   |
+LL | fn foo(x: impl Deref<Target: module::Trait>) {
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 help: trait `Trait` which provides `method` is implemented but not in scope; perhaps you want to import it
    |
 LL + use crate::module::Trait;

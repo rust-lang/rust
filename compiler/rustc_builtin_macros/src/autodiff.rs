@@ -11,8 +11,8 @@ use rustc_ast::token::{IdentKind, Lit, LitKind, Token, TokenKind};
 use rustc_ast::tokenstream::*;
 use rustc_ast::visit::AssocCtxt::*;
 use rustc_ast::{
-    self as ast, FnRetTy, FnSig, GenericParamKind, Generics, ItemKind, MetaItemInner, PatKind,
-    TyKind, Visibility,
+    self as ast, AttrKind, FnRetTy, FnSig, GenericParamKind, Generics, ItemKind, MetaItemInner,
+    PatKind, TyKind, Visibility,
 };
 use rustc_attr_ir::RustcAutodiff;
 use rustc_expand::base::{Annotatable, ExtCtxt};
@@ -171,7 +171,6 @@ pub(crate) fn expand_reverse(
 /// ```
 /// which becomes expanded to:
 /// ```
-/// #[rustc_autodiff]
 /// fn sin(x: &Box<f32>) -> f32 {
 ///     f32::sin(**x)
 /// }
@@ -221,7 +220,7 @@ fn expand_with_mode(
     let meta_item_vec: ThinVec<MetaItemInner> = match meta_item.kind {
         ast::MetaItemKind::List(ref vec) => vec.clone(),
         _ => {
-            dcx.emit_err(diagnostics::AutoDiffMissingConfig { span: item.span() });
+            dcx.emit_err(diagnostics::AutoDiffMissingConfig { span: meta_item.span });
             return vec![item];
         }
     };
@@ -233,7 +232,7 @@ fn expand_with_mode(
     let mut ts: Vec<TokenTree> = vec![];
     if meta_item_vec.is_empty() {
         // At the bare minimum, we need a fnc name.
-        dcx.emit_err(diagnostics::AutoDiffMissingConfig { span: item.span() });
+        dcx.emit_err(diagnostics::AutoDiffMissingConfig { span: meta_item.span });
         return vec![item];
     }
 
@@ -308,8 +307,6 @@ fn expand_with_mode(
     );
 
     let d_fn = ecx.item_fn(d_sig, d_ident, generics, Some(d_body));
-    let mut rustc_ad_attr =
-        Box::new(ast::NormalAttr::from_ident(Ident::with_dummy_span(sym::rustc_autodiff)));
 
     let ts2 = vec![TokenTree::Token(
         Token::new(TokenKind::Ident(sym::never, IdentKind::Normal), span),
@@ -328,63 +325,39 @@ fn expand_with_mode(
     };
     let inline_never_attr = Box::new(ast::NormalAttr { item: inline_item, tokens: None });
     let new_id = ecx.sess.psess.attr_id_generator.mk_attr_id();
-    let attr = outer_normal_attr(&rustc_ad_attr, new_id, span);
-    let new_id = ecx.sess.psess.attr_id_generator.mk_attr_id();
     let inline_never = outer_normal_attr(&inline_never_attr, new_id, span);
 
-    // We're avoid duplicating the attribute `#[rustc_autodiff]`.
-    fn same_attribute(attr: &ast::AttrKind, item: &ast::AttrKind) -> bool {
-        match (attr, item) {
-            (ast::AttrKind::Normal(a), ast::AttrKind::Normal(b)) => {
-                let a = &a.item.path;
-                let b = &b.item.path;
-                a.segments.iter().eq_by(&b.segments, |a, b| a.ident == b.ident)
-            }
-            _ => false,
-        }
-    }
-
     let mut has_inline_never = false;
-
-    // Don't add it multiple times:
-    let orig_annotatable = match item {
-        Annotatable::Item(ref mut iitem) => {
-            if !iitem.attrs.iter().any(|a| same_attribute(&a.kind, &attr.kind)) {
-                iitem.attrs.push(attr);
-            }
-            if iitem.attrs.iter().any(|a| same_attribute(&a.kind, &inline_never.kind)) {
-                has_inline_never = true;
-            }
-            Annotatable::Item(iitem.clone())
-        }
-        Annotatable::AssocItem(ref mut assoc_item, ctxt @ (Impl { .. } | Trait)) => {
-            if !assoc_item.attrs.iter().any(|a| same_attribute(&a.kind, &attr.kind)) {
-                assoc_item.attrs.push(attr);
-            }
-            if assoc_item.attrs.iter().any(|a| same_attribute(&a.kind, &inline_never.kind)) {
-                has_inline_never = true;
-            }
-            Annotatable::AssocItem(assoc_item.clone(), ctxt)
-        }
-        Annotatable::Stmt(ref mut stmt) => {
-            match stmt.kind {
-                ast::StmtKind::Item(ref mut iitem) => {
-                    if !iitem.attrs.iter().any(|a| same_attribute(&a.kind, &attr.kind)) {
-                        iitem.attrs.push(attr);
-                    }
-                    if iitem.attrs.iter().any(|a| same_attribute(&a.kind, &inline_never.kind)) {
+    let attrs = match &mut item {
+        Annotatable::Item(item) => &mut item.attrs,
+        Annotatable::AssocItem(assoc_item, ..) => &mut assoc_item.attrs,
+        Annotatable::Stmt(stmt) => match &mut stmt.kind {
+            ast::StmtKind::Item(item) => &mut item.attrs,
+            _ => unreachable!("stmt kind checked previously"),
+        },
+        _ => unreachable!("annotatable kind checked previously"),
+    };
+    for attr in attrs.iter() {
+        match &attr.kind {
+            AttrKind::Normal(normal) => match normal.item.name() {
+                Some(sym::inline) => {
+                    let Some(list) = normal.item.meta_item_list() else {
+                        continue;
+                    };
+                    if let Some(inner) = list.first()
+                        && inner.has_name(sym::never)
+                    {
                         has_inline_never = true;
                     }
                 }
-                _ => unreachable!("stmt kind checked previously"),
-            };
+                _ => {}
+            },
+            _ => {}
+        }
+    }
 
-            Annotatable::Stmt(stmt.clone())
-        }
-        _ => {
-            unreachable!("annotatable kind checked previously")
-        }
-    };
+    let mut rustc_ad_attr =
+        Box::new(ast::NormalAttr::from_ident(Ident::with_dummy_span(sym::rustc_autodiff)));
     // Now update for d_fn
     rustc_ad_attr.item.args = rustc_ast::AttrArgs::Delimited(rustc_ast::DelimArgs {
         dspan: DelimSpan::dummy(),
@@ -431,7 +404,7 @@ fn expand_with_mode(
         }
     };
 
-    vec![orig_annotatable, d_annotatable]
+    vec![item, d_annotatable]
 }
 
 // shadow arguments (the extra ones which were not in the original (primal) function), in reverse mode must be

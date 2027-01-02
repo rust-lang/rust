@@ -1,0 +1,16 @@
+error[E0401]: can't use generic parameters from outer item
+  --> $DIR/macro-generic-suggestion-issue-141872.rs:7:34
+   |
+LL | fn outer<const N: usize>() {
+   |                - const parameter from outer item
+LL |     generic_in_macro::define_fn!(N);
+   |     -----------------------------^-
+   |     |                            |
+   |     |                            use of generic parameter from outer item
+   |     generic parameter used in this inner function
+   |
+   = note: nested items are independent from their parent item for everything except for privacy and name resolution
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0401`.

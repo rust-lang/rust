@@ -2099,8 +2099,21 @@ impl<'tcx> CoerceMany<'tcx> {
                     err.span_label(cond_expr.span, "expected this to be `()`");
                 }
                 if expr.can_have_side_effects() {
-                    // Don't suggest semicolon after if expressions as it does not fix the issue
-                    if !matches!(cond_expr.kind, hir::ExprKind::If(..)) {
+                    // Don't suggest semicolon after if expressions as it does not fix the issue.
+                    // The same is true for a `match` that already has an arm of type `()`.
+                    let semicolon_can_fix = match cond_expr.kind {
+                        hir::ExprKind::If(..) => false,
+                        hir::ExprKind::Match(_, arms, _) => {
+                            let results = fcx.typeck_results.borrow();
+                            !arms.iter().any(|arm| {
+                                results
+                                    .node_type_opt(arm.body.hir_id)
+                                    .is_some_and(|ty| ty.is_unit())
+                            })
+                        }
+                        _ => true,
+                    };
+                    if semicolon_can_fix {
                         fcx.suggest_semicolon_at_end(cond_expr.span, &mut err);
                     }
                 }

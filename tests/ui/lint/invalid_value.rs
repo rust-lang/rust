@@ -165,5 +165,23 @@ fn main() {
         let _val: bool = MaybeUninit::zeroed().assume_init();
         let _val: [bool; 0] = MaybeUninit::uninit().assume_init();
         let _val: [!; 0] = MaybeUninit::zeroed().assume_init();
+
+        // Transmuting any value to an uninhabited type is invalid (#81247).
+        let _val: Void = mem::transmute(()); //~ ERROR: transmuting to uninhabited type
+        let _val: Void = mem::transmute(None::<Void>); //~ ERROR: transmuting to uninhabited type
+        let _val: (i32, !) = mem::transmute(0i32); //~ ERROR: transmuting to uninhabited type
+        let _val: (i32, !) = mem::transmute(1i32); //~ ERROR: transmuting to uninhabited type
+
+        // Both variants are uninhabited through a private field.
+        let _val: Result<Wrap<Void>, Wrap<Void>> = mem::transmute(());
+        //~^ ERROR: transmuting to uninhabited type
+
+        let _val: Wrap<(NonZero<u32>, !)> = mem::transmute(1u32);
+        //~^ ERROR: transmuting to uninhabited type
+
+        let _val: NonZero<u32> = mem::transmute((0u32, ()));
+        //~^ ERROR: does not permit zero-initialization
+        let _val: NonZero<u32> = mem::transmute(1u32);
+        let _val: [Void; 0] = mem::transmute(None::<Void>);
     }
 }

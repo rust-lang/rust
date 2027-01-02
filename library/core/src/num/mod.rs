@@ -1726,7 +1726,7 @@ macro_rules! from_str_int_impl {
             /// ```
             #[doc = concat!("assert!(", stringify!($int_ty), "::from_ascii_bytes(b\"1 \").is_err());")]
             /// ```
-            #[stable(feature = "int_from_ascii", since = "CURRENT_RUSTC_VERSION")]
+            #[stable(feature = "int_from_ascii", since = "1.102.0")]
             #[rustc_const_unstable(feature = "const_convert", issue = "143773")]
             #[inline]
             pub const fn from_ascii_bytes<T>(src: T) -> Result<$int_ty, ParseIntError>
@@ -1770,7 +1770,7 @@ macro_rules! from_str_int_impl {
             /// ```
             #[doc = concat!("assert!(", stringify!($int_ty), "::from_ascii_bytes_radix(b\"1 \", 10).is_err());")]
             /// ```
-            #[stable(feature = "int_from_ascii", since = "CURRENT_RUSTC_VERSION")]
+            #[stable(feature = "int_from_ascii", since = "1.102.0")]
             #[rustc_const_unstable(feature = "const_convert", issue = "143773")]
             #[inline]
             pub const fn from_ascii_bytes_radix<T>(src: T, radix: u32) -> Result<$int_ty, ParseIntError>

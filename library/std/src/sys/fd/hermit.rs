@@ -11,6 +11,7 @@ const fn max_iov() -> usize {
 }
 
 #[derive(Debug)]
+#[repr(transparent)]
 pub struct FileDesc {
     fd: OwnedFd,
 }
@@ -97,11 +98,7 @@ impl FileDesc {
     }
 
     pub fn duplicate(&self) -> io::Result<FileDesc> {
-        self.duplicate_path(&[])
-    }
-
-    pub fn duplicate_path(&self, _path: &[u8]) -> io::Result<FileDesc> {
-        unsupported()
+        Ok(Self { fd: self.fd.try_clone()? })
     }
 
     pub fn nonblocking(&self) -> io::Result<bool> {

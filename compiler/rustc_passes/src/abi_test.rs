@@ -1,7 +1,7 @@
 use rustc_attr_ir::{RustcAbiAttrKind, find_attr};
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::LocalDefId;
-use rustc_middle::ty::layout::{FnAbiError, LayoutError};
+use rustc_middle::ty::layout::{FnAbiError, FnAbiRequest, LayoutError, codegen_handle_fn_abi_err};
 use rustc_middle::ty::{self, GenericArgs, Instance, Ty, TyCtxt};
 use rustc_span::{Span, span_bug};
 use rustc_target::callconv::FnAbi;
@@ -38,11 +38,13 @@ fn unwrap_fn_abi<'tcx>(
     abi: Result<&'tcx FnAbi<'tcx, Ty<'tcx>>, &'tcx FnAbiError<'tcx>>,
     tcx: TyCtxt<'tcx>,
     item_def_id: LocalDefId,
+    fn_abi_request: FnAbiRequest<'tcx>,
 ) -> &'tcx FnAbi<'tcx, Ty<'tcx>> {
     match abi {
         Ok(abi) => abi,
-        Err(FnAbiError::Layout(layout_error)) => {
-            tcx.dcx().span_fatal(tcx.def_span(item_def_id), layout_error.to_string());
+        Err(err) => {
+            codegen_handle_fn_abi_err(tcx, *err, tcx.def_span(item_def_id), fn_abi_request)
+                .raise_fatal();
         }
     }
 }
@@ -70,6 +72,7 @@ fn dump_abi_of_fn_item(
         ),
         tcx,
         item_def_id,
+        FnAbiRequest::OfInstance { instance, extra_args: ty::List::empty() },
     );
 
     // Check out the `#[rustc_abi(..)]` attribute to tell what to dump.
@@ -133,6 +136,7 @@ fn dump_abi_of_fn_type(
                     ))),
                     tcx,
                     item_def_id,
+                    FnAbiRequest::OfFnPtr { sig: sig_tys.with(hdr), extra_args: ty::List::empty() },
                 );
 
             let fn_name = tcx.item_name(item_def_id);
@@ -164,6 +168,7 @@ fn dump_abi_of_fn_type(
                 ))),
                 tcx,
                 item_def_id,
+                FnAbiRequest::OfFnPtr { sig: sig_tys1.with(hdr1), extra_args: ty::List::empty() },
             );
             let ty::FnPtr(sig_tys2, hdr2) = field2.kind() else {
                 span_bug!(
@@ -178,6 +183,7 @@ fn dump_abi_of_fn_type(
                 ))),
                 tcx,
                 item_def_id,
+                FnAbiRequest::OfFnPtr { sig: sig_tys2.with(hdr2), extra_args: ty::List::empty() },
             );
 
             if !test_abi_eq(abi1, abi2) {

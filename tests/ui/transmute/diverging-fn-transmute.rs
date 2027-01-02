@@ -1,6 +1,7 @@
 //! Regression test for issue #35849: transmute with panic in diverging function
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@ [old] compile-flags: -Znext-solver=coherence
 //@ [next] compile-flags: -Znext-solver
 fn assert_sizeof() -> ! {
     unsafe {

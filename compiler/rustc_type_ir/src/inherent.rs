@@ -544,6 +544,15 @@ pub trait Span<I: Interner>: Copy + Debug + Hash + Eq + TypeFoldable<I> {
 }
 
 #[rust_analyzer::prefer_underscore_import]
+pub trait ObligationCause<I: Interner<ObligationCause = Self>>: Clone + Debug {
+    fn misc(span: I::Span, body_def_id: I::LocalDefId) -> Self;
+
+    fn debug_with_internals() -> bool {
+        false
+    }
+}
+
+#[rust_analyzer::prefer_underscore_import]
 pub trait OpaqueTypeStorageEntries: Debug + Copy + Default {
     /// Whether the number of opaques has changed in a way that necessitates
     /// reevaluating a goal. For now, this is only when the number of non-duplicated
@@ -658,7 +667,11 @@ pub trait ScalarInt<I: Interner>: Copy + Debug + Hash + Eq {
 }
 
 pub trait TypingEnv<I: Interner>: Copy + Clone + Debug + PartialEq + Eq + Hash {
-    fn fully_monomorphized() -> Self;
+    fn fully_monomorphized_no_rigid_aliases() -> Self;
+    fn fully_monomorphized_invalidating_rigid_aliases<T: TypeFoldable<I>>(
+        interner: I,
+        value: T,
+    ) -> (Self, ty::Unnormalized<I, T>);
     fn layout_size(self, interner: I, ty: I::Ty) -> Size;
     fn post_analysis_no_rigid_aliases(interner: I, def_id: I::DefId) -> Self;
 }

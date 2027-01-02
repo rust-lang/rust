@@ -1,10 +1,11 @@
 //@ edition: 2021
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[next] check-pass
-//@[current] known-bug: #36262
-//@[current] dont-check-compiler-stderr
+//@[old] known-bug: #36262
+//@[old] dont-check-compiler-stderr
 
 // Tests that specialization does not leak into type inference.
 // Regression for #36262 and duplicate issues.

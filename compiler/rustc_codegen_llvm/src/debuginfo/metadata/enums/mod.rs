@@ -20,8 +20,8 @@ use crate::debuginfo::metadata::{
     file_metadata_from_def_id, type_di_node, unknown_file_metadata,
 };
 use crate::debuginfo::utils::{DIB, create_DIArray, get_namespace_for_item};
-use crate::llvm::debuginfo::{DIFlags, DIType};
-use crate::llvm::{self, ToLlvmBool};
+use crate::llvm::debuginfo::DIFlags;
+use crate::llvm::{self, Metadata, ToLlvmBool};
 
 mod cpp_like;
 mod native;
@@ -100,8 +100,8 @@ fn build_enumeration_type_di_node<'ll, 'tcx>(
     base_type: Ty<'tcx>,
     enumerators: impl Iterator<Item = (Cow<'tcx, str>, u128)>,
     def_id: Option<rustc_span::def_id::DefId>,
-    containing_scope: &'ll DIType,
-) -> &'ll DIType {
+    containing_scope: Metadata<'ll>,
+) -> Metadata<'ll> {
     let is_unsigned = match base_type.kind() {
         ty::Int(_) => false,
         ty::Uint(_) => true,
@@ -109,7 +109,7 @@ fn build_enumeration_type_di_node<'ll, 'tcx>(
     };
     let (size, align) = cx.size_and_align_of(base_type);
 
-    let enumerator_di_nodes: SmallVec<Option<&'ll DIType>> = enumerators
+    let enumerator_di_nodes: SmallVec<Option<Metadata<'ll>>> = enumerators
         .map(|(name, value)| {
             let value_words = [value as u64, (value >> 64) as u64];
             let size_in_bits = size.bits();
@@ -207,12 +207,12 @@ fn build_enumeration_type_di_node<'ll, 'tcx>(
 fn build_enum_variant_struct_type_di_node<'ll, 'tcx>(
     cx: &CodegenCx<'ll, 'tcx>,
     enum_type_and_layout: TyAndLayout<'tcx>,
-    enum_type_di_node: &'ll DIType,
+    enum_type_di_node: Metadata<'ll>,
     variant_index: VariantIdx,
     variant_def: &VariantDef,
     variant_layout: TyAndLayout<'tcx>,
     di_flags: DIFlags,
-) -> &'ll DIType {
+) -> Metadata<'ll> {
     assert_eq!(variant_layout.ty, enum_type_and_layout.ty);
 
     let def_location = if cx.sess().opts.unstable_opts.debug_info_type_line_numbers {
@@ -291,10 +291,10 @@ fn build_coroutine_variant_struct_type_di_node<'ll, 'tcx>(
     cx: &CodegenCx<'ll, 'tcx>,
     variant_index: VariantIdx,
     coroutine_type_and_layout: TyAndLayout<'tcx>,
-    coroutine_type_di_node: &'ll DIType,
+    coroutine_type_di_node: Metadata<'ll>,
     coroutine_layout: &CoroutineLayout<'tcx>,
     common_upvar_names: &IndexSlice<FieldIdx, Symbol>,
-) -> &'ll DIType {
+) -> Metadata<'ll> {
     let variant_name = CoroutineArgs::variant_name(variant_index);
     let unique_type_id = UniqueTypeId::for_enum_variant_struct_type(
         cx.tcx,

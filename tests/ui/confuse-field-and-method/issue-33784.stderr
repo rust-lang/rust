@@ -1,6 +1,7 @@
 error[E0599]: no method named `closure` found for reference `&Obj<{closure@$DIR/issue-33784.rs:25:43: 25:45}>` in the current scope
   --> $DIR/issue-33784.rs:27:7
    |
+LL |     let p = &o;
 LL |     p.closure();
    |       ^^^^^^^ field, not a method
    |
@@ -17,6 +18,7 @@ LL +     p.clone();
 error[E0599]: no method named `fn_ptr` found for reference `&&Obj<{closure@$DIR/issue-33784.rs:25:43: 25:45}>` in the current scope
   --> $DIR/issue-33784.rs:29:7
    |
+LL |     let q = &p;
 LL |     q.fn_ptr();
    |       ^^^^^^ field, not a method
    |
@@ -28,6 +30,7 @@ LL |     (q.fn_ptr)();
 error[E0599]: no method named `c_fn_ptr` found for reference `&D` in the current scope
   --> $DIR/issue-33784.rs:32:7
    |
+LL |     let s = &r;
 LL |     s.c_fn_ptr();
    |       ^^^^^^^^ field, not a method
    |

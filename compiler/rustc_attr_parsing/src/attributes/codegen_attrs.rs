@@ -628,7 +628,7 @@ fn parse_tf_attribute(
     };
     if list.is_empty() {
         let attr_span = cx.attr_span;
-        cx.adcx().warn_empty_attribute(attr_span);
+        cx.adcx().warn_empty_attribute(attr_span, None);
         return features;
     }
     for item in list.mixed() {

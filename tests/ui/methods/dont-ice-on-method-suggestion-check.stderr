@@ -7,11 +7,14 @@ LL |     let _ = AtomicU8::new(0).try_update(Ordering::AcqRel, Ordering::Acquire
 error[E0599]: no method named `other` found for struct `Bar` in the current scope
   --> $DIR/dont-ice-on-method-suggestion-check.rs:29:26
    |
-LL | struct Bar;
-   | ---------- method `other` not found for this struct
-...
 LL |     Foo(1_u8).make_bar().other();
    |                          ^^^^^ method not found in `Bar`
+   |
+note: method `other` not found for this struct
+  --> $DIR/dont-ice-on-method-suggestion-check.rs:11:1
+   |
+LL | struct Bar;
+   | ^^^^^^^^^^
 
 error[E0609]: no field `kaboom` on type `Option<i32>`
   --> $DIR/dont-ice-on-method-suggestion-check.rs:30:37

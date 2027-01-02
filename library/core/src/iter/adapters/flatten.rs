@@ -537,6 +537,12 @@ where
         let lo = flo.saturating_add(blo);
 
         if let Some(fixed_size) = <<I as Iterator>::Item as ConstSizeIntoIterator>::size() {
+            // flattening when the nested iters are guaranteed-0-length
+            // can't ever be > 0 even when the outer length > usize::MAX.
+            if fixed_size == 0 {
+                return (0, Some(0));
+            }
+
             let (lower, upper) = self.iter.size_hint();
 
             let lower = lower.saturating_mul(fixed_size).saturating_add(lo);

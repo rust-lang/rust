@@ -1,5 +1,7 @@
 //! Errors emitted by `rustc_hir_analysis`.
 
+use std::borrow::Cow;
+
 use rustc_abi::ExternAbi;
 use rustc_errors::codes::*;
 use rustc_errors::{
@@ -234,66 +236,14 @@ pub(crate) struct DropImplOnWrongItem {
 }
 
 #[derive(Diagnostic)]
-pub(crate) enum FieldAlreadyDeclared {
-    #[diag("field `{$field_name}` is already declared", code = E0124)]
-    NotNested {
-        field_name: Ident,
-        #[primary_span]
-        #[label("field already declared")]
-        span: Span,
-        #[label("`{$field_name}` first declared here")]
-        prev_span: Span,
-    },
-    #[diag("field `{$field_name}` is already declared")]
-    CurrentNested {
-        field_name: Ident,
-        #[primary_span]
-        #[label("field `{$field_name}` declared in this unnamed field")]
-        span: Span,
-        #[note("field `{$field_name}` declared here")]
-        nested_field_span: Span,
-        #[subdiagnostic]
-        help: FieldAlreadyDeclaredNestedHelp,
-        #[label("`{$field_name}` first declared here")]
-        prev_span: Span,
-    },
-    #[diag("field `{$field_name}` is already declared")]
-    PreviousNested {
-        field_name: Ident,
-        #[primary_span]
-        #[label("field already declared")]
-        span: Span,
-        #[label("`{$field_name}` first declared here in this unnamed field")]
-        prev_span: Span,
-        #[note("field `{$field_name}` first declared here")]
-        prev_nested_field_span: Span,
-        #[subdiagnostic]
-        prev_help: FieldAlreadyDeclaredNestedHelp,
-    },
-    #[diag("field `{$field_name}` is already declared")]
-    BothNested {
-        field_name: Ident,
-        #[primary_span]
-        #[label("field `{$field_name}` declared in this unnamed field")]
-        span: Span,
-        #[note("field `{$field_name}` declared here")]
-        nested_field_span: Span,
-        #[subdiagnostic]
-        help: FieldAlreadyDeclaredNestedHelp,
-        #[label("`{$field_name}` first declared here in this unnamed field")]
-        prev_span: Span,
-        #[note("field `{$field_name}` first declared here")]
-        prev_nested_field_span: Span,
-        #[subdiagnostic]
-        prev_help: FieldAlreadyDeclaredNestedHelp,
-    },
-}
-
-#[derive(Subdiagnostic)]
-#[help("fields from the type of this unnamed field are considered fields of the outer type")]
-pub(crate) struct FieldAlreadyDeclaredNestedHelp {
+#[diag("field `{$field_name}` is already declared", code = E0124)]
+pub(crate) struct FieldAlreadyDeclared {
+    pub field_name: Ident,
     #[primary_span]
+    #[label("field already declared")]
     pub span: Span,
+    #[label("`{$field_name}` first declared here")]
+    pub prev_span: Span,
 }
 
 #[derive(Diagnostic)]
@@ -2130,7 +2080,7 @@ pub(crate) struct OnlyStructsCanBeViewedAdt<'tcx> {
     pub span: Span,
     pub ty: Ty<'tcx>,
     pub article: &'static str,
-    pub kind: &'static str,
+    pub kind: Cow<'static, str>,
 }
 
 #[derive(Diagnostic)]
@@ -2161,4 +2111,19 @@ pub(crate) struct UnevaluatedDefaultFieldValue {
     )]
     pub(crate) struct_start: Span,
     pub(crate) padding: String,
+}
+
+#[derive(Diagnostic)]
+#[diag("inferred viewed field set must be resolved at this point")]
+pub(crate) struct InferredViewedFieldSet {
+    #[primary_span]
+    pub(crate) span: Span,
+}
+
+#[derive(Diagnostic)]
+#[diag("inner view does not contain `{$field}`")]
+pub(crate) struct InnerViewDoesNotContainField {
+    #[primary_span]
+    pub(crate) span: Span,
+    pub(crate) field: Symbol,
 }

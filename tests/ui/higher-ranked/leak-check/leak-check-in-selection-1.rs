@@ -1,6 +1,7 @@
 //@ run-pass
 //@ revisions: old next abby
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[abby] compile-flags: -Zassumptions-on-binders -Znext-solver=globally
 #![allow(coherence_leak_check)]

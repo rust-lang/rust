@@ -74,6 +74,18 @@ fn test_command_pidfd() {
 }
 
 #[test]
+fn test_pidfd_wait_non_child() {
+    if !probe_pidfd_support() {
+        return;
+    }
+
+    let fd = InternalPidFd::current_process().unwrap();
+
+    assert_matches!(fd.wait(), Err(e) if e.raw_os_error() == Some(libc::ECHILD));
+    assert_matches!(fd.try_wait(), Err(e) if e.raw_os_error() == Some(libc::ECHILD));
+}
+
+#[test]
 fn test_pidfd() {
     if !probe_pidfd_support() {
         return;

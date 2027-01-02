@@ -16,13 +16,13 @@ use crate::debuginfo::dwarf_const::DW_TAG_const_type;
 use crate::debuginfo::metadata::enums::DiscrResult;
 use crate::debuginfo::metadata::type_map::{self, Stub, UniqueTypeId};
 use crate::debuginfo::metadata::{
-    DINodeCreationResult, NO_GENERICS, NO_SCOPE_METADATA, SmallVec, UNKNOWN_LINE_NUMBER,
-    build_field_di_node, create_member_type, file_metadata, file_metadata_from_def_id,
+    DINodeCreationResult, NO_GENERICS, SmallVec, UNKNOWN_LINE_NUMBER, build_field_di_node,
+    create_member_type, file_metadata, file_metadata_from_def_id, no_scope_metadata,
     size_and_align_of, type_di_node, unknown_file_metadata, visibility_di_flags,
 };
 use crate::debuginfo::utils::DIB;
-use crate::llvm;
-use crate::llvm::debuginfo::{DIFile, DIFlags, DIType};
+use crate::llvm::debuginfo::DIFlags;
+use crate::llvm::{self, Metadata};
 
 // The names of the associated constants in each variant wrapper struct.
 // These have to match up with the names being used in `intrinsic.natvis`.
@@ -208,7 +208,7 @@ pub(super) fn build_enum_type_di_node<'ll, 'tcx>(
             &enum_type_name,
             def_location,
             cx.size_and_align_of(enum_type),
-            NO_SCOPE_METADATA,
+            no_scope_metadata(),
             visibility_di_flags(cx, enum_adt_def.did(), enum_adt_def.did()),
         ),
         |cx, enum_type_di_node| {
@@ -286,7 +286,7 @@ pub(super) fn build_coroutine_di_node<'ll, 'tcx>(
             &coroutine_type_name,
             def_location,
             size_and_align_of(coroutine_type_and_layout),
-            NO_SCOPE_METADATA,
+            no_scope_metadata(),
             DIFlags::FlagZero,
         ),
         |cx, coroutine_type_di_node| match coroutine_type_and_layout.variants {
@@ -314,9 +314,9 @@ fn build_single_variant_union_fields<'ll, 'tcx>(
     cx: &CodegenCx<'ll, 'tcx>,
     enum_adt_def: AdtDef<'tcx>,
     enum_type_and_layout: TyAndLayout<'tcx>,
-    enum_type_di_node: &'ll DIType,
+    enum_type_di_node: Metadata<'ll>,
     variant_index: VariantIdx,
-) -> SmallVec<&'ll DIType> {
+) -> SmallVec<Metadata<'ll>> {
     let variant_layout = enum_type_and_layout.for_variant(cx, variant_index);
     let visibility_flags = visibility_di_flags(cx, enum_adt_def.did(), enum_adt_def.did());
     let variant_struct_type_di_node = super::build_enum_variant_struct_type_di_node(
@@ -394,11 +394,11 @@ fn build_union_fields_for_enum<'ll, 'tcx>(
     cx: &CodegenCx<'ll, 'tcx>,
     enum_adt_def: AdtDef<'tcx>,
     enum_type_and_layout: TyAndLayout<'tcx>,
-    enum_type_di_node: &'ll DIType,
+    enum_type_di_node: Metadata<'ll>,
     variant_indices: impl Iterator<Item = VariantIdx> + Clone,
     tag_field: FieldIdx,
     untagged_variant_index: Option<VariantIdx>,
-) -> SmallVec<&'ll DIType> {
+) -> SmallVec<Metadata<'ll>> {
     let tag_base_type = tag_base_type(cx.tcx, enum_type_and_layout);
 
     let enum_adt_def_id = if cx.sess().opts.unstable_opts.debug_info_type_line_numbers {
@@ -470,10 +470,10 @@ fn variant_names_enum_base_type<'ll, 'tcx>(cx: &CodegenCx<'ll, 'tcx>) -> Ty<'tcx
 /// debuginfo.
 fn build_variant_names_type_di_node<'ll, 'tcx>(
     cx: &CodegenCx<'ll, 'tcx>,
-    containing_scope: &'ll DIType,
+    containing_scope: Metadata<'ll>,
     variants: impl Iterator<Item = (VariantIdx, Cow<'tcx, str>)>,
     enum_def_id: Option<rustc_span::def_id::DefId>,
-) -> &'ll DIType {
+) -> Metadata<'ll> {
     // Create an enumerator for each variant.
     super::build_enumeration_type_di_node(
         cx,
@@ -488,16 +488,16 @@ fn build_variant_names_type_di_node<'ll, 'tcx>(
 fn build_variant_struct_wrapper_type_di_node<'ll, 'tcx>(
     cx: &CodegenCx<'ll, 'tcx>,
     enum_or_coroutine_type_and_layout: TyAndLayout<'tcx>,
-    enum_or_coroutine_type_di_node: &'ll DIType,
+    enum_or_coroutine_type_di_node: Metadata<'ll>,
     variant_index: VariantIdx,
     untagged_variant_index: Option<VariantIdx>,
-    variant_struct_type_di_node: &'ll DIType,
-    variant_names_type_di_node: &'ll DIType,
-    tag_base_type_di_node: &'ll DIType,
+    variant_struct_type_di_node: Metadata<'ll>,
+    variant_names_type_di_node: Metadata<'ll>,
+    tag_base_type_di_node: Metadata<'ll>,
     tag_base_type: Ty<'tcx>,
     discr: DiscrResult,
-    source_info: Option<(&'ll DIFile, c_uint)>,
-) -> &'ll DIType {
+    source_info: Option<(Metadata<'ll>, c_uint)>,
+) -> Metadata<'ll> {
     type_map::build_type_with_children(
         cx,
         type_map::stub(
@@ -563,10 +563,10 @@ fn build_variant_struct_wrapper_type_di_node<'ll, 'tcx>(
             ));
 
             let build_assoc_const = |name: &str,
-                                     type_di_node_: &'ll DIType,
+                                     type_di_node_: Metadata<'ll>,
                                      value: u64,
                                      align: Align|
-             -> &'ll llvm::Metadata {
+             -> Metadata<'ll> {
                 // FIXME: Currently we force all DISCR_* values to be u64's as LLDB seems to have
                 // problems inspecting other value types. Since DISCR_* is typically only going to be
                 // directly inspected via the debugger visualizer - which compares it to the `tag` value
@@ -704,8 +704,8 @@ fn split_128(value: u128) -> Split128 {
 fn build_union_fields_for_direct_tag_coroutine<'ll, 'tcx>(
     cx: &CodegenCx<'ll, 'tcx>,
     coroutine_type_and_layout: TyAndLayout<'tcx>,
-    coroutine_type_di_node: &'ll DIType,
-) -> SmallVec<&'ll DIType> {
+    coroutine_type_di_node: Metadata<'ll>,
+) -> SmallVec<Metadata<'ll>> {
     let Variants::Multiple { tag_encoding: TagEncoding::Direct, tag_field, .. } =
         coroutine_type_and_layout.variants
     else {
@@ -797,14 +797,14 @@ fn build_union_fields_for_direct_tag_coroutine<'ll, 'tcx>(
 fn build_union_fields_for_direct_tag_enum_or_coroutine<'ll, 'tcx>(
     cx: &CodegenCx<'ll, 'tcx>,
     enum_type_and_layout: TyAndLayout<'tcx>,
-    enum_type_di_node: &'ll DIType,
+    enum_type_di_node: Metadata<'ll>,
     variant_field_infos: &[VariantFieldInfo<'ll>],
-    discr_type_di_node: &'ll DIType,
+    discr_type_di_node: Metadata<'ll>,
     tag_base_type: Ty<'tcx>,
     tag_field: FieldIdx,
     untagged_variant_index: Option<VariantIdx>,
     di_flags: DIFlags,
-) -> SmallVec<&'ll DIType> {
+) -> SmallVec<Metadata<'ll>> {
     let tag_base_type_di_node = type_di_node(cx, tag_base_type);
     let mut unions_fields = SmallVec::with_capacity(variant_field_infos.len() + 1);
 
@@ -915,8 +915,8 @@ fn build_union_fields_for_direct_tag_enum_or_coroutine<'ll, 'tcx>(
 /// Information about a single field of the top-level DW_TAG_union_type.
 struct VariantFieldInfo<'ll> {
     variant_index: VariantIdx,
-    variant_struct_type_di_node: &'ll DIType,
-    source_info: Option<(&'ll DIFile, c_uint)>,
+    variant_struct_type_di_node: Metadata<'ll>,
+    source_info: Option<(Metadata<'ll>, c_uint)>,
     discr: DiscrResult,
 }
 
@@ -974,15 +974,15 @@ fn variant_struct_wrapper_type_name(variant_index: VariantIdx) -> Cow<'static, s
 
 fn create_static_member_type<'ll>(
     cx: &CodegenCx<'ll, '_>,
-    scope: &'ll llvm::Metadata,
+    scope: Metadata<'ll>,
     name: &str,
-    file: &'ll llvm::Metadata,
+    file: Metadata<'ll>,
     line_number: c_uint,
-    ty: &'ll llvm::Metadata,
+    ty: Metadata<'ll>,
     flags: DIFlags,
     value: Option<llvm::Value<'ll>>,
     align: Align,
-) -> &'ll llvm::Metadata {
+) -> Metadata<'ll> {
     unsafe {
         llvm::LLVMDIBuilderCreateStaticMemberType(
             DIB(cx),

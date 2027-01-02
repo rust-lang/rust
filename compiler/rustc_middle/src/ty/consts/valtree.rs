@@ -110,14 +110,12 @@ impl<'tcx> Value<'tcx> {
     /// Fails if the value can't be represented as bits (e.g. because it is a reference
     /// or an aggregate).
     #[inline]
-    pub fn try_to_bits(self, tcx: TyCtxt<'tcx>, typing_env: ty::TypingEnv<'tcx>) -> Option<u128> {
+    pub fn try_to_bits(self, tcx: TyCtxt<'tcx>) -> Option<u128> {
         let (ty::Bool | ty::Char | ty::Uint(_) | ty::Int(_) | ty::Float(_)) = self.ty.kind() else {
             return None;
         };
         let scalar = self.try_to_leaf()?;
-        let input = typing_env.as_query_input(self.ty);
-        let size = tcx.layout_of(input).ok()?.size;
-        Some(scalar.to_bits(size))
+        Some(scalar.to_bits(self.ty.primitive_size(tcx)))
     }
 
     pub fn try_to_bool(self) -> Option<bool> {

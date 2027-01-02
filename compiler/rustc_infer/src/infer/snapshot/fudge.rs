@@ -32,7 +32,7 @@ fn float_vars_since_snapshot(
     snapshot_var_len: usize,
 ) -> (Range<FloatVid>, Vec<FloatVariableOrigin>) {
     let range = vars_since_snapshot(&inner.float_unification_table(), snapshot_var_len);
-    (range.clone(), range.map(|index| inner.float_origin_origin_storage[index]).collect())
+    (range.clone(), range.map(|index| inner.float_origin_storage[index]).collect())
 }
 
 fn const_vars_since_snapshot<'tcx>(

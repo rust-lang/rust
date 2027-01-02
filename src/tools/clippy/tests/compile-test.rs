@@ -163,7 +163,7 @@ impl TestContext {
                     .map(str::to_string)
                     .collect()
             }),
-            target: None,
+            target: env::var("TESTTARGET").ok(),
             bless_command: Some(if IS_RUSTC_TEST_SUITE {
                 "./x test src/tools/clippy --bless".into()
             } else {

@@ -31,17 +31,15 @@ pub struct Statement<'tcx> {
 impl<'tcx> Statement<'tcx> {
     /// Changes a statement to a nop. This is both faster than deleting instructions and avoids
     /// invalidating statement indices in `Location`s.
-    pub fn make_nop(&mut self, drop_debuginfo: bool) {
-        if self.kind == StatementKind::Nop {
-            return;
-        }
+    pub fn make_nop(&mut self) {
+        self.kind = StatementKind::Nop;
+    }
+
+    pub fn dead_assign(&mut self) {
         let replaced_stmt = std::mem::replace(&mut self.kind, StatementKind::Nop);
-        if !drop_debuginfo {
-            let Some(debuginfo) = replaced_stmt.as_debuginfo() else {
-                bug!("debuginfo is not yet supported.")
-            };
+        if let Some(debuginfo) = replaced_stmt.as_debuginfo() {
             self.debuginfos.push(debuginfo);
-        }
+        };
     }
 
     pub fn new(source_info: SourceInfo, kind: StatementKind<'tcx>) -> Self {
@@ -85,11 +83,13 @@ impl<'tcx> StatementKind<'tcx> {
 
     pub fn as_debuginfo(&self) -> Option<StmtDebugInfo<'tcx>> {
         match self {
-            StatementKind::Assign((place, Rvalue::Ref(_, _, ref_place)))
-                if let Some(local) = place.as_local() =>
-            {
-                Some(StmtDebugInfo::AssignRef(local, *ref_place))
+            StatementKind::Assign((dest, Rvalue::Ref(_, _, ref_place))) => {
+                if dest.projection.iter().any(|p| !p.can_use_in_debuginfo()) {
+                    return None;
+                }
+                Some(StmtDebugInfo::DeadAssign(Box::new((*dest, DeadRvalue::Ref(*ref_place)))))
             }
+            // FIXME: We should support more debuginfo representations when possible.
             _ => None,
         }
     }
@@ -197,18 +197,7 @@ impl<'tcx> PlaceTy<'tcx> {
         tcx: TyCtxt<'tcx>,
         elem: ProjectionElem<'tcx, V, Ty<'tcx>>,
     ) -> PlaceTy<'tcx> {
-        self.projection_ty_core(
-            tcx,
-            &elem,
-            |_, _, _, ty| ty,
-            |ty| ty,
-            |ty, fields| {
-                let ty::Adt(def, args) = ty.kind() else {
-                    bug!("malformed viewed field set: {ty:?}");
-                };
-                Ty::new_view(tcx, def, args, fields)
-            },
-        )
+        self.projection_ty_core(tcx, &elem, |_, _, _, ty| ty, |ty| ty)
     }
 
     /// `place_ty.projection_ty_core(tcx, elem, |...| { ... })`
@@ -216,18 +205,13 @@ impl<'tcx> PlaceTy<'tcx> {
     /// `Ty` or downcast variant corresponding to that projection.
     /// The `handle_field` callback must map a `FieldIdx` to its `Ty`,
     /// (which should be trivial when `T` = `Ty`).
-    #[instrument(
-        level = "debug",
-        skip(tcx, handle_field, handle_opaque_cast_and_subtype, handle_view),
-        ret
-    )]
+    #[instrument(level = "debug", skip(tcx, handle_field, handle_opaque_cast_and_subtype), ret)]
     pub fn projection_ty_core<V, T>(
         self,
         tcx: TyCtxt<'tcx>,
         elem: &ProjectionElem<'tcx, V, T>,
         mut handle_field: impl FnMut(Ty<'tcx>, Option<VariantIdx>, FieldIdx, T) -> Ty<'tcx>,
         mut handle_opaque_cast_and_subtype: impl FnMut(T) -> Ty<'tcx>,
-        mut handle_view: impl FnMut(Ty<'tcx>, &List<FieldIdx>) -> Ty<'tcx>,
     ) -> PlaceTy<'tcx>
     where
         V: Debug,
@@ -276,7 +260,18 @@ impl<'tcx> PlaceTy<'tcx> {
 
             ProjectionElem::Wrap(kind) => PlaceTy::from_ty(kind.wrap_type(tcx, self.ty)),
 
-            ProjectionElem::View(ty) => PlaceTy::from_ty(handle_view(self.ty, ty)),
+            ProjectionElem::View(fields) => {
+                let (def, args) = match self.ty.kind() {
+                    ty::Adt(def, args)
+                    // We already checked that `fields` is a subset of viewed fields
+                    // during the HIR typechecking of `view_projection!()`.
+                    | ty::View(def, args, _) => (def, args),
+
+                    _ => bug!("view projection on a non-ADT: {:?}", self.ty),
+                };
+
+                PlaceTy::from_ty(Ty::new_view(tcx, def, args, fields))
+            }
         }
     }
 }
@@ -471,6 +466,11 @@ impl<'tcx> Place<'tcx> {
         self,
     ) -> impl Iterator<Item = (PlaceRef<'tcx>, PlaceElem<'tcx>)> + DoubleEndedIterator {
         self.as_ref().iter_projections()
+    }
+
+    /// Return the place accessed locals that include the base local.
+    pub fn accessed_locals(self) -> impl Iterator<Item = Local> {
+        self.as_ref().accessed_locals()
     }
 
     /// Generates a new place by appending `more_projections` to the existing ones
@@ -736,7 +736,7 @@ impl<'tcx> Operand<'tcx> {
         span: Span,
     ) -> Operand<'tcx> {
         debug_assert!({
-            let typing_env = ty::TypingEnv::fully_monomorphized();
+            let typing_env = ty::TypingEnv::fully_monomorphized_no_rigid_aliases();
             let type_size = tcx
                 .layout_of(typing_env.as_query_input(ty))
                 .unwrap_or_else(|e| panic!("could not compute layout for {ty:?}: {e:?}"))
@@ -1192,8 +1192,8 @@ impl<'tcx> StmtDebugInfos<'tcx> {
             None => (),
             Some(items) => outline(move || {
                 items.retain(|debuginfo| match debuginfo {
-                    StmtDebugInfo::AssignRef(local, _) | StmtDebugInfo::InvalidAssign(local) => {
-                        locals.contains(*local)
+                    StmtDebugInfo::DeadAssign((place, _)) => {
+                        place.accessed_locals().all(|local| locals.contains(local))
                     }
                 })
             }),
@@ -1219,6 +1219,11 @@ impl<'tcx> ops::DerefMut for StmtDebugInfos<'tcx> {
 
 #[derive(Clone, TyEncodable, TyDecodable, StableHash, TypeFoldable, TypeVisitable)]
 pub enum StmtDebugInfo<'tcx> {
-    AssignRef(Local, Place<'tcx>),
-    InvalidAssign(Local),
+    DeadAssign(Box<(Place<'tcx>, DeadRvalue<'tcx>)>),
+}
+
+#[derive(Clone, TyEncodable, TyDecodable, StableHash, TypeFoldable, TypeVisitable)]
+pub enum DeadRvalue<'tcx> {
+    Ref(Place<'tcx>),
+    Unknown,
 }

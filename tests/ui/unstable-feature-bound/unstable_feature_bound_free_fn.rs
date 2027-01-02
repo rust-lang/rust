@@ -34,7 +34,7 @@ fn bar() {
 #[cfg_attr(pass, unstable_feature_bound(feat_bar))]
 fn bar2() {
     bar();
-    //[fail]~^ERROR unstable feature `feat_bar` is used without being enabled.
+    //[fail]~^ERROR unstable feature `feat_bar` is used without being enabled
 }
 
 fn main() {}

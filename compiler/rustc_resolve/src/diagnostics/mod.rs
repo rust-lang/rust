@@ -1201,13 +1201,22 @@ pub(crate) enum NameDefinedMultipleTimeOldBindingLabel {
 }
 
 #[derive(Diagnostic)]
-#[diag("{$ident_descr} `{$ident}` is private", code = E0603)]
+#[diag("{$ident_descr} `{$ident}` is {$non_exhaustive ->
+    *[false] private
+    [true] non-exhaustive
+}", code = E0603)]
 pub(crate) struct IsPrivate<'a> {
     #[primary_span]
-    #[label("private {$ident_descr}")]
+    #[label(
+        "{$non_exhaustive ->
+            *[false] private
+            [true] non-exhaustive
+        } {$ident_descr}"
+    )]
     pub(crate) span: Span,
     pub(crate) ident_descr: &'a str,
     pub(crate) ident: Ident,
+    pub(crate) non_exhaustive: bool,
 }
 
 #[derive(Diagnostic)]

@@ -1,12 +1,15 @@
 error[E0599]: no method named `closure` found for struct `Obj<F>` in the current scope
   --> $DIR/issue-18343.rs:7:7
    |
-LL | struct Obj<F> where F: FnMut() -> u32 {
-   | ------------- method `closure` not found for this struct
-...
+LL |     let o = Obj { closure: || 42 };
 LL |     o.closure();
    |       ^^^^^^^ field, not a method
    |
+note: method `closure` not found for this struct
+  --> $DIR/issue-18343.rs:1:1
+   |
+LL | struct Obj<F> where F: FnMut() -> u32 {
+   | ^^^^^^^^^^^^^
 help: to call the closure stored in `closure`, surround the field access with parentheses
    |
 LL |     (o.closure)();

@@ -1,5 +1,6 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@ [old] compile-flags: -Znext-solver=coherence
 //@ [next] compile-flags: -Znext-solver
 
 // Ensure we do not ICE if a non-well-formed return type manages to slip past HIR typeck.
@@ -11,7 +12,7 @@ where
     <T as Iterator>::Item: Default;
 
 fn foo<T>() -> Foo<T> {
-    //[current]~^ ERROR: `T` is not an iterator
+    //[old]~^ ERROR: `T` is not an iterator
     //[next]~^^ ERROR: the type `Foo<T>` is not well-formed
     loop {}
 }

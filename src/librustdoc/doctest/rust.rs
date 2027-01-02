@@ -197,49 +197,48 @@ impl HirCollector<'_> {
             }
         }
 
-        // We only look at the `target_feature` attributes as the `cfg` attributes have already been
-        // applied at this point, so no need to take them into account again.
-        if found_features != 0
-            && !eval_config_entry(&self.tcx.sess, &cfg_info.current_cfg.inner()).as_bool()
-        {
-            return;
-        }
-
         let mut has_name = false;
         if let Some(name) = name {
             self.collector.cur_path.push(name);
             has_name = true;
         }
 
-        // The collapse-docs pass won't combine sugared/raw doc attributes, or included files with
-        // anything else, this will combine them for us.
-        let attrs = Attributes::from_hir(hir_attrs);
-        if let Some(doc) = attrs.opt_doc_value() {
-            let span = span_of_fragments(&attrs.doc_strings).unwrap_or(sp);
-            self.collector.position = if span.edition().at_least_rust_2024() {
-                span
-            } else {
-                // this span affects filesystem path resolution,
-                // so we need to keep it the same as it was previously
-                let first_doc_str_span = find_attr!(hir_attrs, DocComment { span, .. } => *span);
-                let cause_span = first_doc_str_span
-                    .map(|sp| sp.ctxt().outer_expn().expansion_cause().unwrap_or(sp));
-                cause_span.unwrap_or(DUMMY_SP)
-            };
-            markdown::find_testable_code(
-                &doc,
-                &mut self.collector,
-                self.codes,
-                Some(&crate::html::markdown::ExtraInfo::new(
-                    self.tcx,
-                    def_id,
-                    span,
-                    Some(&attrs.doc_strings),
-                )),
-            );
-        }
+        // We only look at the `target_feature` attributes as the `cfg` attributes have already been
+        // applied at this point, so no need to take them into account again.
+        if found_features == 0
+            || eval_config_entry(&self.tcx.sess, &cfg_info.current_cfg.inner()).as_bool()
+        {
+            // The collapse-docs pass won't combine sugared/raw doc attributes, or included files with
+            // anything else, this will combine them for us.
+            let attrs = Attributes::from_hir(hir_attrs);
+            if let Some(doc) = attrs.opt_doc_value() {
+                let span = span_of_fragments(&attrs.doc_strings).unwrap_or(sp);
+                self.collector.position = if span.edition().at_least_rust_2024() {
+                    span
+                } else {
+                    // this span affects filesystem path resolution,
+                    // so we need to keep it the same as it was previously
+                    let first_doc_str_span =
+                        find_attr!(hir_attrs, DocComment { span, .. } => *span);
+                    let cause_span = first_doc_str_span
+                        .map(|sp| sp.ctxt().outer_expn().expansion_cause().unwrap_or(sp));
+                    cause_span.unwrap_or(DUMMY_SP)
+                };
+                markdown::find_testable_code(
+                    &doc,
+                    &mut self.collector,
+                    self.codes,
+                    Some(&crate::html::markdown::ExtraInfo::new(
+                        self.tcx,
+                        def_id,
+                        span,
+                        Some(&attrs.doc_strings),
+                    )),
+                );
+            }
 
-        nested(self);
+            nested(self);
+        }
 
         // Restore global_crate_attrs to it's previous size/content
         self.collector.global_crate_attrs.truncate(old_global_crate_attrs_len);

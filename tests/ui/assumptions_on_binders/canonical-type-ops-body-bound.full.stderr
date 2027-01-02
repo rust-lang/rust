@@ -1,5 +1,5 @@
 error: unable to satisfy constraints because it cannot be proven
-  --> $DIR/canonical-type-ops-body-bound.rs:24:31
+  --> $DIR/canonical-type-ops-body-bound.rs:25:31
    |
 LL |     let object: &dyn Object = &value;
    |                               ^^^^^^

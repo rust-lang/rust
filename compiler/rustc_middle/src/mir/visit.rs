@@ -387,24 +387,22 @@ macro_rules! make_mir_visitor {
                 location: Location
             ) {
                 match stmt_debuginfo {
-                    StmtDebugInfo::AssignRef(local, place) => {
-                        self.visit_local(
-                            $(& $mutability)? *local,
-                            PlaceContext::NonUse(NonUseContext::VarDebugInfo),
-                            location
-                        );
+                    StmtDebugInfo::DeadAssign((dest, rval)) => {
                         self.visit_place(
-                            place,
+                            dest,
                             PlaceContext::NonUse(NonUseContext::VarDebugInfo),
                             location
                         );
-                    },
-                    StmtDebugInfo::InvalidAssign(local) => {
-                        self.visit_local(
-                            $(& $mutability)? *local,
-                            PlaceContext::NonUse(NonUseContext::VarDebugInfo),
-                            location
-                        );
+                        match rval {
+                            DeadRvalue::Ref(place) => {
+                                self.visit_place(
+                                    place,
+                                    PlaceContext::NonUse(NonUseContext::VarDebugInfo),
+                                    location
+                                );
+                            }
+                            DeadRvalue::Unknown => {}
+                        }
                     }
                 }
             }

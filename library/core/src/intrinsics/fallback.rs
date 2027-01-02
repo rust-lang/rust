@@ -44,19 +44,17 @@ impl_carrying_mul_add_by_widening! {
     isize usize IDoubleSize,
 }
 
-#[cfg(target_pointer_width = "16")]
-type UDoubleSize = u32;
-#[cfg(target_pointer_width = "32")]
-type UDoubleSize = u64;
-#[cfg(target_pointer_width = "64")]
-type UDoubleSize = u128;
+type UDoubleSize = cfg_select! {
+    target_pointer_width = "16" => u32,
+    target_pointer_width = "32" => u64,
+    target_pointer_width = "64" => u128,
+};
 
-#[cfg(target_pointer_width = "16")]
-type IDoubleSize = i32;
-#[cfg(target_pointer_width = "32")]
-type IDoubleSize = i64;
-#[cfg(target_pointer_width = "64")]
-type IDoubleSize = i128;
+type IDoubleSize = cfg_select! {
+    target_pointer_width = "16" => i32,
+    target_pointer_width = "32" => i64,
+    target_pointer_width = "64" => i128,
+};
 
 #[inline]
 const fn wide_mul_u128(a: u128, b: u128) -> (u128, u128) {

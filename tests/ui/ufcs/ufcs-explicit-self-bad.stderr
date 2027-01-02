@@ -133,12 +133,16 @@ LL |         self.f + x
 error[E0599]: no method named `foo` found for struct `Box<Foo>` in the current scope
   --> $DIR/ufcs-explicit-self-bad.rs:55:24
    |
+LL |     let foo = Box::new(Foo {
+...
 LL |     println!("{}", foo.foo(2));
    |                        ^^^ method not found in `Box<Foo>`
 
 error[E0599]: no method named `bar` found for struct `Box<Bar<isize>>` in the current scope
   --> $DIR/ufcs-explicit-self-bad.rs:60:39
    |
+LL |     let bar = Box::new(Bar {
+...
 LL |     println!("{} {}", bar.foo(2), bar.bar(2));
    |                                       ^^^ method not found in `Box<Bar<isize>>`
 

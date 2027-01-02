@@ -1,12 +1,12 @@
 error[E0283]: type annotations needed: cannot satisfy `dyn D<'_, '_>: Tr<'_>`
-  --> $DIR/ambiguity-due-to-uniquification-unsoundness.rs:18:49
+  --> $DIR/ambiguity-due-to-uniquification-unsoundness.rs:19:49
    |
 LL | fn f<'a>(x: &dyn D<'a, 'a>) -> &'static str { x.get() }
    |                                                 ^^^
    |
    = note: cannot satisfy `dyn D<'_, '_>: Tr<'_>`
 help: the trait `Tr<'t>` is implemented for `&'t str`
-  --> $DIR/ambiguity-due-to-uniquification-unsoundness.rs:15:1
+  --> $DIR/ambiguity-due-to-uniquification-unsoundness.rs:16:1
    |
 LL | impl<'t> Tr<'t> for &'t str { fn get(&self) -> &'t str { *self } }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^

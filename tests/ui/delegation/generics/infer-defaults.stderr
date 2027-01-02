@@ -1,6 +1,8 @@
 error[E0277]: the trait bound `Self: trait_to_trait::Trait<'a, X, Y, T, N>` is not satisfied
   --> $DIR/infer-defaults.rs:52:40
    |
+LL |     trait Trait2<'a, X, Y>: Trait<'a, X, Y> {
+LL |         // Default params are generated as usual generics as infers are specified.
 LL |         reuse Trait::<'a, X, Y, _, _>::foo;
    |                                        ^^^ the trait `trait_to_trait::Trait<'a, X, Y, T, N>` is not implemented for `Self`
    |
@@ -59,6 +61,8 @@ LL |         fn bar(&self, t: (T, T, T), slice: &[usize; N]) {}
 error[E0277]: the trait bound `T: inherent_impl_to_trait::Trait<'static, (), (), T, N>` is not satisfied
   --> $DIR/infer-defaults.rs:111:60
    |
+LL |     impl<T: Trait<'static, (), ()>> S<T> {
+...
 LL |         reuse Trait::<'static, (), (), _, _>::foo as bar { self.0 }
    |                                               ---          ^^^^^^ the trait `inherent_impl_to_trait::Trait<'static, (), (), T, N>` is not implemented for `T`
    |                                               |

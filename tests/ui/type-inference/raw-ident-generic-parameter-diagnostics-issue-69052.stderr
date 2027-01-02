@@ -1,0 +1,22 @@
+warning: type parameter `r#fn` should have an upper camel case name
+  --> $DIR/raw-ident-generic-parameter-diagnostics-issue-69052.rs:1:6
+   |
+LL | fn r<r#fn>() {}
+   |      ^^^^ help: convert the identifier to upper camel case: `Fn`
+   |
+   = note: `#[warn(non_camel_case_types)]` (part of `#[warn(nonstandard_style)]`) on by default
+
+error[E0282]: type annotations needed
+  --> $DIR/raw-ident-generic-parameter-diagnostics-issue-69052.rs:5:5
+   |
+LL |     r();
+   |     ^ cannot infer type of the type parameter `r#fn` declared on the function `r`
+   |
+help: consider specifying a concrete type for the type parameter `r#fn`
+   |
+LL |     r::</* Type */>();
+   |      ++++++++++++++
+
+error: aborting due to 1 previous error; 1 warning emitted
+
+For more information about this error, try `rustc --explain E0282`.

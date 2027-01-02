@@ -1019,7 +1019,7 @@ impl<'gcc, 'tcx> AsmCodegenMethods<'tcx> for CodegenCx<'gcc, 'tcx> {
                                     let symbol_name = match global_alloc {
                                         GlobalAlloc::Function { instance } => {
                                             let function = get_fn(self, instance);
-                                            self.add_used_function(function);
+                                            self.mark_compiler_used_function(function);
                                             self.symbol_name(instance)
                                         }
                                         GlobalAlloc::Static(def_id) => {

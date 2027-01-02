@@ -13,20 +13,28 @@ LL |     let _woohoo = (Box::new(my_struct)).priv_field;
 error[E0624]: method `happyfun` is private
   --> $DIR/private-field-access-violation-3763.rs:24:18
    |
-LL |         fn happyfun(&self) {}
-   |         ------------------ private method defined here
-...
 LL |     (&my_struct).happyfun();
    |                  ^^^^^^^^ private method
+   |
+note: private method defined here
+  --> $DIR/private-field-access-violation-3763.rs:12:12
+   |
+LL |     impl MyStruct {
+LL |         fn happyfun(&self) {}
+   |            ^^^^^^^^
 
 error[E0624]: method `happyfun` is private
   --> $DIR/private-field-access-violation-3763.rs:26:27
    |
-LL |         fn happyfun(&self) {}
-   |         ------------------ private method defined here
-...
 LL |     (Box::new(my_struct)).happyfun();
    |                           ^^^^^^^^ private method
+   |
+note: private method defined here
+  --> $DIR/private-field-access-violation-3763.rs:12:12
+   |
+LL |     impl MyStruct {
+LL |         fn happyfun(&self) {}
+   |            ^^^^^^^^
 
 error[E0616]: field `priv_field` of struct `MyStruct` is private
   --> $DIR/private-field-access-violation-3763.rs:27:26

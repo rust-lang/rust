@@ -1,7 +1,7 @@
 use rustc_data_structures::fx::{FxIndexMap, FxIndexSet, IndexEntry};
 use rustc_data_structures::thin_vec::ThinVec;
 use rustc_hir as hir;
-use rustc_infer::infer::region_constraints::{ConstraintKind, RegionConstraintData};
+use rustc_infer::infer::region_constraints::{ConstraintKind, LegacyRegionConstraintData};
 use rustc_middle::ty::{self, CallerBoundsIterator, Region, Ty, fold_regions};
 use rustc_span::bug;
 use rustc_span::def_id::DefId;
@@ -149,7 +149,7 @@ fn clean_param_env<'tcx>(
     cx: &mut DocContext<'tcx>,
     item_def_id: DefId,
     param_env: ty::ParamEnv<'tcx>,
-    region_data: RegionConstraintData<'tcx>,
+    region_data: LegacyRegionConstraintData<'tcx>,
     vid_to_region: FxIndexMap<ty::RegionVid, ty::Region<'tcx>>,
 ) -> clean::Generics {
     let tcx = cx.tcx;
@@ -227,7 +227,7 @@ fn clean_param_env<'tcx>(
 /// For this reason, it's easier to perform the calculations we need on our own,
 /// rather than trying to make existing inference/solver code do what we want.
 fn clean_region_outlives_constraints<'tcx>(
-    regions: &RegionConstraintData<'tcx>,
+    regions: &LegacyRegionConstraintData<'tcx>,
     generics: &'tcx ty::Generics,
 ) -> ThinVec<clean::WherePredicate> {
     // Our goal is to "flatten" the list of constraints by eliminating all intermediate

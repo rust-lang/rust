@@ -25,6 +25,7 @@ LL +     let b = [Type; size_b];
 error[E0308]: mismatched types
   --> $DIR/typo-in-repeat-expr-issue-80173.rs:25:20
    |
+LL |     let size_c: usize = 13;
 LL |     let c = [Type, size_c];
    |                    ^^^^^^ expected `Type`, found `usize`
 
@@ -78,6 +79,7 @@ LL +     let g = vec![String::new(); 10];
 error[E0308]: mismatched types
   --> $DIR/typo-in-repeat-expr-issue-80173.rs:49:24
    |
+LL |     let dyn_size = 10;
 LL |     let h = vec![Type, dyn_size];
    |                        ^^^^^^^^ expected `Type`, found integer
    |
@@ -126,6 +128,7 @@ LL |     let l = vec![NewType, 10];
 error[E0308]: mismatched types
   --> $DIR/typo-in-repeat-expr-issue-80173.rs:68:24
    |
+LL |     let byte_size: u8 = 10;
 LL |     let h = vec![Type, byte_size];
    |                        ^^^^^^^^^ expected `Type`, found `u8`
 

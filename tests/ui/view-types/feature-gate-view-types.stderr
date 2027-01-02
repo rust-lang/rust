@@ -7,6 +7,8 @@ LL | type FooBar = view_type!(Foo.{ bar });
    = note: see issue #155938 <https://github.com/rust-lang/rust/issues/155938> for more information
    = help: add `#![feature(view_types)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/view.rs:LL:COL
 
 error[E0658]: use of unstable library feature `view_types`
   --> $DIR/feature-gate-view-types.rs:12:15
@@ -17,6 +19,8 @@ LL | type FooBaz = view_type!(Foo.{ baz });
    = note: see issue #155938 <https://github.com/rust-lang/rust/issues/155938> for more information
    = help: add `#![feature(view_types)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/view.rs:LL:COL
 
 error: aborting due to 2 previous errors
 

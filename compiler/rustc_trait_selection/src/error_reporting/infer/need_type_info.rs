@@ -787,7 +787,7 @@ impl<'tcx> InferSourceKind<'tcx> {
                         });
 
                 let param = &generics.own_params[argument_index];
-                let param_name = param.name.to_string();
+                let param_name = param.name.to_ident_string();
 
                 let mut used_fallback = false;
                 let args = if tcx.get_diagnostic_item(sym::iterator_collect_fn)

@@ -520,9 +520,7 @@ impl<'a, 'sess> MetaItemListParserContext<'a, 'sess> {
                             }
                             .parse_meta_item()
                         })
-                        .ok_or_else(|| {
-                            self.parser.unexpected_any::<core::convert::Infallible>().unwrap_err()
-                        });
+                        .ok_or_else(|| self.parser.unexpected_any::<!>().unwrap_err());
                 }
                 (MetaVarKind::Meta { has_meta_form }, _) => {
                     return if has_meta_form {

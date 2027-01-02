@@ -10,7 +10,7 @@ fn check_rustdoc_test_output(edition: &str) {
     let out = rustdoc().input("foo.rs").edition(edition).arg("--test").run().stdout_utf8();
 
     // There should be two tests run.
-    assert!(out.contains("running 2 test"), "Failed with edition {edition}");
+    assert!(out.contains("running 3 test"), "Failed with edition {edition}");
     // They should be in `foo.rs`.
     assert!(out.contains("test foo.rs - f (line 3) ... ok"), "Failed with edition {edition}");
     assert!(
@@ -19,7 +19,7 @@ fn check_rustdoc_test_output(edition: &str) {
     );
     // We double-check that the test was run (successfully).
     assert!(
-        out.contains("test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;"),
+        out.contains("test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;"),
         "Failed with edition {edition}",
     );
 }

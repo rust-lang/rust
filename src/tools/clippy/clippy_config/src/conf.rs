@@ -685,6 +685,7 @@ define_Conf! {
         collapsible_str_replace,
         deprecated_cfg_attr,
         derivable_impls,
+        empty_enums,
         err_expect,
         filter_map_next,
         from_over_into,

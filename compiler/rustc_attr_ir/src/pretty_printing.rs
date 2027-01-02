@@ -19,6 +19,7 @@ use rustc_structures::{CollapseMacroDebuginfo, CrateType, Limit, NativeLibKind, 
 use thin_vec::ThinVec;
 
 use crate::HashIgnoredAttrId;
+use crate::target::Target;
 
 /// This trait is used to print attributes in `rustc_hir_pretty`.
 ///
@@ -227,4 +228,6 @@ print_debug!(
     LintName,
     ToolOptions,
     Reflectiveness,
+    String,
+    Target,
 );

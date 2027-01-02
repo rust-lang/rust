@@ -1654,10 +1654,13 @@ where
                     } else {
                         // Since there is no generic parameter, we can just drop the environment
                         // to prevent query cycle.
-                        let typing_env = TypingEnv::fully_monomorphized();
-                        let args = alias_const.args;
+                        let (typing_env, args) =
+                            TypingEnv::fully_monomorphized_invalidating_rigid_aliases(
+                                cx,
+                                alias_const.args,
+                            );
 
-                        Ok((typing_env, args))
+                        Ok((typing_env, args.skip_norm_wip()))
                     }
                 }
             };
@@ -1958,9 +1961,7 @@ where
             return Ok(value);
         }
 
-        // To drop the mutable borrow of self early.
-        let infcx = self.delegate.deref();
-        let mut folder = NormalizationFolder::new(infcx, vec![], |alias_term| {
+        let mut folder = NormalizationFolder::new(self.delegate, vec![], |alias_term| {
             let infer_term = self.next_term_infer_of_alias_kind(alias_term);
             let pred = ty::ProjectionClause { projection_term: alias_term, term: infer_term };
             let goal = Goal::new(self.cx(), param_env, pred);

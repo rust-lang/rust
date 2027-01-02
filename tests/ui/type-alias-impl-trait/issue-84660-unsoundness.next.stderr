@@ -1,5 +1,5 @@
 error[E0119]: conflicting implementations of trait `Trait<Bar, _>`
-  --> $DIR/issue-84660-unsoundness.rs:31:1
+  --> $DIR/issue-84660-unsoundness.rs:32:1
    |
 LL | impl<In, Out> Trait<Bar, In> for Out {
    | ------------------------------------ first implementation here
@@ -8,13 +8,13 @@ LL | impl<In, Out> Trait<(), In> for Out {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ conflicting implementation
 
 error[E0282]: type annotations needed
-  --> $DIR/issue-84660-unsoundness.rs:24:27
+  --> $DIR/issue-84660-unsoundness.rs:25:27
    |
 LL |     fn convert(_i: In) -> Self::Out {
    |                           ^^^^^^^^^ cannot infer type
    |
 note: cannot infer type of hidden type of opaque
-  --> $DIR/issue-84660-unsoundness.rs:12:12
+  --> $DIR/issue-84660-unsoundness.rs:13:12
    |
 LL | type Bar = impl Foo;
    |            ^^^^^^^^

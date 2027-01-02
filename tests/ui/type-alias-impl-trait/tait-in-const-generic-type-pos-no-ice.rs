@@ -1,5 +1,6 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@ [old] compile-flags: -Znext-solver=coherence
 //@ [next] compile-flags: -Znext-solver
 
 // Regression test for <https://github.com/rust-lang/rust/issues/166482>
@@ -21,7 +22,7 @@ struct DemandConstArgHasTy<T: Bar>(T);
 
 fn boom<const N: Tait>(_: DemandConstArgHasTy<[(); N]>) {}
 //~^ ERROR: `Tait` is forbidden as the type of a const generic parameter
-//[current]~| ERROR: the constant `N` is not of type `usize`
+//[old]~| ERROR: the constant `N` is not of type `usize`
 //[next]~^^^ ERROR: type mismatch resolving `Tait::{opaque#0} == usize`
 
 fn main() {}

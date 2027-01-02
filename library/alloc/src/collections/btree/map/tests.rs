@@ -525,6 +525,39 @@ fn test_iter_mixed() {
 }
 
 #[test]
+fn test_mut_iter_debug_while_borrowed() {
+    fn check(a: &mut u32, it: &impl Debug, expected: &str) {
+        *a += 10;
+        let s = format!("{it:?}");
+        *a += 10;
+        assert_eq!(s, expected);
+    }
+
+    let mut map: BTreeMap<u32, u32> = (0..3).map(|i| (i, i)).collect();
+
+    let mut it = map.iter_mut();
+    let (_, a) = it.next().unwrap();
+    check(a, &it, "[(1, 1), (2, 2)]");
+    let (_, b) = it.next_back().unwrap();
+    check(b, &it, "[(1, 1)]");
+    assert_eq!(map, BTreeMap::from([(0, 20), (1, 1), (2, 22)]));
+
+    let mut it = map.values_mut();
+    let a = it.next().unwrap();
+    check(a, &it, "[1, 22]");
+    let b = it.next_back().unwrap();
+    check(b, &it, "[1]");
+    assert_eq!(map, BTreeMap::from([(0, 40), (1, 1), (2, 42)]));
+
+    let mut it = map.range_mut(..);
+    let (_, a) = it.next().unwrap();
+    check(a, &it, "[(1, 1), (2, 42)]");
+    let (_, b) = it.next_back().unwrap();
+    check(b, &it, "[(1, 1)]");
+    assert_eq!(map, BTreeMap::from([(0, 60), (1, 1), (2, 62)]));
+}
+
+#[test]
 fn test_iter_min_max() {
     let mut a = BTreeMap::new();
     assert_eq!(a.iter().min(), None);

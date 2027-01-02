@@ -1,28 +1,34 @@
 error[E0599]: no method named `clone` found for struct `NotClone` in the current scope
   --> $DIR/clone-missing.rs:28:16
    |
-LL | struct NotClone {
-   | --------------- method `clone` not found for this struct
-...
+LL |     let x = not_clone(10);
 LL |     let _y = x.clone();
    |                ^^^^^ method not found in `NotClone`
    |
    = help: items from traits can only be used if the trait is implemented and in scope
    = note: the following trait defines an item `clone`, perhaps you need to implement it:
            candidate #1: `Clone`
+note: method `clone` not found for this struct
+  --> $DIR/clone-missing.rs:6:1
+   |
+LL | struct NotClone {
+   | ^^^^^^^^^^^^^^^
 
 error[E0599]: no method named `clone` found for struct `AlsoNotClone` in the current scope
   --> $DIR/clone-missing.rs:32:16
    |
-LL | struct AlsoNotClone {
-   | ------------------- method `clone` not found for this struct
-...
+LL |     let x = also_not_clone(10);
 LL |     let _y = x.clone();
    |                ^^^^^ method not found in `AlsoNotClone`
    |
    = help: items from traits can only be used if the trait is implemented and in scope
    = note: the following trait defines an item `clone`, perhaps you need to implement it:
            candidate #1: `Clone`
+note: method `clone` not found for this struct
+  --> $DIR/clone-missing.rs:14:1
+   |
+LL | struct AlsoNotClone {
+   | ^^^^^^^^^^^^^^^^^^^
 
 error: aborting due to 2 previous errors
 

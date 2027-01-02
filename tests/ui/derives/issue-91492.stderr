@@ -38,9 +38,7 @@ error[E0599]: the method `use_clone` exists for struct `Object<NoDerives, SomeDe
 LL | pub struct NoDerives;
    | -------------------- doesn't satisfy `NoDerives: Clone`
 ...
-LL | struct Object<T, A>(T, A);
-   | ------------------- method `use_clone` not found for this struct
-...
+LL | fn fun3(foo: Object<NoDerives, SomeDerives>) {
 LL |     foo.use_clone();
    |         ^^^^^^^^^ method cannot be called on `Object<NoDerives, SomeDerives>` due to unsatisfied trait bounds
    |
@@ -51,6 +49,11 @@ LL | impl<T: Clone, A: Default> Object<T, A> {
    |         ^^^^^              ------------
    |         |
    |         unsatisfied trait bound introduced here
+note: method `use_clone` not found for this struct
+  --> $DIR/issue-91492.rs:17:1
+   |
+LL | struct Object<T, A>(T, A);
+   | ^^^^^^^^^^^^^^^^^^^
 help: consider annotating `NoDerives` with `#[derive(Clone)]`
    |
 LL + #[derive(Clone)]

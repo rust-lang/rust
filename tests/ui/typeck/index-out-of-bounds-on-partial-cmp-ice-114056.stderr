@@ -4,6 +4,7 @@ error[E0599]: the method `partial_cmp` exists for reference `&P<Q>`, but its tra
 LL | struct P<Q>(Q);
    | ----------- doesn't satisfy `P<Q>: Iterator` or `P<Q>: PartialOrd<_>`
 ...
+LL |     fn foo(&self) {
 LL |         self.partial_cmp(())
    |              ^^^^^^^^^^^ method cannot be called on `&P<Q>` due to unsatisfied trait bounds
    |

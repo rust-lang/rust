@@ -631,6 +631,16 @@ fn characteristic_def_id_of_mono_item<'tcx>(
         MonoItem::Fn(instance) => {
             let def_id = match instance.def {
                 ty::InstanceKind::Item(def) => def,
+                ty::InstanceKind::Shim(ty::ShimKind::DropGlue(_, ty)) => {
+                    if let Some(ty) = ty {
+                        match ty.kind() {
+                            ty::Coroutine(def_id, _) => def_id,
+                            _ => return None,
+                        }
+                    } else {
+                        return None;
+                    }
+                }
                 ty::InstanceKind::Intrinsic(..)
                 | ty::InstanceKind::LlvmIntrinsic(..)
                 | ty::InstanceKind::Virtual(..)
@@ -639,7 +649,6 @@ fn characteristic_def_id_of_mono_item<'tcx>(
                 | ty::InstanceKind::Shim(ty::ShimKind::FnPtr(..))
                 | ty::InstanceKind::Shim(ty::ShimKind::ClosureOnce { .. })
                 | ty::InstanceKind::Shim(ty::ShimKind::ConstructCoroutineInClosure { .. })
-                | ty::InstanceKind::Shim(ty::ShimKind::DropGlue(..))
                 | ty::InstanceKind::Shim(ty::ShimKind::Clone(..))
                 | ty::InstanceKind::Shim(ty::ShimKind::ThreadLocal(..))
                 | ty::InstanceKind::Shim(ty::ShimKind::FnAddrAsPtr(..))
@@ -676,7 +685,7 @@ fn characteristic_def_id_of_mono_item<'tcx>(
                 // This is a method within an impl, find out what the self-type is:
                 let impl_self_ty = tcx.instantiate_and_normalize_erasing_regions(
                     instance.args,
-                    ty::TypingEnv::fully_monomorphized(),
+                    ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
                     tcx.type_of(impl_def_id),
                 );
                 if let Some(def_id) = characteristic_def_id_of_type(impl_self_ty) {

@@ -121,5 +121,13 @@ LL |         unsafe { mem::zeroed() }
    = note: the `!` type has no valid value
    = note: `#[warn(invalid_value)]` on by default
 
-error: aborting due to 10 previous errors; 1 warning emitted
+warning: transmuting to uninhabited type `!`
+  --> $DIR/lint-never-type-fallback-flowing-into-unsafe.rs:24:13
+   |
+LL |             core::mem::transmute(Zst)
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^ this code causes undefined behavior when executed
+   |
+   = note: the `!` type has no valid value
+
+error: aborting due to 10 previous errors; 2 warnings emitted
 

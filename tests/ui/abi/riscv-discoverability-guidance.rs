@@ -1,6 +1,7 @@
 // ignore-tidy-file-linelength
 //@ add-minicore
 //@ revisions: riscv32 riscv64
+//@ compile-flags: -Zunstable-target-features
 //
 //@ [riscv32] needs-llvm-components: riscv
 //@ [riscv32] compile-flags: --target=riscv32i-unknown-none-elf -C target-feature=-unaligned-scalar-mem --crate-type=rlib

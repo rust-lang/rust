@@ -24,8 +24,7 @@ The repository consists of three main directories:
   It consists of many crates that together make up the compiler.
 
 - [`library/`] contains the standard libraries ([`core`], [`alloc`], [`std`],
-  [`proc_macro`], [`test`]), as well as the Rust runtime ([`backtrace`], [`rtstartup`],
-  [`lang_start`]).
+  [`proc_macro`], [`test`]), as well as the Rust runtime ([`backtrace`], [`lang_start`]).
 
 - [`tests/`] contains the compiler tests.
 
@@ -42,7 +41,6 @@ The repository consists of three main directories:
 [`lang_start`]: https://github.com/rust-lang/rust/blob/HEAD/library/std/src/rt.rs
 [`library/`]: https://github.com/rust-lang/rust/tree/HEAD/library
 [`proc_macro`]: https://github.com/rust-lang/rust/tree/HEAD/library/proc_macro
-[`rtstartup`]: https://github.com/rust-lang/rust/tree/HEAD/library/rtstartup
 [`rust-lang/rust`]: https://github.com/rust-lang/rust
 [`rustdoc`]: https://github.com/rust-lang/rust/tree/HEAD/src/tools/rustdoc
 [`src/`]: https://github.com/rust-lang/rust/tree/HEAD/src

@@ -1,6 +1,7 @@
 use rustc_abi::ExternAbi;
 
 use self::shims::windows::handle::{EvalContextExt as _, Handle, PseudoHandle};
+use crate::shims::os_str::bytes_to_os_str;
 use crate::*;
 
 impl<'tcx> EvalContextExt<'tcx> for crate::MiriInterpCx<'tcx> {}
@@ -81,5 +82,58 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         )?;
 
         interp_ok(())
+    }
+
+    declare_shim! {
+        name: SetThreadDescription,
+        sig: extern "system" fn(winapi::HANDLE, *_) -> i32,
+    }
+    fn SetThreadDescription(
+        &mut self,
+        [handle, name]: [&OpTy<'tcx>; 2],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
+        let ecx = self.eval_context_mut();
+
+        let handle = ecx.read_handle(handle, "SetThreadDescription")?;
+        let name = ecx.read_wide_str(ecx.read_pointer(name)?)?;
+
+        let thread = match handle {
+            Handle::Thread(thread) => thread,
+            Handle::Pseudo(PseudoHandle::CurrentThread) => ecx.active_thread(),
+            _ => ecx.invalid_handle("SetThreadDescription")?,
+        };
+        // FIXME: use non-lossy conversion
+        ecx.set_thread_name(thread, String::from_utf16_lossy(&name).into_bytes());
+        ecx.write_int(0, dest)
+    }
+
+    declare_shim! {
+        name: GetThreadDescription,
+        sig: extern "system" fn(winapi::HANDLE, **u16) -> i32,
+    }
+    fn GetThreadDescription(
+        &mut self,
+        [handle, name_ptr]: [&OpTy<'tcx>; 2],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
+        let ecx = self.eval_context_mut();
+
+        let handle = ecx.read_handle(handle, "GetThreadDescription")?;
+        let name_ptr = ecx.deref_pointer(name_ptr)?; // the pointer where we should store the ptr to the name
+
+        let thread = match handle {
+            Handle::Thread(thread) => thread,
+            Handle::Pseudo(PseudoHandle::CurrentThread) => ecx.active_thread(),
+            _ => ecx.invalid_handle("GetThreadDescription")?,
+        };
+        // Looks like the default thread name is empty.
+        let name = ecx.get_thread_name(thread).unwrap_or(b"").to_owned();
+        let name =
+            ecx.alloc_os_str_as_wide_str(bytes_to_os_str(&name)?, MiriMemoryKind::WinLocal.into())?;
+        let name = Scalar::from_maybe_pointer(name, ecx);
+
+        ecx.write_scalar(name, &name_ptr)?;
+        ecx.write_int(0, dest)
     }
 }

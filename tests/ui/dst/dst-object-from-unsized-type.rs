@@ -1,6 +1,7 @@
 // Test that we cannot create objects from unsized types.
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 trait Foo { fn foo(&self) {} }

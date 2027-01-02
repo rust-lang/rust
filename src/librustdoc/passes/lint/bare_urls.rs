@@ -155,9 +155,9 @@ fn find_raw_urls(
             && url_range.end <= dox.len()
             && dox[url_range.end..].starts_with(']')
         {
+            without_brackets = Some(&dox[url_range.clone()]);
             url_range.start -= 1;
             url_range.end += 1;
-            without_brackets = Some(match_.as_str());
         } else {
             // Periods are valid in URLs, but very uncommon as the last character of one, while
             // being very common as sentence punctuation right after one. Leave any trailing

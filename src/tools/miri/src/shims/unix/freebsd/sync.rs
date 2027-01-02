@@ -5,6 +5,7 @@ use core::time::Duration;
 use rustc_abi::FieldIdx;
 
 use crate::concurrency::sync::FutexRef;
+use crate::helpers::Flags;
 use crate::meta_obj::GetMetaError;
 use crate::*;
 
@@ -233,25 +234,15 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     /// Returns `None` if the underlying `timespec` struct is invalid.
     fn read_umtx_time(&self, ut: &MPlaceTy<'tcx>) -> InterpResult<'tcx, Option<UmtxTime>> {
         let ecx = self.eval_context_ref();
-        // Only flag allowed is UMTX_ABSTIME.
-        let abs_time = ecx.eval_libc_u32("UMTX_ABSTIME");
 
         let timespec_place = ecx.project_field(ut, FieldIdx::from_u32(0))?;
         // Inner `timespec` must still be valid.
         let Some(duration) = ecx.read_timespec(&timespec_place)? else { return interp_ok(None) };
 
         let flags_place = ecx.project_field(ut, FieldIdx::from_u32(1))?;
-        let mut flags = ecx.read_scalar(&flags_place)?.to_u32()?;
-
-        let abs_time_flag = if flags & abs_time != 0 {
-            flags &= !abs_time;
-            true
-        } else {
-            false
-        };
-        if flags != 0 {
-            throw_unsup_format!("unsupported `_umtx_time` flags: {:#x}", flags);
-        }
+        let mut flags = Flags(ecx.read_scalar(&flags_place)?.to_u32()?);
+        let abs_time_flag = flags.take(ecx.eval_libc_u32("UMTX_ABSTIME"));
+        flags.check_empty("`_umtx_time`")?;
 
         let clock_id_place = ecx.project_field(ut, FieldIdx::from_u32(2))?;
         let clock_id = ecx.read_scalar(&clock_id_place)?.to_i32()?;

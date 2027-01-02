@@ -44,8 +44,8 @@ use rustc_session::Session;
 fn main() -> ExitCode {
     rustc_driver::catch_with_exit_code(move || {
         let mut rustc_args: Vec<_> = std::env::args().collect();
-        // We must pass -Zpolonius so that the borrowck information is computed.
-        rustc_args.push("-Zpolonius".to_owned());
+        // We must pass -Zpolonius=legacy so that the borrowck information is computed.
+        rustc_args.push("-Zpolonius=legacy".to_owned());
         let mut callbacks = CompilerCalls::default();
         // Call the Rust compiler with our callbacks.
         rustc_driver::compiler_entrypoint(&rustc_args, &mut callbacks);

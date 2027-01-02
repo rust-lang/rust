@@ -1,8 +1,9 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[next] check-pass
-//[current]~^^^^ ERROR type annotations needed: cannot satisfy `Self: Gen<'source>`
+//[old]~^^^^^ ERROR type annotations needed: cannot satisfy `Self: Gen<'source>`
 
 // This previously failed with ambiguity in the old solver and
 // was added as a diagnostics test in #105285. The new solver

@@ -1,4 +1,3 @@
-#![feature(default_field_values)] // cfg(bootstrap) FIXME: Remove on bump
 #![feature(rustc_private)]
 
 extern crate rustc_driver;

@@ -18,8 +18,8 @@ LL |     const K<T> = ();
    |
 help: provide a type for the associated constant
    |
-LL |     const K<T> () = ();
-   |                ++
+LL |     const K<T>: () = ();
+   |               ++++
 
 error[E0195]: lifetime parameters or bounds on associated constant `Q` do not match the trait declaration
   --> $DIR/assoc-const-missing-type.rs:15:12

@@ -1,5 +1,5 @@
 error[E0119]: conflicting implementations of trait `Noop` for type `NoopNewtype<_>`
-  --> $DIR/wf-cyclic-projection-bound-hang-151723.rs:25:1
+  --> $DIR/wf-cyclic-projection-bound-hang-151723.rs:26:1
    |
 LL | / impl<T: ?Sized> Noop for T
 LL | |
@@ -11,7 +11,7 @@ LL |   impl<T> Noop for NoopNewtype<T> {}
    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ conflicting implementation for `NoopNewtype<_>`
 
 error[E0275]: overflow evaluating the requirement `<NoopNewtype<T> as Noop>::Assoc == _`
-  --> $DIR/wf-cyclic-projection-bound-hang-151723.rs:16:1
+  --> $DIR/wf-cyclic-projection-bound-hang-151723.rs:17:1
    |
 LL | / impl<T: ?Sized> Noop for T
 LL | |
@@ -20,7 +20,7 @@ LL | |     <NoopNewtype<T> as Noop>::Assoc: Noop,
    | |__________________________________________^
 
 error[E0275]: overflow evaluating the requirement `NoopNewtype<str>: Sized`
-  --> $DIR/wf-cyclic-projection-bound-hang-151723.rs:31:24
+  --> $DIR/wf-cyclic-projection-bound-hang-151723.rs:32:24
    |
 LL | fn coerce_newtype() -> NoopNewtype<str> {
    |                        ^^^^^^^^^^^^^^^^
@@ -28,13 +28,13 @@ LL | fn coerce_newtype() -> NoopNewtype<str> {
    = note: the return type of a function must have a statically known size
 
 error[E0275]: overflow evaluating whether `NoopNewtype<str>` is well-formed
-  --> $DIR/wf-cyclic-projection-bound-hang-151723.rs:31:24
+  --> $DIR/wf-cyclic-projection-bound-hang-151723.rs:32:24
    |
 LL | fn coerce_newtype() -> NoopNewtype<str> {
    |                        ^^^^^^^^^^^^^^^^
 
 error[E0275]: overflow evaluating the requirement `<NoopNewtype<T> as Noop>::Assoc == _`
-  --> $DIR/wf-cyclic-projection-bound-hang-151723.rs:21:5
+  --> $DIR/wf-cyclic-projection-bound-hang-151723.rs:22:5
    |
 LL |     type Assoc = T;
    |     ^^^^^^^^^^

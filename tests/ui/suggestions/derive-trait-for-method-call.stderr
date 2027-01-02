@@ -7,9 +7,7 @@ LL | enum Enum {
 LL | enum CloneEnum {
    | -------------- doesn't satisfy `CloneEnum: Default`
 ...
-LL | struct Foo<X, Y> (X, Y);
-   | ---------------- method `test` not found for this struct
-...
+LL |     let x = Foo(Enum::First, CloneEnum::First);
 LL |     let y = x.test();
    |               ^^^^ method cannot be called on `Foo<Enum, CloneEnum>` due to unsatisfied trait bounds
    |
@@ -25,6 +23,11 @@ LL | impl<X: Clone + Default + , Y: Clone + Default> Foo<X, Y> {
    |         |       |                      unsatisfied trait bound introduced here
    |         |       unsatisfied trait bound introduced here
    |         unsatisfied trait bound introduced here
+note: method `test` not found for this struct
+  --> $DIR/derive-trait-for-method-call.rs:19:1
+   |
+LL | struct Foo<X, Y> (X, Y);
+   | ^^^^^^^^^^^^^^^^
 help: consider annotating `CloneEnum` with `#[derive(Default)]`
    |
 LL + #[derive(Default)]
@@ -45,9 +48,7 @@ LL | struct Struct {
 LL | struct CloneStruct {
    | ------------------ doesn't satisfy `CloneStruct: Default`
 ...
-LL | struct Foo<X, Y> (X, Y);
-   | ---------------- method `test` not found for this struct
-...
+LL |     let x = Foo(Struct{}, CloneStruct{});
 LL |     let y = x.test();
    |               ^^^^ method cannot be called on `Foo<Struct, CloneStruct>` due to unsatisfied trait bounds
    |
@@ -63,6 +64,11 @@ LL | impl<X: Clone + Default + , Y: Clone + Default> Foo<X, Y> {
    |         |       |                      unsatisfied trait bound introduced here
    |         |       unsatisfied trait bound introduced here
    |         unsatisfied trait bound introduced here
+note: method `test` not found for this struct
+  --> $DIR/derive-trait-for-method-call.rs:19:1
+   |
+LL | struct Foo<X, Y> (X, Y);
+   | ^^^^^^^^^^^^^^^^
 help: consider annotating `CloneStruct` with `#[derive(Default)]`
    |
 LL + #[derive(Default)]
@@ -80,9 +86,7 @@ error[E0599]: the method `test` exists for struct `Foo<Vec<Enum>, Instant>`, but
 LL | enum Enum {
    | --------- doesn't satisfy `Enum: Clone`
 ...
-LL | struct Foo<X, Y> (X, Y);
-   | ---------------- method `test` not found for this struct
-...
+LL |     let x = Foo(Vec::<Enum>::new(), Instant::now());
 LL |     let y = x.test();
    |               ^^^^ method cannot be called on `Foo<Vec<Enum>, Instant>` due to unsatisfied trait bounds
    |
@@ -96,6 +100,11 @@ LL | impl<X: Clone + Default + , Y: Clone + Default> Foo<X, Y> {
    = note: the following trait bounds were not satisfied:
            `Enum: Clone`
            which is required by `Vec<Enum>: Clone`
+note: method `test` not found for this struct
+  --> $DIR/derive-trait-for-method-call.rs:19:1
+   |
+LL | struct Foo<X, Y> (X, Y);
+   | ^^^^^^^^^^^^^^^^
 help: consider annotating `Enum` with `#[derive(Clone)]`
    |
 LL + #[derive(Clone)]

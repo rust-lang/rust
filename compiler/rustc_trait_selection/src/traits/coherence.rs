@@ -241,15 +241,8 @@ fn overlap<'tcx>(
     };
 
     debug!("overlap: intercrate_ambiguity_causes={:#?}", intercrate_ambiguity_causes);
-    let involves_placeholder = infcx
-        .inner
-        .borrow_mut()
-        .unwrap_region_constraints()
-        // FIXME(-Zassumptions-on-binders): Handle solver_data
-        .legacy_data()
-        .constraints
-        .iter()
-        .any(|c| c.0.involves_placeholders());
+    let involves_placeholder =
+        infcx.inner.borrow_mut().unwrap_region_constraints().data().involves_placeholder();
 
     let mut impl_header = infcx.deeply_resolve_ignoring_regions(impl1_header);
 

@@ -28,6 +28,7 @@ use crate::lang_items::LangItem;
 use crate::lint::LintCheck;
 use crate::pretty_printing::PrintAttribute;
 use crate::stability::{DefaultBodyStability, PartialConstStability, Stability};
+use crate::target::Target;
 
 #[derive(Copy, Clone, Debug, StableHash, Encodable, Decodable, PrintAttribute)]
 pub enum EiiImplResolution {
@@ -707,24 +708,8 @@ impl RustcAutodiff {
         }
     }
 
-    pub fn source() -> Self {
-        RustcAutodiff {
-            mode: DiffMode::Source,
-            width: 0,
-            ret_activity: DiffActivity::None,
-            input_activity: ThinVec::new(),
-        }
-    }
-
     pub fn is_active(&self) -> bool {
         self.mode != DiffMode::Error
-    }
-
-    pub fn is_source(&self) -> bool {
-        self.mode == DiffMode::Source
-    }
-    pub fn apply_autodiff(&self) -> bool {
-        !matches!(self.mode, DiffMode::Error | DiffMode::Source)
     }
 
     pub fn into_item(
@@ -1238,8 +1223,8 @@ pub enum AttributeKind {
         kind: RustcAssertVarianceKind,
     },
 
-    /// Represents `#[rustc_autodiff]`.
-    RustcAutodiff(Option<Box<RustcAutodiff>>),
+    /// Represents `#[rustc_autodiff(...)]`.
+    RustcAutodiff(Box<RustcAutodiff>),
 
     /// Represents `#[rustc_default_body_unstable]`.
     RustcBodyStability {
@@ -1351,6 +1336,13 @@ pub enum AttributeKind {
 
     /// Represents the [`rustc_dump_symbol_name`](./attribute.rustc_dump_symbol_name.html) attribute.
     RustcDumpSymbolName(Span),
+
+    /// Represents the [`rustc_dump_target`](./attribute.rustc_dump_target.html) attribute.
+    RustcDumpTarget {
+        span: Span,
+        attr_target: Target,
+        ast_target: String,
+    },
 
     /// Represents `#[rustc_dump_user_args]`
     RustcDumpUserArgs,

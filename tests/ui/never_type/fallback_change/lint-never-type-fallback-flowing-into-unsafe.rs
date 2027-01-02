@@ -21,7 +21,7 @@ fn _trans() {
     if false {
         unsafe {
             struct Zst;
-            core::mem::transmute(Zst)
+            core::mem::transmute(Zst) //~ warn: transmuting to uninhabited type `!`
             //~^ error: never type fallback affects this call to an `unsafe` function
         }
     } else {

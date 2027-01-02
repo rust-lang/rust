@@ -8,8 +8,10 @@ use crate::sys::fd::FileDesc;
 use crate::sys::{AsInner, FromInner, IntoInner, err2io, unsupported};
 use crate::time::Duration;
 
+#[repr(transparent)]
 pub struct Socket(FileDesc);
 
+#[repr(transparent)]
 pub struct TcpStream {
     inner: Socket,
 }
@@ -153,6 +155,31 @@ impl TcpStream {
         unsupported()
     }
 
+    // Not supported in p1; supported starting in p2
+    pub fn set_keepalive_idle_time(&self, _: Duration) -> io::Result<()> {
+        unsupported()
+    }
+
+    pub fn keepalive_idle_time(&self) -> io::Result<Duration> {
+        unsupported()
+    }
+
+    pub fn set_keepalive_interval(&self, _: Duration) -> io::Result<()> {
+        unsupported()
+    }
+
+    pub fn keepalive_interval(&self) -> io::Result<Duration> {
+        unsupported()
+    }
+
+    pub fn set_keepalive_retries(&self, _: u32) -> io::Result<()> {
+        unsupported()
+    }
+
+    pub fn keepalive_retries(&self) -> io::Result<u32> {
+        unsupported()
+    }
+
     pub fn set_nodelay(&self, _: bool) -> io::Result<()> {
         unsupported()
     }
@@ -223,6 +250,7 @@ impl fmt::Debug for TcpStream {
     }
 }
 
+#[repr(transparent)]
 pub struct TcpListener {
     inner: Socket,
 }
@@ -336,6 +364,7 @@ impl fmt::Debug for TcpListener {
     }
 }
 
+#[repr(transparent)]
 pub struct UdpSocket {
     inner: Socket,
 }

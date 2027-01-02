@@ -13,11 +13,14 @@ use crate::time::{Duration, Instant};
 use crate::{cmp, mem};
 
 cfg_select! {
+    any(target_os = "haiku", target_os = "openbsd", target_env = "nto70", target_env = "nto71") => {
+        use libc::SO_LINGER;
+    }
     target_vendor = "apple" => {
-        use libc::SO_LINGER_SEC as SO_LINGER;
+        use libc::{SO_LINGER_SEC as SO_LINGER, TCP_KEEPALIVE as TCP_KEEPIDLE};
     }
     _ => {
-        use libc::SO_LINGER;
+        use libc::{SO_LINGER, TCP_KEEPIDLE};
     }
 }
 
@@ -29,6 +32,7 @@ pub use crate::sys::{cvt, cvt_r};
 #[expect(non_camel_case_types)]
 pub type wrlen_t = size_t;
 
+#[repr(transparent)]
 pub struct Socket(FileDesc);
 
 pub fn init() {}
@@ -364,24 +368,20 @@ impl Socket {
 
     pub fn write_vectored(&self, bufs: &[IoSlice<'_>]) -> io::Result<usize> {
         cfg_select! {
-            all(
-                any(
-                    target_os = "linux",
-                    target_os = "android",
-                    target_os = "hurd",
-                    target_os = "dragonfly",
-                    target_os = "freebsd",
-                    target_os = "openbsd",
-                    target_os = "netbsd",
-                    target_os = "solaris",
-                    target_os = "illumos",
-                    target_os = "haiku",
-                    target_os = "nto",
-                    target_os = "qnx",
-                    target_os = "cygwin",
-                ),
-                // FIXME(https://github.com/rust-lang/miri/issues/5762): sendmsg does not work in Miri
-                not(miri),
+            any(
+                target_os = "linux",
+                target_os = "android",
+                target_os = "hurd",
+                target_os = "dragonfly",
+                target_os = "freebsd",
+                target_os = "openbsd",
+                target_os = "netbsd",
+                target_os = "solaris",
+                target_os = "illumos",
+                target_os = "haiku",
+                target_os = "nto",
+                target_os = "qnx",
+                target_os = "cygwin",
             ) => {
                 let mut msg: libc::msghdr = unsafe { mem::zeroed() };
                 msg.msg_iov = bufs.as_ptr() as *mut libc::iovec;
@@ -485,6 +485,94 @@ impl Socket {
         Ok(raw != 0)
     }
 
+    pub fn set_keepalive_idle_time(&self, _idle_time: Duration) -> io::Result<()> {
+        cfg_select! {
+            // QNX io-pkt can support idle time via a different `timeval`-based interface, but we
+            // don't attempt to implement it. QNX io-sock works like other unix targets.
+            any(
+                target_os = "haiku",
+                target_os = "openbsd",
+                target_env = "nto70",
+                target_env = "nto71"
+            ) => Err(io::const_error!(io::ErrorKind::Unsupported, "unsupported")),
+            _ => {
+                let value: u32 = super::duration_to_u32_keepalive_units(_idle_time)?;
+                unsafe { setsockopt(self, libc::IPPROTO_TCP, TCP_KEEPIDLE, value) }
+            }
+        }
+    }
+
+    pub fn keepalive_idle_time(&self) -> io::Result<Duration> {
+        cfg_select! {
+            // QNX io-pkt can support idle time via a different `timeval`-based interface, but we
+            // don't attempt to implement it. QNX io-sock works like other unix targets.
+            any(
+                target_os = "haiku",
+                target_os = "openbsd",
+                target_env = "nto70",
+                target_env = "nto71"
+            ) => Err(io::const_error!(io::ErrorKind::Unsupported, "unsupported")),
+            _ => {
+                let raw: u32 = unsafe { getsockopt(self, libc::IPPROTO_TCP, TCP_KEEPIDLE)? };
+                Ok(super::keepalive_units_to_duration(raw))
+            }
+        }
+    }
+
+    pub fn set_keepalive_interval(&self, _interval: Duration) -> io::Result<()> {
+        cfg_select! {
+            any(
+                target_os = "haiku",
+                target_os = "openbsd",
+                target_env = "nto70",
+                target_env = "nto71"
+            ) => Err(io::const_error!(io::ErrorKind::Unsupported, "unsupported")),
+            _ => {
+                let value: u32 = super::duration_to_u32_keepalive_units(_interval)?;
+                unsafe { setsockopt(self, libc::IPPROTO_TCP, libc::TCP_KEEPINTVL, value) }
+            }
+        }
+    }
+
+    pub fn keepalive_interval(&self) -> io::Result<Duration> {
+        cfg_select! {
+            any(
+                target_os = "haiku",
+                target_os = "openbsd",
+                target_env = "nto70",
+                target_env = "nto71"
+            ) => Err(io::const_error!(io::ErrorKind::Unsupported, "unsupported")),
+            _ => {
+                let raw: u32 = unsafe { getsockopt(self, libc::IPPROTO_TCP, libc::TCP_KEEPINTVL)? };
+                Ok(super::keepalive_units_to_duration(raw))
+            }
+        }
+    }
+
+    pub fn set_keepalive_retries(&self, _retries: u32) -> io::Result<()> {
+        cfg_select! {
+            any(
+                target_os = "haiku",
+                target_os = "openbsd",
+                target_env = "nto70",
+                target_env = "nto71"
+            ) => Err(io::const_error!(io::ErrorKind::Unsupported, "unsupported")),
+            _ => unsafe { setsockopt(self, libc::IPPROTO_TCP, libc::TCP_KEEPCNT, _retries) },
+        }
+    }
+
+    pub fn keepalive_retries(&self) -> io::Result<u32> {
+        cfg_select! {
+            any(
+                target_os = "haiku",
+                target_os = "openbsd",
+                target_env = "nto70",
+                target_env = "nto71"
+            ) => Err(io::const_error!(io::ErrorKind::Unsupported, "unsupported")),
+            _ => unsafe { getsockopt(self, libc::IPPROTO_TCP, libc::TCP_KEEPCNT) },
+        }
+    }
+
     pub fn set_nodelay(&self, nodelay: bool) -> io::Result<()> {
         unsafe { setsockopt(self, libc::IPPROTO_TCP, libc::TCP_NODELAY, nodelay as c_int) }
     }
@@ -576,33 +664,33 @@ impl Socket {
         Ok(local_creds_persistent != 0)
     }
 
-    #[cfg(not(any(target_os = "solaris", target_os = "illumos", target_os = "vita")))]
     pub fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
-        let mut nonblocking = nonblocking as libc::c_int;
-        cvt(unsafe { libc::ioctl(self.as_raw_fd(), libc::FIONBIO, &mut nonblocking) }).map(drop)
-    }
-
-    #[cfg(target_os = "vita")]
-    pub fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
-        let option = nonblocking as libc::c_int;
-        unsafe { setsockopt(self, libc::SOL_SOCKET, libc::SO_NONBLOCK, option) }
-    }
-
-    #[cfg(any(target_os = "solaris", target_os = "illumos"))]
-    pub fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
-        // FIONBIO is inadequate for sockets on illumos/Solaris, so use the
-        // fcntl(F_[GS]ETFL)-based method provided by FileDesc instead.
-        self.0.set_nonblocking(nonblocking)
+        cfg_select! {
+            any(target_os = "solaris", target_os = "illumos") => {
+                // FIONBIO is inadequate for sockets on illumos/Solaris, so use the
+                // fcntl(F_[GS]ETFL)-based method provided by FileDesc instead.
+                self.0.set_nonblocking(nonblocking)
+            }
+            target_os = "vita" => {
+                let option = nonblocking as libc::c_int;
+                unsafe { setsockopt(self, libc::SOL_SOCKET, libc::SO_NONBLOCK, option) }
+            }
+            _ => {
+                // Where possible we prefer a single atomic syscall.
+                let mut nonblocking = nonblocking as libc::c_int;
+                cvt(unsafe { libc::ioctl(self.as_raw_fd(), libc::FIONBIO, &mut nonblocking) })
+                    .map(drop)
+            }
+        }
     }
 
     #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))]
     pub fn set_mark(&self, mark: u32) -> io::Result<()> {
-        #[cfg(target_os = "linux")]
-        let option = libc::SO_MARK;
-        #[cfg(target_os = "freebsd")]
-        let option = libc::SO_USER_COOKIE;
-        #[cfg(target_os = "openbsd")]
-        let option = libc::SO_RTABLE;
+        let option = cfg_select! {
+            target_os = "linux" => libc::SO_MARK,
+            target_os = "freebsd" => libc::SO_USER_COOKIE,
+            target_os = "openbsd" => libc::SO_RTABLE,
+        };
         unsafe { setsockopt(self, libc::SOL_SOCKET, option, mark as libc::c_int) }
     }
 

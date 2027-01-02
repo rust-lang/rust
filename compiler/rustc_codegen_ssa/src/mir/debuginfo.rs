@@ -255,13 +255,12 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
         spill_slot
     }
 
-    // Indicates that local is set to a new value. The `layout` and `projection` are used to
-    // calculate the offset.
-    fn debug_new_val_to_local(
+    // Indicates that the place is set to a new value. The `projection` is used to calculate the offset.
+    fn debug_new_val_to_place(
         &self,
         bx: &mut Bx,
-        local: mir::Local,
-        base: PlaceRef<'tcx, Bx::Value>,
+        place: mir::Place<'tcx>,
+        value: PlaceRef<'tcx, Bx::Value>,
         projection: &[mir::PlaceElem<'tcx>],
     ) {
         let full_debug_info = bx.sess().opts.debuginfo == DebugInfo::Full;
@@ -269,13 +268,25 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
             return;
         }
 
+        let local = place.local;
+
         let vars = match &self.per_local_var_debug_info {
             Some(per_local) => &per_local[local],
             None => return,
         };
 
+        // ```
+        //    _1.1 = &val.a; debug var.b => _1;
+        //       │    │   │         │  │
+        //       │    │   │         │  └──────────────────────────────┐
+        //       │    │   └─────────┼─────────────┐                   │
+        //       └────┼─────────────┼─────────────┼───────────────────┼────────────┬─────────────┐
+        //            ▼             ▼             ▼                   ▼            ▼             ▼
+        // dbg_value(val,         !var, stack_val(a_offset) (fragment(b_offset + field1_offset, field1_size)))
+        // ```
+
         let DebugInfoOffset { direct_offset, indirect_offsets, result: _ } =
-            calculate_debuginfo_offset(bx, projection, base.layout);
+            calculate_debuginfo_offset(bx, projection, value.layout);
         for var in vars.iter() {
             let Some(dbg_var) = var.dbg_var else {
                 continue;
@@ -283,22 +294,47 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
             let Some(dbg_loc) = self.dbg_loc(bx, var.source_info) else {
                 continue;
             };
+            if !place.projection.starts_with(var.projection) {
+                continue;
+            }
+            let mut fragment = var.fragment.clone();
+            if place.projection.len() != var.projection.len() {
+                let place_ty =
+                    mir::Place::ty_from(local, var.projection, &self.mir.local_decls, bx.tcx());
+                let rest_projection = &place.projection[var.projection.len()..];
+                let ty = self.monomorphize(place_ty.ty);
+
+                let var_layout = self.cx.layout_of(ty);
+                let DebugInfoOffset { direct_offset, indirect_offsets, result: fragment_layout } =
+                    calculate_debuginfo_offset(bx, rest_projection, var_layout);
+                assert!(indirect_offsets.is_empty());
+                if fragment_layout.size != Size::ZERO && fragment_layout.size != var_layout.size {
+                    if let Some(ref mut fragment) = fragment {
+                        let new_start = fragment.start + direct_offset;
+                        *fragment = new_start..new_start + fragment_layout.size;
+                    } else {
+                        fragment = Some(direct_offset..direct_offset + fragment_layout.size);
+                    };
+                }
+            }
+
+            // FIXME: For non-refs, `var.projection` is required to support.
             bx.dbg_var_value(
                 dbg_var,
                 dbg_loc,
-                base.val.llval,
+                value.val.llval,
                 direct_offset,
                 &indirect_offsets,
-                &var.fragment,
+                &fragment,
             );
         }
     }
 
-    fn debug_poison_to_local(&self, bx: &mut Bx, local: mir::Local) {
-        let ty = self.monomorphize(self.mir.local_decls[local].ty);
+    fn debug_poison_to_place(&self, bx: &mut Bx, place: mir::Place<'tcx>) {
+        let ty = self.monomorphized_place_ty(place.as_ref());
         let layout = bx.cx().layout_of(ty);
         let place_ref = PlaceRef::new_sized(bx.cx().const_poison(bx.cx().type_ptr()), layout);
-        self.debug_new_val_to_local(bx, local, place_ref, &[]);
+        self.debug_new_val_to_place(bx, place, place_ref, &[]);
     }
 
     /// Apply debuginfo and/or name, after creating the `alloca` for a local,
@@ -672,35 +708,43 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
         debuginfo: &mir::StmtDebugInfo<'tcx>,
     ) {
         match debuginfo {
-            mir::StmtDebugInfo::AssignRef(dest, place) => {
-                let local_ref = match self.locals[place.local] {
-                    // For an rvalue like `&(_1.1)`, when `BackendRepr` is `BackendRepr::Memory`, we allocate a block of memory to this place.
-                    // The place is an indirect pointer, we can refer to it directly.
-                    LocalRef::Place(place_ref) => Some((place_ref, place.projection.as_slice())),
-                    // For an rvalue like `&((*_1).1)`, we are calculating the address of `_1.1`.
-                    // The deref projection is no-op here.
-                    LocalRef::Operand(operand_ref) if place.is_indirect_first_projection() => {
-                        Some((operand_ref.deref(bx.cx()), &place.projection[1..]))
+            mir::StmtDebugInfo::DeadAssign((dest, rval)) => {
+                match rval {
+                    mir::DeadRvalue::Ref(place) => {
+                        let local_ref = match self.locals[place.local] {
+                            // For an rvalue like `&(_1.1)`, when `BackendRepr` is `BackendRepr::Memory`, we allocate a block of memory to this place.
+                            // The place is an indirect pointer, we can refer to it directly.
+                            LocalRef::Place(place_ref) => {
+                                Some((place_ref, place.projection.as_slice()))
+                            }
+                            // For an rvalue like `&((*_1).1)`, we are calculating the address of `_1.1`.
+                            // The deref projection is no-op here.
+                            LocalRef::Operand(operand_ref)
+                                if place.is_indirect_first_projection() =>
+                            {
+                                Some((operand_ref.deref(bx.cx()), &place.projection[1..]))
+                            }
+                            // For an rvalue like `&1`, when `BackendRepr` is `BackendRepr::Scalar`,
+                            // we cannot get the address.
+                            // N.B. `non_ssa_locals` returns that this is an SSA local.
+                            LocalRef::Operand(_) => None,
+                            LocalRef::UnsizedPlace(_) | LocalRef::PendingOperand => None,
+                        }
+                        .filter(|(_, projection)| {
+                            // Drop unsupported projections.
+                            projection.iter().all(|p| p.can_use_in_debuginfo())
+                        });
+                        if let Some((base, projection)) = local_ref {
+                            self.debug_new_val_to_place(bx, *dest, base, projection);
+                        } else {
+                            // If the address cannot be calculated, use poison to indicate that the value has been optimized out.
+                            self.debug_poison_to_place(bx, *dest);
+                        }
                     }
-                    // For an rvalue like `&1`, when `BackendRepr` is `BackendRepr::Scalar`,
-                    // we cannot get the address.
-                    // N.B. `non_ssa_locals` returns that this is an SSA local.
-                    LocalRef::Operand(_) => None,
-                    LocalRef::UnsizedPlace(_) | LocalRef::PendingOperand => None,
+                    mir::DeadRvalue::Unknown => {
+                        self.debug_poison_to_place(bx, *dest);
+                    }
                 }
-                .filter(|(_, projection)| {
-                    // Drop unsupported projections.
-                    projection.iter().all(|p| p.can_use_in_debuginfo())
-                });
-                if let Some((base, projection)) = local_ref {
-                    self.debug_new_val_to_local(bx, *dest, base, projection);
-                } else {
-                    // If the address cannot be calculated, use poison to indicate that the value has been optimized out.
-                    self.debug_poison_to_local(bx, *dest);
-                }
-            }
-            mir::StmtDebugInfo::InvalidAssign(local) => {
-                self.debug_poison_to_local(bx, *local);
             }
         }
     }

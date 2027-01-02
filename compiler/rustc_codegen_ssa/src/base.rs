@@ -123,8 +123,9 @@ pub fn validate_trivial_unsize<'tcx>(
 ) -> bool {
     match (source_data.principal(), target_data.principal()) {
         (Some(hr_source_principal), Some(hr_target_principal)) => {
-            let (infcx, param_env) =
-                tcx.infer_ctxt().build_with_typing_env(ty::TypingEnv::fully_monomorphized());
+            let (infcx, param_env) = tcx
+                .infer_ctxt()
+                .build_with_typing_env(ty::TypingEnv::fully_monomorphized_no_rigid_aliases());
             let universe = infcx.universe();
             let ocx = ObligationCtxt::new(&infcx);
             infcx.enter_forall(hr_target_principal, |target_principal| {
@@ -1066,6 +1067,7 @@ impl CrateInfo {
             exported_symbols,
             linked_symbols,
             local_crate_name,
+            local_crate_id: tcx.stable_crate_id(LOCAL_CRATE),
             compiler_builtins,
             profiler_runtime: None,
             is_no_builtins: Default::default(),

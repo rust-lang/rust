@@ -1,6 +1,7 @@
 error[E0308]: arguments to this function are incorrect
   --> $DIR/two-mismatch-notes.rs:10:5
    |
+LL |     let w = Wrapper::<isize>(1isize);
 LL |     foo(f, w);
    |     ^^^
    |

@@ -81,6 +81,10 @@ pub fn trailing_period() {}
 
 /// [https://bloob.blob]
 //~^ ERROR this URL is not a hyperlink
+/// [https://example.com/foo/bar?a=1#b]
+//~^ ERROR this URL is not a hyperlink
+/// [https://en.wikipedia.org/wiki/Rust_(programming_language)]
+//~^ ERROR this URL is not a hyperlink
 /// [ https://bloob.blob ]
 //~^ ERROR this URL is not a hyperlink
 /// [ https://bloob.blob]

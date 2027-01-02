@@ -216,7 +216,11 @@ where
         fields: &'tcx List<FieldIdx>,
     ) -> InterpResult<'tcx, P> {
         let (def, args) = match base.layout().ty.kind() {
-            ty::Adt(def, args) => (def, args),
+            ty::Adt(def, args)
+            // We already checked that `fields` is a subset of viewed fields
+            // during the HIR typechecking of `view_projection!()`.
+            | ty::View(def, args, _) => (def, args),
+
             // This has been checked during lowering.
             _ => unreachable!(),
         };

@@ -1,8 +1,3 @@
-// The compiler code necessary to support the env! extension. Eventually this
-// should all get sucked into either the compiler syntax extension plugin
-// interface.
-//
-
 use std::env;
 use std::env::VarError;
 

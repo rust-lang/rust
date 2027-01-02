@@ -14,12 +14,15 @@ LL |         self.iter()
 error[E0599]: no method named `iter` found for reference `&G` in the current scope
   --> $DIR/issue-13853.rs:27:23
    |
+LL | fn iterate<N: Node, G: Graph<N>>(graph: &G) {
 LL |     for node in graph.iter() {
    |                       ^^^^ method not found in `&G`
 
 error[E0308]: mismatched types
   --> $DIR/issue-13853.rs:37:13
    |
+LL |     let graph = Vec::new();
+...
 LL |     iterate(graph);
    |     ------- ^^^^^ expected `&_`, found `Vec<Stuff>`
    |     |

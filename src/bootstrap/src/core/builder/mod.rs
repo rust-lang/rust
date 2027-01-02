@@ -776,7 +776,6 @@ impl<'a> Builder<'a> {
                 compile::Assemble,
                 compile::CraneliftCodegenBackend,
                 compile::GccCodegenBackend,
-                compile::StartupObjects,
                 tool::BuildManifest,
                 tool::Rustbook,
                 tool::ErrorIndex,

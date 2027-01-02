@@ -383,8 +383,8 @@ pub fn rust_target_features<'a, const N: usize>(
                         } else {
                             sess.dcx().emit_warn(diag);
                         }
-                    } else if stability.requires_nightly(/* in_cfg */ false).is_some()
-                        && !sess.is_nightly_build()
+                    } else if !sess.opts.unstable_opts.unstable_target_features
+                        && stability.requires_nightly(/* in_cfg */ false).is_some()
                     {
                         // An unstable feature. Warn about using it on stable. It makes little sense
                         // to hard-error here since we just warn about fully unknown
@@ -397,6 +397,7 @@ pub fn rust_target_features<'a, const N: usize>(
                         sess.dcx().emit_warn(diagnostics::UnstableCTargetFeature {
                             feature: base_feature,
                             note,
+                            nightly: sess.is_nightly_build(),
                         });
                     }
                 }

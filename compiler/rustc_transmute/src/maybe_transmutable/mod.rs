@@ -32,7 +32,7 @@ where
 #[cfg(feature = "rustc")]
 mod rustc {
     use rustc_middle::ty::layout::LayoutCx;
-    use rustc_middle::ty::{Ty, TyCtxt, TypingEnv};
+    use rustc_middle::ty::{PseudoCanonicalInput, Ty, TyCtxt, TypingEnv};
 
     use super::*;
     use crate::layout::tree::rustc::Err;
@@ -47,7 +47,10 @@ mod rustc {
         {
             let Self { src, dst, assume, context } = self;
 
-            let layout_cx = LayoutCx::new(context, TypingEnv::fully_monomorphized());
+            let PseudoCanonicalInput { typing_env, value } =
+                TypingEnv::fully_monomorphized_invalidating_rigid_aliases(context, (src, dst));
+            let (src, dst) = value.skip_norm_wip();
+            let layout_cx = LayoutCx::new(context, typing_env);
 
             // Convert `src` and `dst` from their rustc representations, to `Tree`-based
             // representations.
