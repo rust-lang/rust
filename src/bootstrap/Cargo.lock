@@ -73,6 +73,7 @@ dependencies = [
  "walkdir",
  "windows 0.61.3",
  "windows-registry",
+ "windows-sys",
  "xz2",
 ]
 

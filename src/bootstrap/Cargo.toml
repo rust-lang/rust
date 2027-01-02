@@ -70,6 +70,10 @@ tracing = { version = "0.1", optional = true, features = ["attributes"] }
 tracing-chrome = { version = "0.7", optional = true }
 tracing-subscriber = { version = "0.3", optional = true, features = ["env-filter", "fmt", "registry", "std"] }
 
+[target.'cfg(windows)'.dependencies.windows-sys]
+version = "0.61.2"
+features = ["Win32_System_Memory", "Win32_Foundation", "Win32_Security"]
+
 [target.'cfg(windows)'.dependencies.windows-registry]
 version = "0.6"
 
