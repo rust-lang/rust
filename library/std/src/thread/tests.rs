@@ -456,3 +456,29 @@ fn test_huge_thread_stack() {
     let builder = thread::Builder::new().stack_size(usize::MAX);
     assert!(builder.spawn(|| {}).is_err());
 }
+
+// Ensure that `is_finished` waits for TLS drops to run.
+// Currently only supported on Windows.
+#[test]
+#[cfg(windows)]
+fn thread_is_finished_tls() {
+    use crate::mem::DropGuard;
+
+    static TLS_FINISHED: AtomicBool = AtomicBool::new(false);
+    thread_local! {
+        static HALT: DropGuard<(), fn(())> = DropGuard::new((), |()| {
+            thread::sleep(Duration::from_secs(1));
+            TLS_FINISHED.store(true, Ordering::Relaxed);
+        });
+    }
+
+    let t = thread::spawn(|| {
+        HALT.with(|_| {});
+    });
+
+    while !t.is_finished() {
+        thread::sleep(Duration::from_millis(100));
+    }
+    assert!(TLS_FINISHED.load(Ordering::Relaxed));
+    t.join().unwrap();
+}

@@ -60,6 +60,14 @@ impl Thread {
         }
     }
 
+    pub fn is_finished(&self) -> Option<bool> {
+        match unsafe { c::WaitForSingleObject(self.handle.as_raw_handle(), 0) } {
+            c::WAIT_OBJECT_0 => Some(true),
+            c::WAIT_TIMEOUT => Some(false),
+            _ => None,
+        }
+    }
+
     pub fn join(self) {
         let rc = unsafe { c::WaitForSingleObject(self.handle.as_raw_handle(), c::INFINITE) };
         if rc == c::WAIT_FAILED {
