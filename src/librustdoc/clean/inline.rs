@@ -940,9 +940,9 @@ fn build_macro(tcx: TyCtxt<'_>, def_id: DefId, name: Symbol, macro_kinds: MacroK
 
 fn separate_self_bounds(mut g: clean::Generics) -> (clean::Generics, Vec<clean::GenericBound>) {
     let mut ty_bounds = Vec::new();
-    g.where_predicates.retain(|pred| match *pred {
-        clean::WherePredicate::BoundPredicate { ty: clean::SelfTy, ref bounds, .. } => {
-            ty_bounds.extend(bounds.iter().cloned());
+    g.where_predicates.retain(|pred| match pred {
+        clean::WherePredicate::BoundPredicate(pred) if let clean::SelfTy = pred.ty => {
+            ty_bounds.extend(pred.bounds.iter().cloned());
             false
         }
         _ => true,

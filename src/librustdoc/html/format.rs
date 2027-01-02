@@ -119,7 +119,11 @@ pub(crate) enum Ending {
 fn print_where_predicate(predicate: &clean::WherePredicate, cx: &Context<'_>) -> impl Display {
     fmt::from_fn(move |f| {
         match predicate {
-            clean::WherePredicate::BoundPredicate { ty, bounds, bound_params } => {
+            clean::WherePredicate::BoundPredicate(clean::BoundPredicate {
+                ty,
+                bounds,
+                bound_params,
+            }) => {
                 print_higher_ranked_params_with_space(bound_params, cx, "for").fmt(f)?;
                 print_type(ty, cx).fmt(f)?;
                 f.write_str(":")?;

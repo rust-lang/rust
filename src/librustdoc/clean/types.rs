@@ -1190,19 +1190,16 @@ impl PreciseCapturingArg {
 
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub(crate) enum WherePredicate {
-    BoundPredicate { ty: Type, bounds: Vec<GenericBound>, bound_params: Vec<GenericParamDef> },
+    BoundPredicate(BoundPredicate),
     RegionPredicate { lifetime: Lifetime, bounds: Vec<GenericBound> },
     ProjectionPredicate { lhs: QPathData, rhs: Term },
 }
 
-impl WherePredicate {
-    pub(crate) fn get_bounds(&self) -> Option<&[GenericBound]> {
-        match self {
-            WherePredicate::BoundPredicate { bounds, .. } => Some(bounds),
-            WherePredicate::RegionPredicate { bounds, .. } => Some(bounds),
-            _ => None,
-        }
-    }
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub(crate) struct BoundPredicate {
+    pub(crate) bound_params: Vec<GenericParamDef>,
+    pub(crate) ty: Type,
+    pub(crate) bounds: Vec<GenericBound>,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug, Hash)]

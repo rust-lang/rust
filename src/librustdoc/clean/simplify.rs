@@ -33,7 +33,7 @@ pub(crate) fn where_clauses(tcx: TyCtxt<'_>, clauses: ThinVec<WP>) -> ThinVec<WP
 
     for clause in clauses {
         match clause {
-            WP::BoundPredicate { ty, bounds, bound_params } => {
+            WP::BoundPredicate(clean::BoundPredicate { ty, bounds, bound_params }) => {
                 let (b, p): &mut (Vec<_>, Vec<_>) = tybounds.entry(ty).or_default();
                 b.extend(bounds);
                 p.extend(bound_params);
@@ -57,10 +57,8 @@ pub(crate) fn where_clauses(tcx: TyCtxt<'_>, clauses: ThinVec<WP>) -> ThinVec<WP
     clauses.extend(
         lifetimes.into_iter().map(|(lt, bounds)| WP::RegionPredicate { lifetime: lt, bounds }),
     );
-    clauses.extend(tybounds.into_iter().map(|(ty, (bounds, bound_params))| WP::BoundPredicate {
-        ty,
-        bounds,
-        bound_params,
+    clauses.extend(tybounds.into_iter().map(|(ty, (bounds, bound_params))| {
+        WP::BoundPredicate(clean::BoundPredicate { ty, bounds, bound_params })
     }));
     clauses.extend(equalities.into_iter().map(|(lhs, rhs)| WP::ProjectionPredicate { lhs, rhs }));
     clauses
@@ -143,13 +141,12 @@ pub(crate) fn sizedness_bounds(cx: &mut DocContext<'_>, generics: &mut clean::Ge
         .collect();
 
     generics.where_predicates.retain(|pred| {
-        let WP::BoundPredicate { ty: clean::Generic(param), bounds, .. } = pred else {
-            return true;
-        };
+        let WP::BoundPredicate(pred) = pred else { return true };
+        let clean::Generic(param) = pred.ty else { return true };
 
         // We require the caller to pass generics that were cleaned from the middle::ty IR.
         // We know that that cleaning process never generates more than one bound per predicate.
-        let [bound] = &*bounds else { unreachable!() };
+        let [bound] = &*pred.bounds else { unreachable!() };
 
         let clean::GenericBound::TraitBound(trait_ref, hir::TraitBoundModifiers::NONE) = bound
         else {
@@ -159,7 +156,7 @@ pub(crate) fn sizedness_bounds(cx: &mut DocContext<'_>, generics: &mut clean::Ge
         // This transformation is only valid on type parameters defined on the closest item.
         // If the parameter was defined by the parent item we know that the sizedness bound
         // *has* to be user-written in which case we have to preserve it as is.
-        let Some(param_sizedness) = type_params.get_mut(param) else { return true };
+        let Some(param_sizedness) = type_params.get_mut(&param) else { return true };
 
         let sizedness = match cx.tcx.as_lang_item(trait_ref.trait_.def_id()) {
             Some(LangItem::Sized) => Sizedness::Sized,
@@ -175,7 +172,8 @@ pub(crate) fn sizedness_bounds(cx: &mut DocContext<'_>, generics: &mut clean::Ge
     });
 
     for (param, sizedness) in type_params {
-        generics.where_predicates.push(WP::BoundPredicate {
+        generics.where_predicates.push(WP::BoundPredicate(clean::BoundPredicate {
+            bound_params: Vec::new(),
             ty: clean::Type::Generic(param),
             bounds: vec![match sizedness {
                 // FIXME(sized-hierarchy, #157247): Actually render `MetaSized` as `MetaSized` and
@@ -186,8 +184,7 @@ pub(crate) fn sizedness_bounds(cx: &mut DocContext<'_>, generics: &mut clean::Ge
                 }
                 Sizedness::Sized => continue,
             }],
-            bound_params: Vec::new(),
-        });
+        }));
     }
 }
 
@@ -202,13 +199,14 @@ pub(crate) fn move_bounds_to_generic_parameters(generics: &mut clean::Generics) 
 
     let mut where_predicates = ThinVec::new();
     for mut pred in generics.where_predicates.drain(..) {
-        if let WherePredicate::BoundPredicate { ty: Generic(arg), bounds, .. } = &mut pred
+        if let WherePredicate::BoundPredicate(pred) = &mut pred
+            && let clean::Generic(arg) = pred.ty
             && let Some(GenericParamDef {
                 kind: GenericParamDefKind::Type { bounds: param_bounds, .. },
                 ..
-            }) = generics.params.iter_mut().find(|param| &param.name == arg)
+            }) = generics.params.iter_mut().find(|param| param.name == arg)
         {
-            param_bounds.extend(bounds.drain(..));
+            param_bounds.extend(pred.bounds.drain(..));
         } else if let WherePredicate::RegionPredicate { lifetime: Lifetime(arg), bounds } =
             &mut pred
             && let Some(GenericParamDef {
