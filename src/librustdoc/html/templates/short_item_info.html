@@ -4,11 +4,14 @@
             <span class="emoji">👎</span> {# #}
             <span>{{message|safe}}</span> {# #}
         </div>
-    {% when Self::Unstable with { feature, tracking } %}
+    {% when Self::Unstable with { kind, feature, tracking } %}
         <div class="stab unstable"> {# #}
             <span class="emoji">🔬</span> {# #}
-            <span> {# #}
-                This is a nightly-only experimental API. ({# #}
+            <span>
+                {% match kind %}
+                    {% when ItemInfoKind::Item %}This
+                    {% when ItemInfoKind::TypeParameter(name) %}Type parameter <code>{{name}}</code>
+                {% endmatch +%} is a nightly-only experimental API. ({# #}
                 <code>{{feature}}</code>
                 {% match tracking %}
                     {% when Some with ((url, num)) %}

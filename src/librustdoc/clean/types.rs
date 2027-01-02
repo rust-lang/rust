@@ -1248,6 +1248,14 @@ impl GenericParamDef {
             _ => None,
         }
     }
+
+    /// Returns the stability of the parameter.
+    pub(crate) fn stability(&self, tcx: TyCtxt<'_>) -> Option<Stability> {
+        match self.kind {
+            GenericParamDefKind::Type { .. } => tcx.lookup_stability(self.def_id),
+            _ => None,
+        }
+    }
 }
 
 // maybe use a Generic enum and use Vec<Generic>?

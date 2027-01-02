@@ -25,6 +25,70 @@ pub struct Unstable {
 #[stable(feature = "rust2", since = "2.2.2")]
 pub struct ZzStable;
 
+#[stable(feature = "rust1", since = "1.0.0")]
+pub mod stable {
+    //@ has stability/stable/struct.StableStructParam.html \
+    //      '//pre[@class="rust item-decl"]//code' 'struct StableStructParam<A = ()>'
+    #[stable(feature = "rust1", since = "1.0.0")]
+    pub struct StableStructParam<#[stable(feature = "rust1", since = "1.0.0")] A = ()>(A);
+
+    //@ has stability/stable/struct.UnstableStructParam.html \
+    //      '//pre[@class="rust item-decl"]//code' 'struct UnstableStructParam<#[unstable] A = ()>'
+    //@ has stability/stable/struct.UnstableStructParam.html \
+    //      '//span[@class="item-info"]/div[@class="stab unstable"]' \
+    //      'Type parameter A is a nightly-only experimental API'
+    //@ !has stability/stable/struct.UnstableStructParam.html \
+    //      '//div[@id="synthetic-implementations-list"]' \
+    //      '#[unstable]'
+    #[stable(feature = "rust1", since = "1.0.0")]
+    pub struct UnstableStructParam<#[unstable(feature = "unstable", issue = "none")] A = ()>(A);
+
+    //@ !has stability/stable/struct.UnstableStructParamNegative.html \
+    //      '//div[@id="synthetic-implementations-list"]' \
+    //      '#[unstable]'
+    #[stable(feature = "rust1", since = "1.0.0")]
+    pub struct UnstableStructParamNegative<
+        #[unstable(feature = "unstable", issue = "none")] A = ()
+    >(*const A);
+
+    //@ has stability/stable/enum.UnstableEnumParam.html \
+    //      '//pre[@class="rust item-decl"]//code' 'enum UnstableEnumParam<#[unstable] A = ()>'
+    //@ has stability/stable/enum.UnstableEnumParam.html \
+    //      '//span[@class="item-info"]/div[@class="stab unstable"]' \
+    //      'Type parameter A is a nightly-only experimental API'
+    #[stable(feature = "rust1", since = "1.0.0")]
+    pub enum UnstableEnumParam<#[unstable(feature = "unstable", issue = "none")] A = ()> {
+        Foo(A),
+    }
+
+    //@ has stability/stable/union.UnstableUnionParam.html \
+    //      '//pre[@class="rust item-decl"]//code' \
+    //      'union UnstableUnionParam<#[unstable] A: Copy = ()>'
+    //@ has stability/stable/union.UnstableUnionParam.html \
+    //      '//span[@class="item-info"]/div[@class="stab unstable"]' \
+    //      'Type parameter A is a nightly-only experimental API'
+    #[stable(feature = "rust1", since = "1.0.0")]
+    pub union UnstableUnionParam<#[unstable(feature = "unstable", issue = "none")] A: Copy = ()> {
+        f1: A,
+    }
+
+    //@ has stability/stable/trait.UnstableTraitParam.html \
+    //      '//pre[@class="rust item-decl"]//code' 'trait UnstableTraitParam<#[unstable] A = ()>'
+    //@ has stability/stable/trait.UnstableTraitParam.html \
+    //      '//span[@class="item-info"]/div[@class="stab unstable"]' \
+    //      'Type parameter A is a nightly-only experimental API'
+    #[stable(feature = "rust1", since = "1.0.0")]
+    pub trait UnstableTraitParam<#[unstable(feature = "unstable", issue = "none")] A = ()> {}
+
+    //@ has stability/stable/type.UnstableTypeAliasParam.html \
+    //      '//pre[@class="rust item-decl"]//code' 'type UnstableTypeAliasParam<#[unstable] A = ()>'
+    //@ has stability/stable/type.UnstableTypeAliasParam.html \
+    //      '//span[@class="item-info"]/div[@class="stab unstable"]' \
+    //      'Type parameter A is a nightly-only experimental API'
+    #[stable(feature = "rust1", since = "1.0.0")]
+    pub type UnstableTypeAliasParam<#[unstable(feature = "unstable", issue = "none")] A = ()> = A;
+}
+
 #[unstable(feature = "unstable", issue = "none")]
 pub mod unstable {
     //@ !hasraw stability/unstable/struct.StableInUnstable.html \

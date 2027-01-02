@@ -26,7 +26,7 @@ use tracing::{debug, trace};
 
 use super::url_parts_builder::UrlPartsBuilder;
 use crate::clean::types::ExternalLocation;
-use crate::clean::utils::find_nearest_parent_module;
+use crate::clean::utils::{find_nearest_parent_module, stability_is_unstable};
 use crate::clean::{self, ExternalCrate, PrimitiveType, WherePredicate};
 use crate::display::{Joined as _, MaybeDisplay as _, WithOpts, Wrapped};
 use crate::formats::cache::Cache;
@@ -54,46 +54,57 @@ pub(crate) fn print_generic_param_def(
     generic_param: &clean::GenericParamDef,
     cx: &Context<'_>,
 ) -> impl Display {
-    fmt::from_fn(move |f| match &generic_param.kind {
-        clean::GenericParamDefKind::Lifetime { outlives } => {
-            write!(f, "{}", generic_param.name)?;
-
-            if !outlives.is_empty() {
-                f.write_str(": ")?;
-                outlives.iter().map(|lt| print_lifetime(lt)).joined(" + ", f)?;
-            }
-
-            Ok(())
+    fmt::from_fn(move |f| {
+        // This function is called for parameters in both definitions and impls, but defaults can
+        // only be present in definitions. Take advantage of this to only render #[unstable] in
+        // definitions.
+        if let clean::GenericParamDefKind::Type { default: Some(_), .. } = generic_param.kind
+            && stability_is_unstable(generic_param.stability(cx.tcx))
+        {
+            f.write_str("#[unstable] ")?;
         }
-        clean::GenericParamDefKind::Type { bounds, default, .. } => {
-            f.write_str(generic_param.name.as_str())?;
 
-            if !bounds.is_empty() {
-                f.write_str(": ")?;
-                print_generic_bounds(bounds, cx).fmt(f)?;
-            }
+        match &generic_param.kind {
+            clean::GenericParamDefKind::Lifetime { outlives } => {
+                write!(f, "{}", generic_param.name)?;
 
-            if let Some(ty) = default {
-                f.write_str(" = ")?;
-                print_type(ty, cx).fmt(f)?;
-            }
-
-            Ok(())
-        }
-        clean::GenericParamDefKind::Const { ty, default, .. } => {
-            write!(f, "const {}: ", generic_param.name)?;
-            print_type(ty, cx).fmt(f)?;
-
-            if let Some(default) = default {
-                f.write_str(" = ")?;
-                if f.alternate() {
-                    write!(f, "{default}")?;
-                } else {
-                    write!(f, "{}", Escape(default))?;
+                if !outlives.is_empty() {
+                    f.write_str(": ")?;
+                    outlives.iter().map(|lt| print_lifetime(lt)).joined(" + ", f)?;
                 }
-            }
 
-            Ok(())
+                Ok(())
+            }
+            clean::GenericParamDefKind::Type { bounds, default, .. } => {
+                f.write_str(generic_param.name.as_str())?;
+
+                if !bounds.is_empty() {
+                    f.write_str(": ")?;
+                    print_generic_bounds(bounds, cx).fmt(f)?;
+                }
+
+                if let Some(ty) = default {
+                    f.write_str(" = ")?;
+                    print_type(ty, cx).fmt(f)?;
+                }
+
+                Ok(())
+            }
+            clean::GenericParamDefKind::Const { ty, default, .. } => {
+                write!(f, "const {}: ", generic_param.name)?;
+                print_type(ty, cx).fmt(f)?;
+
+                if let Some(default) = default {
+                    f.write_str(" = ")?;
+                    if f.alternate() {
+                        write!(f, "{default}")?;
+                    } else {
+                        write!(f, "{}", Escape(default))?;
+                    }
+                }
+
+                Ok(())
+            }
         }
     })
 }

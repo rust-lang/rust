@@ -686,6 +686,7 @@ fn clean_generic_param_def(
 }
 
 /// Whether to clean generic parameter defaults or not.
+#[derive(Clone, Copy)]
 enum ParamDefaults {
     Yes,
     No,
@@ -896,13 +897,19 @@ pub(crate) fn clean_generics<'tcx>(
 }
 
 fn clean_ty_generics<'tcx>(cx: &mut DocContext<'tcx>, def_id: DefId) -> Generics {
-    clean_ty_generics_inner(cx, cx.tcx.generics_of(def_id), cx.tcx.explicit_clauses_of(def_id))
+    clean_ty_generics_inner(
+        cx,
+        cx.tcx.generics_of(def_id),
+        cx.tcx.explicit_clauses_of(def_id),
+        ParamDefaults::Yes,
+    )
 }
 
 fn clean_ty_generics_inner<'tcx>(
     cx: &mut DocContext<'tcx>,
     gens: &ty::Generics,
     gen_clauses: ty::GenericClauses<'tcx>,
+    defaults: ParamDefaults,
 ) -> Generics {
     // Don't populate `cx.impl_trait_bounds` before cleaning where clauses,
     // since `clean_predicate` would consume them.
@@ -926,7 +933,7 @@ fn clean_ty_generics_inner<'tcx>(
             }
             ty::GenericParamDefKind::Const { .. } => true,
         })
-        .map(|param| clean_generic_param_def(param, ParamDefaults::Yes, cx))
+        .map(|param| clean_generic_param_def(param, defaults, cx))
         .collect();
 
     // param index -> [(trait DefId, associated type name & generics, term)]
@@ -1494,6 +1501,7 @@ pub(crate) fn clean_middle_assoc_item(assoc_item: &ty::AssocItem, cx: &mut DocCo
                 cx,
                 tcx.generics_of(assoc_item.def_id),
                 ty::GenericClauses { parent: None, clauses },
+                ParamDefaults::Yes,
             );
             simplify::move_bounds_to_generic_parameters(&mut generics);
 
