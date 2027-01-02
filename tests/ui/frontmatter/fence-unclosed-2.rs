@@ -8,7 +8,7 @@
 // the dashes quoted will not be used for recovery and the entire file
 // should be treated as within the frontmatter block.
 
- #![feature(frontmatter)]
+ #![allow(dead_code)]
 
 fn foo() -> &str {
     "----"
