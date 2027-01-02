@@ -284,11 +284,16 @@ impl SourceMap {
         Ok(self.new_source_file(filename, src))
     }
 
-    /// Loads source file as a binary blob.
+    /// Loads a binary file without registering it as a source file.
+    pub fn load_binary_file(&self, path: &Path) -> io::Result<Arc<[u8]>> {
+        self.file_loader.read_binary_file(path)
+    }
+
+    /// Loads a text file without normalization and registers it for source locations.
     ///
     /// Unlike `load_file`, guarantees that no normalization like BOM-removal
     /// takes place.
-    pub fn load_binary_file(&self, path: &Path) -> io::Result<(Arc<[u8]>, Span)> {
+    pub fn load_text_file(&self, path: &Path) -> io::Result<(Arc<[u8]>, Span)> {
         let bytes = self.file_loader.read_binary_file(path)?;
 
         // We need to add file to the `SourceMap`, so that it is present
