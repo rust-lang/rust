@@ -1,6 +1,23 @@
 //@ needs-target-std
 
-use run_make_support::{cwd, htmldocck, path, rust_lib_name, rustc, rustdoc};
+// When two crates are documented into separate output directories,
+// the crate that's left out will have cross-crate metadata generated,
+// even though the HTML files won't be there.
+//
+// Test rustdoc's `--write-doc-meta-dir` / `--read-doc-meta-dir` feature.
+
+use run_make_support::{cwd, htmldocck, path, rfs, rust_lib_name, rustc, rustdoc};
+
+fn read_out_dir(out_dir: impl AsRef<std::path::Path>) -> Vec<String> {
+    let mut contents = rfs::read_dir(&out_dir)
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap()
+        .into_iter()
+        .map(|entry| entry.file_name().into_string().unwrap())
+        .collect::<Vec<String>>();
+    contents.sort();
+    contents
+}
 
 fn main() {
     let out_dir = path("out");
@@ -15,6 +32,8 @@ fn main() {
         .arg("--write-doc-meta-dir=info/doc.parts/foxtrot")
         .run();
 
+    assert_eq!(read_out_dir(&alt_out_dir), vec!["foxtrot", "src",]);
+
     rustdoc()
         .input("echo.rs")
         .crate_name("echo")
@@ -23,6 +42,12 @@ fn main() {
         .arg("-Zunstable-options")
         .arg("--write-doc-meta-dir=info/doc.parts/echo")
         .run();
+
+    assert_eq!(read_out_dir(&alt_out_dir), vec!["foxtrot", "src",]);
+    assert_eq!(read_out_dir(&out_dir), vec!["echo", "src",]);
+
+    assert_eq!(read_out_dir(&alt_out_dir.join("src")), vec!["foxtrot",]);
+    assert_eq!(read_out_dir(&out_dir.join("src")), vec!["echo",]);
 
     rustdoc()
         .arg("-Zunstable-options")
