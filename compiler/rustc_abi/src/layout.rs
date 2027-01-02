@@ -578,7 +578,7 @@ impl<Cx: HasDataLayout> LayoutCalculator<Cx> {
                     // FIXME: things still seem to work if you let Bool stay here, but that
                     // creates bool is 0..=255 which is not well formed and probably sketchy.
                     if *value == Primitive::Bool {
-                        *value = Primitive::Int(Integer::I8, Signedness::Unsigned);
+                        *value = Primitive::U8;
                     }
                     *valid_range = WrappingRange::full(value.size(dl));
                 }

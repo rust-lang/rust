@@ -1034,6 +1034,12 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
         debug_assert_ne!(self.val_ty(val), dest_ty);
 
         let trunc = self.trunc(val, dest_ty);
+
+        // Skip the flag on versions without the fix for https://github.com/llvm/llvm-project/issues/208611
+        if llvm_util::get_version() < (23, 1, 0) {
+            return trunc;
+        }
+
         unsafe {
             if llvm::LLVMIsAInstruction(trunc).is_some() {
                 llvm::LLVMSetNUW(trunc, TRUE);
@@ -1046,6 +1052,12 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
         debug_assert_ne!(self.val_ty(val), dest_ty);
 
         let trunc = self.trunc(val, dest_ty);
+
+        // Skip the flag on versions without the fix for https://github.com/llvm/llvm-project/issues/208611
+        if llvm_util::get_version() < (23, 1, 0) {
+            return trunc;
+        }
+
         unsafe {
             if llvm::LLVMIsAInstruction(trunc).is_some() {
                 llvm::LLVMSetNSW(trunc, TRUE);

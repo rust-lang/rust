@@ -81,7 +81,7 @@ pub fn bool_to_fake_bool_signed(b: bool) -> FakeBoolSigned {
 }
 
 // CHECK-LABEL: define{{.*}}i1 @fake_bool_signed_to_bool(i8 %b)
-// CHECK: %_0 = trunc nuw i8 %b to i1
+// CHECK: %_0 = trunc{{( nuw)?}} i8 %b to i1
 // CHECK-NEXT: ret i1 %_0
 #[no_mangle]
 pub fn fake_bool_signed_to_bool(b: FakeBoolSigned) -> bool {
