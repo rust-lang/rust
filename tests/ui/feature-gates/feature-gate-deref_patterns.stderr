@@ -1,6 +1,7 @@
 error[E0308]: mismatched types
   --> $DIR/feature-gate-deref_patterns.rs:4:9
    |
+LL |     let x = Box::new('c');
 LL |     match x {
    |           - this expression has type `Box<char>`
 LL |         'c' => (),

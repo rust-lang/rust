@@ -115,6 +115,7 @@ LL |     impl std::ops::Deref for A {
 error[E0277]: cannot add-assign `bool` to `{integer}`
   --> $DIR/private-field-deref-confusion-issue-149546.rs:59:7
    |
+LL |     let mut n = 5;
 LL |     n += a.field;
    |       ^^ no implementation for `{integer} += bool`
    |
@@ -148,6 +149,7 @@ LL |     impl std::ops::Deref for A {
 error[E0277]: cannot add-assign `bool` to `{integer}`
   --> $DIR/private-field-deref-confusion-issue-149546.rs:64:7
    |
+LL |     let mut n = 5;
 LL |     n += a.field;
    |       ^^ no implementation for `{integer} += bool`
    |

@@ -62,7 +62,6 @@ use rustc_hir::def_id::{CRATE_DEF_ID, DefId};
 use rustc_hir::intravisit::Visitor;
 use rustc_infer::infer::DefineOpaqueTypes;
 use rustc_macros::extension;
-use rustc_middle::traits::PatternOriginExpr;
 use rustc_middle::ty::error::{ExpectedFound, TypeError, TypeErrorToStringExt};
 use rustc_middle::ty::print::{PrintTraitRefExt as _, WrapBinderMode, with_forced_trimmed_paths};
 use rustc_middle::ty::{
@@ -355,19 +354,50 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                             format!("this is an iterator with items of type `{}`", args.type_at(0)),
                         );
                     } else if !span.overlaps(cause.span) {
+                        if let Some(ty::error::ExpectedFound { found, .. }) = exp_found {
+                            self.note_expression_origin_context(
+                                err,
+                                origin_expr.hir_id,
+                                param_env,
+                                expected_ty,
+                                found,
+                            );
+                        }
                         let expected_ty = self.tcx.short_string(expected_ty, err.long_ty_path());
                         err.span_label(span, format!("this expression has type `{expected_ty}`"));
                     }
                 }
+                // We strip away borrows of the expression.
+                // We'll want to use that to avoid suggesting things like *&x.
+                // However, the type that we have access to hasn't been stripped away,
+                // so we need to ignore the first n dereferences, where n is the number
+                // of borrows to strip on origin_expr.
+
+                // The number of references that were peeled to produce `peeled_span`.
+                let mut peeled_count = 0;
                 if let Some(ty::error::ExpectedFound { found, .. }) = exp_found
+                    && let hir::Node::Expr(mut expr) = self.tcx.hir_node(origin_expr.hir_id)
+                    && let inner = {
+                        // expr may have more layers of references than expr.
+                        // We can only make suggestions about expr, however, so we'll
+                        // use that as our condition for stopping.
+                        while let hir::ExprKind::AddrOf(.., inner) = &expr.kind {
+                            expr = inner;
+                            peeled_count += 1;
+                        }
+                        expr
+                    }
                     && let Ok(mut peeled_snippet) =
-                        self.tcx.sess.source_map().span_to_snippet(origin_expr.peeled_span)
+                        self.tcx.sess.source_map().span_to_snippet(expr.span)
                 {
+                    // Does the peeled expression need to be wrapped in parentheses for
+                    // a prefix suggestion (i.e., dereference) to be valid.
+                    let peeled_prefix_suggestion_parentheses = hir::expr_needs_parens(inner);
                     // Parentheses are needed for cases like as casts.
                     // We use the peeled_span for deref suggestions.
                     // It's also safe to use for box, since box only triggers if there
                     // wasn't a reference to begin with.
-                    if origin_expr.peeled_prefix_suggestion_parentheses {
+                    if peeled_prefix_suggestion_parentheses {
                         peeled_snippet = format!("({peeled_snippet})");
                     }
 
@@ -385,7 +415,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                             param_env,
                             found,
                             expected_ty,
-                            origin_expr,
+                            peeled_count,
                         )
                     {
                         err.span_suggestion_verbose(
@@ -599,14 +629,12 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
         param_env: ParamEnv<'tcx>,
         deref_to: Ty<'tcx>,
         deref_from: Ty<'tcx>,
-        origin_expr: PatternOriginExpr,
+        peeled_count: usize,
     ) -> Option<String> {
-        // origin_expr contains stripped away versions of our expression.
-        // We'll want to use that to avoid suggesting things like *&x.
+        // We use peeled_count that to avoid suggesting things like *&x.
         // However, the type that we have access to hasn't been stripped away,
         // so we need to ignore the first n dereferences, where n is the number
-        // that's been stripped away in origin_expr.
-
+        // that's been stripped away in the expression by the caller.
         // Find a way to autoderef from deref_from to deref_to.
         let Some((num_derefs, (after_deref_ty, _))) = (self.autoderef_steps)(deref_from)
             .into_iter()
@@ -616,11 +644,11 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
             return None;
         };
 
-        if num_derefs <= origin_expr.peeled_count {
+        if num_derefs <= peeled_count {
             return None;
         }
 
-        let deref_part = "*".repeat(num_derefs - origin_expr.peeled_count);
+        let deref_part = "*".repeat(num_derefs - peeled_count);
 
         // If the user used a reference in the original expression, they probably
         // want the suggestion to still give a reference.

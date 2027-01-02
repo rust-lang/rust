@@ -1,6 +1,7 @@
 error[E0308]: mismatched types
   --> $DIR/dereferencing-boxed-enum-in-match-57741.rs:21:9
    |
+LL |     let x = Box::new(T::A(3));
 LL |     let y = match x {
    |                   - this expression has type `Box<T>`
 LL |         T::A(a) | T::B(a) => a,
@@ -16,6 +17,7 @@ LL |     let y = match *x {
 error[E0308]: mismatched types
   --> $DIR/dereferencing-boxed-enum-in-match-57741.rs:21:19
    |
+LL |     let x = Box::new(T::A(3));
 LL |     let y = match x {
    |                   - this expression has type `Box<T>`
 LL |         T::A(a) | T::B(a) => a,
@@ -31,6 +33,7 @@ LL |     let y = match *x {
 error[E0308]: mismatched types
   --> $DIR/dereferencing-boxed-enum-in-match-57741.rs:28:9
    |
+LL |     let x = Box::new(S::A { a: 3 });
 LL |     let y = match x {
    |                   - this expression has type `Box<S>`
 LL |         S::A { a } | S::B { b: a } => a,
@@ -46,6 +49,7 @@ LL |     let y = match *x {
 error[E0308]: mismatched types
   --> $DIR/dereferencing-boxed-enum-in-match-57741.rs:28:22
    |
+LL |     let x = Box::new(S::A { a: 3 });
 LL |     let y = match x {
    |                   - this expression has type `Box<S>`
 LL |         S::A { a } | S::B { b: a } => a,

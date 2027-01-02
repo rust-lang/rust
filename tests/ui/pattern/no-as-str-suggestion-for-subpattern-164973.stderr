@@ -17,6 +17,7 @@ LL |         Enum::Value("str") => {}
 error[E0308]: mismatched types
   --> $DIR/no-as-str-suggestion-for-subpattern-164973.rs:18:13
    |
+LL |     let pair = (String::new(), 1);
 LL |     if let ("a", 1) = pair {}
    |             ^^^       ---- this expression has type `(String, {integer})`
    |             |
@@ -25,6 +26,7 @@ LL |     if let ("a", 1) = pair {}
 error[E0308]: mismatched types
   --> $DIR/no-as-str-suggestion-for-subpattern-164973.rs:22:17
    |
+LL |     let opt = Some(String::new());
 LL |     if let Some("a") = opt {}
    |                 ^^^    --- this expression has type `Option<String>`
    |                 |

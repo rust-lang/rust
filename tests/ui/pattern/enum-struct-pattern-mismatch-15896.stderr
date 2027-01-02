@@ -1,6 +1,7 @@
 error[E0308]: mismatched types
   --> $DIR/enum-struct-pattern-mismatch-15896.rs:13:11
    |
+LL |     let e = E::B(R::REB(()), Tau { t: 3 });
 LL |     let u = match e {
    |                   - this expression has type `E`
 LL |         E::B(

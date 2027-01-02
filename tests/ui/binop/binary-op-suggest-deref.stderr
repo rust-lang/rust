@@ -12,6 +12,8 @@ LL |     if *i < 0 {}
 error[E0277]: can't compare `&&{integer}` with `{integer}`
   --> $DIR/binary-op-suggest-deref.rs:15:13
    |
+LL |     let foo = &&0;
+...
 LL |     _ = foo == 0;
    |             ^^ no implementation for `&&{integer} == {integer}`
    |
@@ -104,6 +106,8 @@ LL +     _ = ****Box::new(&Box::new(&42)) == 42;
 error[E0277]: can't compare `{integer}` with `&&{integer}`
   --> $DIR/binary-op-suggest-deref.rs:31:11
    |
+LL |     let foo = &&0;
+...
 LL |     _ = 0 == foo;
    |           ^^ no implementation for `{integer} == &&{integer}`
    |
@@ -274,6 +278,8 @@ LL |     struct Foo;
 error[E0277]: can't compare `&String` with `str`
   --> $DIR/binary-op-suggest-deref.rs:69:20
    |
+LL |     let string_ref = &owned;
+LL |     let partial = "foobar";
 LL |     _ = string_ref == partial[..3];
    |                    ^^ no implementation for `&String == str`
    |
@@ -286,6 +292,8 @@ LL |     _ = *string_ref == partial[..3];
 error[E0277]: can't compare `str` with `&String`
   --> $DIR/binary-op-suggest-deref.rs:71:22
    |
+LL |     let string_ref = &owned;
+...
 LL |     _ = partial[..3] == string_ref;
    |                      ^^ no implementation for `str == &String`
    |
