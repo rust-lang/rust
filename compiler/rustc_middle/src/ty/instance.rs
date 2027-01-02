@@ -248,6 +248,9 @@ impl<'tcx> Instance<'tcx> {
             // However, if the def_id is marked inline(never), then it's fine to just reuse the
             // upstream monomorphization.
             && tcx.codegen_fn_attrs(self.def_id()).inline != rustc_attr_ir::InlineAttr::Never
+            // Furthermore, if the async function or method is a shared async body
+            // then we can reuse upstream monomorphization
+            && !tcx.is_shared_async_body(self.def_id())
         {
             return None;
         }

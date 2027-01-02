@@ -1,6 +1,6 @@
 //@ edition: 2024
 // When pub async fn is monomorphized, its implementation coroutine is also monomorphized
-//@ compile-flags: --crate-type=lib
+//@ compile-flags: --crate-type=lib -Copt-level=0
 
 //~ MONO_ITEM fn async_fn @@
 //~ MONO_ITEM fn async_fn::{closure#0} @@

@@ -596,6 +596,15 @@ impl<'tcx> TyCtxt<'tcx> {
         matches!(self.def_kind(def_id), DefKind::Closure)
     }
 
+    /// Returns true if def_id refers to the body of an async function or method
+    /// whose compilation should be shared with other crates
+    pub fn is_shared_async_body(self, def_id: DefId) -> bool {
+        self.is_coroutine(def_id)
+            && self.asyncness(self.parent(def_id)).is_async()
+            && !self.generics_of(self.typeck_root_def_id(def_id)).requires_monomorphization(self)
+            && !self.cross_crate_inlinable(def_id)
+    }
+
     /// Returns `true` if `def_id` refers to a definition that does not have its own
     /// type-checking context, i.e. closure, coroutine or inline const.
     pub fn is_typeck_child(self, def_id: DefId) -> bool {
