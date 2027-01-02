@@ -1,13 +1,19 @@
 //! `x86` and `x86_64` intrinsics.
 
+use crate::cmp::Ordering;
 use crate::mem::transmute;
+use crate::num::FpCategory;
 
 #[macro_use]
 mod macros;
 
 /// The x87 80-bit extended-precision floating-point type.
 ///
-/// FIXME: extend the documentation.
+/// This type is very similar to [`prim@f32`] and [`prim@f64`], but has increased precision at the
+/// cost of a larger size. Please see [the documentation for `f32`](prim@f32) or
+/// [Wikipedia on the x86 extended-precision format][wikipedia] for more information.
+///
+/// [wikipedia]: https://en.wikipedia.org/wiki/Extended_precision#x86_extended-precision_format
 #[doc(alias = "long double")]
 #[doc(alias = "x86_fp80")]
 #[doc(alias = "__float80")]
@@ -44,6 +50,19 @@ const _: () = assert!(
         }
 );
 
+macro_rules! x87_f80_doctest_prelude {
+    () => {
+        concat!(
+            "#![feature(x87_f80)]\n",
+            cfg_select! {
+                target_arch = "x86" => "# use core::arch::x86::x87_f80;\n",
+                target_arch = "x86_64" => "# use core::arch::x86_64::x87_f80;\n",
+                _ => "", // just for docs
+            },
+        )
+    };
+}
+
 #[unstable(feature = "x87_f80", issue = "163982")]
 impl crate::fmt::Debug for x87_f80 {
     #[inline]
@@ -54,14 +73,137 @@ impl crate::fmt::Debug for x87_f80 {
     }
 }
 
+#[unstable(feature = "x87_f80", issue = "163982")]
+impl Default for x87_f80 {
+    #[inline]
+    fn default() -> Self {
+        Self::from_ne_bytes([0; 10])
+    }
+}
+
 impl x87_f80 {
+    /// Smallest finite `x87_f80` value.
+    ///
+    /// Equal to &minus;[`MAX`](Self::MAX).
+    #[unstable(feature = "x87_f80", issue = "163982")]
+    pub const MIN: Self =
+        Self::from_le_bytes([0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xfe, 0xff]);
+
+    /// Largest finite `x87_f80` value.
+    #[unstable(feature = "x87_f80", issue = "163982")]
+    pub const MAX: Self =
+        Self::from_le_bytes([0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xfe, 0x7f]);
+
+    /// Not a Number (NaN).
+    ///
+    /// Note that IEEE 754 doesn't define just a single NaN value; a plethora of bit patterns are
+    /// considered to be NaN. Furthermore, the standard makes a difference between a "signaling" and
+    /// a "quiet" NaN, and allows inspecting its "payload" (the unspecified bits in the bit pattern)
+    /// and its sign. See the [specification of NaN bit patterns](f32#nan-bit-patterns) for more
+    /// info.
+    ///
+    /// This constant is guaranteed to be a quiet NaN (on targets that follow the Rust assumptions
+    /// that the quiet/signaling bit being set to 1 indicates a quiet NaN). Beyond that, nothing is
+    /// guaranteed about the specific bit pattern chosen here: both payload and sign are arbitrary.
+    /// The concrete bit pattern may change across Rust versions and target platforms.
+    #[unstable(feature = "x87_f80", issue = "163982")]
+    pub const NAN: Self =
+        Self::from_le_bytes([0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xc0, 0xff, 0x7f]);
+
+    /// Infinity (∞).
+    #[unstable(feature = "x87_f80", issue = "163982")]
+    pub const INFINITY: Self =
+        Self::from_le_bytes([0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0xff, 0x7f]);
+
+    /// Negative infinity (−∞).
+    #[unstable(feature = "x87_f80", issue = "163982")]
+    pub const NEG_INFINITY: Self =
+        Self::from_le_bytes([0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0xff, 0xff]);
+
+    /// Smallest positive normal `x87_f80` value.
+    #[unstable(feature = "x87_f80", issue = "163982")]
+    pub const MIN_POSITIVE: Self =
+        Self::from_le_bytes([0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x01, 0x00]);
+
     /// Returns the memory representation of this floating point number as a byte array in
     /// native byte order.
+    ///
+    /// As the target platform's native endianness is used, portable code
+    /// should use [`to_be_bytes`] or [`to_le_bytes`], as appropriate, instead.
+    ///
+    /// [`to_be_bytes`]: x87_f80::to_be_bytes
+    /// [`to_le_bytes`]: x87_f80::to_le_bytes
+    ///
+    /// # Examples
+    ///
+    /// ```
+    #[doc = x87_f80_doctest_prelude!()]
+    ///
+    /// let bytes = x87_f80::INFINITY.to_ne_bytes();
+    /// assert_eq!(
+    ///     bytes,
+    ///     if cfg!(target_endian = "little") {
+    ///         [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0xff, 0x7f]
+    ///     } else {
+    ///         [0x7f, 0xff, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
+    ///     },
+    /// );
+    /// ```
     #[unstable(feature = "x87_f80", issue = "163982")]
     #[inline]
     pub const fn to_ne_bytes(self) -> [u8; 10] {
         // SAFETY: the first 10 bytes are initialized.
         unsafe { (&raw const self).cast::<[u8; 10]>().read() }
+    }
+
+    /// Returns the memory representation of this floating point number as a byte array in
+    /// little-endian byte order.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    #[doc = x87_f80_doctest_prelude!()]
+    ///
+    /// let bytes = x87_f80::INFINITY.to_le_bytes();
+    /// assert_eq!(
+    ///     bytes,
+    ///     [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0xff, 0x7f],
+    /// );
+    /// ```
+    #[unstable(feature = "x87_f80", issue = "163982")]
+    #[rustc_const_unstable(feature = "x87_f80", issue = "163982")]
+    #[inline]
+    pub const fn to_le_bytes(self) -> [u8; 10] {
+        let mut bytes = self.to_ne_bytes();
+        if cfg!(target_endian = "big") {
+            bytes.reverse();
+        }
+        bytes
+    }
+
+    /// Returns the memory representation of this floating point number as a byte array in
+    /// big-endian (network) byte order.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    #[doc = x87_f80_doctest_prelude!()]
+    ///
+    /// let bytes = x87_f80::INFINITY.to_be_bytes();
+    /// assert_eq!(
+    ///     bytes,
+    ///     [0x7f, 0xff, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+    /// );
+    /// ```
+    #[unstable(feature = "x87_f80", issue = "163982")]
+    #[rustc_const_unstable(feature = "x87_f80", issue = "163982")]
+    #[inline]
+    pub const fn to_be_bytes(self) -> [u8; 10] {
+        let mut bytes = self.to_ne_bytes();
+        if cfg!(target_endian = "little") {
+            bytes.reverse();
+        }
+        bytes
     }
 
     /// Creates a floating point value from its representation as a byte array in native endian.
@@ -74,6 +216,155 @@ impl x87_f80 {
             let mut this = crate::mem::MaybeUninit::<x87_f80>::uninit();
             this.as_mut_ptr().cast::<[u8; 10]>().write(bytes);
             this.assume_init()
+        }
+    }
+
+    /// Creates a floating point value from its representation as a byte array in
+    /// little-endian byte order.
+    #[unstable(feature = "x87_f80", issue = "163982")]
+    #[rustc_const_unstable(feature = "x87_f80", issue = "163982")]
+    #[inline]
+    pub const fn from_le_bytes(mut bytes: [u8; 10]) -> Self {
+        if cfg!(target_endian = "big") {
+            bytes.reverse();
+        }
+        Self::from_ne_bytes(bytes)
+    }
+
+    /// Creates a floating point value from its representation as a byte array in
+    /// big-endian byte order.
+    #[unstable(feature = "x87_f80", issue = "163982")]
+    #[rustc_const_unstable(feature = "x87_f80", issue = "163982")]
+    #[inline]
+    pub const fn from_be_bytes(mut bytes: [u8; 10]) -> Self {
+        if cfg!(target_endian = "little") {
+            bytes.reverse();
+        }
+        Self::from_ne_bytes(bytes)
+    }
+
+    /// The sign bit, raw exponent, and the significand. Unlike the other IEEE 754 binary
+    /// formats, an `x87_f80` stores the integer bit of the significand explicitly.
+    #[inline]
+    #[rustc_const_unstable(feature = "x87_f80", issue = "163982")]
+    const fn components(self) -> (bool, u16, u64) {
+        let [a, b, c, d, e, f, g, h, i, j] = self.to_le_bytes();
+        let sign_and_exponent = u16::from_le_bytes([i, j]);
+        let sign_mask = 0b1000_0000_0000_0000;
+        (
+            sign_and_exponent & sign_mask != 0,
+            sign_and_exponent & !sign_mask,
+            u64::from_le_bytes([a, b, c, d, e, f, g, h]),
+        )
+    }
+
+    /// Returns the floating point category of the number. If only one property is going to be
+    /// tested, it is generally faster to use the specific predicate instead.
+    #[must_use]
+    #[unstable(feature = "x87_f80", issue = "163982")]
+    #[rustc_const_unstable(feature = "x87_f80", issue = "163982")]
+    #[inline]
+    pub const fn classify(self) -> FpCategory {
+        // Based on the Intel Software Developer’s Manual.
+        //
+        // - Table 4-3. Floating-Point Number and NaN Encodings
+        // - Table 8-3. Unsupported Double Extended Precision Floating-Point Encodings
+        //   and Pseudo-Denormals
+        let (_sign_bit, exponent, significand) = self.components();
+
+        let integer_bit_mask = 1 << 63;
+        let integer_bit = significand & integer_bit_mask != 0;
+        let fraction = significand & !integer_bit_mask;
+
+        match exponent {
+            0b0111_1111_1111_1111 => {
+                // The all-ones exponent value encodes infinity and NaN.
+                if integer_bit && fraction == 0 {
+                    FpCategory::Infinite
+                } else {
+                    FpCategory::Nan
+                }
+            }
+            0 => {
+                if significand == 0 {
+                    FpCategory::Zero
+                } else if integer_bit {
+                    // We categorize pseudo-denormals as normal.
+                    FpCategory::Normal
+                } else {
+                    FpCategory::Subnormal
+                }
+            }
+            _ => {
+                if integer_bit {
+                    FpCategory::Normal
+                } else {
+                    FpCategory::Nan
+                }
+            }
+        }
+    }
+
+    /// Returns `true` if this value is NaN.
+    ///
+    /// ```
+    #[doc = x87_f80_doctest_prelude!()]
+    ///
+    /// let nan = x87_f80::NAN;
+    /// let f = x87_f80::default();
+    ///
+    /// assert!(nan.is_nan());
+    /// assert!(!f.is_nan());
+    /// ```
+    #[must_use]
+    #[unstable(feature = "x87_f80", issue = "163982")]
+    #[rustc_const_unstable(feature = "x87_f80", issue = "163982")]
+    #[inline]
+    pub const fn is_nan(self) -> bool {
+        matches!(self.classify(), FpCategory::Nan)
+    }
+
+    #[inline]
+    #[rustc_const_unstable(feature = "x87_f80", issue = "163982")]
+    const fn is_zero(self) -> bool {
+        matches!(self.classify(), FpCategory::Zero)
+    }
+}
+
+#[unstable(feature = "x87_f80", issue = "163982")]
+impl PartialEq for x87_f80 {
+    #[inline]
+    fn eq(&self, other: &x87_f80) -> bool {
+        matches!(self.partial_cmp(other), Some(Ordering::Equal))
+    }
+}
+
+#[unstable(feature = "x87_f80", issue = "163982")]
+impl PartialOrd for x87_f80 {
+    #[inline]
+    fn partial_cmp(&self, other: &x87_f80) -> Option<Ordering> {
+        if self.is_nan() || other.is_nan() {
+            return None;
+        }
+
+        if self.is_zero() && other.is_zero() {
+            return Some(Ordering::Equal);
+        }
+
+        let (sign, exponent, significand) = self.components();
+        let (other_sign, other_exponent, other_significand) = other.components();
+
+        // Pseudo-Denormals are considered to have a biased exponent of one, even
+        // though the exponent bits represent 0. The Ord::max makes pseudo-denormals
+        // compare correctly.
+        let magnitude = (Ord::max(exponent, 1), significand);
+        let other_magnitude = (Ord::max(other_exponent, 1), other_significand);
+
+        match (sign, other_sign) {
+            (false, false) => Some(magnitude.cmp(&other_magnitude)),
+            (true, true) => Some(other_magnitude.cmp(&magnitude)),
+            (false, true) => Some(Ordering::Greater),
+            (true, false) => Some(Ordering::Less),
         }
     }
 }

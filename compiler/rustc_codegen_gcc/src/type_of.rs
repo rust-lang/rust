@@ -3,7 +3,7 @@ use std::fmt::Write;
 use gccjit::{Struct, Type};
 use rustc_abi as abi;
 use rustc_abi::Primitive::*;
-use rustc_abi::{BackendRepr, FieldsShape, Integer, Reg, Signedness, Variants};
+use rustc_abi::{BackendRepr, FieldsShape, Integer, Primitive, Reg, Signedness, Variants};
 use rustc_codegen_ssa::traits::{
     BaseTypeCodegenMethods, DerivedTypeCodegenMethods, LayoutTypeCodegenMethods,
 };
@@ -137,7 +137,16 @@ fn uncached_gcc_type<'gcc, 'tcx>(
                 }
             }
         }
-        FieldsShape::Array { count, .. } => cx.type_array(layout.field(cx, 0).gcc_type(cx), count),
+        FieldsShape::Array { count, .. } => {
+            let element_ty = layout.field(cx, 0);
+            if let BackendRepr::Scalar(scalar) = element_ty.backend_repr
+                && scalar.primitive() == Primitive::Float(rustc_abi::Float::X87F80)
+            {
+                cx.type_padding_filler(element_ty.size * count, element_ty.align)
+            } else {
+                cx.type_array(element_ty.gcc_type(cx), count)
+            }
+        }
         FieldsShape::Arbitrary { .. } => match name {
             None => {
                 let (gcc_fields, packed) = struct_fields(cx, layout);
