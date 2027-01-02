@@ -16,7 +16,7 @@ use hir_def::{
     upvars::UpvarsRef,
 };
 use macros::{TypeFoldable, TypeVisitable};
-use rustc_type_ir::inherent::{IntoKind, Ty as _};
+use rustc_type_ir::inherent::{AdtDef as _, IntoKind, Ty as _};
 use smallvec::{SmallVec, smallvec};
 use stdx::impl_from;
 use syntax::ast::{BinaryOp, UnaryOp};
@@ -126,6 +126,26 @@ impl Place {
         } else {
             self.projections[projection_index - 1].ty.as_ref()
         }
+    }
+
+    /// Returns the index of the first packed field projection following the last
+    /// `Deref` projection in this place. If there are no `Deref` projections,
+    /// returns the index of the first packed field projection.
+    /// If no packed field projection is found, returns `None`.
+    pub fn first_packed_field_following_last_deref(&self) -> Option<usize> {
+        let after_last_deref = self
+            .projections
+            .iter()
+            .rposition(|p| p.kind == ProjectionKind::Deref)
+            .map_or(0, |i| i + 1);
+
+        (after_last_deref..self.projections.len()).find(|&i| {
+            matches!(self.projections[i].kind, ProjectionKind::Field { .. })
+                && matches!(
+                self.ty_before_projection(i).kind(), TyKind::Adt(def, _) if
+                     def.is_packed()
+                )
+        })
     }
 }
 
