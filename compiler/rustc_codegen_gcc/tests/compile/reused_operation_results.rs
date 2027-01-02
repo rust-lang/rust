@@ -49,9 +49,11 @@ chains! {
     xor_and_shift_128(value: u128, other) => value ^ (value >> 3) ^ other;
 }
 
+// Without `optimize(none)`, an optimized build would fold the floats before the backend sees them.
 macro_rules! constant_chains {
     ($($name:ident($value:ident: $typ:ty = $constant:expr) => $step:expr;)*) => {
         $(
+            #[optimize(none)]
             #[inline(never)]
             pub unsafe fn $name() -> $typ {
                 let $value = $constant;
@@ -68,5 +70,5 @@ constant_chains! {
     remainder_by_zero(value: u64 = unsafe { unchecked_rem(1_u64, 0) }) => value ^ (value >> 3);
     shift_by_negative_amount(value: i32 = unsafe { unchecked_shr(77_i32, -5_i32) }) =>
         value ^ (value >> 3);
-    float_to_integer(value: i32 = (i32::MAX as f32 * 4_i32 as f32) as i32) => value ^ (value >> 3);
+    float_product(value: f32 = 1_i32 as f32 * 3_i32 as f32) => value * value - value;
 }
