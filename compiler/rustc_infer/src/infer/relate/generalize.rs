@@ -1,4 +1,6 @@
-use std::mem;
+use std::marker::PhantomData;
+use std::mem::{self};
+use std::ptr;
 
 use rustc_data_structures::sso::SsoHashMap;
 use rustc_hir::def_id::DefId;
@@ -353,7 +355,43 @@ struct Generalizer<'me, 'tcx> {
     /// hold by either normalizing the outer or the inner associated type.
     in_alias: bool,
 
-    cache: SsoHashMap<(Ty<'tcx>, ty::Variance, bool), Ty<'tcx>>,
+    cache: SsoHashMap<GeneralizerCacheKey<'tcx>, Ty<'tcx>>,
+}
+
+/// A compressed representation of a `(Ty, ty::Variance, bool)`.
+///
+/// The cache in [`Generalizer`] uses this type as key, which is (on `x86_64`)
+/// only 8 bytes big (uncompressed form is 16 bytes), simpler to hash and
+/// to compare..
+///
+/// It leverages the fact that each interned `TyKind` is unique and has
+/// a sufficiently high alignment. The lowest three bits are used to store the
+/// `ty::Variance` (four variants, two bits) and bool (two values, one bit).
+///
+/// It would be cleaner to tag the pointer to `WithCachedTypeInfo<TyKind>`
+/// instead of just `TyKind`, but this pointer cannot be accessed from outside
+/// `rustc_middle`.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[allow(rustc::usage_of_ty_tykind)] // See doc comment above.
+struct GeneralizerCacheKey<'tcx> {
+    inner: *const (),
+    marker: PhantomData<(ty::TyKind<'tcx>, ty::Variance, bool)>,
+}
+
+impl<'tcx> GeneralizerCacheKey<'tcx> {
+    const TAG_MASK: usize = 0b111;
+
+    #[inline]
+    fn new(ty: Ty<'tcx>, variance: ty::Variance, in_alias: bool) -> GeneralizerCacheKey<'tcx> {
+        let tag = variance as usize * 2 + in_alias as usize;
+        debug_assert!(tag <= Self::TAG_MASK);
+        debug_assert_eq!(align_of_val(ty.kind_ref()) & Self::TAG_MASK, 0);
+
+        let inner = ptr::from_ref(ty.kind_ref()).map_addr(|addr| addr | tag).cast();
+        let marker = PhantomData;
+
+        GeneralizerCacheKey { inner, marker }
+    }
 }
 
 /// Do we need to generalize this type?
@@ -497,7 +535,9 @@ impl<'tcx> TypeRelation<TyCtxt<'tcx>> for Generalizer<'_, 'tcx> {
             return Ok(t);
         }
 
-        if let Some(&result) = self.cache.get(&(t, self.ambient_variance, self.in_alias)) {
+        if let Some(&result) =
+            self.cache.get(&GeneralizerCacheKey::new(t, self.ambient_variance, self.in_alias))
+        {
             return Ok(result);
         }
 
@@ -602,7 +642,7 @@ impl<'tcx> TypeRelation<TyCtxt<'tcx>> for Generalizer<'_, 'tcx> {
             _ => relate::structurally_relate_tys(self, t, t),
         }?;
 
-        self.cache.insert((t, self.ambient_variance, self.in_alias), g);
+        self.cache.insert(GeneralizerCacheKey::new(t, self.ambient_variance, self.in_alias), g);
         Ok(g)
     }
 
