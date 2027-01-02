@@ -1,0 +1,13 @@
+cargo-features = ["profile-rustflags"]
+
+[package]
+name = "wpc"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "main"
+path = "main.rs"
+
+[dependencies]
+dep = { path = "dep/" }

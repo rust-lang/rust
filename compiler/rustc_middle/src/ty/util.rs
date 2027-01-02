@@ -736,6 +736,7 @@ impl<'tcx> TyCtxt<'tcx> {
         !self.sess.target.dll_tls_export
             && self.is_thread_local_static(def_id)
             && !self.is_foreign_item(def_id)
+            && !self.sess.opts.unstable_opts.whole_program_collection
     }
 
     /// Returns the type a reference to the thread local takes in MIR.
