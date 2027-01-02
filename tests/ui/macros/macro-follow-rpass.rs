@@ -2,6 +2,7 @@
 //@ check-pass
 //@ reference: macro.decl.follow-set.token-expr-stmt
 //@ reference: macro.decl.follow-set.token-pat
+//@ reference: macro.decl.follow-set.token-pat_param
 //@ reference: macro.decl.follow-set.edition2021
 //@ reference: macro.decl.follow-set.token-path-ty
 //@ reference: macro.decl.follow-set.token-other
@@ -9,6 +10,8 @@
 // Check the macro follow sets (see corresponding cfail test).
 
 // FOLLOW(pat) = {FatArrow, Comma, Eq, Or, Ident(if), MetaVarDecl(Guard), Ident(in)}
+// optional inclusion of `Or` depends on the edition; this is tested separately,
+// in `macro-pat-pattern-followed-by-or.rs` / `macro-pat-pattern-followed-by-or-in-2021.rs`
 macro_rules! follow_pat {
     ($p:pat =>) => {};
     ($p:pat ,) => {};
@@ -17,6 +20,17 @@ macro_rules! follow_pat {
     ($p:pat if) => {};
     ($p:pat if let) => {};
     ($p:pat in) => {};
+}
+// FOLLOW(pat_param) = {FOLLOW(pat), Or, Colon}
+macro_rules! follow_pat_param {
+    ($p:pat_param =>) => {};
+    ($p:pat_param ,) => {};
+    ($p:pat_param =) => {};
+    ($p:pat_param |) => {};
+    ($p:pat_param if) => {};
+    ($p:pat_param if let) => {};
+    ($p:pat_param in) => {};
+    ($p:pat_param :) => {};
 }
 // FOLLOW(expr) = {FatArrow, Comma, Semicolon}
 macro_rules! follow_expr {
