@@ -1,0 +1,20 @@
+error[E0502]: cannot borrow `v` as immutable because it is also borrowed as mutable
+  --> $DIR/nested-reference-with-invariant-lifetime-indirect.rs:9:22
+   |
+LL |     foo(&mut v, s);
+   |         ------ mutable borrow occurs here
+LL |     println!("{:?}", v);
+   |                      ^
+   |                      |
+   |                      immutable borrow occurs here
+   |                      mutable borrow later used here
+   |
+help: `&'a mut Vec<&'a str>` shares a lifetime between an inner and an outer reference, which is rarely desired
+  --> $DIR/nested-reference-with-invariant-lifetime-indirect.rs:1:15
+   |
+LL | fn foo<'a>(v: &'a mut Vec<&'a str>, s: &'a str) {
+   |            -  ^^^^^^^^^^^^^^^^^^^^ consider changing the lifetimes of this type
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0502`.
