@@ -20,7 +20,7 @@
           _3 = copy _1;
           StorageLive(_4);
           _4 = copy _2;
--         _0 = core::num::<impl i64>::unchecked_shr(move _3, move _4) -> [return: bb1, unwind continue];
+-         _0 = core::num::<impl i64>::unchecked_shr(move _3, move _4) -> [return: bb1, unwind unreachable];
 +         StorageAlloc(_0);
 +         StorageLive(_5);
 +         switchInt(UbChecks) -> [0: bb2, otherwise: bb1];

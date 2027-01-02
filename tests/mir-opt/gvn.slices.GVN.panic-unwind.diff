@@ -114,7 +114,7 @@
           StorageLive(_10);
           StorageLive(_11);
           _11 = &(*_1);
-          _10 = core::str::<impl str>::as_ptr(move _11) -> [return: bb3, unwind continue];
+          _10 = core::str::<impl str>::as_ptr(move _11) -> [return: bb3, unwind unreachable];
       }
   
       bb3: {
@@ -126,7 +126,7 @@
           StorageLive(_14);
 -         _14 = &(*_4);
 +         _14 = &(*_1);
-          _13 = core::str::<impl str>::as_ptr(move _14) -> [return: bb4, unwind continue];
+          _13 = core::str::<impl str>::as_ptr(move _14) -> [return: bb4, unwind unreachable];
       }
   
       bb4: {
@@ -216,7 +216,7 @@
           StorageLive(_35);
           StorageLive(_36);
           _36 = &(*_1);
-          _35 = core::str::<impl str>::as_ptr(move _36) -> [return: bb8, unwind continue];
+          _35 = core::str::<impl str>::as_ptr(move _36) -> [return: bb8, unwind unreachable];
       }
   
       bb8: {
@@ -227,7 +227,7 @@
           StorageLive(_38);
           StorageLive(_39);
           _39 = &(*_28);
-          _38 = core::slice::<impl [u8]>::as_ptr(move _39) -> [return: bb9, unwind continue];
+          _38 = core::slice::<impl [u8]>::as_ptr(move _39) -> [return: bb9, unwind unreachable];
       }
   
       bb9: {

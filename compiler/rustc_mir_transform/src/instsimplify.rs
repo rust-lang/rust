@@ -392,7 +392,9 @@ impl<'tcx> InstSimplifyContext<'_, 'tcx> {
             _ => bug!("unexpected body ty: {body_ty:?}"),
         };
 
-        if !layout::fn_can_unwind(self.tcx, Some(def_id), body_abi) {
+        if !layout::fn_can_unwind(self.tcx, Some(def_id), body_abi)
+            || layout::foreign_body_is_nounwind(self.tcx, def_id)
+        {
             *unwind = UnwindAction::Unreachable;
         }
     }

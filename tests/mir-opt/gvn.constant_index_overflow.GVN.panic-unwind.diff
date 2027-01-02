@@ -36,7 +36,7 @@
           StorageLive(_6);
           StorageLive(_7);
           _7 = &(*_1);
-          _6 = core::slice::<impl [T]>::len(move _7) -> [return: bb1, unwind continue];
+          _6 = core::slice::<impl [T]>::len(move _7) -> [return: bb1, unwind unreachable];
       }
   
       bb1: {

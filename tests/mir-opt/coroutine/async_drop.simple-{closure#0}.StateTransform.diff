@@ -192,7 +192,7 @@
       bb17: {
 -         unreachable;
 +         _19 = &mut (((*_24) as variant#4).3: impl std::future::Future<Output = ()>);
-+         _16 = Pin::<&mut impl Future<Output = ()>>::new_unchecked(move _19) -> [return: bb16, unwind: bb8];
++         _16 = Pin::<&mut impl Future<Output = ()>>::new_unchecked(move _19) -> [return: bb16, unwind unreachable];
       }
   
       bb18: {
@@ -205,12 +205,12 @@
       bb19: {
 -         _7 = <impl Future<Output = ()> as Future>::poll(move _9, move _10) -> [return: bb18, unwind: bb12];
 +         _21 = &mut (((*_24) as variant#4).2: AsyncInt);
-+         _20 = Pin::<&mut AsyncInt>::new_unchecked(move _21) -> [return: bb18, unwind: bb4];
++         _20 = Pin::<&mut AsyncInt>::new_unchecked(move _21) -> [return: bb18, unwind unreachable];
       }
   
 -     bb20: {
 -         _11 = copy _2;
--         _10 = std::future::get_context::<'_, '_>(move _11) -> [return: bb19, unwind: bb12];
+-         _10 = std::future::get_context::<'_, '_>(move _11) -> [return: bb19, unwind unreachable];
 +     bb20 (cleanup): {
 +         discriminant((*_24)) = 2;
 +         resume;
@@ -218,7 +218,7 @@
   
       bb21: {
 -         _12 = &mut _5;
--         _9 = Pin::<&mut impl Future<Output = ()>>::new_unchecked(move _12) -> [return: bb20, unwind: bb12];
+-         _9 = Pin::<&mut impl Future<Output = ()>>::new_unchecked(move _12) -> [return: bb20, unwind unreachable];
 +         StorageLive(_6);
 +         _6 = move _25;
 +         goto -> bb10;
@@ -257,12 +257,12 @@
 - 
 -     bb27: {
 -         _18 = copy _2;
--         _17 = std::future::get_context::<'_, '_>(move _18) -> [return: bb26, unwind: bb12];
+-         _17 = std::future::get_context::<'_, '_>(move _18) -> [return: bb26, unwind unreachable];
 -     }
 - 
 -     bb28: {
 -         _19 = &mut _5;
--         _16 = Pin::<&mut impl Future<Output = ()>>::new_unchecked(move _19) -> [return: bb27, unwind: bb12];
+-         _16 = Pin::<&mut impl Future<Output = ()>>::new_unchecked(move _19) -> [return: bb27, unwind unreachable];
 -     }
 - 
 -     bb29: {
@@ -272,7 +272,7 @@
 - 
 -     bb30: {
 -         _21 = &mut _4;
--         _20 = Pin::<&mut AsyncInt>::new_unchecked(move _21) -> [return: bb29, unwind: bb7];
+-         _20 = Pin::<&mut AsyncInt>::new_unchecked(move _21) -> [return: bb29, unwind unreachable];
 +         nop;
 +         (((*_24) as variant#4).1: SyncInt) = SyncInt(const 0_i32);
 +         nop;

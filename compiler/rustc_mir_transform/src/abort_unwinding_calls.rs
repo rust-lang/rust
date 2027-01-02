@@ -97,6 +97,8 @@ impl<'tcx> crate::MirPass<'tcx> for AbortUnwindingCalls {
                         _ => span_bug!(span, "invalid callee of type {:?}", ty),
                     };
                     layout::fn_can_unwind(tcx, fn_def_id, abi)
+                        && !fn_def_id
+                            .is_some_and(|def_id| layout::foreign_body_is_nounwind(tcx, def_id))
                 }
                 TerminatorKind::Drop { .. } => {
                     tcx.sess.opts.unstable_opts.panic_in_drop == PanicStrategy::Unwind
