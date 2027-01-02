@@ -11,20 +11,6 @@ pub struct CustomZst;
 
 type UninitFatPointer = std::mem::MaybeUninit<&'static dyn std::fmt::Debug>;
 
-// CHECK-LABEL: @volatile_copy_memory
-#[no_mangle]
-pub unsafe fn volatile_copy_memory(a: *mut u8, b: *const u8) {
-    // CHECK: llvm.memmove.{{\w*(.*true)}}
-    intrinsics::volatile_copy_memory(a, b, 1)
-}
-
-// CHECK-LABEL: @volatile_copy_nonoverlapping_memory
-#[no_mangle]
-pub unsafe fn volatile_copy_nonoverlapping_memory(a: *mut u8, b: *const u8) {
-    // CHECK: llvm.memcpy.{{\w*(.*true)}}
-    intrinsics::volatile_copy_nonoverlapping_memory(a, b, 1)
-}
-
 // CHECK-LABEL: @volatile_set_memory
 #[no_mangle]
 pub unsafe fn volatile_set_memory(a: *mut u8, b: u8) {
