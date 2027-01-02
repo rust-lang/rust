@@ -181,6 +181,9 @@ jobs:
       - name: install ninja
         run: src/ci/scripts/install-ninja.sh
 
+      - name: disable parallel DLL loading for test executables
+        run: src/ci/scripts/disable-parallel-dll-loading.sh
+
       - name: install required Python version
         # LLDB on Windows requires the same Python version it was built against to be the first
         # discoverable Python in $env:PATH. Only install if we're actually running Windows tests
