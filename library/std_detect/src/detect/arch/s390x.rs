@@ -4,12 +4,12 @@ features! {
     @TARGET: s390x;
     @CFG: target_arch = "s390x";
     @MACRO_NAME: is_s390x_feature_detected;
+    @CACHED_MACRO_NAME: __is_s390x_feature_detected;
     @MACRO_STABILITY: #[stable(feature = "stdarch_s390x_feature_detection", since = "1.93.0")]
     @PRE_TABLE_DOCS:
     @POST_TABLE_DOCS:
     @EXAMPLE_FEATURE: "vector";
     @SHOW_LINUX_COLUMN: false;
-
     @FEATURE: #[unstable(feature = "s390x_target_feature", issue = "150259")] concurrent_functions: "concurrent-functions";
     /// s390x concurrent-functions facility
     @FEATURE: #[unstable(feature = "s390x_target_feature", issue = "150259")] deflate_conversion: "deflate-conversion";

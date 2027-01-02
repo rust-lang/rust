@@ -4,6 +4,7 @@ features! {
     @TARGET: riscv;
     @CFG: any(target_arch = "riscv32", target_arch = "riscv64");
     @MACRO_NAME: is_riscv_feature_detected;
+    @CACHED_MACRO_NAME: __is_riscv_feature_detected;
     @MACRO_STABILITY: #[stable(feature = "riscv_ratified", since = "1.78.0")]
     @PRE_TABLE_DOCS:
     /// RISC-V standard defined the base sets and the extension sets.

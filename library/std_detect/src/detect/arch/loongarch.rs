@@ -4,12 +4,12 @@ features! {
     @TARGET: loongarch;
     @CFG: any(target_arch = "loongarch32", target_arch = "loongarch64");
     @MACRO_NAME: is_loongarch_feature_detected;
+    @CACHED_MACRO_NAME: __is_loongarch_feature_detected;
     @MACRO_STABILITY: #[stable(feature = "stdarch_loongarch_feature", since = "1.89.0")]
     @PRE_TABLE_DOCS:
     @POST_TABLE_DOCS:
     @EXAMPLE_FEATURE: "lsx";
     @SHOW_LINUX_COLUMN: false;
-
     @FEATURE: #[unstable(feature = "stdarch_loongarch_feature_detection", issue = "117425")] _32s: "32s";
     /// 32S
     @FEATURE: #[stable(feature = "stdarch_loongarch_feature", since = "1.89.0")] f: "f";

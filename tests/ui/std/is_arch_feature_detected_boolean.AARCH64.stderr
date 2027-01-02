@@ -22,7 +22,7 @@ error: unknown aarch64 target feature: not-a-feature
 LL |     let _ = arch::is_aarch64_feature_detected!("neon" || "not-a-feature");
    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
-   = note: this error originates in the macro `$crate::is_aarch64_feature_detected` which comes from the expansion of the macro `arch::is_aarch64_feature_detected` (in Nightly builds, run with -Z macro-backtrace for more info)
+   = note: this error originates in the macro `$crate::__is_aarch64_feature_detected` which comes from the expansion of the macro `arch::is_aarch64_feature_detected` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error: This macro cannot be used on the current target. You can prevent
        it from being used in other architectures by guarding it behind
@@ -70,7 +70,7 @@ error: "ras" feature cannot be detected at run-time
 LL |     let _ = arch::is_aarch64_feature_detected!("neon" && "ras");
    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
-   = note: this error originates in the macro `$crate::is_aarch64_feature_detected` which comes from the expansion of the macro `arch::is_aarch64_feature_detected` (in Nightly builds, run with -Z macro-backtrace for more info)
+   = note: this error originates in the macro `$crate::__is_aarch64_feature_detected` which comes from the expansion of the macro `arch::is_aarch64_feature_detected` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error: expected `&&` or `||` between target features
   --> $DIR/is_arch_feature_detected_boolean.rs:68:13
