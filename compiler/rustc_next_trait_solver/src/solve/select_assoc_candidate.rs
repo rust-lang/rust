@@ -1054,6 +1054,7 @@ where
             | ty::Slice(_)
             | ty::Dynamic(_, _)
             | ty::Tuple(_)
+            | ty::View(..)
             | ty::Error(_) => self_ty.discriminant_ty(ecx.cx()),
 
             ty::UnsafeBinder(_) => {
@@ -1077,9 +1078,6 @@ where
                 "unexpected self ty `{:?}` when normalizing `<T as DiscriminantKind>::Discriminant`",
                 goal.predicate.self_ty()
             ),
-
-            // FIXME(scrabsha)
-            ty::View(..) => unimplemented!(),
         };
 
         ecx.probe_builtin_trait_candidate(BuiltinImplSource::Misc).enter(|ecx| {

@@ -2315,10 +2315,15 @@ impl<'tcx> SelectionContext<'_, 'tcx> {
                 })
             }
 
-            ty::Adt(def, args) => ty::Binder::dummy(AutoImplConstituents {
-                types: def.all_fields().map(|f| f.ty(self.tcx(), args).skip_norm_wip()).collect(),
-                assumptions: vec![],
-            }),
+            ty::Adt(def, args) | ty::View(def, args, _) => {
+                ty::Binder::dummy(AutoImplConstituents {
+                    types: def
+                        .all_fields()
+                        .map(|f| f.ty(self.tcx(), args).skip_norm_wip())
+                        .collect(),
+                    assumptions: vec![],
+                })
+            }
 
             ty::Alias(_, ty::AliasTy { kind: ty::Opaque { def_id }, args, .. }) => {
                 if self.infcx.can_define_opaque_ty(def_id) {
@@ -2334,9 +2339,6 @@ impl<'tcx> SelectionContext<'_, 'tcx> {
                     })
                 }
             }
-
-            // FIXME(scrabsha)
-            ty::View(..) => unimplemented!(),
         })
     }
 

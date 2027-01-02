@@ -405,6 +405,7 @@ pub(in crate::solve) fn extract_tupled_inputs_and_output_from_callable<I: Intern
         | ty::Param(_)
         | ty::Placeholder(..)
         | ty::Infer(ty::IntVar(_) | ty::FloatVar(_))
+        | ty::View(_, _, _)
         | ty::Error(_) => Err(NoSolution),
 
         ty::Infer(ty::TyVar(_) | ty::FreshTy(_) | ty::FreshIntTy(_) | ty::FreshFloatTy(_))
@@ -412,9 +413,6 @@ pub(in crate::solve) fn extract_tupled_inputs_and_output_from_callable<I: Intern
         | ty::Bound(..) => {
             panic!("unexpected type `{self_ty:?}`")
         }
-
-        // FIXME(scrabsha)
-        ty::View(..) => unimplemented!(),
     }
 }
 
@@ -584,6 +582,7 @@ pub(in crate::solve) fn extract_tupled_inputs_and_output_from_async_callable<I: 
         | ty::Never
         | ty::UnsafeBinder(_)
         | ty::Tuple(_)
+        | ty::View(_, _, _)
         | ty::Alias(ty::IsRigid::Yes, _)
         | ty::Param(_)
         | ty::Placeholder(..)
@@ -595,9 +594,6 @@ pub(in crate::solve) fn extract_tupled_inputs_and_output_from_async_callable<I: 
         | ty::Bound(..) => {
             panic!("unexpected type `{self_ty:?}`")
         }
-
-        // FIXME(scrabsha)
-        ty::View(..) => unimplemented!(),
     }
 }
 
@@ -761,6 +757,7 @@ pub(in crate::solve) fn extract_fn_def_from_const_callable<I: Interner>(
         | ty::Param(_)
         | ty::Placeholder(..)
         | ty::Infer(ty::IntVar(_) | ty::FloatVar(_))
+        | ty::View(_, _, _)
         | ty::Error(_)
         | ty::UnsafeBinder(_) => return Err(NoSolution),
 
@@ -769,9 +766,6 @@ pub(in crate::solve) fn extract_fn_def_from_const_callable<I: Interner>(
         | ty::Bound(..) => {
             panic!("unexpected type `{self_ty:?}`")
         }
-
-        // FIXME(scrabsha)
-        ty::View(..) => unimplemented!(),
     }
 }
 
