@@ -38,6 +38,8 @@ const TAG_FULL_SPAN: u8 = 0;
 // A partial span with no location information, encoded only with a `SyntaxContext`
 const TAG_PARTIAL_SPAN: u8 = 1;
 const TAG_RELATIVE_SPAN: u8 = 2;
+// A span that is encoded as a back-reference to an earlier encoding of the same span
+const TAG_SHORTHAND_SPAN: u8 = 3;
 
 const TAG_SYNTAX_CONTEXT: u8 = 0;
 const TAG_EXPN_DATA: u8 = 1;
@@ -235,6 +237,8 @@ impl OnDiskCache {
                 tcx,
                 encoder,
                 type_shorthands: Default::default(),
+                span_shorthands: Default::default(),
+                last_span_shorthand: None,
                 predicate_shorthands: Default::default(),
                 def_id_shorthands: Default::default(),
                 interpret_allocs: Default::default(),
@@ -611,15 +615,20 @@ impl<'a, 'tcx> SpanDecoder for CacheDecoder<'a, 'tcx> {
     }
 
     fn decode_span(&mut self) -> Span {
-        let ctxt = SyntaxContext::decode(self);
-        let parent = Option::<LocalDefId>::decode(self);
         let tag: u8 = Decodable::decode(self);
 
-        let (lo, hi) = match tag {
-            TAG_PARTIAL_SPAN => (BytePos(0), BytePos(0)),
+        let (lo, hi, ctxt, parent) = match tag {
+            TAG_PARTIAL_SPAN => {
+                let ctxt = SyntaxContext::decode(self);
+                let parent = Option::<LocalDefId>::decode(self);
+
+                (BytePos(0), BytePos(0), ctxt, parent)
+            }
             TAG_RELATIVE_SPAN => {
                 let dlo = u32::decode(self);
                 let dto = u32::decode(self);
+                let ctxt = SyntaxContext::decode(self);
+                let parent = Option::<LocalDefId>::decode(self);
 
                 let enclosing = self
                     .source_span_cache
@@ -627,6 +636,8 @@ impl<'a, 'tcx> SpanDecoder for CacheDecoder<'a, 'tcx> {
                 (
                     BytePos(enclosing.lo.0.wrapping_add(dlo)),
                     BytePos(enclosing.lo.0.wrapping_add(dto)),
+                    ctxt,
+                    parent,
                 )
             }
             TAG_FULL_SPAN => {
@@ -634,12 +645,21 @@ impl<'a, 'tcx> SpanDecoder for CacheDecoder<'a, 'tcx> {
                 let line_lo = usize::decode(self);
                 let col_lo = RelativeBytePos::decode(self);
                 let len = BytePos::decode(self);
+                let ctxt = SyntaxContext::decode(self);
+                let parent = Option::<LocalDefId>::decode(self);
 
                 let file_lo = self.file_index_to_file(file_lo_index);
                 let lo = file_lo.lines()[line_lo - 1] + col_lo;
                 let lo = file_lo.absolute_position(lo);
                 let hi = lo + len;
-                (lo, hi)
+                (lo, hi, ctxt, parent)
+            }
+            TAG_SHORTHAND_SPAN => {
+                let shorthand = usize::decode(self);
+                // Change position to the previously encoded span, and recursively decode a span
+                // again. If the previous place also contains a shorthand, this would be a problem,
+                // but that shouldn't happen.
+                return self.with_position(shorthand, |decoder| decoder.decode_span());
             }
             _ => unreachable!(),
         };
@@ -760,6 +780,8 @@ pub struct CacheEncoder<'tcx> {
     tcx: TyCtxt<'tcx>,
     encoder: FileEncoder,
     type_shorthands: FxHashMap<Ty<'tcx>, usize>,
+    span_shorthands: FxHashMap<Span, usize>,
+    last_span_shorthand: Option<(Span, usize)>,
     predicate_shorthands: FxHashMap<ty::PredicateKind<'tcx>, usize>,
     def_id_shorthands: FxHashMap<DefId, usize>,
     interpret_allocs: FxIndexSet<interpret::AllocId>,
@@ -880,48 +902,93 @@ impl<'tcx> SpanEncoder for CacheEncoder<'tcx> {
 
     fn encode_span(&mut self, span: Span) {
         let span_data = span.data_untracked();
-        span_data.ctxt.encode(self);
-        span_data.parent.encode(self);
 
+        // Partial dummy spans likely encode to a smaller value than even a shorthand reference to
+        // a previous span, so always encode them directly.
         if span_data.is_dummy() {
-            return TAG_PARTIAL_SPAN.encode(self);
-        }
-
-        let parent = span_data
-            .parent
-            .map(|parent| self.source_span_cache.lookup(parent, &self.tcx.untracked().source_span));
-        if let Some(parent) = parent
-            && parent.contains(span_data)
-        {
-            TAG_RELATIVE_SPAN.encode(self);
-            (span_data.lo.0.wrapping_sub(parent.lo.0)).encode(self);
-            (span_data.hi.0.wrapping_sub(parent.lo.0)).encode(self);
+            TAG_PARTIAL_SPAN.encode(self);
+            span_data.ctxt.encode(self);
+            span_data.parent.encode(self);
             return;
         }
 
-        let Some((file_lo, line_lo, col_lo)) =
-            self.caching_source_map_view.byte_pos_to_line_and_col(span_data.lo)
-        else {
-            return TAG_PARTIAL_SPAN.encode(self);
+        // A micro-optimization to avoid a hash lookup if we encode the same span multiple times
+        // in a row.
+        if let Some((prev_span, shorthand)) = self.last_span_shorthand
+            && prev_span == span
+        {
+            TAG_SHORTHAND_SPAN.encode(self);
+            // Emit a reference to an earlier position of a span
+            self.emit_usize(shorthand);
+            return;
+        }
+
+        let position = match self.span_shorthands.entry(span) {
+            Entry::Occupied(shorthand) => {
+                // FIXME: we could encode the shorthand with a relative back-reference, rather than
+                // an absolute one, same as is done in rmeta encoding
+                // We could also pack the shorthand offset/location into the tag itself, otherwise
+                // most of its bits sit unused.
+                let shorthand = *shorthand.get();
+                TAG_SHORTHAND_SPAN.encode(self);
+                // Emit a reference to an earlier position of a span
+                self.emit_usize(shorthand);
+                shorthand
+            }
+            Entry::Vacant(entry) => {
+                let position = self.encoder.position();
+                // We insert the position already here to avoid borrowck errors
+                entry.insert(position);
+
+                // Helper function so that we can use return and avoid a lot of rightward drift
+                let mut encode_inner_span = || {
+                    let parent = span_data.parent.map(|parent| {
+                        self.source_span_cache.lookup(parent, &self.tcx.untracked().source_span)
+                    });
+                    if let Some(parent) = parent
+                        && parent.contains(span_data)
+                    {
+                        TAG_RELATIVE_SPAN.encode(self);
+                        (span_data.lo.0.wrapping_sub(parent.lo.0)).encode(self);
+                        (span_data.hi.0.wrapping_sub(parent.lo.0)).encode(self);
+                        return;
+                    }
+
+                    let Some((file_lo, line_lo, col_lo)) =
+                        self.caching_source_map_view.byte_pos_to_line_and_col(span_data.lo)
+                    else {
+                        return TAG_PARTIAL_SPAN.encode(self);
+                    };
+
+                    if let Some(parent) = parent
+                        && file_lo.contains(parent.lo)
+                    {
+                        TAG_RELATIVE_SPAN.encode(self);
+                        (span_data.lo.0.wrapping_sub(parent.lo.0)).encode(self);
+                        (span_data.hi.0.wrapping_sub(parent.lo.0)).encode(self);
+                        return;
+                    }
+
+                    let len = span_data.hi - span_data.lo;
+                    let source_file_index = self.source_file_index(file_lo);
+
+                    TAG_FULL_SPAN.encode(self);
+                    source_file_index.encode(self);
+                    line_lo.encode(self);
+                    col_lo.encode(self);
+                    len.encode(self);
+                };
+
+                encode_inner_span();
+
+                // Encode the syntax context and parent at the end, so that we can put the tag
+                // as the first item, for easier decoding of shorthands.
+                span_data.ctxt.encode(self);
+                span_data.parent.encode(self);
+                position
+            }
         };
-
-        if let Some(parent) = parent
-            && file_lo.contains(parent.lo)
-        {
-            TAG_RELATIVE_SPAN.encode(self);
-            (span_data.lo.0.wrapping_sub(parent.lo.0)).encode(self);
-            (span_data.hi.0.wrapping_sub(parent.lo.0)).encode(self);
-            return;
-        }
-
-        let len = span_data.hi - span_data.lo;
-        let source_file_index = self.source_file_index(file_lo);
-
-        TAG_FULL_SPAN.encode(self);
-        source_file_index.encode(self);
-        line_lo.encode(self);
-        col_lo.encode(self);
-        len.encode(self);
+        self.last_span_shorthand = Some((span, position));
     }
 
     fn encode_symbol(&mut self, sym: Symbol) {
