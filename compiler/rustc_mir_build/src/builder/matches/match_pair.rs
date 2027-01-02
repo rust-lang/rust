@@ -118,7 +118,7 @@ fn prefix_slice_suffix<'a, 'tcx>(
         output_pairs.push((subplace, slice_subpat));
     }
 
-    for (offset_from_end, suffix_subpat) in (1u64..).zip(suffix.iter().rev()) {
+    for (offset_from_end, suffix_subpat) in (1..=suffix_len).rev().zip(suffix) {
         let elem = ProjectionElem::ConstantIndex {
             offset: if is_array { min_length - offset_from_end } else { offset_from_end },
             min_length,
