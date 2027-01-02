@@ -535,6 +535,10 @@ impl<I: Interner> FlagComputation<I> {
                             self.add_const(ct);
                         }
                     }
+                    // The `Ty` stored in `ValTreeKind::TypeId` is region-erased
+                    // and treated as an opaque value (just like `Leaf`), so do
+                    // not propagate its flags (such as `HAS_RE_ERASED`).
+                    ty::ValTreeKind::TypeId(_) => (),
                 }
             }
             ty::ConstKind::Expr(e) => self.add_args(e.args().as_slice()),

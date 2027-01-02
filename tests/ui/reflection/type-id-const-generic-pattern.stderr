@@ -1,0 +1,15 @@
+error: constant of non-structural type `TypeId` in a pattern
+  --> $DIR/type-id-const-generic-pattern.rs:10:9
+   |
+LL | const U8: TypeId = TypeId::of::<u8>();
+   | ---------------- constant defined here
+...
+LL |         U8 => true,
+   |         ^^ constant of non-structural type
+   |
+  --> $SRC_DIR/core/src/any.rs:LL:COL
+   |
+   = note: `TypeId` is not usable in patterns
+
+error: aborting due to 1 previous error
+

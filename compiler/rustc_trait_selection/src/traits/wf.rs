@@ -1226,6 +1226,7 @@ impl<'a, 'tcx> TypeVisitor<TyCtxt<'tcx>> for WfPredicates<'a, 'tcx> {
                 // FIXME(mgca): no need to feature-gate once valtree lifetimes are not erased
                 if tcx.features().gca() {
                     match val.ty.kind() {
+                        ty::Adt(..) if val.try_to_type_id().is_some() => {}
                         ty::Adt(adt_def, args) => {
                             let adt_val = val.destructure_adt_const();
                             let variant_def = adt_def.variant(adt_val.variant);

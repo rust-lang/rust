@@ -1,0 +1,25 @@
+error[E0658]: use of unstable library feature `type_info`
+  --> $DIR/type-id-const-generic-feature-gate-adt.rs:15:8
+   |
+LL | fn foo<const TY: TypeId>() {}
+   |        ^^^^^^^^^^^^^^^^
+   |
+   = help: add `#![feature(type_info)]` to the crate attributes to enable
+   = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+   = note: required for `TypeId` to implement `ConstParamTy_`
+
+error[E0658]: use of unstable library feature `type_info`
+  --> $DIR/type-id-const-generic-feature-gate-adt.rs:20:8
+   |
+LL | fn bar<const TYS: [TypeId; 2]>() {}
+   |        ^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: add `#![feature(type_info)]` to the crate attributes to enable
+   = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+   = note: required for `TypeId` to implement `ConstParamTy_`
+   = note: 1 redundant requirement hidden
+   = note: required for `[TypeId; 2]` to implement `ConstParamTy_`
+
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0658`.

@@ -2062,6 +2062,12 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
             (ty::ValTreeKind::Leaf(leaf), _) => {
                 return self.pretty_print_const_scalar_int(*leaf, cv.ty, print_ty);
             }
+            (ty::ValTreeKind::TypeId(inner_ty), _) => {
+                write!(self, "TypeId::of::<")?;
+                inner_ty.print(self)?;
+                write!(self, ">()")?;
+                return Ok(());
+            }
             (_, ty::FnDef(def_id, args)) => {
                 // Never allowed today, but we still encounter them in invalid const args.
                 // FIXME(addiesh): fix wrt late-bound stuff

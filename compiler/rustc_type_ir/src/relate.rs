@@ -615,6 +615,9 @@ pub fn structurally_relate_consts<I: Interner, R: TypeRelation<I>>(
                         .zip(branches_b.iter())
                         .all(|(a, b)| relation.relate(a, b).is_ok())
                 }
+                // `TypeId` equality is strict structural equality of erased, anonymized types
+                // (matching `sym::type_id_eq`), not type-system relation/subtyping.
+                (ty::ValTreeKind::TypeId(ty_a), ty::ValTreeKind::TypeId(ty_b)) => ty_a == ty_b,
                 _ => false,
             }
         }
