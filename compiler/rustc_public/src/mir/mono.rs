@@ -12,7 +12,7 @@ use crate::{CrateItem, DefId, Error, ItemKind, Opaque, Symbol, ThreadLocalIndex,
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize)]
 pub enum MonoItem {
-    Fn(Instance),
+    Fn { instance: Instance, is_entrypoint: bool },
     Static(StaticDef),
     GlobalAsm(Opaque),
 }
@@ -241,8 +241,8 @@ impl TryFrom<Instance> for CrateItem {
 }
 
 impl From<Instance> for MonoItem {
-    fn from(value: Instance) -> Self {
-        MonoItem::Fn(value)
+    fn from(instance: Instance) -> Self {
+        MonoItem::Fn { instance, is_entrypoint: false }
     }
 }
 

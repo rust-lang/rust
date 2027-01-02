@@ -14,7 +14,7 @@ pub(crate) fn check_offload_kernels_instantiated<'tcx>(
     let instantiated: FxHashSet<DefId> = mono_items
         .iter()
         .filter_map(|item| match item {
-            MonoItem::Fn(instance) => Some(instance.def_id()),
+            MonoItem::Fn { instance, .. } => Some(instance.def_id()),
             MonoItem::Static(def_id) => Some(*def_id),
             _ => None,
         })

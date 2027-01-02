@@ -251,8 +251,50 @@ enum DirectCall {
     No,
 }
 
+/// The `DefId`s for which `TyCtxt::is_entrypoint` returns true, looked up once per collection.
+///
+/// `MonoItem::Fn::is_entrypoint` is part of `MonoItem`'s identity, so every copy of a given
+/// instance must agree on it. All code that creates mono items sets it to `false`, and the
+/// collector then sets it with [`EntryPoints::mark`] at the two places where items enter its
+/// state: the roots, and the used/mentioned items of each visited item.
+#[derive(Clone, Copy)]
+struct EntryPoints {
+    entry_fn: Option<DefId>,
+    start_fn: Option<DefId>,
+}
+
+impl EntryPoints {
+    fn new(tcx: TyCtxt<'_>) -> Self {
+        EntryPoints {
+            entry_fn: tcx.entry_fn(()).map(|(def_id, _)| def_id),
+            start_fn: tcx.lang_items().start_fn(),
+        }
+    }
+
+    fn mark_item<'tcx>(&self, item: MonoItem<'tcx>) -> MonoItem<'tcx> {
+        match item {
+            MonoItem::Fn { instance, is_entrypoint: false }
+                if Some(instance.def_id()) == self.entry_fn
+                    || Some(instance.def_id()) == self.start_fn =>
+            {
+                MonoItem::Fn { instance, is_entrypoint: true }
+            }
+            _ => item,
+        }
+    }
+
+    fn mark<'tcx>(&self, items: &mut MonoItems<'tcx>) {
+        // Almost no item uses an entrypoint, so only rebuild the map when something changes.
+        if items.items.keys().any(|&item| self.mark_item(item) != item) {
+            items.items =
+                items.items.drain(..).map(|(item, span)| (self.mark_item(item), span)).collect();
+        }
+    }
+}
+
 /// The state that is shared across the concurrent threads that are doing collection.
 struct SharedState<'tcx> {
+    entrypoints: EntryPoints,
     /// Items that have been or are currently being recursively collected.
     visited: Lock<UnordSet<MonoItem<'tcx>>>,
     /// Items that have been or are currently being recursively treated as "mentioned", i.e., their
@@ -454,10 +496,13 @@ fn collect_items_rec<'tcx>(
                 if tcx.needs_thread_local_shim(def_id) {
                     used_items.push(respan(
                         starting_item.span,
-                        MonoItem::Fn(Instance {
-                            def: InstanceKind::Shim(ShimKind::ThreadLocal(def_id)),
-                            args: GenericArgs::empty(),
-                        }),
+                        MonoItem::Fn {
+                            instance: Instance {
+                                def: InstanceKind::Shim(ShimKind::ThreadLocal(def_id)),
+                                args: GenericArgs::empty(),
+                            },
+                            is_entrypoint: false,
+                        },
                     ));
                 }
             }
@@ -466,7 +511,7 @@ fn collect_items_rec<'tcx>(
             // optimized, and if they did then the const-eval interpreter would have to worry about
             // mentioned_items.
         }
-        MonoItem::Fn(instance) => {
+        MonoItem::Fn { instance, .. } => {
             // Sanity check whether this ended up being collected accidentally
             debug_assert!(tcx.should_codegen_locally(instance));
 
@@ -550,12 +595,15 @@ fn collect_items_rec<'tcx>(
         }
     };
 
+    state.entrypoints.mark(&mut used_items);
+    state.entrypoints.mark(&mut mentioned_items);
+
     // Check for PMEs and emit a diagnostic if one happened. To try to show relevant edges of the
     // mono item graph.
     if tcx.dcx().err_count_on_current_thread() > error_count
         && starting_item.node.is_generic_fn()
         && starting_item.node.is_user_defined()
-        && let MonoItem::Fn(instance) = starting_item.node
+        && let MonoItem::Fn { instance, .. } = starting_item.node
     {
         tcx.dcx().emit_note(EncounteredErrorWhileInstantiating {
             span: starting_item.span,
@@ -1226,7 +1274,8 @@ fn create_fn_mono_item<'tcx>(
         crate::util::dump_closure_profile(tcx, instance);
     }
 
-    respan(source, MonoItem::Fn(instance))
+    // `is_entrypoint` is set later by the collector, see `EntryPoints`.
+    respan(source, MonoItem::Fn { instance, is_entrypoint: false })
 }
 
 /// Creates a `MonoItem` for each method that is referenced by the vtable for
@@ -1486,7 +1535,7 @@ fn collect_roots(tcx: TyCtxt<'_>, mode: MonoItemCollectionStrategy) -> Vec<MonoI
             Ok(instances) => {
                 for instance in instances {
                     if tcx.should_codegen_locally(instance) {
-                        roots.push(dummy_spanned(MonoItem::Fn(instance)));
+                        roots.push(dummy_spanned(MonoItem::Fn { instance, is_entrypoint: false }));
                     }
                 }
             }
@@ -1540,7 +1589,10 @@ fn collect_roots(tcx: TyCtxt<'_>, mode: MonoItemCollectionStrategy) -> Vec<MonoI
             if !tcx.generics_of(def_id).requires_monomorphization(tcx)
                 && tcx.codegen_fn_attrs(def_id).flags.intersects(CodegenFnAttrFlags::OFFLOAD_KERNEL)
             {
-                roots.push(dummy_spanned(MonoItem::Fn(Instance::mono(tcx, def_id))));
+                roots.push(dummy_spanned(MonoItem::Fn {
+                    instance: Instance::mono(tcx, def_id),
+                    is_entrypoint: false,
+                }));
             }
         }
         for id in crate_items.impl_items() {
@@ -1551,7 +1603,10 @@ fn collect_roots(tcx: TyCtxt<'_>, mode: MonoItemCollectionStrategy) -> Vec<MonoI
             if !tcx.generics_of(def_id).requires_monomorphization(tcx)
                 && tcx.codegen_fn_attrs(def_id).flags.intersects(CodegenFnAttrFlags::OFFLOAD_KERNEL)
             {
-                roots.push(dummy_spanned(MonoItem::Fn(Instance::mono(tcx, def_id))));
+                roots.push(dummy_spanned(MonoItem::Fn {
+                    instance: Instance::mono(tcx, def_id),
+                    is_entrypoint: false,
+                }));
             }
         }
         for id in crate_items.trait_items() {
@@ -1562,7 +1617,10 @@ fn collect_roots(tcx: TyCtxt<'_>, mode: MonoItemCollectionStrategy) -> Vec<MonoI
             if !tcx.generics_of(def_id).requires_monomorphization(tcx)
                 && tcx.codegen_fn_attrs(def_id).flags.intersects(CodegenFnAttrFlags::OFFLOAD_KERNEL)
             {
-                roots.push(dummy_spanned(MonoItem::Fn(Instance::mono(tcx, def_id))));
+                roots.push(dummy_spanned(MonoItem::Fn {
+                    instance: Instance::mono(tcx, def_id),
+                    is_entrypoint: false,
+                }));
             }
         }
     }
@@ -1907,7 +1965,11 @@ pub(crate) fn collect_crate_mono_items<'tcx>(
 
     debug!("building mono item graph, beginning at roots");
 
+    let entrypoints = EntryPoints::new(tcx);
+    let roots: Vec<_> = roots.into_iter().map(|root| entrypoints.mark_item(root)).collect();
+
     let state = SharedState {
+        entrypoints,
         visited: Lock::new(UnordSet::default()),
         mentioned: Lock::new(UnordSet::default()),
         usage_map: Lock::new(UsageMap::new()),

@@ -41,7 +41,7 @@ impl<'a, 'tcx: 'a> MonoItemExt<'a, 'tcx> for MonoItem<'tcx> {
             MonoItem::GlobalAsm(item_id) => {
                 base::codegen_global_asm(cx, item_id);
             }
-            MonoItem::Fn(instance) => {
+            MonoItem::Fn { instance, .. } => {
                 let flags = cx.tcx().codegen_instance_attrs(instance.def).flags;
                 if flags.contains(CodegenFnAttrFlags::NAKED) {
                     naked_asm::codegen_naked_asm::<Bx::CodegenCx>(cx, instance, item_data);
@@ -71,7 +71,7 @@ impl<'a, 'tcx: 'a> MonoItemExt<'a, 'tcx> for MonoItem<'tcx> {
             MonoItem::Static(def_id) => {
                 cx.predefine_static(def_id, linkage, visibility, symbol_name);
             }
-            MonoItem::Fn(instance) => {
+            MonoItem::Fn { instance, .. } => {
                 let attrs = cx.tcx().codegen_instance_attrs(instance.def);
 
                 if attrs.flags.contains(CodegenFnAttrFlags::NAKED) {
@@ -88,7 +88,7 @@ impl<'a, 'tcx: 'a> MonoItemExt<'a, 'tcx> for MonoItem<'tcx> {
 
     fn to_raw_string(&self) -> String {
         match *self {
-            MonoItem::Fn(instance) => {
+            MonoItem::Fn { instance, .. } => {
                 format!("Fn({:?}, {})", instance.def, instance.args.as_slice().as_ptr().addr())
             }
             MonoItem::Static(id) => format!("Static({id:?})"),
