@@ -139,7 +139,6 @@ closures/issue-25439.rs
 closures/issue-78720.rs
 closures/multiple-fn-bounds.rs
 closures/ref-to-fn-once.rs
-closures/return-value-lifetime-error.rs
 closures/unsized-return-suggest-ref-issue-152064.rs
 cmse-nonsecure/cmse-nonsecure-entry/c-variadic.rs
 codegen/normalization-overflow/recursion-issue-105937.rs
@@ -787,7 +786,6 @@ regions/impl-trait-lifetime-conflict-hashmap-keys.rs
 regions/multiple-sources-for-outlives-requirement.rs
 regions/regions-assoc-type-region-bound-in-trait-not-met.rs
 regions/regions-assoc-type-static-bound-in-trait-not-met.rs
-regions/regions-escape-method.rs
 regions/regions-free-region-ordering-callee-4.rs
 regions/regions-implied-bounds-projection-gap-hr-1.rs
 regions/regions-normalize-in-where-clause-list.rs
