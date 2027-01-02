@@ -342,18 +342,6 @@ impl<'a, 'tcx> ElaborateDropsCtxt<'a, 'tcx> {
                 continue;
             };
 
-            // This place does not need dropping. It does not have an associated move-path, so the
-            // match below will conservatively keep an unconditional drop. As that drop is useless,
-            // just remove it here and now.
-            if !place
-                .ty(&self.body.local_decls, self.tcx)
-                .ty
-                .needs_drop(self.tcx, self.typing_env())
-            {
-                self.patch.patch_terminator(bb, TerminatorKind::goto(target));
-                continue;
-            }
-
             let path = self.move_data().rev_lookup.find(place.as_ref());
             match path {
                 LookupResult::Exact(path) => {

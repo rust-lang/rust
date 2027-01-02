@@ -1,5 +1,5 @@
-- // MIR for `cannot_opt_generic` before RemoveUnneededDrops
-+ // MIR for `cannot_opt_generic` after RemoveUnneededDrops
+- // MIR for `cannot_opt_generic` before RemoveUnneededDrops-after-inline
++ // MIR for `cannot_opt_generic` after RemoveUnneededDrops-after-inline
   
   fn cannot_opt_generic(_1: T) -> () {
       let mut _0: ();

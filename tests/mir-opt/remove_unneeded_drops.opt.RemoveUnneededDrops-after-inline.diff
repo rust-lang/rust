@@ -1,5 +1,5 @@
-- // MIR for `opt` before RemoveUnneededDrops
-+ // MIR for `opt` after RemoveUnneededDrops
+- // MIR for `opt` before RemoveUnneededDrops-after-inline
++ // MIR for `opt` after RemoveUnneededDrops-after-inline
   
   fn opt(_1: bool) -> () {
       let mut _0: ();

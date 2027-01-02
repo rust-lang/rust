@@ -1,5 +1,5 @@
-- // MIR for `dont_opt` before RemoveUnneededDrops
-+ // MIR for `dont_opt` after RemoveUnneededDrops
+- // MIR for `dont_opt` before RemoveUnneededDrops-after-inline
++ // MIR for `dont_opt` after RemoveUnneededDrops-after-inline
   
   fn dont_opt(_1: Vec<bool>) -> () {
       let mut _0: ();
