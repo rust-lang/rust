@@ -2376,10 +2376,13 @@ impl<T, A: Allocator> Vec<T, A> {
             panic!("removal index (is {index}) should be < len (is {len})");
         }
 
-        match self.try_remove(index) {
-            Some(elem) => elem,
-            None => assert_failed(index, self.len()),
+        let len = self.len();
+        if index >= len {
+            assert_failed(index, len);
         }
+
+        // SAFETY: we asserted `index < self.len()` above
+        unsafe { self.remove_unchecked(index) }
     }
 
     /// Remove and return the element at position `index` within the vector,
@@ -2403,10 +2406,23 @@ impl<T, A: Allocator> Vec<T, A> {
     #[stable(feature = "vec_try_remove", since = "1.101.0")]
     #[rustc_confusables("delete", "take", "remove")]
     pub fn try_remove(&mut self, index: usize) -> Option<T> {
-        let len = self.len();
-        if index >= len {
+        if index >= self.len() {
             return None;
         }
+
+        // SAFETY: already returned unless `index < self.len()`
+        Some(unsafe { self.remove_unchecked(index) })
+    }
+
+    /// Remove and return the element at position `index` within the vector,
+    /// shifting all elements after it to the left without checking `index`.
+    ///
+    /// # Safety
+    ///
+    /// Caller must ensure `index < self.len()`.
+    #[inline]
+    unsafe fn remove_unchecked(&mut self, index: usize) -> T {
+        let len = self.len();
         // infallible
         let ret;
         // ignore-tidy-undocumented-unsafe
@@ -2423,7 +2439,7 @@ impl<T, A: Allocator> Vec<T, A> {
             }
             self.set_len(len - 1);
         }
-        Some(ret)
+        ret
     }
 
     /// Retains only the elements specified by the predicate.
