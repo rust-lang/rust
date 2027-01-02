@@ -144,7 +144,7 @@ where
     }
 }
 
-const MAX_GROUP_COUNT: usize = 128;
+const MAX_GROUP_COUNT: usize = 8192;
 
 fn par_range_internal(
     range: Range<usize>,

@@ -156,15 +156,15 @@ impl<'tcx> Interner for TyCtxt<'tcx> {
         tracked.get(self)
     }
 
-    fn with_global_cache<R>(self, f: impl FnOnce(&mut search_graph::GlobalCache<Self>) -> R) -> R {
-        f(&mut *self.caches.new_solver_evaluation_cache.lock())
+    fn with_global_cache<R>(self, f: impl FnOnce(&search_graph::GlobalCache<Self>) -> R) -> R {
+        f(&self.caches.new_solver_evaluation_cache)
     }
 
     fn with_canonical_param_env_cache<R>(
         self,
-        f: impl FnOnce(&mut ty::CanonicalParamEnvCache<Self>) -> R,
+        f: impl FnOnce(&ty::CanonicalParamEnvCache<Self>) -> R,
     ) -> R {
-        f(&mut *self.caches.new_solver_canonical_param_env_cache.lock())
+        f(&self.caches.new_solver_canonical_param_env_cache)
     }
 
     fn assert_evaluation_is_concurrent(&self) {
