@@ -224,6 +224,9 @@ Since `force-warn` and `forbid` cannot be overridden, setting
 one of them will prevent any later level for the same lint from
 taking effect.
 
+A later `-A`, `-W` or `--force-warn` for a lint set to `forbid` also
+triggers the `forbidden_lint_lowered_on_cli` future-compatibility warning.
+
 ### Via an attribute
 
 You can also modify the lint level with a crate-wide attribute:
