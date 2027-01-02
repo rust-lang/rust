@@ -662,3 +662,17 @@ pub fn clone_fat_val_100_and_remove_half(b: &mut Bencher) {
         map
     })
 }
+
+#[bench]
+fn bench_append(b: &mut Bencher) {
+    let mut small = BTreeMap::new();
+    let mut large = BTreeMap::new();
+
+    b.iter(|| {
+        small.extend((0..1_000u32).map(|i| (i, i)));
+        large.extend((1_000..11_000u32).map(|i| (i, i)));
+        small.append(&mut large);
+        black_box(&mut small);
+        small.clear();
+    })
+}
