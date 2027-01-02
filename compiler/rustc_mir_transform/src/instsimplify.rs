@@ -57,6 +57,7 @@ impl<'tcx> crate::MirPass<'tcx> for InstSimplify {
 
             let terminator = &mut block.terminator;
             ctx.simplify_primitive_clone(terminator, &mut block.statements);
+            ctx.simplify_into_future(terminator, &mut block.statements);
             ctx.simplify_size_or_align_of_val(terminator, &mut block.statements);
             ctx.simplify_raw_eq(terminator, &mut block.statements);
             ctx.simplify_intrinsic_assert(terminator, &mut block.statements);
@@ -254,6 +255,46 @@ impl<'tcx> InstSimplifyContext<'_, 'tcx> {
                     Operand::Copy(arg_place.project_deeper(&[ProjectionElem::Deref], self.tcx)),
                     WithRetag::Yes,
                 ),
+            ))),
+        ));
+        terminator.kind = TerminatorKind::goto(*destination_block);
+    }
+
+    /// Replace calls of `IntoFuture::into_future(f)`, where `f` is known to be a Future coming
+    /// from an async fn/block/closure. To avoid codegenning the `into_future` function for such
+    /// futures, as it simply equals `self`.
+    /// Every `.await` on such futures generates an `into_future` call, so without this, the
+    /// function would be codegenned for each such used future.
+    fn simplify_into_future(
+        &self,
+        terminator: &mut Terminator<'tcx>,
+        statements: &mut ThinVec<Statement<'tcx>>,
+    ) {
+        let TerminatorKind::Call {
+            func, args, destination, target: Some(destination_block), ..
+        } = &terminator.kind
+        else {
+            return;
+        };
+
+        let [arg] = &args[..] else { return };
+
+        // Check the type first, it is cheaper than the lang item lookup.
+        let arg_ty = arg.node.ty(self.local_decls, self.tcx);
+        let ty::Coroutine(coroutine_def_id, _) = arg_ty.kind() else { return };
+
+        let Some((fn_def_id, ..)) = func.const_fn_def() else { return };
+        if !self.tcx.is_lang_item(fn_def_id, LangItem::IntoFutureIntoFuture)
+            || !self.tcx.coroutine_is_async(coroutine_def_id)
+        {
+            return;
+        }
+
+        statements.push(Statement::new(
+            terminator.source_info,
+            StatementKind::Assign(Box::new((
+                *destination,
+                Rvalue::Use(arg.node.clone(), WithRetag::Yes),
             ))),
         ));
         terminator.kind = TerminatorKind::goto(*destination_block);
