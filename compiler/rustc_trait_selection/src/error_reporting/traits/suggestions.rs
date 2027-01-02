@@ -1189,6 +1189,12 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                 }
             }
 
+            if arg_expr.is_some_and(|expr| {
+                matches!(expr.kind, hir::ExprKind::AddrOf(..)) && expr.span.in_derive_expansion()
+            }) {
+                return false;
+            }
+
             if is_closure_expr {
                 err.multipart_suggestions(
                     msg,
