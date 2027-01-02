@@ -1617,7 +1617,40 @@ pub fn needs_drop_components_with_async<'tcx>(
 
 /// Folds `list` and interns the result if it is different to `list`.
 ///
-/// This function is performance-sensitive.
+/// This function is performance-sensitive, being both hot and instantiated many times. Modify it
+/// with care.
+pub fn fold_list<'tcx, F, L, T>(
+    list: L,
+    folder: &mut F,
+    intern: impl FnOnce(TyCtxt<'tcx>, &[T]) -> L,
+) -> L
+where
+    F: TypeFolder<TyCtxt<'tcx>>,
+    L: AsRef<[T]>,
+    T: TypeFoldable<TyCtxt<'tcx>> + PartialEq + Copy,
+{
+    let slice = list.as_ref();
+    for (i, &t) in slice.iter().enumerate() {
+        let new_t = t.fold_with(folder);
+        if new_t != t {
+            // An element changed. Copy all elements to `vec`, overwrite the first changed element
+            // (at index `i`) with `new_t`, and fold the remaining elements in place.
+            let mut vec = SmallVec::<[_; 8]>::from_slice(slice);
+            vec[i] = new_t;
+            for t in vec[i + 1..].iter_mut() {
+                *t = t.fold_with(folder);
+            }
+            return intern(folder.cx(), &vec);
+        }
+    }
+
+    // No elements changed. Return the original list.
+    list
+}
+
+/// Folds `list` and interns the result if it is different to `list`.
+///
+/// This function is performance-sensitive, though less so than `fold_list`.
 pub fn try_fold_list<'tcx, F, L, T>(
     list: L,
     folder: &mut F,
