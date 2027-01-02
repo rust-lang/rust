@@ -378,6 +378,9 @@ pub trait Interner:
     /// Whether `-Zassumptions-on-binders=min_coroutines` is enabled.
     fn assumptions_on_binders_min_coroutines(self) -> bool;
 
+    /// Whether the full or `-Zassumptions-on-binders=min_coroutines` is enabled.
+    fn assumptions_on_binders_deducing_assumptions(self) -> bool;
+
     fn renormalize_rigid_aliases(self) -> bool;
 
     fn erase_and_anonymize_regions<T: TypeFoldable<Self>>(self, value: T) -> T;

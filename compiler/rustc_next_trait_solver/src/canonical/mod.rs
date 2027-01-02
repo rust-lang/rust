@@ -158,7 +158,7 @@ where
     I: Interner,
 {
     let new_universe = delegate.create_next_universe();
-    if delegate.cx().assumptions_on_binders_any() {
+    if delegate.cx().assumptions_on_binders_deducing_assumptions() {
         // FIXME(-Zassumptions-on-binders): Remove this temporary workaround once opaque types no
         // longer escape query responses with query-created placeholders. Region constraints
         // involving query-created placeholders were handled inside the query, but placeholders can

@@ -88,6 +88,7 @@ impl<'tcx> RegionConstraintData<'tcx> {
 
 #[derive(Clone)]
 pub struct RegionConstraintStorage<'tcx> {
+    tcx: TyCtxt<'tcx>,
     /// For each `RegionVid`, the corresponding `RegionVariableOrigin`.
     pub(super) var_infos: IndexVec<RegionVid, RegionVariableInfo<'tcx>>,
 
@@ -127,6 +128,7 @@ impl<'tcx> RegionConstraintStorage<'tcx> {
         };
 
         RegionConstraintStorage {
+            tcx,
             var_infos: Default::default(),
             data,
             lubs: Default::default(),
@@ -560,6 +562,7 @@ impl<'tcx> RegionConstraintCollector<'_, 'tcx> {
         // should think carefully about whether it needs to be cleared
         // or updated in some way.
         let RegionConstraintStorage {
+            tcx: _,
             var_infos: _,
             data,
             lubs,
@@ -647,6 +650,9 @@ impl<'tcx> RegionConstraintCollector<'_, 'tcx> {
             !constraint.has_escaping_bound_vars(),
             "solver region constraint has escaping bound vars, which is indicative of a bug in how constraints are handled: {constraint:?}",
         );
+        if !self.storage.tcx.assumptions_on_binders_full() {
+            assert!(constraint.or_constraint.is_true());
+        }
 
         if constraint.is_true() {
             return;

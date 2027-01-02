@@ -1,0 +1,16 @@
+error: higher-ranked lifetime error
+  --> $DIR/constraints-only.rs:20:5
+   |
+LL | /     require_send(async {
+LL | |
+LL | |
+LL | |         let msg = Message("hello");
+LL | |         async {}.await;
+LL | |         println!("{}", msg.0);
+LL | |     });
+   | |______^
+   |
+   = note: could not prove `{async block@$DIR/constraints-only.rs:20:18: 20:23}: Send`
+
+error: aborting due to 1 previous error
+

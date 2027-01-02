@@ -1,0 +1,21 @@
+error: implementation of `Send` is not general enough
+  --> $DIR/constraints-only.rs:19:5
+   |
+LL |       require_send(async {
+   |       ^            ----- this async block captures a value whose type is not `Send`
+   |  _____|
+   | |
+...  |
+LL | |         println!("{}", msg.0);
+LL | |     });
+   | |______^
+   |
+note: `Message<'0>` must implement `Send`, for any lifetime `'0`...
+  --> $DIR/constraints-only.rs:16:20
+   |
+LL | fn require_send<T: Send>(_: T) {}
+   |                    ^^^^ required by this bound in `require_send`
+   = note: ...but `Send` is actually implemented for the type `Message<'static>`
+
+error: aborting due to 1 previous error
+
