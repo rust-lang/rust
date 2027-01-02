@@ -1,0 +1,27 @@
+error[E0515]: cannot return reference to function parameter `x`
+  --> $DIR/suggest-remove-borrow-issue-150043.rs:5:5
+   |
+LL |     &x
+   |     ^^ returns a reference to data owned by the current function
+   |
+help: remove this ref
+   |
+LL -     &x
+LL +     x
+   |
+
+error[E0515]: cannot return reference to function parameter `y`
+  --> $DIR/suggest-remove-borrow-issue-150043.rs:11:5
+   |
+LL |     &y
+   |     ^^ returns a reference to data owned by the current function
+   |
+help: remove this ref
+   |
+LL -     &y
+LL +     y
+   |
+
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0515`.

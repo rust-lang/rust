@@ -3556,6 +3556,9 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
             _ => return Ok(()),
         };
 
+        let tcx = self.infcx.tcx;
+        let sm = tcx.sess.source_map();
+
         // FIXME use a better heuristic than Spans
         let reference_desc = if return_span == self.body.source_info(borrow.reserve_location).span {
             "reference to"
@@ -3651,6 +3654,26 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
                         Applicability::MaybeIncorrect,
                     );
                 }
+            }
+        } else {
+            let local = borrow.borrowed_place.local;
+            let input_ty = self.body.local_decls[local].ty;
+            let output_ty = self.regioncx.universal_regions().unnormalized_output_ty;
+
+            if matches!(category, ConstraintCategory::Return(_))
+                && matches!(self.body.local_kind(local), LocalKind::Arg)
+                && matches!(
+                    (input_ty.kind(), output_ty.kind()),
+                    (ty::Ref(_, input_ty, _), ty::Ref(_, output_ty, _)) if input_ty == output_ty
+                )
+                && let Ok(sugg) = sm.span_to_snippet(return_span)
+            {
+                err.span_suggestion_verbose(
+                    return_span,
+                    "remove this ref",
+                    sugg.trim_prefix("&"),
+                    Applicability::MaybeIncorrect,
+                );
             }
         }
 
