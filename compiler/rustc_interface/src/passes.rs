@@ -660,6 +660,10 @@ fn write_out_deps(tcx: TyCtxt<'_>, outputs: &OutputFilenames, out_filenames: &[P
             add_file(Path::new(path_sym.as_str()));
         }
 
+        for file in tcx.experimental_comptime_list_files(LOCAL_CRATE) {
+            add_file(Path::new(file.as_str()));
+        }
+
         // We also need to track used PGO profile files
         if let Some(ref profile_instr) = sess.opts.cg.profile_use {
             add_file(profile_instr.as_path());
