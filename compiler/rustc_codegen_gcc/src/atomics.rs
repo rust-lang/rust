@@ -56,15 +56,13 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         self.llbb().add_assignment(self.location, expected, cmp);
         let previous = self.sync_compare_and_swap(dst, expected.to_rvalue(), src, size);
         let previous = self.new_cast(self.location, previous, cmp.get_type());
-        let success = self.new_temp(func, self.location, self.bool_type);
-        let comparison = self.new_comparison(
+        let success = self.new_comparison(
             self.location,
             ComparisonOp::Equals,
             previous,
             expected.to_rvalue(),
         );
-        self.llbb().add_assignment(self.location, success, comparison);
-        (previous, success.to_rvalue())
+        (previous, success)
     }
 
     pub fn sync_atomic_rmw(
@@ -217,16 +215,14 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             let previous =
                 builder.sync_compare_and_swap(dst, current.to_rvalue(), desired, size.bytes());
             let previous = builder.new_cast(builder.location, previous, int_type);
-            let failed = builder.new_temp(func, builder.location, builder.bool_type);
-            let comparison = builder.new_comparison(
+            let failed = builder.new_comparison(
                 builder.location,
                 ComparisonOp::NotEquals,
                 previous,
                 current.to_rvalue(),
             );
-            builder.assign(failed, comparison);
             builder.assign(current, previous);
-            failed.to_rvalue()
+            failed
         });
 
         self.new_cast(self.location, current.to_rvalue(), typ)
