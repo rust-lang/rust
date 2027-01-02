@@ -2,9 +2,9 @@ use std::sync::{Arc, LazyLock};
 use std::{io, mem};
 
 use rustc_data_structures::fx::{FxHashMap, FxHashSet, FxIndexMap};
+use rustc_data_structures::sync::IntoDynSyncSend;
 use rustc_data_structures::unord::UnordSet;
 use rustc_driver::USING_INTERNAL_FEATURES;
-use rustc_errors::TerminalUrl;
 use rustc_errors::annotate_snippet_emitter_writer::AnnotateSnippetEmitter;
 use rustc_errors::codes::*;
 use rustc_errors::emitter::{DynEmitter, HumanReadableErrorType, OutputTheme, stderr_destination};
@@ -171,34 +171,35 @@ pub(crate) fn new_dcx(
 ) -> rustc_errors::DiagCtxt {
     let emitter: Box<DynEmitter> = match error_format {
         ErrorOutputType::HumanReadable { kind, color_config } => match kind {
-            HumanReadableErrorType { no_graphics, short, unicode } => Box::new(
-                AnnotateSnippetEmitter::new(stderr_destination(color_config))
-                    .sm(source_map.map(|sm| sm as _))
-                    .short_message(short)
-                    .diagnostic_width(diagnostic_width)
-                    .track_diagnostics(unstable_opts.track_diagnostics)
-                    .theme(if unicode { OutputTheme::Unicode } else { OutputTheme::Ascii })
-                    .ui_testing(unstable_opts.ui_testing)
-                    .no_graphics(no_graphics),
-            ),
+            HumanReadableErrorType { no_graphics, short, unicode } => {
+                Box::new(AnnotateSnippetEmitter {
+                    dst: IntoDynSyncSend(stderr_destination(color_config)),
+                    sm: source_map.map(|sm| sm as _),
+                    short_message: short,
+                    diagnostic_width,
+                    track_diagnostics: unstable_opts.track_diagnostics,
+                    theme: if unicode { OutputTheme::Unicode } else { OutputTheme::Ascii },
+                    ui_testing: unstable_opts.ui_testing,
+                    no_graphics,
+                    ..
+                })
+            }
         },
         ErrorOutputType::Json { pretty, json_rendered, color_config } => {
             let source_map = source_map.unwrap_or_else(|| {
                 Arc::new(source_map::SourceMap::new(source_map::FilePathMapping::empty()))
             });
-            Box::new(
-                JsonEmitter::new(
-                    Box::new(io::BufWriter::new(io::stderr())),
-                    Some(source_map),
-                    pretty,
-                    json_rendered,
-                    color_config,
-                )
-                .ui_testing(unstable_opts.ui_testing)
-                .diagnostic_width(diagnostic_width)
-                .track_diagnostics(unstable_opts.track_diagnostics)
-                .terminal_url(TerminalUrl::No),
-            )
+            Box::new(JsonEmitter {
+                dst: IntoDynSyncSend(Box::new(io::BufWriter::new(io::stderr()))),
+                sm: Some(source_map),
+                pretty,
+                json_rendered,
+                color_config,
+                ui_testing: unstable_opts.ui_testing,
+                diagnostic_width,
+                track_diagnostics: unstable_opts.track_diagnostics,
+                ..
+            })
         }
     };
 

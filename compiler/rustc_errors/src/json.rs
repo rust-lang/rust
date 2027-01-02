@@ -15,7 +15,6 @@ use std::sync::{Arc, Mutex};
 use std::vec;
 
 use anstream::{AutoStream, ColorChoice};
-use derive_setters::Setters;
 use rustc_data_structures::sync::IntoDynSyncSend;
 use rustc_error_messages::DiagArgMap;
 use rustc_lint_defs::Applicability;
@@ -37,23 +36,18 @@ use crate::{CodeSuggestion, MultiSpan, SpanLabel, Subdiag, Suggestions, Terminal
 #[cfg(test)]
 mod tests;
 
-#[derive(Setters)]
 pub struct JsonEmitter {
-    #[setters(skip)]
-    dst: IntoDynSyncSend<Box<dyn Write + Send>>,
-    #[setters(skip)]
-    sm: Option<Arc<SourceMap>>,
-    #[setters(skip)]
-    pretty: bool,
-    ui_testing: bool,
-    ignored_directories_in_source_blocks: Vec<String>,
-    #[setters(skip)]
-    json_rendered: HumanReadableErrorType,
-    color_config: ColorConfig,
-    diagnostic_width: Option<usize>,
-    macro_backtrace: bool,
-    track_diagnostics: bool,
-    terminal_url: TerminalUrl,
+    pub dst: IntoDynSyncSend<Box<dyn Write + Send>>,
+    pub sm: Option<Arc<SourceMap>>,
+    pub pretty: bool,
+    pub ui_testing: bool = false,
+    pub ignored_directories_in_source_blocks: Vec<String> = Vec::new(),
+    pub json_rendered: HumanReadableErrorType,
+    pub color_config: ColorConfig,
+    pub diagnostic_width: Option<usize> = None,
+    pub macro_backtrace: bool = false,
+    pub track_diagnostics: bool = false,
+    pub terminal_url: TerminalUrl = TerminalUrl::No,
 }
 
 impl JsonEmitter {
@@ -352,18 +346,21 @@ impl Diagnostic {
                 choice => choice,
             },
         );
-        AnnotateSnippetEmitter::new(dst)
-            .short_message(je.json_rendered.short)
-            .sm(je.sm.clone())
-            .diagnostic_width(je.diagnostic_width)
-            .macro_backtrace(je.macro_backtrace)
-            .track_diagnostics(je.track_diagnostics)
-            .terminal_url(je.terminal_url)
-            .ui_testing(je.ui_testing)
-            .ignored_directories_in_source_blocks(je.ignored_directories_in_source_blocks.clone())
-            .theme(if je.json_rendered.unicode { OutputTheme::Unicode } else { OutputTheme::Ascii })
-            .no_graphics(je.json_rendered.no_graphics)
-            .emit_diagnostic(diag);
+        AnnotateSnippetEmitter {
+            dst: IntoDynSyncSend(dst),
+
+            short_message: je.json_rendered.short,
+            sm: je.sm.clone(),
+            diagnostic_width: je.diagnostic_width,
+            macro_backtrace: je.macro_backtrace,
+            track_diagnostics: je.track_diagnostics,
+            terminal_url: je.terminal_url,
+            ui_testing: je.ui_testing,
+            ignored_directories_in_source_blocks: je.ignored_directories_in_source_blocks.clone(),
+            theme: if je.json_rendered.unicode { OutputTheme::Unicode } else { OutputTheme::Ascii },
+            no_graphics: je.json_rendered.no_graphics,
+        }
+        .emit_diagnostic(diag);
 
         let buf = Arc::try_unwrap(buf.0).unwrap().into_inner().unwrap();
         let buf = String::from_utf8(buf).unwrap();

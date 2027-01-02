@@ -10,6 +10,7 @@ use rustc_ast::token::{self, Delimiter, Token};
 use rustc_ast::tokenstream::{DelimSpacing, DelimSpan, Spacing, TokenStream, TokenTree};
 use rustc_ast::{self as ast, PatKind, visit};
 use rustc_ast_pretty::pprust::item_to_string;
+use rustc_data_structures::sync::IntoDynSyncSend;
 use rustc_errors::annotate_snippet_emitter_writer::AnnotateSnippetEmitter;
 use rustc_errors::emitter::OutputTheme;
 use rustc_errors::{AutoStream, DiagCtxt, MultiSpan, PResult};
@@ -42,12 +43,13 @@ fn create_test_handler(theme: OutputTheme) -> (DiagCtxt, Arc<SourceMap>, Arc<Mut
     let source_map = Arc::new(SourceMap::new(FilePathMapping::empty()));
     let shared: Box<dyn Write + Send> = Box::new(Shared { data: output.clone() });
     let auto_stream = AutoStream::never(shared);
-    let dcx = DiagCtxt::new(Box::new(
-        AnnotateSnippetEmitter::new(auto_stream)
-            .sm(Some(source_map.clone()))
-            .diagnostic_width(Some(140))
-            .theme(theme),
-    ));
+    let dcx = DiagCtxt::new(Box::new(AnnotateSnippetEmitter {
+        dst: IntoDynSyncSend(auto_stream),
+        sm: Some(source_map.clone()),
+        diagnostic_width: Some(140),
+        theme,
+        ..
+    }));
     (dcx, source_map, output)
 }
 
