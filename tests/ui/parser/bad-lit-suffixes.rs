@@ -46,3 +46,6 @@ impl S {
     //~^ ERROR suffixes on string literals are invalid
     fn woof() { }
 }
+
+//@ reference: lex.token.literal.suffix.parse
+//@ reference: lex.token.literal.suffix.syntax

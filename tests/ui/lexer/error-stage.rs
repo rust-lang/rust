@@ -78,3 +78,6 @@ fn main() {
     0b10.0f32; //~ ERROR binary float literal is not supported
     999340282366920938463463374607431768211455999; //~ ERROR integer literal is too large
 }
+
+//@ reference: lex.token.literal.suffix.parse
+//@ reference: lex.token.literal.suffix.validity

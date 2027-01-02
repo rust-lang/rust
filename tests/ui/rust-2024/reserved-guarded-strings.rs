@@ -71,3 +71,8 @@ fn main() {
     demon!(####################################################################################################################################################################################################################################################################"foo");
     //~^ ERROR invalid string literal
 }
+
+//@ reference: lex.token.reserved-guards.intro
+//@ reference: lex.token.reserved-guards.pounds
+//@ reference: lex.token.reserved-guards.string-literal
+//@ reference: lex.token.reserved-guards.syntax

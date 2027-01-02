@@ -33,3 +33,9 @@ fn main() {
     0b101f64; //~ ERROR: binary float literal is not supported
     0b111.101; //~ ERROR: binary float literal is not supported
 }
+
+//@ reference: lex.token.literal.float.invalid-exponent
+//@ reference: lex.token.literal.int.empty-with-radix
+//@ reference: lex.token.literal.int.exp
+//@ reference: lex.token.literal.int.invalid.intro
+//@ reference: lex.token.literal.int.period

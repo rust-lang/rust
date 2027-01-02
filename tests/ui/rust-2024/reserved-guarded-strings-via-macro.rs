@@ -9,3 +9,5 @@ fn main() {
     assert_eq!(m2021::number_of_tokens_in_a_guarded_string_literal!(), 3);
     assert_eq!(m2021::number_of_tokens_in_a_guarded_unterminated_string_literal!(), 2);
 }
+
+//@ reference: lex.token.reserved-guards.edition2024

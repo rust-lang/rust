@@ -10,3 +10,5 @@ macro_rules! lifetime {
 lifetime!('r#struct);
 
 fn main() {}
+
+//@ reference: lex.token.life.intro

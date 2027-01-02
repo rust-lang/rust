@@ -6,3 +6,5 @@
 fn test<'r#a>(x: &'a ()) {}
 
 fn main() {}
+
+//@ reference: lex.token.life.raw.intro

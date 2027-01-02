@@ -10,3 +10,5 @@ fn main() {
     assert_eq!(m2018::number_of_tokens_in_a_prefixed_char_literal!(), 3);
     assert_eq!(m2018::number_of_tokens_in_a_prefixed_string_literal!(), 3);
 }
+
+//@ reference: lex.token.reserved-prefix.edition2021

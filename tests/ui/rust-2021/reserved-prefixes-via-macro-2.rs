@@ -19,3 +19,5 @@ fn main() {
     m2021::number_of_tokens_in_a_prefixed_string_literal!();
     //~^ ERROR prefix `hey` is unknown
 }
+
+//@ reference: lex.token.reserved-prefix.edition2021

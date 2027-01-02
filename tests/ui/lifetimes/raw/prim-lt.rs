@@ -6,3 +6,5 @@
 fn foo<'r#i32>() {}
 
 fn main() {}
+
+//@ reference: lex.token.life.syntax

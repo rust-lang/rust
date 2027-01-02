@@ -77,3 +77,5 @@ fn offset_of_suffix() {
     assert_eq!(std::mem::offset_of!(Struct<u32>, 0u8), 0);
     //~^ ERROR suffixes on a tuple index are invalid
 }
+
+//@ reference: lex.token.literal.int.tuple-field.eq

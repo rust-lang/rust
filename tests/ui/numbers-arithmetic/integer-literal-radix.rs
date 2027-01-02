@@ -17,3 +17,8 @@ pub fn main() {
 
 
 }
+
+//@ reference: lex.token.literal.int.kind-bin
+//@ reference: lex.token.literal.int.kind-hex
+//@ reference: lex.token.literal.int.kind-oct
+//@ reference: lex.token.literal.int.suffix

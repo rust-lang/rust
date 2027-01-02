@@ -13,3 +13,6 @@ impl Tr for i32 {}
 fn main() {
     42._method_on_numbers();
 }
+
+//@ reference: lex.token.literal.float.syntax
+//@ reference: lex.token.literal.int.syntax
