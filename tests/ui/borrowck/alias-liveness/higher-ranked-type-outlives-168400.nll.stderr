@@ -1,0 +1,43 @@
+error[E0499]: cannot borrow `x` as mutable more than once at a time
+  --> $DIR/higher-ranked-type-outlives-168400.rs:149:22
+   |
+LL |     let r = capture_rpit::<()>(&mut x);
+   |                                ------ first mutable borrow occurs here
+LL |     let _ = check(r, &mut x);
+   |             -----    ^^^^^^ second mutable borrow occurs here
+   |             |
+   |             first borrow later used by call
+
+error[E0499]: cannot borrow `x` as mutable more than once at a time
+  --> $DIR/higher-ranked-type-outlives-168400.rs:156:22
+   |
+LL |     let r = capture_rpit_intermediate::<()>(&mut x);
+   |                                             ------ first mutable borrow occurs here
+LL |     let _ = check(r, &mut x);
+   |             -----    ^^^^^^ second mutable borrow occurs here
+   |             |
+   |             first borrow later used by call
+
+error[E0499]: cannot borrow `x` as mutable more than once at a time
+  --> $DIR/higher-ranked-type-outlives-168400.rs:166:22
+   |
+LL |     let r = T::capture(&mut x);
+   |                        ------ first mutable borrow occurs here
+LL |     let _ = check(r, &mut x);
+   |             -----    ^^^^^^ second mutable borrow occurs here
+   |             |
+   |             first borrow later used by call
+
+error[E0499]: cannot borrow `x` as mutable more than once at a time
+  --> $DIR/higher-ranked-type-outlives-168400.rs:176:22
+   |
+LL |     let r = T::capture(&mut x);
+   |                        ------ first mutable borrow occurs here
+LL |     let _ = check(r, &mut x);
+   |             -----    ^^^^^^ second mutable borrow occurs here
+   |             |
+   |             first borrow later used by call
+
+error: aborting due to 4 previous errors
+
+For more information about this error, try `rustc --explain E0499`.

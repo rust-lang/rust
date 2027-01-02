@@ -1,0 +1,43 @@
+error[E0499]: cannot borrow `x` as mutable more than once at a time
+  --> $DIR/uncaptured-intermediate-outlives-168398.rs:63:22
+   |
+LL |     let r = capture_explicit::<()>(&mut x);
+   |                                    ------ first mutable borrow occurs here
+LL |     let _ = check(r, &mut x);
+   |             -----    ^^^^^^ second mutable borrow occurs here
+   |             |
+   |             first borrow later used by call
+
+error[E0499]: cannot borrow `x` as mutable more than once at a time
+  --> $DIR/uncaptured-intermediate-outlives-168398.rs:70:22
+   |
+LL |     let r = capture_implied::<()>(&mut x, None);
+   |                                   ------ first mutable borrow occurs here
+LL |     let _ = check(r, &mut x);
+   |             -----    ^^^^^^ second mutable borrow occurs here
+   |             |
+   |             first borrow later used by call
+
+error[E0499]: cannot borrow `x` as mutable more than once at a time
+  --> $DIR/uncaptured-intermediate-outlives-168398.rs:79:22
+   |
+LL |     let r = capture_late_bound_implied::<()>(&mut x, &unit_ref, None);
+   |                                              ------ first mutable borrow occurs here
+LL |     let _ = check(r, &mut x);
+   |             -----    ^^^^^^ second mutable borrow occurs here
+   |             |
+   |             first borrow later used by call
+
+error[E0499]: cannot borrow `x` as mutable more than once at a time
+  --> $DIR/uncaptured-intermediate-outlives-168398.rs:86:22
+   |
+LL |     let r = capture_multi_hop::<()>(&mut x);
+   |                                     ------ first mutable borrow occurs here
+LL |     let _ = check(r, &mut x);
+   |             -----    ^^^^^^ second mutable borrow occurs here
+   |             |
+   |             first borrow later used by call
+
+error: aborting due to 4 previous errors
+
+For more information about this error, try `rustc --explain E0499`.
