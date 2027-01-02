@@ -15,7 +15,9 @@ use rustc_errors::{ErrorGuaranteed, MultiSpan};
 use rustc_hir::def::{CtorOf, DefKind, Res};
 use rustc_hir::def_id::{DefId, DefIdSet, LocalDefId, LocalDefIdMap, LocalModId};
 use rustc_hir::intravisit::{self, Visitor};
-use rustc_hir::{self as hir, ForeignItemId, ItemId, Node, PatKind, QPath};
+use rustc_hir::{
+    self as hir, AssocItemConstraintKind, ForeignItemId, ItemId, Node, PatKind, QPath, Term,
+};
 use rustc_index::IndexVec;
 use rustc_lint_defs::builtin::{DEAD_CODE, DEAD_CODE_PUB_IN_BINARY};
 use rustc_lint_defs::{self as lint, Lint, StableLintExpectationId};
@@ -962,17 +964,35 @@ impl<'tcx> Visitor<'tcx> for MarkSymbolVisitor<'tcx> {
             && let Some(args) = segment.args
         {
             for constraint in args.constraints {
-                if let Some(def_id) = self
-                    .tcx
-                    .associated_items(trait_def_id)
-                    .find_by_ident_and_kind(
-                        self.tcx,
-                        constraint.ident,
-                        AssocTag::Const,
-                        trait_def_id,
-                    )
-                    .map(|item| item.def_id)
-                {
+                // Only care about assoc consts for now
+                if !matches!(
+                    constraint.kind,
+                    AssocItemConstraintKind::Equality { term: Term::Const(_) }
+                ) {
+                    continue;
+                }
+
+                let tcx = self.tcx;
+                let mut supertrait_def_ids = ty::elaborate::supertrait_def_ids(tcx, trait_def_id);
+                let find_assoc_const = |trait_def_id| {
+                    tcx.associated_items(trait_def_id)
+                        .find_by_ident_and_kind(
+                            tcx,
+                            constraint.ident,
+                            AssocTag::Const,
+                            trait_def_id,
+                        )
+                        .map(|item| item.def_id)
+                };
+
+                if tcx.features().supertrait_item_shadowing() {
+                    // FIXME: mark all assoc consts with the same name in supertraits as
+                    // live to avoid false positives, but this may lead to false negatives
+                    // with the feature `supertrait_item_shadowing` enabled.
+                    for def_id in supertrait_def_ids.filter_map(find_assoc_const) {
+                        self.check_def_id(def_id);
+                    }
+                } else if let Some(def_id) = supertrait_def_ids.find_map(find_assoc_const) {
                     self.check_def_id(def_id);
                 }
             }
