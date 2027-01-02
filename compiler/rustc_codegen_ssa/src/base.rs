@@ -500,7 +500,14 @@ pub fn maybe_create_entry_wrapper<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
 ) -> Option<Bx::Function> {
     let (main_def_id, entry_type) = cx.tcx().entry_fn(())?;
     let main_is_local = main_def_id.is_local();
-    let instance = Instance::mono(cx.tcx(), main_def_id);
+
+    let instance = Instance::resolve_for_fn_ptr(
+        cx.tcx(),
+        ty::TypingEnv::fully_monomorphized(),
+        main_def_id,
+        ty::GenericArgs::empty(),
+    )
+    .unwrap_or_else(|| bug!("failed to resolve instance for fn ptr to main"));
 
     if main_is_local {
         // We want to create the wrapper in the same codegen unit as Rust's main
