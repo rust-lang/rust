@@ -10,7 +10,7 @@ use rustc_errors::ErrorGuaranteed;
 use rustc_infer::infer::TyCtxtInferExt;
 use rustc_middle::mir;
 use rustc_middle::mir::*;
-use rustc_middle::ty::{self, AdtDef, Ty, TypingMode};
+use rustc_middle::ty::{self, AdtDef, AdtFlags, Ty, TypingMode};
 use rustc_span::bug;
 use rustc_trait_selection::traits::{Obligation, ObligationCause, ObligationCtxt};
 use tracing::instrument;
@@ -99,7 +99,7 @@ impl Qualif for HasMutInterior {
         }
 
         // Avoid selecting for `UnsafeCell` either.
-        if ty.ty_adt_def().is_some_and(|adt| adt.is_unsafe_cell()) {
+        if ty.is_like_unsafe_cell(cx.tcx) {
             return true;
         }
 
@@ -132,7 +132,8 @@ impl Qualif for HasMutInterior {
     fn is_structural_in_adt_value<'tcx>(_cx: &ConstCx<'_, 'tcx>, adt: AdtDef<'tcx>) -> bool {
         // Exactly one type, `UnsafeCell`, has the `HasMutInterior` qualif inherently.
         // It arises structurally for all other types.
-        !adt.is_unsafe_cell()
+        // (We cannot call `is_like_unsafe_cell` because that works on types, not ADTs.)
+        !adt.flags().contains(AdtFlags::IS_UNSAFE_CELL)
     }
 }
 
@@ -268,20 +269,29 @@ where
         Rvalue::Aggregate(kind, operands) => {
             // Return early if we know that the struct or enum being constructed is always
             // qualified.
-            if let AggregateKind::Adt(adt_did, ..) = **kind {
-                let def = cx.tcx.adt_def(adt_did);
-                // Don't do any value-based reasoning for unions.
-                // Also, if the ADT is not structural in its fields,
-                // then we cannot recurse on its fields. Instead,
-                // we fall back to checking the qualif for *any* value
-                // of the ADT.
-                if def.is_union() || !Q::is_structural_in_adt_value(cx, def) {
-                    return Q::in_any_value_of_ty(cx, rvalue.ty(cx.body, cx.tcx));
+            let can_proceed_structurally = match **kind {
+                AggregateKind::Adt(adt_did, ..) => {
+                    let def = cx.tcx.adt_def(adt_did);
+                    // Unions cannot proceed structurally. For other ADTs, ask `Q`.
+                    !def.is_union() && Q::is_structural_in_adt_value(cx, def)
                 }
+                AggregateKind::Array(..)
+                | AggregateKind::Tuple
+                | AggregateKind::Closure(..)
+                | AggregateKind::CoroutineClosure(..) => {
+                    // Can proceed structurally.
+                    true
+                }
+                AggregateKind::Coroutine(..) | AggregateKind::RawPtr(..) => {
+                    // These don't behave like normal aggregates, proceed type-based.
+                    false
+                }
+            };
+            if can_proceed_structurally {
+                operands.iter().any(|o| in_operand::<Q, _>(cx, in_local, o))
+            } else {
+                Q::in_any_value_of_ty(cx, rvalue.ty(cx.body, cx.tcx))
             }
-
-            // Otherwise, proceed structurally...
-            operands.iter().any(|o| in_operand::<Q, _>(cx, in_local, o))
         }
     }
 }

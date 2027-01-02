@@ -29,7 +29,7 @@ const fn bar2() -> u32 { foo2() } //~ ERROR cannot use `#[feature(foo2)]`
 #[rustc_const_stable(feature = "rust1", since = "1.0.0")]
 // conformity is required
 const fn bar3() -> u32 {
-    let x = async { 13 };
+    let x = async { 13 }; //~ERROR: cannot be evaluated at compile-time
     //~^ ERROR cannot use `#[feature(const_async_blocks)]`
     foo()
     //~^ ERROR cannot use `#[feature(foo)]`

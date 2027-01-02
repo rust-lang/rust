@@ -49,6 +49,15 @@ LL + #[rustc_const_unstable(feature = "...", issue = "...")]
 LL | const fn bar3() -> u32 {
    |
 
+error[E0493]: destructor of `{async block@$DIR/min_const_fn_libstd_stability.rs:32:13: 32:18}` cannot be evaluated at compile-time
+  --> $DIR/min_const_fn_libstd_stability.rs:32:9
+   |
+LL |     let x = async { 13 };
+   |         ^ the destructor for this type cannot be evaluated in constant functions
+...
+LL | }
+   | - value is dropped here
+
 error: const function that might be (indirectly) exposed to stable cannot use `#[feature(foo2)]`
   --> $DIR/min_const_fn_libstd_stability.rs:46:32
    |
@@ -83,5 +92,6 @@ LL | const fn stable_indirect() -> u32 { foo2_gated() }
    |
    = help: mark the callee as `#[rustc_const_stable_indirect]` if it does not itself require any unstable features
 
-error: aborting due to 7 previous errors
+error: aborting due to 8 previous errors
 
+For more information about this error, try `rustc --explain E0493`.

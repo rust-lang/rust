@@ -67,6 +67,7 @@ pub enum SolverTraitLangItem {
     TryAsDyn,
     Tuple,
     Unpin,
+    UnsafeUnpin,
     Unsize,
     // tidy-alphabetical-end
 }

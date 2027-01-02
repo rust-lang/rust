@@ -67,15 +67,10 @@ fn test_adts() -> ControlFlow<()> {
         .iter()
         .any(|item| item.is_manually_drop());
 
-    let has_unsafe_cell = adt_defs
-        .iter()
-        .any(|item| item.is_unsafe_cell());
-
     assert!(has_box);
     assert!(has_simd);
     assert!(has_phantom_data);
     assert!(has_manually_drop);
-    assert!(has_unsafe_cell);
 
     let adt_names = adt_defs.iter().map(|def| def.0.trimmed_name()).collect::<HashSet<_>>();
 

@@ -7,8 +7,8 @@ use tracing::trace;
 
 use super::{LayoutCalculator, LayoutCalculatorError, LayoutCalculatorResult, absent};
 use crate::{
-    Align, BackendRepr, FieldsShape, HasDataLayout, IndexSlice, IndexVec, Integer, LayoutData,
-    Niche, Primitive, ReprOptions, Scalar, Signedness, Size, StructKind, TagEncoding,
+    Align, BackendRepr, ExposeNiches, FieldsShape, HasDataLayout, IndexSlice, IndexVec, Integer,
+    LayoutData, Niche, Primitive, ReprOptions, Scalar, Signedness, Size, StructKind, TagEncoding,
     TargetDataLayout, VariantLayout, Variants, WrappingRange,
 };
 
@@ -410,6 +410,7 @@ where
                 field_layouts,
                 repr,
                 StructKind::Prefixed(min_ity.size(), prefix_align),
+                ExposeNiches::Yes, // no enum is like UnsafeCell/UnsafePinned
             )?;
 
             variants_info.push(VariantLayoutInfo {
@@ -612,7 +613,14 @@ where
     let variant_layouts = variants
         .iter()
         .map(|v| {
-            let st = calculator.layout_of_univariant(v, repr, StructKind::AlwaysSized).ok()?;
+            let st = calculator
+                .layout_of_univariant(
+                    v,
+                    repr,
+                    StructKind::AlwaysSized,
+                    ExposeNiches::Yes, // no enum is like UnsafeCell/UnsafePinned
+                )
+                .ok()?;
 
             variants_info.push(VariantLayoutInfo {
                 align_abi: st.align,

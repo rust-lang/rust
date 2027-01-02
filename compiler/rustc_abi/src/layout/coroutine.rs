@@ -26,8 +26,9 @@ use rustc_index::{Idx, IndexSlice, IndexVec};
 use tracing::{debug, trace};
 
 use crate::{
-    Align, BackendRepr, FieldsShape, HasDataLayout, Integer, LayoutData, Primitive, ReprOptions,
-    Scalar, Signedness, Size, StructKind, TagEncoding, VariantLayout, Variants, WrappingRange,
+    Align, BackendRepr, ExposeNiches, FieldsShape, HasDataLayout, Integer, LayoutData, Primitive,
+    ReprOptions, Scalar, Signedness, Size, StructKind, TagEncoding, VariantLayout, Variants,
+    WrappingRange,
 };
 
 /// This option controls how coroutine saved locals are packed
@@ -158,6 +159,7 @@ fn coroutine_saved_local_eligibility<VariantIdx: Idx, FieldIdx: Idx, LocalIdx: I
 /// Compute the full coroutine layout.
 pub(super) fn layout<'a, F, VariantIdx, FieldIdx, LocalIdx>(
     calc: &super::LayoutCalculator<impl HasDataLayout>,
+    expose_niches: ExposeNiches,
     local_layouts: &IndexSlice<LocalIdx, F>,
     mut prefix_layouts: IndexVec<FieldIdx, F>,
     variant_fields: &IndexSlice<VariantIdx, IndexVec<FieldIdx, LocalIdx>>,
@@ -195,6 +197,7 @@ where
         &prefix_layouts,
         &ReprOptions::default(),
         StructKind::AlwaysSized,
+        expose_niches,
     )?;
 
     let (prefix_size, prefix_align) = (prefix.size, prefix.align);
@@ -252,6 +255,7 @@ where
                 &variant_only_tys.collect::<IndexVec<_, _>>(),
                 &ReprOptions::default(),
                 StructKind::Prefixed(prefix_size, prefix_align),
+                expose_niches,
             )?;
 
             let FieldsShape::Arbitrary { offsets, in_memory_order } = variant.fields else {
