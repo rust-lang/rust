@@ -2376,6 +2376,7 @@ fn test_unix_absolute() {
     assert_eq!(absolute(relative).unwrap().as_os_str(), expected.as_os_str());
 
     // Test how components are collected.
+    assert_eq!(absolute("////").unwrap().as_os_str(), Path::new("/").as_os_str());
     assert_eq!(absolute("/a/b/c").unwrap().as_os_str(), Path::new("/a/b/c").as_os_str());
     assert_eq!(absolute("/a//b/c").unwrap().as_os_str(), Path::new("/a/b/c").as_os_str());
     assert_eq!(absolute("//a/b/c").unwrap().as_os_str(), Path::new("//a/b/c").as_os_str());
@@ -2385,9 +2386,15 @@ fn test_unix_absolute() {
         absolute("/a/./b/../c/.././..").unwrap().as_os_str(),
         Path::new("/a/b/../c/../..").as_os_str()
     );
+    assert_eq!(absolute("/a/b/c/.").unwrap().as_os_str(), Path::new("/a/b/c/.").as_os_str());
+    assert_eq!(absolute("/a/b/c/./").unwrap().as_os_str(), Path::new("/a/b/c/").as_os_str());
 
     // Test leading `.` and `..` components
     let curdir = std::env::current_dir().unwrap();
+    assert_eq!(absolute(".").unwrap().as_os_str(), curdir.as_os_str());
+    assert_eq!(absolute(Path::new("a/.")).unwrap().as_os_str(), curdir.join("a/.").as_os_str());
+    assert_eq!(absolute(Path::new("a/./")).unwrap().as_os_str(), curdir.join("a/").as_os_str());
+    assert_eq!(absolute(Path::new("a/./.")).unwrap().as_os_str(), curdir.join("a/.").as_os_str());
     assert_eq!(absolute("./a").unwrap().as_os_str(), curdir.join("a").as_os_str());
     assert_eq!(absolute("../a").unwrap().as_os_str(), curdir.join("../a").as_os_str()); // return /pwd/../a
 }
