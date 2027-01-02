@@ -33,8 +33,6 @@
     target_arch = "aarch64",
     target_feature = "outline-atomics",
     not(target_feature = "lse"),
-    // FIXME(#167777): `#[used]` causes an issue with symbol renaming
-    not(all(target_os = "windows", target_env = "msvc")),
 ))]
 #[used]
 #[cfg_attr(target_vendor = "apple", unsafe(link_section = "__DATA,__mod_init_func,mod_init_funcs"))]

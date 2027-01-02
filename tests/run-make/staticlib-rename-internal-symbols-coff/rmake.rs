@@ -9,8 +9,8 @@
 use std::collections::HashSet;
 
 use run_make_support::object::read::archive::ArchiveFile;
-use run_make_support::object::read::coff::ImageSymbol as _;
-use run_make_support::object::{File, pe};
+use run_make_support::object::read::coff::{CoffHeader, ImageSymbol as _};
+use run_make_support::object::{File, Object as _, ObjectSection as _, pe};
 use run_make_support::path_helpers::source_root;
 use run_make_support::{
     cc, extra_c_flags, is_windows_msvc, rfs, run, rustc, static_lib_name, target,
@@ -33,6 +33,7 @@ fn main() {
     test_dual_staticlib_linking();
     test_hide_and_rename();
     test_decorated_symbols();
+    test_used_directive();
 }
 
 /// Compile `<crate_name>.rs` into a staticlib under `-Zstaticlib-rename-internal-symbols`.
@@ -108,6 +109,60 @@ fn test_decorated_symbols() {
     let data = rfs::read(&lib);
     check_rename_symbols(&data, &decorated_exports(), MatchMode::Raw);
     rfs::remove_file(&lib);
+}
+
+/// Regression test for #167777: renaming must update symbol names in `.drectve`.
+fn test_used_directive() {
+    let used_lib = static_lib_name("used_lib");
+    rustc()
+        .input("used_lib.rs")
+        .crate_type("rlib")
+        .crate_type("staticlib")
+        .arg("-Zstaticlib-rename-internal-symbols")
+        .codegen_units(1)
+        .opt()
+        .run();
+
+    check_used_directives(&rfs::read(&used_lib));
+
+    link_and_run("main.c", &[used_lib.as_str()], "used_main");
+    rfs::remove_file(&used_lib);
+}
+
+fn check_used_directives(archive_data: &[u8]) {
+    if !is_windows_msvc() {
+        return;
+    }
+    let archive = ArchiveFile::parse(archive_data).unwrap();
+    let mut found_include = false;
+
+    for member in archive.members() {
+        let member = member.unwrap();
+        if !member.name().ends_with(b".rcgu.o") {
+            continue;
+        }
+        let data = member.data(archive_data).unwrap();
+        let Ok(file) = File::parse(data) else { continue };
+        let Some(section) = file.section_by_name(".drectve") else { continue };
+        let Ok(contents) = section.data() else { continue };
+        let Ok(text) = str::from_utf8(contents) else { continue };
+        for token in text.split_whitespace() {
+            let lower = token.to_ascii_lowercase();
+            let sym = lower
+                .strip_prefix("/include:")
+                .or_else(|| lower.strip_prefix("-include:"))
+                .map(|sym| sym.trim_matches('"'));
+            if let Some(sym) = sym.filter(|sym| sym.contains("initializer")) {
+                assert!(
+                    sym.contains(".rs"),
+                    "used symbol in .drectve `{sym}` should have .rs suffix"
+                );
+                found_include = true;
+            }
+        }
+    }
+
+    assert!(found_include, "expected a /INCLUDE directive for the #[used] symbol");
 }
 
 /// Raw decorated names `decorated_lib.rs` emits: i686 cdecl `_`, stdcall `_@N`, fastcall `@N`,
