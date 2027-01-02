@@ -5,7 +5,6 @@
 
 use core::ops::ControlFlow;
 use std::borrow::Cow;
-use std::path::PathBuf;
 
 use hir::Expr;
 use rustc_ast::ast::Mutability;
@@ -514,7 +513,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         &self,
         rcvr_ty: Ty<'tcx>,
         rcvr_expr: &hir::Expr<'tcx>,
-        mut long_ty_path: Option<PathBuf>,
+        mut long_ty_path: rustc_errors::LongTypes,
     ) -> Diag<'_> {
         let mut err = struct_span_code_err!(
             self.dcx(),
@@ -3133,7 +3132,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         item_kind: &str,
         item_name: Ident,
         expr_id: hir::HirId,
-        long_ty_path: &mut Option<PathBuf>,
+        long_ty_path: &mut rustc_errors::LongTypes,
     ) -> Result<(), ErrorGuaranteed> {
         let mut candidates: Vec<_> = all_traits(self.tcx)
             .into_iter()
