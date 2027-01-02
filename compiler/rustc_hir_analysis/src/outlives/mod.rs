@@ -46,6 +46,15 @@ pub(super) fn inferred_outlives_of(
     }
 }
 
+pub(super) fn opaque_inferred_outlives_of(
+    tcx: TyCtxt<'_>,
+    def_id: LocalDefId,
+) -> &[(ty::Clause<'_>, Span)] {
+    debug_assert_eq!(tcx.def_kind(def_id), DefKind::OpaqueTy);
+    let crate_map = tcx.inferred_outlives_crate(());
+    crate_map.clauses.get(&def_id.to_def_id()).copied().unwrap_or(&[])
+}
+
 pub(super) fn inferred_outlives_crate(tcx: TyCtxt<'_>, (): ()) -> CrateClausesMap<'_> {
     // Compute a map from each ADT (struct/enum/union) and checked type alias to
     // the **explicit** outlives clauses (`T: 'a`, `'a: 'b`) that the user wrote.

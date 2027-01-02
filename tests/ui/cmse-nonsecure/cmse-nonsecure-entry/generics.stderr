@@ -1,14 +1,14 @@
-error[E0798]: generics are not allowed in `extern "cmse-nonsecure-entry"` signatures
-  --> $DIR/generics.rs:32:8
+error[E0798]: `impl Trait` is not allowed in `extern "cmse-nonsecure-entry"` signatures
+  --> $DIR/generics.rs:70:57
    |
-LL |     _: U,
-   |        ^
+LL | extern "cmse-nonsecure-entry" fn return_impl_trait() -> impl Copy {
+   |                                                         ^^^^^^^^^
 
-error[E0798]: generics are not allowed in `extern "cmse-nonsecure-entry"` signatures
-  --> $DIR/generics.rs:65:48
+error[E0798]: `impl Trait` is not allowed in `extern "cmse-nonsecure-entry"` signatures
+  --> $DIR/generics.rs:75:64
    |
-LL | extern "cmse-nonsecure-entry" fn impl_trait(_: impl Copy, _: u32, _: u32, _: u32) -> u64 {
-   |                                                ^^^^^^^^^
+LL | extern "cmse-nonsecure-entry" fn return_impl_trait_nested() -> (impl Copy, i32) {
+   |                                                                ^^^^^^^^^^^^^^^^
 
 error[E0798]: generics are not allowed in `extern "cmse-nonsecure-entry"` signatures
   --> $DIR/generics.rs:80:57
@@ -33,6 +33,18 @@ error[E0798]: `impl Trait` is not allowed in `extern "cmse-nonsecure-entry"` sig
    |
 LL | ) -> (impl Copy, i32) {
    |      ^^^^^^^^^^^^^^^^
+
+error[E0798]: generics are not allowed in `extern "cmse-nonsecure-entry"` signatures
+  --> $DIR/generics.rs:32:8
+   |
+LL |     _: U,
+   |        ^
+
+error[E0798]: generics are not allowed in `extern "cmse-nonsecure-entry"` signatures
+  --> $DIR/generics.rs:65:48
+   |
+LL | extern "cmse-nonsecure-entry" fn impl_trait(_: impl Copy, _: u32, _: u32, _: u32) -> u64 {
+   |                                                ^^^^^^^^^
 
 error[E0798]: generics are not allowed in `extern "cmse-nonsecure-entry"` signatures
   --> $DIR/generics.rs:15:57
@@ -72,18 +84,6 @@ LL | extern "cmse-nonsecure-entry" fn wrapped_trait_object(x: WrapperTransparent
    |
    = note: functions with the `"cmse-nonsecure-entry"` ABI must pass their result via the available return registers
    = note: the result must either be a (transparently wrapped) i64, u64 or f64, or be at most 4 bytes in size
-
-error[E0798]: `impl Trait` is not allowed in `extern "cmse-nonsecure-entry"` signatures
-  --> $DIR/generics.rs:70:57
-   |
-LL | extern "cmse-nonsecure-entry" fn return_impl_trait() -> impl Copy {
-   |                                                         ^^^^^^^^^
-
-error[E0798]: `impl Trait` is not allowed in `extern "cmse-nonsecure-entry"` signatures
-  --> $DIR/generics.rs:75:64
-   |
-LL | extern "cmse-nonsecure-entry" fn return_impl_trait_nested() -> (impl Copy, i32) {
-   |                                                                ^^^^^^^^^^^^^^^^
 
 error: aborting due to 13 previous errors
 

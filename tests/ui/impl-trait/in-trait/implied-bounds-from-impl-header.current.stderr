@@ -1,0 +1,12 @@
+error[E0276]: impl has stricter requirements than trait
+  --> $DIR/implied-bounds-from-impl-header.rs:33:26
+   |
+LL |     fn method();
+   |     ------------ definition of `method` from trait
+...
+LL |     fn method() where T: 'a {}
+   |                          ^^ impl has extra requirement `T: 'a`
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0276`.

@@ -1,0 +1,31 @@
+error[E0309]: the parameter type `T` may not live long enough
+  --> $DIR/opaque-implied-outlives-type-test.rs:59:5
+   |
+LL | fn hide<'a, T: Make<'a>>(value: T) -> Box<dyn Display + 'a> {
+   |         -- the parameter type `T` must be valid for the lifetime `'a` as defined here...
+...
+LL |     erase(value)
+   |     ^^^^^^^^^^^^ ...so that the type `T` will meet its required lifetime bounds
+   |
+help: consider adding an explicit lifetime bound
+   |
+LL | fn hide<'a, T: Make<'a> + 'a>(value: T) -> Box<dyn Display + 'a> {
+   |                         ++++
+
+error[E0309]: the parameter type `T` may not live long enough
+  --> $DIR/opaque-implied-outlives-type-test.rs:73:5
+   |
+LL | fn hide_fn_ptr<'a, T: Make<'a>>(value: T) -> Box<dyn Display + 'a> {
+   |                -- the parameter type `T` must be valid for the lifetime `'a` as defined here...
+LL |     let make: fn(_, _, _, &()) -> _ = T::make_indirect;
+LL |     make(&&(), None, value, &())
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ ...so that the type `T` will meet its required lifetime bounds
+   |
+help: consider adding an explicit lifetime bound
+   |
+LL | fn hide_fn_ptr<'a, T: Make<'a> + 'a>(value: T) -> Box<dyn Display + 'a> {
+   |                                ++++
+
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0309`.

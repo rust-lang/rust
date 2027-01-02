@@ -1,7 +1,10 @@
+use itertools::Itertools;
 use rustc_data_structures::fx::FxIndexMap;
+use rustc_data_structures::transitive_relation::TransitiveRelationBuilder;
+use rustc_hir as hir;
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::DefId;
-use rustc_middle::ty::{self, GenericArg, GenericArgKind, Ty, TyCtxt};
+use rustc_middle::ty::{self, GenericArg, GenericArgKind, Ty, TyCtxt, fold_regions};
 use rustc_span::Span;
 use tracing::debug;
 
@@ -84,6 +87,125 @@ pub(super) fn infer_clauses(
                 global_inferred_outlives.insert(
                     item_did.to_def_id(),
                     ty::EarlyBinder::bind_iter(item_required_clauses),
+                );
+            }
+        }
+
+        for def_id in tcx.hir_crate_items(()).opaques() {
+            // We need to calculate opaque type implied bounds "globally" because
+            // when we have a function like
+            // `fn foo<'a, 'b>(&'a &'b ()) -> impl Trait<'a, 'b> {}`, the opaque
+            // `impl Trait<'a, 'b>` is in `assumed_wf_types` itself so we need
+            // to be careful of cycles.
+            //
+            // What is even more interesting, is that we can actually have
+            // implied bounds on the function that can't be transferred to the
+            // opaque directly (because a lifetimes is not captured), but still
+            // need to be considered for the implied bounds on the opaque (e.g.
+            // `'a: 'b` and `'b: 'c` together imply `'a: 'c` even if `'b` is not
+            // captured).
+
+            // We need to map parent args to the opaque, so first build that.
+            let identity_args = ty::GenericArgs::identity_for_item(tcx, def_id);
+            let mut region_map = FxIndexMap::default();
+            for param in &tcx.generics_of(def_id).own_params {
+                if matches!(param.kind, ty::GenericParamDefKind::Lifetime) {
+                    region_map.insert(
+                        tcx.map_opaque_lifetime_to_parent_lifetime(param.def_id.expect_local()),
+                        identity_args[param.index as usize].expect_region(),
+                    );
+                }
+            }
+
+            let mut item_required_clauses = RequiredClauses::default();
+
+            // Add the clauses from assumed_wf_types of the parent.
+            let parent = match tcx.opaque_ty_origin(def_id) {
+                hir::OpaqueTyOrigin::FnReturn { parent, .. }
+                | hir::OpaqueTyOrigin::AsyncFn { parent, .. }
+                | hir::OpaqueTyOrigin::TyAlias { parent, .. } => parent.expect_local(),
+            };
+            let assumed_wf_types = tcx.assumed_wf_types(parent).iter().map(|&(ty, span)| {
+                (
+                    fold_regions(tcx, ty, |region, _| {
+                        region_map.get(&region).copied().unwrap_or(region)
+                    }),
+                    span,
+                )
+            });
+            for (ty, span) in assumed_wf_types {
+                insert_required_clauses_to_be_wf(
+                    tcx,
+                    ty,
+                    span,
+                    &global_inferred_outlives,
+                    &mut item_required_clauses,
+                    &mut explicit_map,
+                );
+            }
+
+            // Then add all the explicit clauses of the parent generics.
+            let mut parent = tcx.generics_of(def_id).parent;
+            while let Some(parent_def_id) = parent {
+                let generics = tcx.generics_of(parent_def_id);
+                let args = identity_args.truncate_to(tcx, generics);
+                let clauses = explicit_map.explicit_clauses_of(tcx, parent_def_id);
+                for (&clause, &span) in clauses.as_ref().skip_binder() {
+                    let clause = clauses.rebind(clause).instantiate(tcx, args).skip_norm_wip();
+                    let clause = fold_regions(tcx, clause, |region, _| {
+                        region_map.get(&region).copied().unwrap_or(region)
+                    });
+                    insert_outlives_clause(
+                        tcx,
+                        clause.0,
+                        clause.1,
+                        span,
+                        &mut item_required_clauses,
+                    );
+                }
+                parent = generics.parent;
+            }
+
+            // We then need to build the transitive relations.
+            let mut relation = TransitiveRelationBuilder::default();
+            for ty::OutlivesClause(arg, region) in item_required_clauses.keys() {
+                relation.add(*arg, (*region).into());
+            }
+            let relation = relation.freeze();
+            let mut captured_item_required_clauses = RequiredClauses::default();
+            // We check for all args known to outlive *some region*...
+            for &sup in relation.elements() {
+                // ...which captured regions it is known to outlive
+                for sub in identity_args.iter().filter_map(GenericArg::as_region) {
+                    // If the sup and sup args are the same, or the outlives
+                    // relationship doesn't hold, nothing to do
+                    if sup == sub.into() || !relation.contains(sup, sub.into()) {
+                        continue;
+                    }
+                    // If the sup GenericArg contains only captured args...
+                    let sup_captured = sup
+                        .walk()
+                        .filter_map(ty::GenericArg::as_region)
+                        .all(|r| r.is_static() || region_map.values().contains(&r));
+                    // ...and the sub region is captured...
+                    let sub_captured = region_map.values().contains(&sub);
+                    if sup_captured && sub_captured {
+                        // ...then this is an an implied bound on the opaque
+                        captured_item_required_clauses
+                            .entry(ty::OutlivesClause(sup, sub))
+                            .or_insert(tcx.def_span(def_id));
+                    }
+                }
+            }
+
+            let item_clauses_len = global_inferred_outlives
+                .get(&def_id.to_def_id())
+                .map_or(0, |c| c.as_ref().skip_binder().len());
+            if captured_item_required_clauses.len() > item_clauses_len {
+                clauses_added.push(rustc_hir::OwnerId { def_id });
+                global_inferred_outlives.insert(
+                    def_id.to_def_id(),
+                    ty::EarlyBinder::bind_iter(captured_item_required_clauses),
                 );
             }
         }
@@ -216,6 +338,27 @@ fn insert_required_clauses_to_be_wf<'tcx>(
                     required_clauses,
                     explicit_map,
                     IgnoreClausesReferencingSelf::No,
+                );
+                if let Some(ty::ImplTraitInTraitData::Trait { opaque_def_id, .. }) =
+                    tcx.opt_rpitit_info(def_id)
+                {
+                    check_inferred_clauses(
+                        tcx,
+                        opaque_def_id,
+                        args,
+                        global_inferred_outlives,
+                        required_clauses,
+                    );
+                }
+            }
+
+            ty::Alias(_, ty::AliasTy { kind: ty::Opaque { def_id }, args, .. }) => {
+                check_inferred_clauses(
+                    tcx,
+                    def_id,
+                    args,
+                    global_inferred_outlives,
+                    required_clauses,
                 );
             }
 

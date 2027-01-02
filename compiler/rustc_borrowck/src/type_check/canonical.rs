@@ -5,7 +5,7 @@ use rustc_infer::infer::canonical::Canonical;
 use rustc_infer::infer::outlives::env::RegionBoundPairs;
 use rustc_infer::traits::Obligation;
 use rustc_middle::mir::{Body, ConstraintCategory};
-use rustc_middle::ty::{self, Ty, TyCtxt, TypeFoldable, Unnormalized, Upcast};
+use rustc_middle::ty::{self, Ty, TyCtxt, TypeFoldable, TypeVisitableExt, Unnormalized, Upcast};
 use rustc_span::def_id::DefId;
 use rustc_span::{Span, bug};
 use rustc_trait_selection::traits::ObligationCause;
@@ -181,13 +181,56 @@ impl<'a, 'tcx> TypeChecker<'a, 'tcx> {
         category: ConstraintCategory<'tcx>,
     ) {
         let param_env = self.infcx.param_env;
-        // Upcast to a `Clause`, then to a `Predicate`.
-        let predicate = clause.upcast(self.tcx()).upcast(self.tcx());
+        let clause = clause.upcast(self.tcx());
+        let predicate = clause.as_predicate();
         let _: Result<(), ErrorGuaranteed> = self.fully_perform_op(
             locations,
             category,
             param_env.and(type_op::prove_predicate::ProvePredicate { predicate }),
         );
+
+        // Opaques can have implied bounds from their parents. Due to the
+        // higher-ranked `Send` bug (and maybe others), we can't add these
+        // implied bounds to the opaques directly (see #167796). So, we add
+        // them *here*, so that we at least consider them when proving that the
+        // alias is WF in MIR (which will mean that we register any subsequent
+        // outlives bounds in the correct place for borrowck, which motivates
+        // this change).
+        if let ty::ClauseKind::WellFormed(term) = clause.kind().skip_binder()
+            && term.has_aliases()
+        {
+            self.prove_opaque_implied_bounds(term, locations, category);
+        }
+    }
+
+    fn prove_opaque_implied_bounds(
+        &mut self,
+        term: ty::Term<'tcx>,
+        locations: Locations,
+        category: ConstraintCategory<'tcx>,
+    ) {
+        let tcx = self.tcx();
+        for arg in term.walk() {
+            let Some(ty) = arg.as_type() else { continue };
+            let ty::Alias(_, alias) = ty.kind() else { continue };
+            let opaque_def_id = match alias.kind {
+                ty::Opaque { def_id } => def_id,
+                ty::Projection { def_id }
+                    if let Some(ty::ImplTraitInTraitData::Trait { opaque_def_id, .. }) =
+                        tcx.opt_rpitit_info(def_id) =>
+                {
+                    opaque_def_id
+                }
+                _ => continue,
+            };
+            for &(clause, _) in tcx.opaque_inferred_outlives_of(opaque_def_id) {
+                let clause = ty::EarlyBinder::bind(tcx, clause).instantiate(tcx, alias.args);
+                if !clause.has_escaping_bound_vars() {
+                    let clause = self.normalize_with_category(clause, locations, category);
+                    self.prove_clause(clause, locations, category);
+                }
+            }
+        }
     }
 
     /// Certain proofs (e.g. `Move`) may error during MIR typeck for reasons that
