@@ -643,7 +643,9 @@ impl String {
 
         const REPLACEMENT: &str = "\u{FFFD}";
 
-        let mut res = String::with_capacity(v.len());
+        // An input with an invalid sequence nearly always has a longer output:
+        // the slack keeps a few replacements from reallocating.
+        let mut res = String::with_capacity(v.len() + 32);
         res.push_str(first_valid);
         res.push_str(REPLACEMENT);
 
