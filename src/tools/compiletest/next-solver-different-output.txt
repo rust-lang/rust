@@ -462,8 +462,6 @@ derives/deriving-from-wrong-target.rs
 derives/deriving-with-repr-packed-2.rs
 derives/eq-ord/derive-eq-check-all-variants.rs
 derives/eq-ord/derives-span-PartialEq.rs
-derives/eq-ord/do-not-suggest-calling-fn-in-derive-macro.rs
-derives/redundant-derive-note-on-unimplemented.rs
 diagnostic-width/E0271.rs#ascii
 diagnostic-width/E0271.rs#unicode
 diagnostic_namespace/on_unimplemented/on_impl_trait.rs
@@ -843,7 +841,6 @@ static/static-lifetime.rs
 statics/unsizing-wfcheck-issue-127299.rs
 structs/default-field-values/support.rs
 structs/ice-struct-tail-normalization-113272.rs
-suggestions/derive-clone-for-eq.rs
 suggestions/derive-macro-missing-bounds.rs
 suggestions/enum-variant-arg-mismatch.rs
 suggestions/fn-trait-notation.rs
@@ -903,7 +900,6 @@ traits/copy-bounds-impl-type-params.rs
 traits/cycle-cache-err-60010.rs
 traits/default_auto_traits/maybe-bounds-in-dyn-traits.rs
 traits/derive-implicit-bound-on-clone.rs
-traits/derive-implicit-bound.rs
 traits/dyn-coerce-unsized-ice.rs
 traits/explicit-reference-cast-unrelated-leaf.rs
 traits/fn-pointer/suggest-wrap-parens.rs

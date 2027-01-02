@@ -216,13 +216,24 @@ impl<'tcx> BestObligation<'tcx> {
                 candidates.retain(|c| !matches!(c.kind(), inspect::ProbeKind::RigidAlias { .. }));
                 // If there are multiple candidates, we can still recurse into a single one if all
                 // others fail due to boring reasons. Currently that's if we fail to normalize
-                // while considering the candidate.
+                // while considering the candidate, or if a bound requiring a function pointer
+                // fails.
                 if candidates.len() > 1 {
                     candidates.retain(|candidate| {
                         goal.infcx().probe(|_| {
                             !candidate.instantiate_nested_goals(self.span()).iter().any(
                                 |nested_goal| {
-                                    nested_goal.source() == GoalSource::Normalization
+                                    (nested_goal.source() == GoalSource::Normalization
+                                        || nested_goal
+                                            .goal()
+                                            .predicate
+                                            .as_trait_clause()
+                                            .is_some_and(|clause| {
+                                                goal.infcx().tcx.is_lang_item(
+                                                    clause.skip_binder().def_id(),
+                                                    LangItem::FnPtrTrait,
+                                                )
+                                            }))
                                         && nested_goal.result().is_err()
                                 },
                             )
