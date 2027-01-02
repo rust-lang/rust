@@ -13,7 +13,7 @@ fn iter() -> impl Iterator {
     Some(()).into_iter()
 }
 
-fn yield_unnormalized_item() -> impl Coroutine {
+fn yield_unnormalized_item() -> impl for<'a> Coroutine<'a> {
     #[coroutine]
     move || {
         for i in iter() {

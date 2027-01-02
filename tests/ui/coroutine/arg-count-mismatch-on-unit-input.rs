@@ -2,7 +2,7 @@
 
 use std::ops::Coroutine;
 
-fn foo() -> impl Coroutine<u8> {
+fn foo() -> impl Coroutine<'static, u8> {
     //~^ ERROR type mismatch in coroutine arguments
     #[coroutine]
     |_: ()| {}

@@ -3,7 +3,7 @@
 use std::marker::Unpin;
 use std::ops::Coroutine;
 
-pub fn foo() -> impl Coroutine<(), Yield = (), Return = ()> {
+pub fn foo() -> impl for<'a> Coroutine<'a, (), Yield = (), Return = ()> {
     #[coroutine]
     || {
         if false {
@@ -12,7 +12,7 @@ pub fn foo() -> impl Coroutine<(), Yield = (), Return = ()> {
     }
 }
 
-pub fn bar<T: 'static>(t: T) -> Box<dyn Coroutine<(), Yield = T, Return = ()> + Unpin> {
+pub fn bar<T: 'static>(t: T) -> Box<dyn for<'a> Coroutine<'a, (), Yield = T, Return = ()> + Unpin> {
     Box::new(
         #[coroutine]
         || {

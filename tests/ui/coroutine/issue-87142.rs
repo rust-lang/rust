@@ -9,19 +9,19 @@
 
 use std::ops::Coroutine;
 
-pub trait CoroutineProviderAlt: Sized {
-    type Coro: Coroutine<(), Return = (), Yield = ()>;
+pub trait CoroutineProviderAlt<'a>: Sized {
+    type Coro: Coroutine<'a, (), Return = (), Yield = ()>;
 
-    fn start(ctx: Context<Self>) -> Self::Coro;
+    fn start(ctx: Context<'a, Self>) -> Self::Coro;
 }
 
-pub struct Context<G: 'static + CoroutineProviderAlt> {
+pub struct Context<'a, G: 'static + CoroutineProviderAlt<'a>> {
     pub link: Box<G::Coro>,
 }
 
-impl CoroutineProviderAlt for () {
-    type Coro = impl Coroutine<(), Return = (), Yield = ()>;
-    fn start(ctx: Context<Self>) -> Self::Coro {
+impl<'a> CoroutineProviderAlt<'a> for () {
+    type Coro = impl Coroutine<'a, (), Return = (), Yield = ()>;
+    fn start(ctx: Context<'a, Self>) -> Self::Coro {
         #[coroutine]
         move || {
             match ctx {

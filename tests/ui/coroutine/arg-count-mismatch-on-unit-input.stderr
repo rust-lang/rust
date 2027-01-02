@@ -1,8 +1,8 @@
 error[E0631]: type mismatch in coroutine arguments
   --> $DIR/arg-count-mismatch-on-unit-input.rs:5:13
    |
-LL | fn foo() -> impl Coroutine<u8> {
-   |             ^^^^^^^^^^^^^^^^^^ expected due to this
+LL | fn foo() -> impl Coroutine<'static, u8> {
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected due to this
 ...
 LL |     |_: ()| {}
    |     ----------

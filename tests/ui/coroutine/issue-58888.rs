@@ -12,7 +12,7 @@ impl Database {
         Some(()).into_iter()
     }
 
-    fn check_connection(&self) -> impl Coroutine<Yield = (), Return = ()> + '_ {
+    fn check_connection(&self) -> impl for<'a> Coroutine<'a, Yield = (), Return = ()> + '_ {
         #[coroutine]
         move || {
             let iter = self.get_connection();

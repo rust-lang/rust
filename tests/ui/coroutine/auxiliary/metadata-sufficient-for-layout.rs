@@ -4,7 +4,7 @@
 use std::marker::Unpin;
 use std::ops::Coroutine;
 
-pub fn g() -> impl Coroutine<(), Yield = (), Return = ()> {
+pub fn g<'a>() -> impl Coroutine<'a, (), Yield = (), Return = ()> {
     #[coroutine]
     || {
         yield;

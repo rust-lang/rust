@@ -1,4 +1,4 @@
-error[E0271]: type mismatch resolving `<{coroutine@coroutine-yielding-or-returning-itself.rs:15:47} as Coroutine>::Return == {coroutine@coroutine-yielding-or-returning-itself.rs:15:47}`
+error[E0271]: type mismatch resolving `<{coroutine@coroutine-yielding-or-returning-itself.rs:15:47} as Coroutine<'a>>::Return == {coroutine@coroutine-yielding-or-returning-itself.rs:15:47}`
   --> $DIR/coroutine-yielding-or-returning-itself.rs:15:47
    |
 LL |       want_cyclic_coroutine_return(#[coroutine] || {
@@ -16,13 +16,13 @@ LL | |     })
            see issue #46062 <https://github.com/rust-lang/rust/issues/46062>
            for more information
 note: required by a bound in `want_cyclic_coroutine_return`
-  --> $DIR/coroutine-yielding-or-returning-itself.rs:10:36
+  --> $DIR/coroutine-yielding-or-returning-itself.rs:10:49
    |
 LL | pub fn want_cyclic_coroutine_return<T>(_: T)
-LL |     where T: Coroutine<Yield = (), Return = T>
-   |                                    ^^^^^^^^^^ required by this bound in `want_cyclic_coroutine_return`
+LL |     where T: for <'a> Coroutine<'a, Yield = (), Return = T>
+   |                                                 ^^^^^^^^^^ required by this bound in `want_cyclic_coroutine_return`
 
-error[E0271]: type mismatch resolving `<{coroutine@coroutine-yielding-or-returning-itself.rs:28:46} as Coroutine>::Yield == {coroutine@coroutine-yielding-or-returning-itself.rs:28:46}`
+error[E0271]: type mismatch resolving `<{coroutine@coroutine-yielding-or-returning-itself.rs:28:46} as Coroutine<'a>>::Yield == {coroutine@coroutine-yielding-or-returning-itself.rs:28:46}`
   --> $DIR/coroutine-yielding-or-returning-itself.rs:28:46
    |
 LL |       want_cyclic_coroutine_yield(#[coroutine] || {
@@ -40,11 +40,11 @@ LL | |     })
            see issue #46062 <https://github.com/rust-lang/rust/issues/46062>
            for more information
 note: required by a bound in `want_cyclic_coroutine_yield`
-  --> $DIR/coroutine-yielding-or-returning-itself.rs:23:24
+  --> $DIR/coroutine-yielding-or-returning-itself.rs:23:36
    |
 LL | pub fn want_cyclic_coroutine_yield<T>(_: T)
-LL |     where T: Coroutine<Yield = T, Return = ()>
-   |                        ^^^^^^^^^ required by this bound in `want_cyclic_coroutine_yield`
+LL |     where T: for<'a> Coroutine<'a, Yield = T, Return = ()>
+   |                                    ^^^^^^^^^ required by this bound in `want_cyclic_coroutine_yield`
 
 error: aborting due to 2 previous errors
 

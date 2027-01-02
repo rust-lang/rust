@@ -4,7 +4,7 @@
 
 use std::ops::Coroutine;
 
-fn assert_coroutine<G: Coroutine>(_: G) {
+fn assert_coroutine<G: for <'a> Coroutine<'a>>(_: G) {
 }
 
 fn main() {

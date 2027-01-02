@@ -1,8 +1,8 @@
 error[E0631]: type mismatch in coroutine arguments
-  --> $DIR/issue-88653.rs:8:22
+  --> $DIR/issue-88653.rs:8:26
    |
-LL |   fn foo(bar: bool) -> impl Coroutine<(bool,)> {
-   |                        ^^^^^^^^^^^^^^^^^^^^^^^ expected due to this
+LL |   fn foo<'a>(bar: bool) -> impl Coroutine<'a, (bool,)> {
+   |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected due to this
 ...
 LL |       |bar| {
    |       -----

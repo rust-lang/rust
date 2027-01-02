@@ -66,7 +66,7 @@ macro_rules! yield250 {
 }
 
 fn cycle(
-    gen: impl Coroutine<()> + Unpin + DiscriminantKind<Discriminant = u32>,
+    gen: impl for<'a> Coroutine<'a, ()> + Unpin + DiscriminantKind<Discriminant = u32>,
     expected_max_discr: u32,
 ) {
     let mut gen = Box::pin(gen);

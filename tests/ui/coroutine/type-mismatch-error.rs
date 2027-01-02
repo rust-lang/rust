@@ -5,7 +5,7 @@
 
 use std::ops::Coroutine;
 
-fn f<G: Coroutine>(_: G, _: G::Return) {}
+fn f<'a, G: Coroutine<'a>>(_: G, _: G::Return) {}
 
 fn main() {
     f(

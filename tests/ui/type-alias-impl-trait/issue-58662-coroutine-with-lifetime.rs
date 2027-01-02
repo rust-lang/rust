@@ -6,7 +6,7 @@
 use std::ops::{Coroutine, CoroutineState};
 use std::pin::Pin;
 
-type RandCoroutine<'a> = impl Coroutine<Return = (), Yield = u64> + 'a;
+type RandCoroutine<'a> = impl for<'b> Coroutine<'b, Return = (), Yield = u64> + 'a;
 #[define_opaque(RandCoroutine)]
 fn rand_coroutine<'a>(rng: &'a ()) -> RandCoroutine<'a> {
     #[coroutine]
@@ -18,10 +18,11 @@ fn rand_coroutine<'a>(rng: &'a ()) -> RandCoroutine<'a> {
     }
 }
 
-pub type RandCoroutineWithIndirection<'c> = impl Coroutine<Return = (), Yield = u64> + 'c;
+// ignore-tidy-linelength
+pub type RandCoroutineWithIndirection<'c> = impl for<'b> Coroutine<'b, Return = (), Yield = u64> + 'c;
 #[define_opaque(RandCoroutineWithIndirection)]
 pub fn rand_coroutine_with_indirection<'a>(rng: &'a ()) -> RandCoroutineWithIndirection<'a> {
-    fn helper<'b>(rng: &'b ()) -> impl 'b + Coroutine<Return = (), Yield = u64> {
+    fn helper<'b>(rng: &'b ()) -> impl 'b + for<'c> Coroutine<'c, Return = (), Yield = u64> {
         #[coroutine]
         move || {
             let _rng = rng;

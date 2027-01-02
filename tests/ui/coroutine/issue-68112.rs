@@ -8,7 +8,7 @@ use std::{
 };
 
 pub struct Ready<T>(Option<T>);
-impl<T: Unpin> Coroutine<()> for Ready<T> {
+impl<'a, T: 'a + Unpin> Coroutine<'a, ()> for Ready<T> {
     type Return = T;
     type Yield = ();
     fn resume(mut self: Pin<&mut Self>, _args: ()) -> CoroutineState<(), T> {
@@ -25,7 +25,7 @@ fn require_send(_: impl Send) {}
 //~| NOTE required by this bound
 //~| NOTE required by this bound
 
-fn make_non_send_coroutine() -> impl Coroutine<Return = Arc<RefCell<i32>>> {
+fn make_non_send_coroutine<'a>() -> impl Coroutine<'a, Return = Arc<RefCell<i32>>> {
     make_gen1(Arc::new(RefCell::new(0)))
 }
 
@@ -43,7 +43,7 @@ fn test1() {
     //~| NOTE use `std::sync::RwLock` instead
 }
 
-pub fn make_gen2<T>(t: T) -> impl Coroutine<Return = T> {
+pub fn make_gen2<'a, T>(t: T) -> impl Coroutine<'a, Return = T> {
 //~^ NOTE appears within the type
 //~| NOTE expansion of desugaring
     #[coroutine] || { //~ NOTE used within this coroutine
@@ -51,7 +51,7 @@ pub fn make_gen2<T>(t: T) -> impl Coroutine<Return = T> {
         t
     }
 }
-fn make_non_send_coroutine2() -> impl Coroutine<Return = Arc<RefCell<i32>>> { //~ NOTE appears within the type
+fn make_non_send_coroutine2<'a>() -> impl Coroutine<'a, Return = Arc<RefCell<i32>>> { //~ NOTE appears within the type
 //~^ NOTE expansion of desugaring
     make_gen2(Arc::new(RefCell::new(0)))
 }

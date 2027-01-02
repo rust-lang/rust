@@ -5,7 +5,7 @@
 
 use std::ops::Coroutine;
 
-fn foo(bar: bool) -> impl Coroutine<(bool,)> {
+fn foo<'a>(bar: bool) -> impl Coroutine<'a, (bool,)> {
     //~^ ERROR: type mismatch in coroutine arguments [E0631]
     //~| NOTE: expected due to this
     //~| NOTE: expected coroutine signature `fn((bool,)) -> _`

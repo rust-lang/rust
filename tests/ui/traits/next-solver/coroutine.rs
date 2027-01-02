@@ -11,14 +11,14 @@ struct A;
 struct B;
 struct C;
 
-fn needs_coroutine(_: impl Coroutine<A, Yield = B, Return = C>) {}
+fn needs_coroutine(_: impl for<'a> Coroutine<'a, A, Yield = B, Return = C>) {}
 
 #[cfg(fail)]
 fn main() {
     needs_coroutine(
         #[coroutine]
         || {
-            //[fail]~^ ERROR Coroutine<A>` is not satisfied
+            //[fail]~^ ERROR Coroutine<'a, A>` is not satisfied
             yield ();
         },
     );

@@ -18,11 +18,11 @@ LL |         Ok(5)
 LL |         Err(5)
    |         ++++ +
 
-error[E0271]: type mismatch resolving `<{coroutine@type-mismatch-signature-deduction.rs:8:5} as Coroutine>::Return == i32`
+error[E0271]: type mismatch resolving `<{coroutine@type-mismatch-signature-deduction.rs:8:5} as Coroutine<'a>>::Return == i32`
   --> $DIR/type-mismatch-signature-deduction.rs:5:13
    |
-LL | fn foo() -> impl Coroutine<Return = i32> {
-   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `i32`, found `Result<{integer}, _>`
+LL | fn foo() -> impl for<'a> Coroutine<'a, Return = i32> {
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `i32`, found `Result<{integer}, _>`
    |
    = note: expected type `i32`
               found enum `Result<{integer}, _>`

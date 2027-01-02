@@ -635,11 +635,13 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
         debug!(?obligation, ?coroutine_def_id, ?args, "confirm_coroutine_candidate");
 
         let coroutine_sig = args.as_coroutine().sig();
+        let region = placeholder_predicate.trait_ref.args.region_at(1); // Coroutine<'a, R>
 
         let (trait_ref, _, _) = super::util::coroutine_trait_ref_and_outputs(
             self.tcx(),
             obligation.predicate.def_id(),
             self_ty,
+            region,
             coroutine_sig,
         );
 

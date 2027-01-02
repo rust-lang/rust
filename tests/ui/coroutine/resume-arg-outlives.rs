@@ -5,7 +5,9 @@
 use std::ops::Coroutine;
 use std::pin::Pin;
 
-fn demo<'not_static>(s: &'not_static str) -> Pin<Box<impl Coroutine<&'not_static str> + 'static>> {
+fn demo<'not_static>(
+    s: &'not_static str,
+) -> Pin<Box<impl for<'a> Coroutine<'a, &'not_static str> + 'static>> {
     let mut generator = Box::pin({
         #[coroutine]
         move |ctx: &'not_static str| {

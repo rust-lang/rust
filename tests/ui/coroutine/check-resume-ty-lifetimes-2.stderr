@@ -1,7 +1,7 @@
 error: lifetime may not live long enough
   --> $DIR/check-resume-ty-lifetimes-2.rs:11:16
    |
-LL | fn bad1<'short, 'long: 'short>() -> impl Coroutine<Covariant<'short>> {
+LL | fn bad1<'short, 'long: 'short>() -> impl Coroutine<'static, Covariant<'short>> {
    |         ------  ----- lifetime `'long` defined here
    |         |
    |         lifetime `'short` defined here
@@ -18,7 +18,7 @@ LL |     #[coroutine] move |_: Covariant<'short>| {
 error: lifetime may not live long enough
   --> $DIR/check-resume-ty-lifetimes-2.rs:18:40
    |
-LL | fn bad2<'short, 'long: 'short>() -> impl Coroutine<Contravariant<'long>> {
+LL | fn bad2<'short, 'long: 'short>() -> impl Coroutine<'static, Contravariant<'long>> {
    |         ------  ----- lifetime `'long` defined here
    |         |
    |         lifetime `'short` defined here

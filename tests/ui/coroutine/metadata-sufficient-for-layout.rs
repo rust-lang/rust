@@ -13,10 +13,10 @@ extern crate metadata_sufficient_for_layout;
 
 mod helper {
     use std::ops::Coroutine;
-    pub type F = impl Coroutine<(), Yield = (), Return = ()>;
+    pub type F<'a> = impl Coroutine<'a, (), Yield = (), Return = ()>;
 
     #[define_opaque(F)]
-    fn f() -> F {
+    fn f<'a>() -> F<'a> {
         metadata_sufficient_for_layout::g()
     }
 }

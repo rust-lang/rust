@@ -13,12 +13,14 @@ use std::ops::{
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-fn drain<G: Coroutine<R, Yield = Y> + Unpin, R, Y>(
+fn drain<G, R, Y, Ret>(
     gen: &mut G,
-    inout: Vec<(R, CoroutineState<Y, G::Return>)>,
-) where
+    inout: Vec<(R, CoroutineState<Y, Ret>)>,
+)
+where
+    G: for<'a> Coroutine<'a, R, Yield = Y, Return = Ret> + Unpin,
     Y: Debug + PartialEq,
-    G::Return: Debug + PartialEq,
+    Ret: Debug + PartialEq,
 {
     let mut gen = Pin::new(gen);
 
