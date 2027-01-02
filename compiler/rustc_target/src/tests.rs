@@ -1,4 +1,3 @@
-use crate::json::ToJson;
 use crate::spec::Target;
 
 #[test]

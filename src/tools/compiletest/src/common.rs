@@ -1096,7 +1096,7 @@ pub(crate) struct TargetCfg {
     /// ELF is the "default" binary format, so the compiler typically doesn't
     /// emit a `"binary-format"` field for ELF targets.
     ///
-    /// See `impl ToJson for Target` in `compiler/rustc_target/src/spec/json.rs`.
+    /// See `Target::to_json` in `compiler/rustc_target/src/spec/json.rs`.
     #[serde(default = "default_binary_format_elf")]
     pub(crate) binary_format: Cow<'static, str>,
 
