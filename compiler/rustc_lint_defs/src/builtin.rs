@@ -3634,9 +3634,9 @@ declare_lint! {
     /// defined at all, but was previously accepted due to a bug in the implementation of the
     /// compiler.
     pub UNSUPPORTED_CALLING_CONVENTIONS,
-    Warn,
+    Deny,
     "use of unsupported calling convention",
-    @future_incompatible = future_release_error(137018, ReportInDeps::No),
+    @future_incompatible = future_release_error(137018, ReportInDeps::Yes),
 }
 
 declare_lint! {

@@ -5,6 +5,7 @@
 //@ ignore-backends: gcc
 #![no_core]
 #![feature(no_core)]
+#![warn(unsupported_calling_conventions)]
 extern crate minicore;
 
 // It may seem weird this is a cross-platform-testable thing, since doesn't it test linkage?

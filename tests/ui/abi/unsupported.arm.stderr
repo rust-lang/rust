@@ -64,8 +64,14 @@ error[E0570]: "thiscall" is not a supported ABI for the current target
 LL | extern "thiscall" {}
    |        ^^^^^^^^^^
 
+error[E0570]: "thiscall-unwind" is not a supported ABI for the current target
+  --> $DIR/unsupported.rs:81:8
+   |
+LL | extern "thiscall-unwind" {}
+   |        ^^^^^^^^^^^^^^^^^
+
 error[E0570]: "stdcall" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:82:8
+  --> $DIR/unsupported.rs:84:8
    |
 LL | extern "stdcall" fn stdcall() {}
    |        ^^^^^^^^^
@@ -73,7 +79,7 @@ LL | extern "stdcall" fn stdcall() {}
    = help: if you need `extern "stdcall"` on win32 and `extern "C"` everywhere else, use `extern "system"`
 
 error[E0570]: "stdcall" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:86:26
+  --> $DIR/unsupported.rs:88:26
    |
 LL | fn stdcall_ptr(f: extern "stdcall" fn()) {
    |                          ^^^^^^^^^
@@ -81,7 +87,7 @@ LL | fn stdcall_ptr(f: extern "stdcall" fn()) {
    = help: if you need `extern "stdcall"` on win32 and `extern "C"` everywhere else, use `extern "system"`
 
 error[E0570]: "stdcall" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:92:8
+  --> $DIR/unsupported.rs:94:8
    |
 LL | extern "stdcall" {}
    |        ^^^^^^^^^
@@ -89,57 +95,87 @@ LL | extern "stdcall" {}
    = help: if you need `extern "stdcall"` on win32 and `extern "C"` everywhere else, use `extern "system"`
 
 error[E0570]: "stdcall-unwind" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:96:8
+  --> $DIR/unsupported.rs:98:8
    |
 LL | extern "stdcall-unwind" {}
    |        ^^^^^^^^^^^^^^^^
    |
    = help: if you need `extern "stdcall-unwind"` on win32 and `extern "C-unwind"` everywhere else, use `extern "system-unwind"`
 
+error[E0570]: "fastcall" is not a supported ABI for the current target
+  --> $DIR/unsupported.rs:103:8
+   |
+LL | extern "fastcall" fn fastcall() {}
+   |        ^^^^^^^^^^
+
+error[E0570]: "fastcall" is not a supported ABI for the current target
+  --> $DIR/unsupported.rs:107:27
+   |
+LL | fn fastcall_ptr(f: extern "fastcall" fn()) {
+   |                           ^^^^^^^^^^
+
+error[E0570]: "fastcall" is not a supported ABI for the current target
+  --> $DIR/unsupported.rs:113:8
+   |
+LL | extern "fastcall" {}
+   |        ^^^^^^^^^^
+
+error[E0570]: "fastcall-unwind" is not a supported ABI for the current target
+  --> $DIR/unsupported.rs:117:8
+   |
+LL | extern "fastcall-unwind" {}
+   |        ^^^^^^^^^^^^^^^^^
+
 error[E0570]: "vectorcall" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:116:8
+  --> $DIR/unsupported.rs:122:8
    |
 LL | extern "vectorcall" fn vectorcall() {}
    |        ^^^^^^^^^^^^
 
 error[E0570]: "vectorcall" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:118:29
+  --> $DIR/unsupported.rs:124:29
    |
 LL | fn vectorcall_ptr(f: extern "vectorcall" fn()) {
    |                             ^^^^^^^^^^^^
 
 error[E0570]: "vectorcall" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:122:8
+  --> $DIR/unsupported.rs:128:8
    |
 LL | extern "vectorcall" {}
    |        ^^^^^^^^^^^^
 
+error[E0570]: "vectorcall-unwind" is not a supported ABI for the current target
+  --> $DIR/unsupported.rs:130:8
+   |
+LL | extern "vectorcall-unwind" {}
+   |        ^^^^^^^^^^^^^^^^^^^
+
 error[E0570]: "cmse-nonsecure-call" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:125:28
+  --> $DIR/unsupported.rs:148:28
    |
 LL | fn cmse_call_ptr(f: extern "cmse-nonsecure-call" fn()) {
    |                            ^^^^^^^^^^^^^^^^^^^^^
 
 error[E0570]: "cmse-nonsecure-entry" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:130:8
+  --> $DIR/unsupported.rs:153:8
    |
 LL | extern "cmse-nonsecure-entry" fn cmse_entry() {}
    |        ^^^^^^^^^^^^^^^^^^^^^^
 
 error[E0570]: "cmse-nonsecure-entry" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:132:29
+  --> $DIR/unsupported.rs:155:29
    |
 LL | fn cmse_entry_ptr(f: extern "cmse-nonsecure-entry" fn()) {
    |                             ^^^^^^^^^^^^^^^^^^^^^^
 
 error[E0570]: "cmse-nonsecure-entry" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:136:8
+  --> $DIR/unsupported.rs:159:8
    |
 LL | extern "cmse-nonsecure-entry" {}
    |        ^^^^^^^^^^^^^^^^^^^^^^
 
-warning: "cdecl" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:104:17
+error: "cdecl" is not a supported ABI for the current target
+  --> $DIR/unsupported.rs:136:17
    |
 LL | fn cdecl_ptr(f: extern "cdecl" fn()) {
    |                 ^^^^^^^^^^^^^^^^^^^
@@ -147,10 +183,10 @@ LL | fn cdecl_ptr(f: extern "cdecl" fn()) {
    = help: use `extern "C"` instead
    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
    = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
-   = note: `#[warn(unsupported_calling_conventions)]` (part of `#[warn(future_incompatible)]`) on by default
+   = note: `#[deny(unsupported_calling_conventions)]` (part of `#[deny(future_incompatible)]`) on by default
 
-warning: "cdecl" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:109:1
+error: "cdecl" is not a supported ABI for the current target
+  --> $DIR/unsupported.rs:141:1
    |
 LL | extern "cdecl" {}
    | ^^^^^^^^^^^^^^^^^
@@ -159,8 +195,8 @@ LL | extern "cdecl" {}
    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
    = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
 
-warning: "cdecl-unwind" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:112:1
+error: "cdecl-unwind" is not a supported ABI for the current target
+  --> $DIR/unsupported.rs:144:1
    |
 LL | extern "cdecl-unwind" {}
    | ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -169,8 +205,8 @@ LL | extern "cdecl-unwind" {}
    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
    = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
 
-warning: "cdecl" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:101:1
+error: "cdecl" is not a supported ABI for the current target
+  --> $DIR/unsupported.rs:133:1
    |
 LL | extern "cdecl" fn cdecl() {}
    | ^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -179,6 +215,54 @@ LL | extern "cdecl" fn cdecl() {}
    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
    = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
 
-error: aborting due to 22 previous errors; 4 warnings emitted
+error: aborting due to 32 previous errors
 
 For more information about this error, try `rustc --explain E0570`.
+Future incompatibility report: Future breakage diagnostic:
+error: "cdecl" is not a supported ABI for the current target
+  --> $DIR/unsupported.rs:136:17
+   |
+LL | fn cdecl_ptr(f: extern "cdecl" fn()) {
+   |                 ^^^^^^^^^^^^^^^^^^^
+   |
+   = help: use `extern "C"` instead
+   = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+   = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
+   = note: `#[deny(unsupported_calling_conventions)]` (part of `#[deny(future_incompatible)]`) on by default
+
+Future breakage diagnostic:
+error: "cdecl" is not a supported ABI for the current target
+  --> $DIR/unsupported.rs:141:1
+   |
+LL | extern "cdecl" {}
+   | ^^^^^^^^^^^^^^^^^
+   |
+   = help: use `extern "C"` instead
+   = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+   = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
+   = note: `#[deny(unsupported_calling_conventions)]` (part of `#[deny(future_incompatible)]`) on by default
+
+Future breakage diagnostic:
+error: "cdecl-unwind" is not a supported ABI for the current target
+  --> $DIR/unsupported.rs:144:1
+   |
+LL | extern "cdecl-unwind" {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: use `extern "C-unwind"` instead
+   = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+   = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
+   = note: `#[deny(unsupported_calling_conventions)]` (part of `#[deny(future_incompatible)]`) on by default
+
+Future breakage diagnostic:
+error: "cdecl" is not a supported ABI for the current target
+  --> $DIR/unsupported.rs:133:1
+   |
+LL | extern "cdecl" fn cdecl() {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: use `extern "C"` instead
+   = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+   = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
+   = note: `#[deny(unsupported_calling_conventions)]` (part of `#[deny(future_incompatible)]`) on by default
+
