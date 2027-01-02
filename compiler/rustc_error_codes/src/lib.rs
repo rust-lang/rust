@@ -160,7 +160,7 @@ macro_rules! error_codes {
 0261,
 0262,
 0263,
-0264,
+0264, // REMOVED: no longer a special case
 0267,
 0268,
 0271,
