@@ -25,7 +25,7 @@
 #[stable(feature = "rust1", since = "1.0.0")]
 pub use core::net::AddrParseError;
 
-#[unstable(feature = "gethostname", issue = "135142")]
+#[stable(feature = "gethostname", since = "CURRENT_RUSTC_VERSION")]
 pub use self::hostname::hostname;
 #[stable(feature = "rust1", since = "1.0.0")]
 pub use self::ip_addr::{IpAddr, Ipv4Addr, Ipv6Addr, Ipv6MulticastScope};
