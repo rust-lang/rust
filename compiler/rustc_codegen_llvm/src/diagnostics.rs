@@ -108,6 +108,10 @@ pub(crate) struct OffloadNonexistingPath;
 pub(crate) struct OffloadWrapImagesFailed;
 
 #[derive(Diagnostic)]
+#[diag("failed to embed the device image into the host module for `-Z offload=LibOffload`")]
+pub(crate) struct OffloadEmbedImageFailed;
+
+#[derive(Diagnostic)]
 #[diag("failed to get bitcode from object file for LTO ({$err})")]
 pub(crate) struct LtoBitcodeFromRlib {
     pub err: String,
