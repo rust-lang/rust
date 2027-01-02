@@ -12,6 +12,10 @@ macro_rules! repeat_8_times {
     };
 }
 
+// Without these attributes, an optimized build would fold the constant before the backend sees it,
+// and would not compile this small public function.
+#[optimize(none)]
+#[inline(never)]
 pub fn constant() -> u64 {
     let value = 0x1234_5678_9abc_def0;
     repeat_8_times!(let value = value ^ (value >> 3));

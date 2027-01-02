@@ -20,13 +20,15 @@ macro_rules! repeat_24_times {
 
 macro_rules! repeat_8_times {
     ($step:stmt) => {
-        $step; $step; $step; $step; $step; $step; $step; $step;
+        $step $step $step $step $step $step $step $step
     };
 }
 
+// Without `inline(never)`, an optimized build would not compile these small public functions.
 macro_rules! chains {
     ($($name:ident($value:ident: $typ:ty, $other:ident) => $step:expr;)*) => {
         $(
+            #[inline(never)]
             pub fn $name($value: $typ, $other: $typ) -> $typ {
                 repeat_24_times!(let $value = $step);
                 $value
@@ -40,8 +42,8 @@ chains! {
     xor_and_shift_left(value: u64, other) => value ^ (value << 3) ^ other;
     xor_and_arithmetic_shift(value: i64, other) => value ^ (value >> 3) ^ other;
     and_or(value: u64, other) => (value & other) | (value >> 3);
-    not(value: u64, other) => !value ^ (value >> 3);
-    negation(value: i64, other) => -value ^ (value >> 3);
+    not(value: u64, _other) => !value ^ (value >> 3);
+    negation(value: i64, _other) => -value ^ (value >> 3);
     comparison(value: u64, other) => ((value < other) as u64) ^ (value >> 3);
     float_remainder(value: f64, other) => (value % other) % value;
     xor_and_shift_128(value: u128, other) => value ^ (value >> 3) ^ other;
@@ -50,8 +52,9 @@ chains! {
 macro_rules! constant_chains {
     ($($name:ident($value:ident: $typ:ty = $constant:expr) => $step:expr;)*) => {
         $(
+            #[inline(never)]
             pub unsafe fn $name() -> $typ {
-                let $value = unsafe { $constant };
+                let $value = $constant;
                 repeat_24_times!(let $value = $step);
                 $value
             }
@@ -61,8 +64,9 @@ macro_rules! constant_chains {
 
 // GCC does not fold these initial values, although they are operations on constants.
 constant_chains! {
-    division_by_zero(value: u64 = unchecked_div(1_u64, 0)) => value ^ (value >> 3);
-    remainder_by_zero(value: u64 = unchecked_rem(1_u64, 0)) => value ^ (value >> 3);
-    shift_by_negative_amount(value: i32 = unchecked_shr(77_i32, -5_i32)) => value ^ (value >> 3);
+    division_by_zero(value: u64 = unsafe { unchecked_div(1_u64, 0) }) => value ^ (value >> 3);
+    remainder_by_zero(value: u64 = unsafe { unchecked_rem(1_u64, 0) }) => value ^ (value >> 3);
+    shift_by_negative_amount(value: i32 = unsafe { unchecked_shr(77_i32, -5_i32) }) =>
+        value ^ (value >> 3);
     float_to_integer(value: i32 = (i32::MAX as f32 * 4_i32 as f32) as i32) => value ^ (value >> 3);
 }
