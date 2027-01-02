@@ -1229,3 +1229,51 @@ fn bufwriter_aliasing() {
     let w = BufWriter::new(Box::new(c));
     let _ = w.into_parts();
 }
+
+struct AlwaysError;
+
+impl Read for AlwaysError {
+    fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {
+        Err(io::Error::other("some error"))
+    }
+}
+
+/// Tests that if a reader error occurs in `read_to_string` after a valid utf-8 prefix, the
+/// prefix still makes it into the string.
+#[test]
+fn buf_reader_read_to_string_167870() {
+    let make_read = || b"x".chain(AlwaysError);
+
+    let mut buf = String::new();
+    make_read().read_to_string(&mut buf).unwrap_err();
+    assert_eq!(buf, "x");
+
+    let mut buf = String::new();
+    BufReader::new(make_read()).read_to_string(&mut buf).unwrap_err();
+    assert_eq!(buf, "x");
+
+    let mut buf = String::from("prefix:");
+    make_read().read_to_string(&mut buf).unwrap_err();
+    assert_eq!(buf, "prefix:x");
+
+    let mut buf = String::from("prefix:");
+    BufReader::new(make_read()).read_to_string(&mut buf).unwrap_err();
+    assert_eq!(buf, "prefix:x");
+}
+
+/// Tests that if a reader error occurs in `read_to_string` in the middle of a utf-8
+/// codepoint, everything is discarded, even if there was a valid prefix before that
+#[test]
+fn buf_reader_read_to_string_error_in_the_middle_of_a_codepoint() {
+    for init in ["", "abcde"] {
+        for valid_prefix in [b"".as_slice(), b"defgh"] {
+            let mut buf = String::from(init);
+
+            BufReader::new(valid_prefix.chain(&"ü".as_bytes()[..1]).chain(AlwaysError))
+                .read_to_string(&mut buf)
+                .unwrap_err();
+
+            assert_eq!(buf, init);
+        }
+    }
+}

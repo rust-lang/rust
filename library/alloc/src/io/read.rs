@@ -808,6 +808,9 @@ pub const DEFAULT_BUF_SIZE: usize = cfg_select! {
 /// 2. We're passing a raw buffer to the function `f`, and it is expected that
 ///    the function only *appends* bytes to the buffer. We'll get undefined
 ///    behavior if existing bytes are overwritten to have non-UTF-8 data.
+///
+/// # Safety
+/// `f` must not modify the existing part of the vector.
 pub(super) unsafe fn append_to_string<F>(buf: &mut String, f: F) -> Result<usize>
 where
     F: FnOnce(&mut Vec<u8>) -> Result<usize>,
