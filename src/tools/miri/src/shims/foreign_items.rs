@@ -27,7 +27,7 @@ use crate::shims::{ShimCall, ShimmedSymbol};
 use crate::*;
 
 /// Type of dynamic symbols (for `dlsym` et al)
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub struct DynSym(pub Symbol);
 
 impl<'tcx> EvalContextExt<'tcx> for crate::MiriInterpCx<'tcx> {}
@@ -245,6 +245,34 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             }
         }
         interp_ok(instance)
+    }
+
+    fn foreign_fn_pointer(&self, instance: ty::Instance<'tcx>) -> InterpResult<'tcx, Pointer> {
+        let ecx = self.eval_context_ref();
+        let name =
+            Symbol::intern(ecx.tcx.symbol_name(Instance::mono(*ecx.tcx, instance.def_id())).name);
+        if let Some(ShimmedSymbol::Function(_)) = ecx.machine.shims.get(name) {
+            ecx.check_shim_symbol_clash(name)?;
+            ecx.fn_ptr(FnVal::Other(DynSym(name)))
+        } else if let Some((_body, instance)) = ecx.lookup_exported_fn(name)? {
+            ecx.fn_ptr(FnVal::Instance(instance))
+        } else {
+            // FIXME: this should just emit an error as below. However, until we have
+            // ported all shims to appear in `machine.shims`, that leads to errors when taking
+            // the address of shims that we do in fact support. So for now we keep that code
+            // work with a little hack.
+            // throw_machine_stop!(TerminationInfo::UnsupportedForeignItem(format!(
+            //     "can't access foreign function `{name}` on OS `{os}`",
+            //     os = ecx.tcx.sess.target.os,
+            // )))
+            let salt = MiriMachine::get_global_alloc_salt(ecx, Some(instance));
+            let ptr = interpret::Pointer::new(
+                ecx.tcx.reserve_and_set_fn_alloc(instance, salt).into(),
+                Size::ZERO,
+            );
+            MiriMachine::adjust_alloc_root_pointer(ecx, ptr, Some(MiriMemoryKind::Global.into()))
+                .map(Into::into)
+        }
     }
 
     declare_shim! {

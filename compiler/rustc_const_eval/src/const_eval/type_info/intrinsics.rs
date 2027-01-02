@@ -230,7 +230,7 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
                     generic_arg,
                     rustc_span::DUMMY_SP,
                 );
-                let fn_ptr = self.fn_ptr(FnVal::Instance(instance));
+                let fn_ptr = self.fn_ptr(FnVal::Instance(instance))?;
                 self.write_pointer(fn_ptr, dest)?;
             }
 
@@ -473,7 +473,7 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
                         def_id,
                         args.no_bound_vars().unwrap(),
                     ) {
-                    Some(self.fn_ptr(FnVal::Instance(inst)))
+                    Some(self.fn_ptr(FnVal::Instance(inst))?)
                 } else {
                     None
                 };
@@ -492,7 +492,7 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
                         def_id,
                         args.no_bound_vars().unwrap(),
                     ) {
-                    Some(self.fn_ptr(FnVal::Instance(inst)))
+                    Some(self.fn_ptr(FnVal::Instance(inst))?)
                 } else {
                     None
                 };

@@ -19,6 +19,7 @@ use crate::cmp;
 use crate::fmt::Debug;
 use crate::hash::{Hash, Hasher};
 use crate::pin::UnsafePinned;
+use crate::ptr::NonNull;
 
 // NOTE: for consistent error messages between `core` and `minicore`, all `diagnostic` attributes
 // should be replicated exactly in `minicore` (if `minicore` defines the item).
@@ -1458,4 +1459,46 @@ marker_impls! {
         {T: PointeeSized + ?Move} PhantomData<T>,
         {T: PointeeSized + ?Move} pattern_type!(*const T is !null),
         {T: PointeeSized + ?Move} pattern_type!(*mut T is !null),
+}
+
+/// The type to be used for weak imports.
+///
+/// For function imports, `T` should be `fn(...) -> ...` matching the signature of the imported
+/// function. `as_fn_ptr` can then be used to obtain a function pointer.
+/// For global variable imports, `T` should be type of the variable, and `as_non_null` or `as_ptr`
+/// can be used to obtain a pointer to that variable (or `None`/null).
+///
+/// This type intentionally has no constructor. It must only ever be constructed as the type of
+/// a `extern "C" { #[linkage = "extern_weak"] static }`.
+// NOTE: This is mostly a rustc / lib implementation detail for now!
+#[unstable(feature = "linkage", issue = "29603")]
+#[derive(Debug)]
+#[lang = "weak"]
+pub struct Weak<T>(PhantomData<T>);
+
+impl<T> Weak<T> {
+    /// Returns a pointer to the weakly imported symbol.
+    #[unstable(feature = "linkage", issue = "29603")]
+    pub fn as_ptr(self: *mut Self) -> *mut T {
+        self as *mut T
+    }
+
+    /// Returns a `NonNull` pointer to the weakly imported symbol,
+    /// or `None` if the symbol is missing.
+    #[unstable(feature = "linkage", issue = "29603")]
+    pub fn as_non_null(self: *mut Self) -> Option<NonNull<T>> {
+        NonNull::new(self as *mut T)
+    }
+
+    /// Returns a function pointer to the weakly imported symbol.
+    #[unstable(feature = "linkage", issue = "29603")]
+    pub fn as_fn_ptr(self: *const Self) -> Option<T>
+    where
+        T: crate::ops::FnPtr,
+    {
+        let ptr = NonNull::new(self as *mut Self as *mut crate::ops::Code)?;
+        // SAFETY: `Weak` are only ever constructed for weak imports, and those are either
+        // null or a valid function pointer.
+        Some(unsafe { T::from_ptr(ptr) })
+    }
 }

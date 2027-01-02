@@ -1,5 +1,5 @@
 error: the `linkage` attribute cannot be used on type aliases
-  --> $DIR/linkage.rs:7:3
+  --> $DIR/linkage.rs:9:3
    |
 LL | #[linkage = "weak"]
    |   ^^^^^^^
@@ -8,7 +8,7 @@ LL | type InvalidTy = ();
    = help: the `linkage` attribute can be applied to foreign statics, functions, and statics
 
 error: the `linkage` attribute cannot be used on modules
-  --> $DIR/linkage.rs:10:3
+  --> $DIR/linkage.rs:12:3
    |
 LL | #[linkage = "weak"]
    |   ^^^^^^^
@@ -17,7 +17,7 @@ LL | mod invalid_module {}
    = help: the `linkage` attribute can be applied to foreign statics, functions, and statics
 
 error: the `linkage` attribute cannot be used on structs
-  --> $DIR/linkage.rs:13:3
+  --> $DIR/linkage.rs:15:3
    |
 LL | #[linkage = "weak"]
    |   ^^^^^^^
@@ -26,7 +26,7 @@ LL | struct F;
    = help: the `linkage` attribute can be applied to foreign statics, functions, and statics
 
 error: the `linkage` attribute cannot be used on inherent impl blocks
-  --> $DIR/linkage.rs:16:3
+  --> $DIR/linkage.rs:18:3
    |
 LL | #[linkage = "weak"]
    |   ^^^^^^^
@@ -35,7 +35,7 @@ LL | impl F {
    = help: the `linkage` attribute can be applied to foreign statics, functions, and statics
 
 error: the `linkage` attribute cannot be used on expressions
-  --> $DIR/linkage.rs:24:7
+  --> $DIR/linkage.rs:26:7
    |
 LL |     #[linkage = "weak"]
    |       ^^^^^^^
@@ -44,7 +44,7 @@ LL |     {
    = help: the `linkage` attribute can be applied to foreign statics, functions, and statics
 
 error: the `linkage` attribute cannot be used on closures
-  --> $DIR/linkage.rs:40:15
+  --> $DIR/linkage.rs:42:15
    |
 LL |     let _ = #[linkage = "weak"]
    |               ^^^^^^^
@@ -53,7 +53,7 @@ LL |     (|| 1);
    = help: the `linkage` attribute can be applied to foreign functions, foreign statics, functions, methods, and statics
 
 error: `const fn` are incompatible with the `linkage` attribute
-  --> $DIR/linkage.rs:45:1
+  --> $DIR/linkage.rs:47:1
    |
 LL | #[linkage = "weak"]
    | ^^^^^^^^^^^^^^^^^^^

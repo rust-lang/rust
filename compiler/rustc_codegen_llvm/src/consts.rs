@@ -6,7 +6,7 @@ use rustc_attr_ir::lang_items::LangItem;
 use rustc_codegen_ssa::common;
 use rustc_codegen_ssa::traits::*;
 use rustc_hir::def::DefKind;
-use rustc_hir::def_id::{DefId, LOCAL_CRATE};
+use rustc_hir::def_id::DefId;
 use rustc_middle::middle::codegen_fn_attrs::{CodegenFnAttrFlags, CodegenFnAttrs};
 use rustc_middle::mir::interpret::{
     Allocation, ConstAllocation, ErrorHandled, InitChunk, Pointer, Scalar as InterpScalar,
@@ -20,7 +20,6 @@ use rustc_target::spec::Arch;
 use tracing::{debug, instrument, trace};
 
 use crate::common::CodegenCx;
-use crate::diagnostics::SymbolAlreadyDefined;
 use crate::llvm::{self, Type, Value, const_ptr_auth};
 use crate::{base, debuginfo};
 
@@ -197,40 +196,30 @@ fn check_and_apply_linkage<'ll, 'tcx>(
         debug!("get_static: sym={} linkage={:?}", sym, linkage);
 
         let mut should_sign = false;
-        // Declare a symbol `foo`. If `foo` is an extern_weak symbol, we declare
-        // an extern_weak function, otherwise a global with the desired linkage.
-        let actual_global = if matches!(attrs.import_linkage, Some(Linkage::ExternalWeak)) {
-            // An `extern_weak` function is represented as an `Option<unsafe extern ...>`,
-            // we extract the function signature and declare it as an extern_weak function
-            // instead of an extern_weak i8.
-            let instance = Instance::mono(cx.tcx, def_id);
-            if let ty::Adt(struct_def, args) = instance.ty(cx.tcx, cx.typing_env()).kind()
-                && cx.tcx.is_lang_item(struct_def.did(), LangItem::Option)
-                && let ty::FnPtr(sig, header) = args.type_at(0).kind()
+        // Declare a symbol `foo`. If `foo` is an extern_weak symbol with type `Weak<fn()>`, we
+        // declare an extern_weak function, otherwise a global with the desired linkage.
+        let global = if matches!(attrs.import_linkage, Some(Linkage::ExternalWeak))
+            && let instance = Instance::mono(cx.tcx, def_id)
+            && let ty::Adt(struct_def, args) = instance.ty(cx.tcx, cx.typing_env()).kind()
+            && cx.tcx.is_lang_item(struct_def.did(), LangItem::Weak)
+            && let ty::FnPtr(sig, header) = args.type_at(0).kind()
+        {
+            let fn_sig = sig.with(header);
+            let fn_abi = cx.fn_abi_of_fn_ptr(fn_sig, ty::List::empty());
+            // Decide if the initializer needs to be signed
+            if cx.sess().pointer_authentication_functions().is_some()
+                && matches!(fn_sig.abi(), ExternAbi::C { .. } | ExternAbi::System { .. })
             {
-                let fn_sig = sig.with(header);
-                let fn_abi = cx.fn_abi_of_fn_ptr(fn_sig, ty::List::empty());
-                // Decide if the initializer needs to be signed
-                if cx.sess().pointer_authentication_functions().is_some()
-                    && matches!(fn_sig.abi(), ExternAbi::C { .. } | ExternAbi::System { .. })
-                {
-                    should_sign = true;
-                }
-                cx.declare_fn(sym, fn_abi, None)
-            } else {
-                cx.declare_global(sym, cx.type_i8())
+                should_sign = true;
             }
+            cx.declare_fn(sym, fn_abi, None)
         } else {
-            cx.declare_global(sym, cx.type_i8())
+            cx.declare_global(sym, llty)
         };
-        llvm::set_linkage(actual_global, base::linkage_to_llvm(linkage));
-
-        // Normally this is done in `get_static_inner`, but when as we generate an internal global,
-        // it will apply the dso_local to the internal global instead, so do it here, too.
-        cx.assume_dso_local(actual_global, true);
+        llvm::set_linkage(global, base::linkage_to_llvm(linkage));
 
         // Sign the function pointer that is used to initialize the global
-        let initializer = if should_sign {
+        if should_sign {
             let schema = cx
                 .tcx
                 .sess
@@ -238,36 +227,14 @@ fn check_and_apply_linkage<'ll, 'tcx>(
                 .expect("pointer authentication functions must be available when signing");
 
             const_ptr_auth(
-                actual_global,
+                global,
                 schema.key as u32,
                 schema.constant_discriminator as u64,
                 None, /* address_diversity */
             )
         } else {
-            actual_global
-        };
-
-        // Declare an internal global `extern_with_linkage_foo` which
-        // is initialized with the address of `foo`. If `foo` is
-        // discarded during linking (for example, if `foo` has weak
-        // linkage and there are no definitions), then
-        // `extern_with_linkage_foo` will instead be initialized to
-        // zero.
-        let real_name =
-            format!("_rust_extern_with_linkage_{:016x}_{sym}", cx.tcx.stable_crate_id(LOCAL_CRATE));
-        let pointer_global =
-            cx.define_global(&real_name, cx.val_ty(initializer)).unwrap_or_else(|| {
-                cx.sess().dcx().emit_fatal(SymbolAlreadyDefined {
-                    span: cx.tcx.def_span(def_id),
-                    symbol_name: sym,
-                })
-            });
-        llvm::set_linkage(pointer_global, llvm::Linkage::InternalLinkage);
-        llvm::set_unnamed_address(pointer_global, llvm::UnnamedAddr::Global);
-
-        llvm::set_initializer(pointer_global, initializer);
-
-        pointer_global
+            global
+        }
     } else if cx.tcx.sess.target.arch == Arch::X86
         && common::is_using_dlltool(&cx.tcx.sess.target)
         && let Some(dllimport) = crate::common::get_dllimport(cx.tcx, def_id, sym)

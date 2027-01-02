@@ -25,7 +25,7 @@ unsafe extern "C" {
     static mut COUNTER_THROUGH_MARKER: i32;
     #[linkage = "extern_weak"]
     #[link_name = "weak_target"]
-    static WEAK_TARGET: *const i32;
+    static WEAK_TARGET: ();
 }
 
 #[inline(never)]
@@ -50,6 +50,6 @@ fn main() {
     assert_eq!(write_through_extern(black_box(10)), 11);
     assert_eq!(write_through_marker(black_box(20)), 21);
     unsafe {
-        assert!(ptr::eq(black_box(WEAK_TARGET), &raw const weak_target));
+        assert!(ptr::eq(black_box(&raw const WEAK_TARGET as *const i32), &raw const weak_target));
     }
 }

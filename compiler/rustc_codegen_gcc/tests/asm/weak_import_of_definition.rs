@@ -17,10 +17,10 @@ pub static weak_target: i32 = 3;
 unsafe extern "C" {
     #[linkage = "extern_weak"]
     #[link_name = "weak_target"]
-    static WEAK_TARGET: *const i32;
+    static WEAK_TARGET: ();
 }
 
 #[unsafe(no_mangle)]
 pub fn weak_target_address() -> *const i32 {
-    unsafe { WEAK_TARGET }
+    unsafe { &raw const WEAK_TARGET as _ }
 }

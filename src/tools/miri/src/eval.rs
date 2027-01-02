@@ -529,7 +529,7 @@ fn call_main<'tcx>(
             .unwrap()
             .unwrap();
 
-            let main_ptr = ecx.fn_ptr(FnVal::Instance(entry_instance));
+            let main_ptr = ecx.fn_ptr(FnVal::Instance(entry_instance)).unwrap();
 
             // Always using DEFAULT is okay since we don't support signals in Miri anyway.
             // (This means we are effectively ignoring `-Zon-broken-pipe`.)
@@ -540,7 +540,7 @@ fn call_main<'tcx>(
                 ExternAbi::Rust,
                 &[
                     ImmTy::from_scalar(
-                        Scalar::from_pointer(main_ptr, ecx),
+                        Scalar::from_maybe_pointer(main_ptr, ecx),
                         ecx.layout_of(Ty::new_fn_ptr(tcx, entry_sig)).unwrap(),
                     ),
                     argc,
