@@ -16,6 +16,7 @@ use tracing::{debug, instrument};
 
 use crate::coroutine::CTX_ARG;
 use crate::patch::MirPatch;
+use crate::util;
 
 /// Describes how/if a value should be dropped.
 #[derive(Debug)]
@@ -184,8 +185,12 @@ where
     D: DropElaborator<'b, 'tcx>,
     'tcx: 'b,
 {
-    #[instrument(level = "trace", skip(self), ret)]
     fn place_ty(&self, place: Place<'tcx>) -> Ty<'tcx> {
+        self.place_ref_ty(place.as_ref())
+    }
+
+    #[instrument(level = "trace", skip(self), ret)]
+    fn place_ref_ty(&self, place: PlaceRef<'tcx>) -> Ty<'tcx> {
         if place.local < self.elaborator.body().local_decls.next_index() {
             place.ty(self.elaborator.body(), self.tcx()).ty
         } else {
@@ -1217,21 +1222,67 @@ where
         let ref_place = self.new_temp(ref_ty);
         let unit_temp = Place::from(self.new_temp(tcx.types.unit));
 
+        let mut statements = ThinVec::with_capacity(1);
+
+        let (place, target_block) = if util::place_unalignment_without_local_delcs(
+            tcx,
+            self.elaborator.typing_env(),
+            self.place,
+            |place| self.place_ref_ty(place),
+        )
+        .is_some()
+        {
+            // An ADT with a destructor should only go through this function if
+            // either it is `Box`, or this is part of `DropShimElaborator`.
+            // In the latter case, the place must be aligned.
+            assert!(ty.is_box());
+
+            // Dropping a `Box` requires it to not be dangling,
+            // so we don't need to use `MaybeDangling`
+            // like we do in `add_moves_for_packed_drops`
+
+            let temp = self.new_temp(ty);
+
+            let storage_dead_block = self.new_block_with_statements(
+                unwind,
+                thin_vec![Statement::new(self.source_info, StatementKind::StorageDead(temp))],
+                TerminatorKind::goto(succ),
+            );
+
+            statements.push(Statement::new(self.source_info, StatementKind::StorageLive(temp)));
+
+            let temp_place = Place::from(temp);
+
+            statements.push(Statement::new(
+                self.source_info,
+                StatementKind::Assign(Box::new((
+                    temp_place,
+                    Rvalue::Use(Operand::Move(self.place), WithRetag::Yes),
+                ))),
+            ));
+
+            (temp_place, storage_dead_block)
+        } else {
+            (self.place, succ)
+        };
+
+        statements.push(self.assign(
+            Place::from(ref_place),
+            Rvalue::Ref(
+                tcx.lifetimes.re_erased,
+                BorrowKind::Mut { kind: MutBorrowKind::Default },
+                place,
+            ),
+        ));
+
         self.new_block_with_statements(
             unwind,
-            thin_vec![self.assign(
-                Place::from(ref_place),
-                Rvalue::Ref(
-                    tcx.lifetimes.re_erased,
-                    BorrowKind::Mut { kind: MutBorrowKind::Default },
-                    self.place,
-                ),
-            )],
+            statements,
             TerminatorKind::Call {
                 func: Operand::function_handle(tcx, drop_fn, &[ty.into()], self.source_info.span),
                 args: [dummy_spanned(Operand::Move(Place::from(ref_place)))].into(),
                 destination: unit_temp,
-                target: Some(succ),
+                target: Some(target_block),
                 unwind: unwind.into_action(),
                 call_source: CallSource::Misc,
                 fn_span: self.source_info.span,
@@ -1479,7 +1530,10 @@ where
 
     /// The slow-path - create an "open", elaborated drop for a type
     /// which is moved-out-of only partially, and patch `bb` to a jump
-    /// to it. This must not be called on ADTs with a destructor,
+    /// to it.
+    ///
+    /// Outside of `DropShimElaborator`,
+    /// this must not be called on ADTs with a destructor,
     /// as these can't be moved-out-of, except for `Box<T>`, which is
     /// special-cased.
     ///
