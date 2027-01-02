@@ -488,7 +488,7 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
                         && arg_param.is_some()
                     {
                         *has_suggest_reborrow = true;
-                        self.suggest_reborrow(err, expr.span, moved_place);
+                        self.suggest_reborrow(err, expr.span, moved_place, "");
                         return;
                     }
 
@@ -535,6 +535,47 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
                                  borrow instead if owning the value isn't necessary",
                             ),
                         );
+                    }
+                } else {
+                    let mut pre = String::new();
+                    let mut suggest = true;
+                    if let hir::ExprKind::Path(hir::QPath::Resolved(None, _)) = expr.kind
+                        && let hir::Node::ExprField(expr_field) = tcx.parent_hir_node(expr.hir_id)
+                        && expr_field.is_shorthand
+                    {
+                        // Account for `Struct { field }` to suggest `Struct { field: &mut *field }`
+                        pre = format!("{}: ", expr_field.ident);
+                    } else {
+                        let mut prev = expr.hir_id;
+                        for (id, node) in tcx.hir_parent_iter(expr.hir_id) {
+                            if let hir::Node::Arm(arm) = node
+                                && let Some(guard) = arm.guard
+                                && guard.hir_id == prev
+                                && let ty::Ref(_, _, hir::Mutability::Mut) =
+                                    self.body.local_decls[moved_place.local].ty.kind()
+                            {
+                                let mut span: MultiSpan = guard.span.into();
+                                span.push_span_label(
+                                    expr.span,
+                                    "if this wasn't within an arm guard, you could reborrow it \
+                                     by dereferencing it first with `&mut *`",
+                                );
+                                span.push_span_context(arm.pat.span);
+                                err.span_note(
+                                    span,
+                                    "it is not possible to reborrow bindings in match arm guards",
+                                );
+                                suggest = false;
+                                break;
+                            }
+                            if let hir::Node::Item(_) = node {
+                                break;
+                            }
+                            prev = id;
+                        }
+                    }
+                    if suggest {
+                        self.suggest_reborrow(err, expr.span, moved_place, &pre);
                     }
                 }
                 if let hir::Node::Expr(parent_expr) = parent
@@ -638,7 +679,13 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
         err: &mut Diag<'_>,
         span: Span,
         moved_place: PlaceRef<'tcx>,
+        pre: &str,
     ) {
+        let ty::Ref(_, _, hir::Mutability::Mut) =
+            self.body.local_decls[moved_place.local].ty.kind()
+        else {
+            return;
+        };
         err.span_suggestion_verbose(
             span.shrink_to_lo(),
             format!(
@@ -647,7 +694,7 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
                     .map(|n| format!("`{n}`"))
                     .unwrap_or_else(|| "the mutable reference".to_string()),
             ),
-            "&mut *",
+            format!("{pre}&mut *"),
             Applicability::MachineApplicable,
         );
     }

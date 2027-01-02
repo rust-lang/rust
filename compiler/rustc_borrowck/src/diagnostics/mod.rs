@@ -1482,6 +1482,7 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                                     err,
                                     move_span.shrink_to_lo(),
                                     moved_place.as_ref(),
+                                    "",
                                 );
                             }
                         }

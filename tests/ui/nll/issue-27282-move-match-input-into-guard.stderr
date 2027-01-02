@@ -10,6 +10,16 @@ LL |         _ if { (|| { let bar = b; *bar = false; })();
    |                 --             - variable moved due to use in closure
    |                 |
    |                 value moved into closure here
+   |
+note: it is not possible to reborrow bindings in match arm guards
+  --> $DIR/issue-27282-move-match-input-into-guard.rs:15:14
+   |
+LL |           _ if { (|| { let bar = b; *bar = false; })();
+   |                ^                 - if this wasn't within an arm guard, you could reborrow it by dereferencing it first with `&mut *`
+   |  ______________|
+   | |
+LL | |                      false } => { },
+   | |____________________________^
 
 error[E0382]: use of moved value: `b`
   --> $DIR/issue-27282-move-match-input-into-guard.rs:22:5
@@ -23,6 +33,17 @@ LL |             (|| { let bar = b; *bar = false; })();
    |              --             - variable moved due to use in closure
    |              |
    |              value moved into closure here
+   |
+note: it is not possible to reborrow bindings in match arm guards
+  --> $DIR/issue-27282-move-match-input-into-guard.rs:25:14
+   |
+LL |           _ if let Some(()) = {
+   |  ______________^
+LL | |             (|| { let bar = b; *bar = false; })();
+   | |                             - if this wasn't within an arm guard, you could reborrow it by dereferencing it first with `&mut *`
+LL | |             None
+LL | |         } => {}
+   | |_________^
 
 error: aborting due to 2 previous errors
 

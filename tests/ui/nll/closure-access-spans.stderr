@@ -108,6 +108,11 @@ LL |     || *x = String::new();
    |     ^^ -- borrow occurs due to use in closure
    |     |
    |     value borrowed here after move
+   |
+help: consider creating a fresh reborrow of `x` here
+   |
+LL |     let r = &mut *x;
+   |             ++++++
 
 error[E0382]: use of moved value: `x`
   --> $DIR/closure-access-spans.rs:51:5
@@ -120,6 +125,11 @@ LL |     || x;
    |     ^^ - use occurs due to use in closure
    |     |
    |     value used here after move
+   |
+help: consider creating a fresh reborrow of `x` here
+   |
+LL |     let r = &mut *x;
+   |             ++++++
 
 error: aborting due to 9 previous errors
 

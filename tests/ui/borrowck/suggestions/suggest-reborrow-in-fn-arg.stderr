@@ -1,0 +1,20 @@
+error[E0382]: borrow of moved value: `y`
+  --> $DIR/suggest-reborrow-in-fn-arg.rs:38:5
+   |
+LL |     let y = &mut x;
+   |         - move occurs because `y` has type `&mut ()`, which does not implement the `Copy` trait
+...
+LL |     let mut z = Foo::from(y);
+   |                           - value moved here
+...
+LL |     &mut *y;
+   |     ^^^^^^^ value borrowed here after move
+   |
+help: consider creating a fresh reborrow of `y` here
+   |
+LL |     let mut z = Foo::from(&mut *y);
+   |                           ++++++
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0382`.

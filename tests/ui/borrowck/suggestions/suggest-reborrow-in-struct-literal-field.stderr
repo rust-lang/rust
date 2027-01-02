@@ -1,0 +1,34 @@
+error[E0382]: use of moved value: `value`
+  --> $DIR/suggest-reborrow-in-struct-literal-field.rs:8:5
+   |
+LL | fn test(value: &mut i32) {
+   |         ----- move occurs because `value` has type `&mut i32`, which does not implement the `Copy` trait
+LL |     let _w = Wrapped { value: value };
+   |                               ----- value moved here
+LL |     *value += 1;
+   |     ^^^^^^^^^^^ value used here after move
+   |
+help: consider creating a fresh reborrow of `value` here
+   |
+LL |     let _w = Wrapped { value: &mut *value };
+   |                               ++++++
+
+error[E0382]: use of moved value: `value`
+  --> $DIR/suggest-reborrow-in-struct-literal-field.rs:10:5
+   |
+LL | fn test(value: &mut i32) {
+   |         ----- move occurs because `value` has type `&mut i32`, which does not implement the `Copy` trait
+...
+LL |     let _w = Wrapped { value };
+   |                        ----- value moved here
+LL |     *value += 1;
+   |     ^^^^^^^^^^^ value used here after move
+   |
+help: consider creating a fresh reborrow of `value` here
+   |
+LL |     let _w = Wrapped { value: &mut *value };
+   |                        +++++++++++++
+
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0382`.
