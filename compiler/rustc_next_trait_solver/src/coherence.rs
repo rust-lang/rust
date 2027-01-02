@@ -5,8 +5,8 @@ use derive_where::derive_where;
 use rustc_type_ir::inherent::*;
 use rustc_type_ir::lang_items::SolverAdtLangItem;
 use rustc_type_ir::{
-    self as ty, Const, InferCtxtLike, Interner, Region, TrivialTypeTraversalImpls, TypeVisitable,
-    TypeVisitableExt, TypeVisitor,
+    self as ty, Const, InferCtxtLike, Interner, Region, TrivialTypeTraversalImpls,
+    TypeSuperVisitable, TypeVisitable, TypeVisitableExt, TypeVisitor,
 };
 use tracing::instrument;
 
@@ -242,10 +242,18 @@ where
             OrphanCheckEarlyExit::UncoveredTyParam(ty) => {
                 // Does there exist some local type after the `ParamTy`.
                 checker.search_first_local_ty = true;
+                let preceding_non_local_tys = std::mem::take(&mut checker.non_local_tys);
                 let local_ty = match trait_ref.visit_with(&mut checker) {
                     ControlFlow::Break(OrphanCheckEarlyExit::LocalTy(local_ty)) => Some(local_ty),
                     _ => None,
                 };
+                if local_ty.is_none()
+                    && preceding_non_local_tys
+                        .iter()
+                        .any(|&(ty, _)| ty.visit_with(&mut ContainsLocalTy).is_break())
+                {
+                    return Ok(Err(OrphanCheckErr::NonLocalInputType(preceding_non_local_tys)));
+                }
                 Err(OrphanCheckErr::UncoveredTyParams(UncoveredTyParams {
                     uncovered: ty,
                     local_ty,
@@ -300,6 +308,23 @@ where
         match self.in_crate {
             InCrate::Local { .. } => def_id.is_local(),
             InCrate::Remote => false,
+        }
+    }
+}
+
+struct ContainsLocalTy;
+
+impl<I: Interner> TypeVisitor<I> for ContainsLocalTy {
+    type Result = ControlFlow<()>;
+
+    fn visit_ty(&mut self, ty: I::Ty) -> Self::Result {
+        match ty.kind() {
+            ty::Adt(def, _) if def.def_id().is_local() => ControlFlow::Break(()),
+            ty::Foreign(def_id) if def_id.is_local() => ControlFlow::Break(()),
+            ty::Dynamic(tt, ..) if tt.principal_def_id().is_some_and(|id| id.is_local()) => {
+                ControlFlow::Break(())
+            }
+            _ => ty.super_visit_with(self),
         }
     }
 }
