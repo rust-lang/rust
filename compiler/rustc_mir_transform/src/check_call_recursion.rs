@@ -128,8 +128,10 @@ impl<'tcx> TerminatorClassifier<'tcx> for CallRecursion<'tcx, '_> {
         body: &Body<'tcx>,
         terminator: &Terminator<'tcx>,
     ) -> bool {
-        let TerminatorKind::Call { func, args, .. } = &terminator.kind else {
-            return false;
+        let (func, args) = match &terminator.kind {
+            TerminatorKind::Call { func, args, .. }
+            | TerminatorKind::TailCall { func, args, .. } => (func, args),
+            _ => return false,
         };
 
         // Resolving function type to a specific instance that is being called is expensive. To
@@ -251,12 +253,19 @@ impl<'mir, 'tcx, C: TerminatorClassifier<'tcx>> TriColorVisitor<BasicBlocks<'tcx
             | TerminatorKind::Goto { .. }
             | TerminatorKind::SwitchInt { .. } => ControlFlow::Continue(()),
 
-            // Note that tail call terminator technically returns to the caller,
-            // but for purposes of this lint it makes sense to count it as possibly recursive,
-            // since it's still a call.
-            //
-            // If this'll be repurposed for something else, this might need to be changed.
-            TerminatorKind::TailCall { .. } => ControlFlow::Continue(()),
+            // Non-self tail calls exit to other functions and thus return control flow to the caller.
+            // Only self-recursive tail calls need to be continued.
+            TerminatorKind::TailCall { .. } => {
+                if self.classifier.is_recursive_terminator(
+                    self.tcx,
+                    self.body,
+                    &self.body[bb].terminator,
+                ) {
+                    ControlFlow::Continue(())
+                } else {
+                    ControlFlow::Break(NonRecursive)
+                }
+            }
         }
     }
 
@@ -264,15 +273,23 @@ impl<'mir, 'tcx, C: TerminatorClassifier<'tcx>> TriColorVisitor<BasicBlocks<'tcx
         // When we examine a node for the last time, remember it if it is a recursive call.
         let terminator = &self.body[bb].terminator;
 
-        // FIXME(explicit_tail_calls): highlight tail calls as "recursive call site"
+        // FIXME(explicit_tail_calls): highlight self-recursive tail calls as "recursive call site"
+        // when the function also contains non-tail recursive calls
+        // (e.g. `fn f() { if true { become f() } else { f() } }`).
         //
-        // We don't want to lint functions that recurse only through tail calls
-        // (such as `fn g() { become () }`), so just adding `| TailCall { ... }`
-        // here won't work.
+        // `is_recursive_terminator` returns `true` for self-recursive `TailCall`s so that
+        // `node_examined` distinguishes them from non-self tail calls:
         //
-        // But at the same time we would like to highlight both calls in a function like
-        // `fn f() { if false { become f() } else { f() } }`, so we need to figure something out.
-        if self.classifier.is_recursive_terminator(self.tcx, self.body, terminator) {
+        // - Non-self calls (e.g. `become other()`) break with `NonRecursive`
+        //   in `node_examined`, since they exit the current function.
+        // - Self-recursive tail calls mixed with non-tail calls like
+        //   `if true { become f() } else { f() }` will still lint because
+        //   the non-tail call is recorded below.
+        // - Recursing *only* through tail calls leave `reachable_recursive_calls`
+        //   empty and are not linted.
+        if !matches!(terminator.kind, TerminatorKind::TailCall { .. })
+            && self.classifier.is_recursive_terminator(self.tcx, self.body, terminator)
+        {
             self.reachable_recursive_calls.push(terminator.source_info.span);
         }
 
