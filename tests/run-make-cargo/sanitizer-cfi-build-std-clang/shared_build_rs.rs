@@ -68,6 +68,5 @@ fn build_foo_static_lib(extra_flags: &[&str]) {
     println!("cargo:rustc-link-search=native={out_dir}");
     println!("cargo:rustc-link-lib=static=foo");
     println!("cargo:rerun-if-changed={}", c_src.display());
-    println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=../shared_build_rs.rs");
 }
