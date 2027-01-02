@@ -111,6 +111,7 @@ pub enum AnalysisPhase {
     /// * [`CastKind::PointerCoercion`] with any of the following:
     ///   * [`PointerCoercion::ArrayToPointer`]
     ///   * [`PointerCoercion::MutToConstPointer`]
+    /// * [`LocalInfo::User`](super::LocalInfo::User)
     ///
     /// [`CoverageKind::is_removed_after_analysis`]: crate::mir::coverage::CoverageKind::is_removed_after_analysis
     ///
