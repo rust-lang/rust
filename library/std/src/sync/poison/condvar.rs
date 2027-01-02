@@ -123,9 +123,11 @@ impl Condvar {
     #[stable(feature = "rust1", since = "1.0.0")]
     #[lint::should_not_be_called_on_const_items]
     pub fn wait<'a, T>(&self, guard: MutexGuard<'a, T>) -> LockResult<MutexGuard<'a, T>> {
-        let poisoned = unsafe {
+        let poisoned = {
             let lock = mutex::guard_lock(&guard);
-            self.inner.wait(lock);
+            unsafe {
+                self.inner.wait(lock);
+            }
             mutex::guard_poison(&guard).get()
         };
         if poisoned { Err(PoisonError::new(guard)) } else { Ok(guard) }

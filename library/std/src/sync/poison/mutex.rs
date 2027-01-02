@@ -513,10 +513,8 @@ impl<T: ?Sized> Mutex<T> {
     #[stable(feature = "rust1", since = "1.0.0")]
     #[lint::should_not_be_called_on_const_items]
     pub fn lock(&self) -> LockResult<MutexGuard<'_, T>> {
-        unsafe {
-            self.inner.lock();
-            MutexGuard::new(self)
-        }
+        self.inner.lock();
+        unsafe { MutexGuard::new(self) }
     }
 
     /// Attempts to acquire this lock.
@@ -562,12 +560,10 @@ impl<T: ?Sized> Mutex<T> {
     #[stable(feature = "rust1", since = "1.0.0")]
     #[lint::should_not_be_called_on_const_items]
     pub fn try_lock(&self) -> TryLockResult<MutexGuard<'_, T>> {
-        unsafe {
-            if self.inner.try_lock() {
-                Ok(MutexGuard::new(self)?)
-            } else {
-                Err(TryLockError::WouldBlock)
-            }
+        if self.inner.try_lock() {
+            Ok(unsafe { MutexGuard::new(self) }?)
+        } else {
+            Err(TryLockError::WouldBlock)
         }
     }
 
@@ -741,8 +737,8 @@ impl<T: ?Sized> DerefMut for MutexGuard<'_, T> {
 impl<T: ?Sized> Drop for MutexGuard<'_, T> {
     #[inline]
     fn drop(&mut self) {
+        self.lock.poison.done(&self.poison);
         unsafe {
-            self.lock.poison.done(&self.poison);
             self.lock.inner.unlock();
         }
     }
@@ -858,8 +854,8 @@ impl<T: ?Sized> DerefMut for MappedMutexGuard<'_, T> {
 impl<T: ?Sized> Drop for MappedMutexGuard<'_, T> {
     #[inline]
     fn drop(&mut self) {
+        self.poison_flag.done(&self.poison);
         unsafe {
-            self.poison_flag.done(&self.poison);
             self.inner.unlock();
         }
     }
