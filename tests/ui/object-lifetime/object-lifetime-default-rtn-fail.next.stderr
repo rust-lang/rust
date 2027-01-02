@@ -1,0 +1,16 @@
+error[E0478]: lifetime bound not satisfied
+  --> $DIR/object-lifetime-default-rtn-fail.rs:16:5
+   |
+LL |     <T as Outer<'r, dyn Inner>>::f(..):
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+note: lifetime parameter instantiated with the lifetime `'r` as defined here
+  --> $DIR/object-lifetime-default-rtn-fail.rs:13:6
+   |
+LL | fn g<'r, T: Outer<'r, dyn Inner + 'static>>()
+   |      ^^
+   = note: but lifetime parameter must outlive the static lifetime
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0478`.

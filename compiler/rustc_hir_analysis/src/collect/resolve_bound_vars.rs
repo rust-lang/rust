@@ -1945,7 +1945,6 @@ impl<'a, 'tcx> BoundVarContext<'a, 'tcx> {
         // can only ever appear in positions where we can perform type inference (i.e., bodies).
 
         // FIXME(mgca, #151649): Type-level free/assoc consts, const&fn ctors should also qualify.
-        // FIXME(return_type_notation, #151662): Assoc fns should also qualify.
 
         let (kind, def_id) = match path.res {
             Res::Def(kind, def_id) => (kind, def_id),
@@ -1961,10 +1960,16 @@ impl<'a, 'tcx> BoundVarContext<'a, 'tcx> {
         };
 
         match kind {
-            DefKind::AssocTy => match rev_seg_idx {
+            // FIXME(fmease): Adding `AssocFn` breaks stable code since we also use object lifetime
+            // defaults in bodies but object lifetime defaulting is more restrictive than inference.
+            // Therefore this is blocked on us ceasing to use OLD'ing in bodies (WIP PR #155020)
+            // (needs FCP).
+            DefKind::AssocFn | DefKind::AssocTy => match rev_seg_idx {
                 0 => Some((def_id, path.segments)),
-                // We're looking at the trait ref of an assoc type projection.
-                // E.g., the `TraitRef<…>` in `<… as path::to::TraitRef<…>>::AssocTy<…>`.
+                // We're looking at the trait ref of an assoc item projection.
+                // E.g., the `TraitRef<…>`
+                // in `<… as path::to::TraitRef<…>>::AssocTy<…>`
+                // or `<… as path::to::TraitRef<…>>::assoc_fn(..)`.
                 1 => Some((self.tcx.parent(def_id), &path.segments[..=seg_idx])),
                 _ => None,
             },
@@ -1988,7 +1993,6 @@ impl<'a, 'tcx> BoundVarContext<'a, 'tcx> {
             },
             DefKind::AnonConst
             | DefKind::AssocConst
-            | DefKind::AssocFn
             | DefKind::Closure
             | DefKind::Const
             | DefKind::ConstParam
