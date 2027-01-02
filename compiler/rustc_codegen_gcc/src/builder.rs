@@ -1794,6 +1794,8 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         order: AtomicOrdering,
         failure_order: AtomicOrdering,
         weak: bool,
+        _layout: TyAndLayout<'tcx>,
+        _instance: Instance<'tcx>,
     ) -> (RValue<'gcc>, RValue<'gcc>) {
         let size = get_maybe_pointer_size(src) as u64;
         if self.use_sync_atomics(size) {

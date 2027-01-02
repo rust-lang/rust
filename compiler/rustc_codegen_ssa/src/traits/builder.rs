@@ -627,6 +627,8 @@ pub trait BuilderMethods<'a, 'tcx>:
         order: AtomicOrdering,
         failure_order: AtomicOrdering,
         weak: bool,
+        layout: TyAndLayout<'tcx>,
+        caller_fn: Instance<'tcx>, // needed by LLVM backend to check target features
     ) -> (Self::Value, Self::Value);
     /// `ret_ptr` indicates whether the return type (which is also the type `dst` points to)
     /// is a pointer or the same type as `src`.

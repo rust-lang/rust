@@ -679,6 +679,7 @@ symbols! {
         cmp_partialord_gt,
         cmp_partialord_le,
         cmp_partialord_lt,
+        cmpxchg16b,
         cmpxchg16b_target_feature,
         cmse_nonsecure_entry,
         code,
