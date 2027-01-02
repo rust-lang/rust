@@ -5,6 +5,7 @@ fn main() {
     named_argument_takes_precedence_to_captured();
     formatting_parameters_can_be_captured();
     capture_raw_strings_and_idents();
+    normalize_format_identifiers();
     repeated_capture();
 
     #[cfg(panic = "unwind")]
@@ -34,6 +35,13 @@ fn capture_raw_strings_and_idents() {
     let r#type = "orange";
     let s = format!(r"The fruit is an {type}");
     assert_eq!(&s, "The fruit is an orange");
+}
+
+fn normalize_format_identifiers() {
+    // Regression test for #137063. Only the identifier should be NFC-normalized.
+    let café = 42;
+    assert_eq!(format!("cafe\u{301} = {cafe\u{301}}"), "cafe\u{301} = 42");
+    assert_eq!(format!("{cafe\u{301}}", café = 7), "7");
 }
 
 #[cfg(panic = "unwind")]
