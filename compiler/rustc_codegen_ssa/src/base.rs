@@ -1,7 +1,9 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::File;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use std::{cmp, iter};
+use std::{cmp, fs, iter};
 
 use itertools::Itertools;
 use rustc_abi::{FIRST_VARIANT, Signedness};
@@ -13,7 +15,7 @@ use rustc_attr_ir::lang_items::LangItem;
 use rustc_attr_ir::target::Target;
 use rustc_attr_ir::{DebuggerVisualizerType, EiiDecl, EiiImpl, find_attr};
 use rustc_crate_store::CrateSourceFlags;
-use rustc_data_structures::fx::{FxHashMap, FxIndexMap, FxIndexSet};
+use rustc_data_structures::fx::{FxBuildHasher, FxHashMap, FxIndexMap, FxIndexSet};
 use rustc_data_structures::profiling::{get_resident_set_size, print_time_passes_entry};
 use rustc_data_structures::sync::{IntoDynSyncSend, par_map};
 use rustc_data_structures::unord::UnordMap;
@@ -25,10 +27,11 @@ use rustc_middle::middle::exported_symbols::{self, SymbolExportKind};
 use rustc_middle::middle::lang_items;
 use rustc_middle::mir::interpret::{CTFE_ALLOC_SALT, ErrorHandled, Scalar};
 use rustc_middle::mir::{BinOp, ConstValue};
-use rustc_middle::mono::{CodegenUnit, MonoItem, MonoItemPartitions};
+use rustc_middle::mono::{CodegenUnit, InstantiationMode, MonoItem, MonoItemPartitions};
 use rustc_middle::ty::layout::{HasTyCtxt, HasTypingEnv, LayoutOf, TyAndLayout};
+use rustc_middle::ty::print::with_no_trimmed_paths;
 use rustc_middle::ty::{self, Instance, PatternKind, Ty, TyCtxt, UintTy, Unnormalized};
-use rustc_session::config::{self, EntryFnType, JobsMode};
+use rustc_session::config::{self, DumpMonoStatsFormat, EntryFnType, JobsMode, SwitchWithOptPath};
 use rustc_span::{DUMMY_SP, Symbol, bug, span_bug};
 use rustc_structures::CrateType;
 use rustc_symbol_mangling::mangle_internal_symbol;
@@ -44,6 +47,7 @@ use crate::back::write::{
     submit_codegened_module_to_llvm, submit_post_lto_module_to_llvm, submit_pre_lto_module_to_llvm,
 };
 use crate::common::{self, IntPredicate, RealPredicate};
+use crate::diagnostics::CouldntDumpMonoStats;
 use crate::meth::VirtualIndex;
 use crate::mir::operand::OperandValue;
 use crate::mir::place::PlaceRef;
@@ -796,6 +800,19 @@ pub fn codegen_crate<
         codegen_units.iter().map(|cgu| determine_cgu_reuse(tcx, cgu)).collect::<Vec<_>>()
     });
 
+    // Output monomorphization stats per def_id
+    if let SwitchWithOptPath::Enabled(ref path) = tcx.sess.opts.unstable_opts.dump_mono_stats
+        && let Err(err) = dump_mono_items_and_cgu_stats(
+            tcx,
+            &codegen_units,
+            &cgu_reuse,
+            path,
+            tcx.crate_name(LOCAL_CRATE),
+        )
+    {
+        tcx.dcx().emit_fatal(CouldntDumpMonoStats { error: err.to_string() });
+    }
+
     crate::assert_module_sources::assert_module_sources(tcx, &|cgu_reuse_tracker| {
         for (i, cgu) in codegen_units.iter().enumerate() {
             let cgu_reuse = cgu_reuse[i];
@@ -912,6 +929,187 @@ pub fn codegen_crate<
 
     ongoing_codegen.check_for_errors(tcx.sess);
     ongoing_codegen
+}
+
+/// Outputs stats about instantiation counts and estimated size, per `MonoItem`'s
+/// def, to a file in the given output directory.
+/// Also output statistics about CGU reuse into the same directory.
+fn dump_mono_items_and_cgu_stats<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    codegen_units: &[&CodegenUnit<'tcx>],
+    cgu_reuse: &[CguReuse],
+    output_directory: &Option<PathBuf>,
+    crate_name: Symbol,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use std::io::Write;
+
+    let output_directory = if let Some(directory) = output_directory {
+        fs::create_dir_all(directory)?;
+        directory
+    } else {
+        Path::new(".")
+    };
+
+    let format = tcx.sess.opts.unstable_opts.dump_mono_stats_format;
+    let ext = format.extension();
+
+    // Gather instantiated mono items and their CGU grouped by def_id
+    let mut items_per_def_id: FxIndexMap<_, FxIndexMap<Symbol, Vec<_>>> = Default::default();
+    for cgu in codegen_units {
+        cgu.items().iter().for_each(|(mono_item, mono_data)| {
+            let cgus = items_per_def_id.entry(mono_item.def_id()).or_default();
+            let items = cgus.entry(cgu.name()).or_default();
+            items.push((mono_item, mono_data));
+        });
+    }
+
+    #[derive(serde::Serialize)]
+    struct MonoItem {
+        name: String,
+        cgus: FxHashMap<String, Vec<MonoItemMeta>>,
+        instantiation_count: usize,
+        size_estimate_max: usize,
+        total_estimate: usize,
+    }
+
+    #[derive(serde::Serialize)]
+    struct MonoItemMeta {
+        mode: &'static str,
+        size_estimate: usize,
+        linkage: &'static str,
+    }
+
+    // Output stats sorted by total instantiated size, from heaviest to lightest
+    let mut stats: Vec<MonoItem> = items_per_def_id
+        .into_iter()
+        .map(|(def_id, cgus)| {
+            let name = with_no_trimmed_paths!(tcx.def_path_str(def_id));
+            let mut per_cgu_data: FxHashMap<String, Vec<MonoItemMeta>> =
+                FxHashMap::with_capacity_and_hasher(cgus.len(), FxBuildHasher::default());
+            let mut size_estimate_max = 0;
+            let mut total_estimate = 0;
+            let mut instantiation_count = 0;
+            for (cgu, items) in cgus {
+                instantiation_count += items.len();
+                for (item, data) in items {
+                    per_cgu_data.entry(cgu.to_string()).or_default().push(MonoItemMeta {
+                        mode: match item.instantiation_mode(tcx) {
+                            InstantiationMode::GloballyShared { .. } => "globally-shared",
+                            InstantiationMode::LocalCopy => "local-copy",
+                        },
+                        size_estimate: data.size_estimate,
+                        linkage: match data.linkage {
+                            rustc_attr_ir::Linkage::AvailableExternally => "available-externally",
+                            rustc_attr_ir::Linkage::ExternalWeak => "external-weak",
+                            rustc_attr_ir::Linkage::External => "external",
+                            rustc_attr_ir::Linkage::Internal => "internal",
+                            rustc_attr_ir::Linkage::LinkOnceAny => "link-once-any",
+                            rustc_attr_ir::Linkage::LinkOnceODR => "link-once-odr",
+                            rustc_attr_ir::Linkage::WeakAny => "weak-any",
+                            rustc_attr_ir::Linkage::WeakODR => "weak-odr",
+                        },
+                    });
+                    let estimate = item.size_estimate(tcx);
+                    size_estimate_max = size_estimate_max.max(estimate);
+                    total_estimate += estimate;
+                }
+            }
+
+            MonoItem {
+                name,
+                cgus: per_cgu_data,
+                instantiation_count,
+                size_estimate_max,
+                total_estimate,
+            }
+        })
+        .collect();
+    stats.sort_unstable_by_key(|item| (cmp::Reverse(item.total_estimate), item.name.clone()));
+
+    if !stats.is_empty() {
+        let filename = format!("{crate_name}.mono_items.{ext}");
+        let output_path = output_directory.join(&filename);
+        let mut file = File::create_buffered(&output_path)?;
+
+        match format {
+            DumpMonoStatsFormat::Json => serde_json::to_writer(file, &stats)?,
+            DumpMonoStatsFormat::Markdown => {
+                // It's not trivial to print a list of items in a single Markdown row,
+                // but often there's exactly one CGU per mono item, so we try to print
+                // that.
+                writeln!(
+                    file,
+                    "| Item | CGU(s) | Instantiation count | Max. Estimated Cost Per Instantiation | Total Estimated Cost |"
+                )?;
+                writeln!(file, "| --- | --- | ---: | ---: | ---: |")?;
+
+                for MonoItem {
+                    name,
+                    cgus,
+                    instantiation_count,
+                    size_estimate_max,
+                    total_estimate,
+                } in stats
+                {
+                    // We sort the CGU names below
+                    #[expect(rustc::potential_query_instability)]
+                    let mut cgus = cgus.into_keys().collect::<Vec<_>>();
+                    cgus.sort();
+                    let cgu = match cgus.as_slice() {
+                        [] => String::from("(no CGU)"),
+                        [cgu] => cgu.clone(),
+                        [cgu, ..] => format!("{cgu} (and {} other(s))", cgus.len() - 1),
+                    };
+                    writeln!(
+                        file,
+                        "| `{name}` | {cgu} | {instantiation_count} | {size_estimate_max} | {total_estimate} |"
+                    )?;
+                }
+            }
+        }
+    }
+
+    // Also dump CGU reuse statistics
+    let mut file =
+        File::create_buffered(&output_directory.join(&format!("{crate_name}.cgus.{ext}")))?;
+
+    #[derive(serde::Serialize)]
+    struct CguMetadata {
+        items: usize,
+        reuse: &'static str,
+    }
+
+    let cgus: BTreeMap<String, CguMetadata> = codegen_units
+        .iter()
+        .zip(cgu_reuse)
+        .map(|(cgu, reuse)| {
+            (
+                cgu.name().to_string(),
+                CguMetadata {
+                    items: cgu.items().len(),
+                    reuse: match reuse {
+                        CguReuse::No => "no",
+                        CguReuse::PreLto => "pre-lto",
+                        CguReuse::PostLto => "post-lto",
+                    },
+                },
+            )
+        })
+        .collect();
+
+    match format {
+        DumpMonoStatsFormat::Json => serde_json::to_writer(file, &cgus)?,
+        DumpMonoStatsFormat::Markdown => {
+            writeln!(file, "| CGU | Items | Reuse |")?;
+            writeln!(file, "| :--- | ----: | ---: |")?;
+
+            for (name, CguMetadata { reuse, items }) in cgus {
+                writeln!(file, "| `{name}` | {items} | {reuse} |")?;
+            }
+        }
+    }
+
+    Ok(())
 }
 
 /// Returns whether a call from the current crate to the [`Instance`] would produce a call
