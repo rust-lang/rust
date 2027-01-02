@@ -58,97 +58,97 @@ error: register class `vreg` can only be used as a clobber, not as an input or o
 LL |         asm!("/* {} */", out(vreg) _);
    |                          ^^^^^^^^^^^
 
-error: cannot use register `x16`: register can't be used with the `e` target feature
+error: cannot use register `x16`: register requires the `i` target feature
   --> $DIR/bad-reg.rs:41:18
    |
 LL |         asm!("", in("x16") x);
    |                  ^^^^^^^^^^^
 
-error: cannot use register `x17`: register can't be used with the `e` target feature
+error: cannot use register `x17`: register requires the `i` target feature
   --> $DIR/bad-reg.rs:43:18
    |
 LL |         asm!("", in("x17") x);
    |                  ^^^^^^^^^^^
 
-error: cannot use register `x18`: register can't be used with the `e` target feature
+error: cannot use register `x18`: register requires the `i` target feature
   --> $DIR/bad-reg.rs:45:18
    |
 LL |         asm!("", in("x18") x);
    |                  ^^^^^^^^^^^
 
-error: cannot use register `x19`: register can't be used with the `e` target feature
+error: cannot use register `x19`: register requires the `i` target feature
   --> $DIR/bad-reg.rs:47:18
    |
 LL |         asm!("", in("x19") x);
    |                  ^^^^^^^^^^^
 
-error: cannot use register `x20`: register can't be used with the `e` target feature
+error: cannot use register `x20`: register requires the `i` target feature
   --> $DIR/bad-reg.rs:49:18
    |
 LL |         asm!("", in("x20") x);
    |                  ^^^^^^^^^^^
 
-error: cannot use register `x21`: register can't be used with the `e` target feature
+error: cannot use register `x21`: register requires the `i` target feature
   --> $DIR/bad-reg.rs:51:18
    |
 LL |         asm!("", in("x21") x);
    |                  ^^^^^^^^^^^
 
-error: cannot use register `x22`: register can't be used with the `e` target feature
+error: cannot use register `x22`: register requires the `i` target feature
   --> $DIR/bad-reg.rs:53:18
    |
 LL |         asm!("", in("x22") x);
    |                  ^^^^^^^^^^^
 
-error: cannot use register `x23`: register can't be used with the `e` target feature
+error: cannot use register `x23`: register requires the `i` target feature
   --> $DIR/bad-reg.rs:55:18
    |
 LL |         asm!("", in("x23") x);
    |                  ^^^^^^^^^^^
 
-error: cannot use register `x24`: register can't be used with the `e` target feature
+error: cannot use register `x24`: register requires the `i` target feature
   --> $DIR/bad-reg.rs:57:18
    |
 LL |         asm!("", in("x24") x);
    |                  ^^^^^^^^^^^
 
-error: cannot use register `x25`: register can't be used with the `e` target feature
+error: cannot use register `x25`: register requires the `i` target feature
   --> $DIR/bad-reg.rs:59:18
    |
 LL |         asm!("", in("x25") x);
    |                  ^^^^^^^^^^^
 
-error: cannot use register `x26`: register can't be used with the `e` target feature
+error: cannot use register `x26`: register requires the `i` target feature
   --> $DIR/bad-reg.rs:61:18
    |
 LL |         asm!("", in("x26") x);
    |                  ^^^^^^^^^^^
 
-error: cannot use register `x27`: register can't be used with the `e` target feature
+error: cannot use register `x27`: register requires the `i` target feature
   --> $DIR/bad-reg.rs:63:18
    |
 LL |         asm!("", in("x27") x);
    |                  ^^^^^^^^^^^
 
-error: cannot use register `x28`: register can't be used with the `e` target feature
+error: cannot use register `x28`: register requires the `i` target feature
   --> $DIR/bad-reg.rs:65:18
    |
 LL |         asm!("", in("x28") x);
    |                  ^^^^^^^^^^^
 
-error: cannot use register `x29`: register can't be used with the `e` target feature
+error: cannot use register `x29`: register requires the `i` target feature
   --> $DIR/bad-reg.rs:67:18
    |
 LL |         asm!("", in("x29") x);
    |                  ^^^^^^^^^^^
 
-error: cannot use register `x30`: register can't be used with the `e` target feature
+error: cannot use register `x30`: register requires the `i` target feature
   --> $DIR/bad-reg.rs:69:18
    |
 LL |         asm!("", in("x30") x);
    |                  ^^^^^^^^^^^
 
-error: cannot use register `x31`: register can't be used with the `e` target feature
+error: cannot use register `x31`: register requires the `i` target feature
   --> $DIR/bad-reg.rs:71:18
    |
 LL |         asm!("", in("x31") x);

@@ -30,9 +30,13 @@ impl OwnedMCSubtargetInfo {
 
     pub(crate) fn has_features(&self, features: llvm_util::LLVMFeature<'_>) -> bool {
         // Convert to a feature string expected by LLVM's `SubtargetFeatures`.
-        // All of the required LLVM features must be enabled.
+        // All of the required LLVM features must be enabled, and all the disabled features must be
+        // disabled.
         // (The trailing comma is OK, as `SubtargetFeatures::Split` discards empty substrings.)
-        let features = features.into_iter().flat_map(|feat| ["+", feat, ","]).collect::<String>();
+        let features = features
+            .into_iter()
+            .flat_map(|feat| [feat.enable_symbol(), feat.name(), ","])
+            .collect::<String>();
 
         // SAFETY: `info_unique` is a valid pointer created by
         // `llvm::LLVMRustCreateMCSubtargetInfo`.
