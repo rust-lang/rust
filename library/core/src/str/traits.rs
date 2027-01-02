@@ -613,7 +613,7 @@ const unsafe impl SliceIndex<str> for range::RangeFrom<usize> {
 /// Panics if `begin` does not point to the starting byte offset of
 /// a character (as defined by `is_char_boundary`), if `end` does not point
 /// to the ending byte offset of a character (`end + 1` is either a starting
-/// byte offset or equal to `len`), if `begin > end`, or if `end >= len`.
+/// byte offset or equal to `len`), if `begin > end + 1`, or if `end >= len`.
 #[stable(feature = "inclusive_range", since = "1.26.0")]
 #[rustc_const_unstable(feature = "const_index", issue = "143775")]
 const unsafe impl SliceIndex<str> for ops::RangeInclusive<usize> {
