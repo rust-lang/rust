@@ -2733,8 +2733,12 @@ impl<'a, 'tcx> FnCallDiagCtxt<'a, 'tcx> {
                                 .provided_arg_tys
                                 .get(ProvidedIdx::from_usize(arg_idx.index() - 1))
                         {
-                            // Include previous comma
-                            span = prev.shrink_to_hi().to(span);
+                            let prev_to_span = prev.shrink_to_hi().to(span);
+                            if self.tcx().sess.source_map().is_multiline(prev_to_span) {
+                                span = self.tcx().sess.source_map().span_extend_to_line(span);
+                            } else {
+                                span = prev_to_span;
+                            }
                         }
 
                         // Is last argument for deletion in a row starting from the 0-th argument?
