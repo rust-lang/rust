@@ -1,0 +1,25 @@
+error: arbitrary expressions aren't allowed in patterns
+  --> $DIR/expr-in-pattern-position.rs:8:10
+   |
+LL |       |id!((|| {
+   |  __________^
+LL | |
+LL | |          use std::ops::Add;
+LL | |          1.add(3);
+LL | |      }))| {};
+   | |_______^
+
+error: arbitrary expressions aren't allowed in patterns
+  --> $DIR/expr-in-pattern-position.rs:15:10
+   |
+LL |        id!({
+   |  __________^
+LL | |
+LL | |          let x = ();
+LL | |          || {
+...  |
+LL | |      }),
+   | |______^
+
+error: aborting due to 2 previous errors
+
