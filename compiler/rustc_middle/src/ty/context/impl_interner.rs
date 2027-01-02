@@ -908,6 +908,10 @@ bidirectional_lang_item_map! {
 impl<'tcx> rustc_type_ir::inherent::ObligationCause<TyCtxt<'tcx>>
     for crate::traits::ObligationCause<'tcx>
 {
+    fn span(&self) -> Span {
+        self.span
+    }
+
     fn misc(span: Span, body_def_id: LocalDefId) -> Self {
         crate::traits::ObligationCause::misc(span, body_def_id)
     }
