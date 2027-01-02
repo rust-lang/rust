@@ -292,7 +292,7 @@ impl RibKind<'_> {
     fn is_label_barrier(self) -> bool {
         match self {
             RibKind::Normal | RibKind::MacroDefinition(..) => false,
-            RibKind::FnOrCoroutine | RibKind::ConstantItem(..) => true,
+            RibKind::FnOrCoroutine | RibKind::ConstantItem(..) | RibKind::InlineAsmSym => true,
             kind => bug!("unexpected rib kind: {kind:?}"),
         }
     }
