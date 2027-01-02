@@ -10,6 +10,7 @@
 #![feature(borrowed_buf_init)]
 #![feature(btreemap_alloc)]
 #![feature(buf_read_has_data_left)]
+#![feature(bufreader_peek)]
 #![feature(byte_str)]
 #![feature(byte_str_to_string)]
 #![feature(can_vector)]

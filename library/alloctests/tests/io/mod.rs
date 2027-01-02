@@ -811,6 +811,15 @@ fn read_buf_data_and_error_buf() {
 }
 
 #[test]
+fn read_buf_data_and_error_peek() {
+    let mut r = BufReader::new(DataAndErrorReader(&[4, 5, 6]));
+
+    assert!(r.peek(4).is_err());
+    assert_eq!(r.fill_buf().unwrap(), &[4, 5, 6]);
+    assert_eq!(r.peek(3).unwrap(), &[4, 5, 6])
+}
+
+#[test]
 fn read_buf_data_and_error_read_to_end() {
     let mut r = DataAndErrorReader(&[4, 5, 6]);
 
