@@ -11,7 +11,8 @@ use crate::mem::{self, ManuallyDrop};
 use crate::sys::cvt;
 use crate::{fmt, io, sys};
 
-// The max here is -2, in two's complement. -1 is `INVALID_SOCKET`.
+// `SOCKET` is `u32` or `u64` depending on `target_pointer_width`.
+// `INVALID_SOCKET` is `RawSocket::MAX`.
 type ValidRawSocket = core::num::niche_types::NotAllOnes<RawSocket>;
 
 /// A borrowed socket.
