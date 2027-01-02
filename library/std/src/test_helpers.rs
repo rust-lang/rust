@@ -58,6 +58,12 @@ impl Drop for TempDir {
 #[track_caller] // for `test_rng`
 pub(crate) fn tmpdir() -> TempDir {
     let p = env::temp_dir();
+    tmpdir_in(p)
+}
+
+#[track_caller] // for `test_rng`
+pub(crate) fn tmpdir_in<P: AsRef<Path>>(dir: P) -> TempDir {
+    let p = dir.as_ref();
     let mut r = test_rng();
     let ret = p.join(&format!("rust-{}", r.next_u32()));
     fs::create_dir(&ret).unwrap();

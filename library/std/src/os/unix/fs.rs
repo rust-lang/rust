@@ -249,14 +249,19 @@ pub trait FileExt {
     /// short write.
     ///
     /// # Bug
-    /// On some systems, `write_at` utilises [`pwrite64`] to write to files.
-    /// However, this syscall has a [bug] where files opened with the `O_APPEND`
-    /// flag fail to respect the offset parameter, always appending to the end
-    /// of the file instead.
+    ///
+    /// On all linux versions the positioned write syscalls ([`pwrite64`], `pwritev2`)
+    /// have a [bug] where files opened with the `O_APPEND` flag fail to respect the
+    /// offset parameter, always appending to the end of the file instead.
     ///
     /// It is possible to inadvertently set this flag, like in the example below.
     /// Therefore, it is important to be vigilant while changing options to mitigate
     /// unexpected behavior.
+    ///
+    /// On linux >= 6.9 `pwritev2(..., RWF_NOAPPEND)` will be used instead in an
+    /// attempt to work around this bug.
+    /// On linux < 7.4 this workaround was insufficient for files on [overlayfs],
+    /// commonly used in containers, and the offset was still ignored.
     ///
     #[cfg_attr(target_family = "unix", doc = "```no_run")]
     #[cfg_attr(not(target_family = "unix"), doc = "```ignore (needs unix)")]
@@ -279,6 +284,7 @@ pub trait FileExt {
     /// [`File::write`]: fs::File::write
     /// [`pwrite64`]: https://man7.org/linux/man-pages/man2/pwrite.2.html
     /// [bug]: https://man7.org/linux/man-pages/man2/pwrite.2.html#BUGS
+    /// [overlayfs]: https://docs.kernel.org/filesystems/overlayfs.html
     ///
     /// # Examples
     ///
