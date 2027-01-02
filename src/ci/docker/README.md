@@ -231,25 +231,6 @@ For targets: `armv7-unknown-linux-gnueabihf`
     libraries like jemalloc. See the mk/cfg/arm(v7)-unknown-linux-gnueabi{,hf}.mk
     file in Rust's source code.
 
-### `i586-linux-gnu.defconfig`
-
-For targets: `i586-unknown-linux-gnu`, `i586-unknown-linux-musl` and `i686-unknown-linux-musl`
-
-- Path and misc options > Prefix directory = /x-tools/${CT\_TARGET}
-- Target options > Target Architecture = x86
-- Target options > Architecture level = i586
-- Target options > Target CFLAGS = -Wa,-mrelax-relocations=no
-- Operating System > Target OS = linux
-- Operating System > Linux kernel version = 3.2.101
-- Binary utilities > Version of binutils = 2.32
-- Binary utilities > binutils extra config = --enable-compressed-debug-sections=none -- (\*)
-- C-library > glibc version = 2.17.0
-- C compiler > gcc version = 8.5.0
-- C compiler > C++ = ENABLE
-
-(\*) Compressed debug is enabled by default for gas (assembly) on Linux/x86 targets,
-     but that makes our `compiler_builtins` incompatible with binutils < 2.32.
-
 ### `loongarch64-unknown-linux-gnu.defconfig`
 
 For targets: `loongarch64-unknown-linux-gnu`

@@ -29,7 +29,7 @@ MUSL=musl-1.2.6
 
 # may have been downloaded in a previous run
 if [ ! -d $MUSL ]; then
-  curl https://www.musl-libc.org/releases/$MUSL.tar.gz | tar xzf -
+  curl https://ci-mirrors.rust-lang.org/libc/$MUSL.tar.gz | tar xzf -
 
   # Apply patches for CVE-2026-6042, CVE-2026-40200 and CVE-2026-107891.
   #
@@ -52,7 +52,7 @@ fi
 
 cd $MUSL
 ./configure --enable-debug --disable-shared --prefix=/musl-$TAG "$@"
-if [ "$TAG" = "i586" -o "$TAG" = "i686" ]; then
+if [ "$TAG" = "i686" ]; then
   hide_output make -j$(nproc) AR=ar RANLIB=ranlib
 else
   hide_output make -j$(nproc)
