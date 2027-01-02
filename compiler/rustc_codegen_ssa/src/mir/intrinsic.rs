@@ -448,6 +448,8 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                     parse_atomic_ordering(succ_ordering),
                     parse_atomic_ordering(fail_ordering),
                     weak,
+                    args[1].layout,
+                    self.instance,
                 );
 
                 let mut builder = OperandRefBuilder::new(result_layout);

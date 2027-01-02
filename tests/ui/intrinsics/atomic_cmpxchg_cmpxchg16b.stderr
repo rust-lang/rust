@@ -1,0 +1,10 @@
+error: `atomic_cmpxchg` intrinsic called on 16-byte type without `cmpxchg16b` target feature
+  --> $DIR/atomic_cmpxchg_cmpxchg16b.rs:10:9
+   |
+LL | /         std::intrinsics::atomic_cxchg::<i128, { AtomicOrdering::SeqCst }, { AtomicOrdering::SeqCst }>(
+LL | |             &raw mut x, 0, 0,
+LL | |         );
+   | |_________^
+
+error: aborting due to 1 previous error
+

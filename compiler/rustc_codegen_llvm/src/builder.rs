@@ -24,7 +24,7 @@ use rustc_middle::ty::layout::{
 use rustc_middle::ty::{self, Instance, Ty, TyCtxt};
 use rustc_sanitizers::{cfi, kcfi};
 use rustc_session::config::OptLevel;
-use rustc_span::{Span, bug};
+use rustc_span::{Span, bug, sym};
 use rustc_target::callconv::{FnAbi, PassMode};
 use rustc_target::spec::{Arch, HasTargetSpec, SanitizerSet, Target};
 use smallvec::SmallVec;
@@ -1413,7 +1413,30 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
         order: rustc_middle::ty::AtomicOrdering,
         failure_order: rustc_middle::ty::AtomicOrdering,
         weak: bool,
+        layout: TyAndLayout<'tcx>,
+        instance: Instance<'tcx>,
     ) -> (Value<'ll>, Value<'ll>) {
+        if matches!(self.tcx.sess.target.arch, Arch::X86 | Arch::X86_64)
+            && layout.size.bytes() >= 16
+        {
+            // LLVM would silently fall back to a libcall here if the cmpxchg16b target feature is
+            // missing. That libcall has a different ABI than the regular atomics -- we must not mix
+            // the two in the same binary. So let's ensure that we do not emit a libcall.
+            let have_cmpxchg16b = self.tcx.sess.rust_target_features.contains(&sym::cmpxchg16b)
+                || self
+                    .tcx
+                    .codegen_fn_attrs(instance.def_id())
+                    .target_features
+                    .iter()
+                    .any(|tf| tf.name == sym::cmpxchg16b);
+            if !have_cmpxchg16b {
+                self.tcx.dcx().span_err(
+                    self.span,
+                    format!("`atomic_cmpxchg` intrinsic called on {}-byte type without `cmpxchg16b` target feature", layout.size.bytes()),
+                );
+            }
+        }
+
         unsafe {
             let value = llvm::LLVMBuildAtomicCmpXchg(
                 self.llbuilder(),
