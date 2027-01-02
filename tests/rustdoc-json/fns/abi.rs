@@ -15,5 +15,5 @@ pub extern "C-unwind" fn abi_c_unwind() {}
 //@ is "$.index[?(@.name=='abi_system_unwind')].inner.function.header.abi" '{"System": {"unwind": true}}'
 pub extern "system-unwind" fn abi_system_unwind() {}
 
-//@ is "$.index[?(@.name=='abi_rust_cold')].inner.function.header.abi.Other" '"\"rust-cold\""'
+//@ is "$.index[?(@.name=='abi_rust_cold')].inner.function.header.abi.Other" \"rust-cold\"
 pub extern "rust-cold" fn abi_rust_cold() {}
