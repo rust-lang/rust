@@ -5,7 +5,6 @@ use std::arch::asm;
 
 #[repr(simd)]
 //~^ ERROR attribute cannot be used on
-//~| ERROR unsupported representation for zero-variant enum
 enum Es {}
 
 fn main() {

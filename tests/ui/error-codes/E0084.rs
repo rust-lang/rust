@@ -1,7 +1,9 @@
-#[repr(i32)] //~ ERROR: E0084
+#[repr(C)] //~ ERROR: E0084
 enum Foo {}
 
-fn main() {
-}
+#[repr(u8, align(1))] //~ ERROR: E0084
+enum Bar {}
+
+fn main() {}
 
 //@ reference: layout.repr.primitive.constraint
