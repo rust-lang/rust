@@ -89,6 +89,7 @@ const fn implicitly_stable_const_context() {
 #[rustc_const_unstable(feature = "beef", issue = "none")]
 const trait U {}
 
+#[stable(since = "0.0.0", feature = "beef2")]
 #[rustc_const_stable(since = "0.0.0", feature = "beef2")]
 const trait S {}
 
@@ -96,6 +97,7 @@ const trait S {}
 const impl U for u8 {}
 //~^ ERROR const stability on the impl does not match the const stability on the trait
 
+#[stable(since = "0.0.0", feature = "beef2")]
 #[rustc_const_stable(since = "0.0.0", feature = "beef2")]
 const impl U for u16 {}
 //~^ ERROR const stability on the impl does not match the const stability on the trait
@@ -107,6 +109,7 @@ const impl U for u32 {}
 // implied stable
 const impl S for u8 {}
 
+#[stable(since = "0.0.0", feature = "beef2")]
 #[rustc_const_stable(since = "0.0.0", feature = "beef2")]
 const impl S for u16 {}
 //~^ ERROR trait implementations cannot be const stable yet

@@ -1,0 +1,52 @@
+error: `const_stable_indirect` attribute does not make sense on `rustc_const_stable` trait, its behavior is already implied
+  --> $DIR/recursive_const_stab_traits.rs:22:3
+   |
+LL | #[rustc_const_stable(feature = "stable", since = "1.0")]
+   |   ^^^^^^^^^^^^^^^^^^
+
+error: const function that might be (indirectly) exposed to stable cannot use `#[feature(this_test)]`
+  --> $DIR/recursive_const_stab_traits.rs:9:9
+   |
+LL |         unstastablefn();
+   |         ^^^^^^^^^^^^^^^
+   |
+   = help: mark the callee as `#[rustc_const_stable_indirect]` if it does not itself require any unstable features
+
+error: const function that might be (indirectly) exposed to stable cannot use `#[feature(this_test)]`
+  --> $DIR/recursive_const_stab_traits.rs:16:9
+   |
+LL |         unstastablefn();
+   |         ^^^^^^^^^^^^^^^
+   |
+   = help: mark the callee as `#[rustc_const_stable_indirect]` if it does not itself require any unstable features
+
+error: const function that might be (indirectly) exposed to stable cannot use `#[feature(this_test)]`
+  --> $DIR/recursive_const_stab_traits.rs:35:9
+   |
+LL |         unstastablefn();
+   |         ^^^^^^^^^^^^^^^
+   |
+   = help: mark the callee as `#[rustc_const_stable_indirect]` if it does not itself require any unstable features
+
+error: const function that might be (indirectly) exposed to stable cannot use `#[feature(this_test)]`
+  --> $DIR/recursive_const_stab_traits.rs:40:9
+   |
+LL |         unstastablefn();
+   |         ^^^^^^^^^^^^^^^
+   |
+   = help: mark the callee as `#[rustc_const_stable_indirect]` if it does not itself require any unstable features
+
+error: const function that might be (indirectly) exposed to stable cannot use `#[feature(this_test)]`
+  --> $DIR/recursive_const_stab_traits.rs:58:5
+   |
+LL |     i32::test_method_unstable(&0);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: if the function is not (yet) meant to be exposed to stable const contexts, add `#[rustc_const_unstable]`
+   |
+LL + #[rustc_const_unstable(feature = "...", issue = "...")]
+LL | const fn stablefn() {
+   |
+
+error: aborting due to 6 previous errors
+

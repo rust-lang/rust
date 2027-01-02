@@ -1046,6 +1046,7 @@ pub(crate) const fn iter_next_chunk<T, const N: usize>(
     iter.spec_next_chunk()
 }
 
+#[rustc_const_unstable(feature = "const_iter", issue = "92476")]
 pub(crate) const trait SpecNextChunk<T, const N: usize>: Iterator<Item = T> {
     fn spec_next_chunk(&mut self) -> Result<[T; N], IntoIter<T, N>>;
 }

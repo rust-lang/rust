@@ -255,12 +255,17 @@ impl<'mir, 'tcx> Checker<'mir, 'tcx> {
                     // present. Need to directly check raw attributes as
                     // `tcx.lookup_const_stability` also includes inherited stability.
                     let already_unstable = find_attr!(self.tcx, self.def_id(), RustcConstStability { stability, .. } if stability.is_const_unstable());
+                    let in_trait =
+                        self.tcx.assoc_parent(self.def_id().into()).is_some_and(|(_, kind)| {
+                            matches!(kind, DefKind::Trait | DefKind::Impl { of_trait: true })
+                        });
                     emit_unstable_in_stable_exposed_error(
                         self.ccx,
                         span,
                         gate,
                         is_function_call,
                         already_unstable,
+                        in_trait,
                     );
                 }
 
@@ -981,13 +986,14 @@ fn emit_unstable_in_stable_exposed_error(
     gate: Symbol,
     is_function_call: bool,
     already_unstable: bool,
+    in_trait: bool,
 ) -> ErrorGuaranteed {
     let attr_span = ccx.tcx.def_span(ccx.def_id()).shrink_to_lo();
 
     ccx.dcx().emit_err(diagnostics::UnstableInStableExposed {
         gate: gate.to_string(),
         span,
-        suggest_const_unstable: (!already_unstable).then_some(attr_span),
+        suggest_const_unstable: (!already_unstable && !in_trait).then_some(attr_span),
         is_function_call,
         is_function_call2: is_function_call,
     })

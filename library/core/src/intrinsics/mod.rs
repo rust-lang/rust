@@ -2152,7 +2152,6 @@ pub const unsafe fn unchecked_mul<T: Copy>(x: T, y: T) -> T;
 /// [`u32::rotate_left`]
 #[rustc_nounwind]
 #[rustc_intrinsic]
-#[rustc_allow_const_fn_unstable(const_trait_impl)]
 #[cfg_attr(miri, track_caller)]
 #[miri::intrinsic_fallback_is_spec]
 pub const fn rotate_left<T: fallback::FunnelShift>(x: T, shift: u32) -> T {
@@ -2174,7 +2173,6 @@ pub const fn rotate_left<T: fallback::FunnelShift>(x: T, shift: u32) -> T {
 /// [`u32::rotate_right`]
 #[rustc_nounwind]
 #[rustc_intrinsic]
-#[rustc_allow_const_fn_unstable(const_trait_impl)]
 #[cfg_attr(miri, track_caller)]
 #[miri::intrinsic_fallback_is_spec]
 pub const fn rotate_right<T: fallback::FunnelShift>(x: T, shift: u32) -> T {
