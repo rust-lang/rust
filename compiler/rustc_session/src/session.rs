@@ -1554,7 +1554,7 @@ pub fn build_session(
 }
 
 pub fn generate_proc_macro_decls_symbol(stable_crate_id: StableCrateId) -> String {
-    format!("__rustc_proc_macro_decls_{:08x}__", stable_crate_id.as_u64())
+    format!("__rustc_proc_macro_decls_{:016x}__", stable_crate_id)
 }
 
 /// Validate command line arguments with a `Session`.

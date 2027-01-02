@@ -672,13 +672,13 @@ impl<'tcx> TyCtxt<'tcx> {
         // instantiating stuff for upstream crates.
         let stable_crate_id = self.stable_crate_id(LOCAL_CRATE);
         let local_crate_id = if cnum != LOCAL_CRATE {
-            format_args!("-in-{}.{stable_crate_id:08x}", self.crate_name(LOCAL_CRATE))
+            format_args!("-in-{}.{stable_crate_id:016x}", self.crate_name(LOCAL_CRATE))
         } else {
             format_args!("")
         };
 
         let crate_prefix =
-            format_args!("{}.{stable_crate_id:08x}{local_crate_id}", self.crate_name(cnum));
+            format_args!("{}.{stable_crate_id:016x}{local_crate_id}", self.crate_name(cnum));
 
         write!(cgu_name, "{crate_prefix}").unwrap();
 
