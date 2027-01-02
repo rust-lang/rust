@@ -1,5 +1,5 @@
 //@ ignore-apple
-//@ compile-flags:-l framework=foo
+//@ compile-flags:-l framework=foo --emit=link
 
 fn main() {}
 
