@@ -30,6 +30,10 @@ use crate::ops::Index;
 /// strings, though those algorithms will typically *not* protect against
 /// attacks such as HashDoS.
 ///
+/// As a consequence of random seeding, by default the output order of any
+/// iteration over the map is non-deterministic: it will differ even between
+/// identically constructed maps and identical program runs.
+///
 /// The hashing algorithm can be replaced on a per-`HashMap` basis using the
 /// [`default`], [`with_hasher`], and [`with_capacity_and_hasher`] methods.
 /// There are many alternative [hashing algorithms available on crates.io].
@@ -487,6 +491,12 @@ impl<K, V, S, A: Allocator> HashMap<K, V, S, A> {
     /// An iterator visiting all keys in arbitrary order.
     /// The iterator element type is `&'a K`.
     ///
+    /// By default, the iteration order is non-deterministic and cannot be
+    /// relied upon: because upon hash map instantiation the hasher state is
+    /// randomly seeded from a per-thread randomness source initialized from the
+    /// host (`S = RandomState`), the order will differ even between identically
+    /// constructed maps and identical program runs.
+    ///
     /// # Examples
     ///
     /// ```
@@ -517,6 +527,12 @@ impl<K, V, S, A: Allocator> HashMap<K, V, S, A> {
     /// Creates a consuming iterator visiting all the keys in arbitrary order.
     /// The map cannot be used after calling this.
     /// The iterator element type is `K`.
+    ///
+    /// By default, the iteration order is non-deterministic and cannot be
+    /// relied upon: because upon hash map instantiation the hasher state is
+    /// randomly seeded from a per-thread randomness source initialized from the
+    /// host (`S = RandomState`), the order will differ even between identically
+    /// constructed maps and identical program runs.
     ///
     /// # Examples
     ///
@@ -550,6 +566,12 @@ impl<K, V, S, A: Allocator> HashMap<K, V, S, A> {
     /// An iterator visiting all values in arbitrary order.
     /// The iterator element type is `&'a V`.
     ///
+    /// By default, the iteration order is non-deterministic and cannot be
+    /// relied upon: because upon hash map instantiation the hasher state is
+    /// randomly seeded from a per-thread randomness source initialized from the
+    /// host (`S = RandomState`), the order will differ even between identically
+    /// constructed maps and identical program runs.
+    ///
     /// # Examples
     ///
     /// ```
@@ -579,6 +601,12 @@ impl<K, V, S, A: Allocator> HashMap<K, V, S, A> {
 
     /// An iterator visiting all values mutably in arbitrary order.
     /// The iterator element type is `&'a mut V`.
+    ///
+    /// By default, the iteration order is non-deterministic and cannot be
+    /// relied upon: because upon hash map instantiation the hasher state is
+    /// randomly seeded from a per-thread randomness source initialized from the
+    /// host (`S = RandomState`), the order will differ even between identically
+    /// constructed maps and identical program runs.
     ///
     /// # Examples
     ///
@@ -614,6 +642,12 @@ impl<K, V, S, A: Allocator> HashMap<K, V, S, A> {
     /// The map cannot be used after calling this.
     /// The iterator element type is `V`.
     ///
+    /// By default, the iteration order is non-deterministic and cannot be
+    /// relied upon: because upon hash map instantiation the hasher state is
+    /// randomly seeded from a per-thread randomness source initialized from the
+    /// host (`S = RandomState`), the order will differ even between identically
+    /// constructed maps and identical program runs.
+    ///
     /// # Examples
     ///
     /// ```
@@ -645,6 +679,12 @@ impl<K, V, S, A: Allocator> HashMap<K, V, S, A> {
 
     /// An iterator visiting all key-value pairs in arbitrary order.
     /// The iterator element type is `(&'a K, &'a V)`.
+    ///
+    /// By default, the iteration order is non-deterministic and cannot be
+    /// relied upon: because upon hash map instantiation the hasher state is
+    /// randomly seeded from a per-thread randomness source initialized from the
+    /// host (`S = RandomState`), the order will differ even between identically
+    /// constructed maps and identical program runs.
     ///
     /// # Examples
     ///
@@ -679,6 +719,12 @@ impl<K, V, S, A: Allocator> HashMap<K, V, S, A> {
     /// An iterator visiting all key-value pairs in arbitrary order,
     /// with mutable references to the values.
     /// The iterator element type is `(&'a K, &'a mut V)`.
+    ///
+    /// By default, the iteration order is non-deterministic and cannot be
+    /// relied upon: because upon hash map instantiation the hasher state is
+    /// randomly seeded from a per-thread randomness source initialized from the
+    /// host (`S = RandomState`), the order will differ even between identically
+    /// constructed maps and identical program runs.
     ///
     /// # Examples
     ///
@@ -753,6 +799,12 @@ impl<K, V, S, A: Allocator> HashMap<K, V, S, A> {
     /// drops the remaining key-value pairs. The returned iterator keeps a
     /// mutable borrow on the map to optimize its implementation.
     ///
+    /// By default, the iteration order is non-deterministic and cannot be
+    /// relied upon: because upon hash map instantiation the hasher state is
+    /// randomly seeded from a per-thread randomness source initialized from the
+    /// host (`S = RandomState`), the order will differ even between identically
+    /// constructed maps and identical program runs.
+    ///
     /// # Examples
     ///
     /// ```
@@ -789,6 +841,12 @@ impl<K, V, S, A: Allocator> HashMap<K, V, S, A> {
     /// or the iteration short-circuits, then the remaining elements will be retained.
     /// Use [`retain`] with a negated predicate if you do not need the returned iterator.
     ///
+    /// By default, the iteration order is non-deterministic and cannot be
+    /// relied upon: because upon hash map instantiation the hasher state is
+    /// randomly seeded from a per-thread randomness source initialized from the
+    /// host (`S = RandomState`), the order will differ even between identically
+    /// constructed maps and identical program runs.
+    ///
     /// [`retain`]: HashMap::retain
     ///
     /// # Examples
@@ -823,6 +881,12 @@ impl<K, V, S, A: Allocator> HashMap<K, V, S, A> {
     ///
     /// In other words, remove all pairs `(k, v)` for which `f(&k, &mut v)` returns `false`.
     /// The elements are visited in unsorted (and unspecified) order.
+    ///
+    /// By default, the iteration order is non-deterministic and cannot be
+    /// relied upon: because upon hash map instantiation the hasher state is
+    /// randomly seeded from a per-thread randomness source initialized from the
+    /// host (`S = RandomState`), the order will differ even between identically
+    /// constructed maps and identical program runs.
     ///
     /// # Examples
     ///
