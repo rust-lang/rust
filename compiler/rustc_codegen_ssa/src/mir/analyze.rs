@@ -9,6 +9,7 @@ use rustc_middle::mir::visit::{MutatingUseContext, NonMutatingUseContext, PlaceC
 use rustc_middle::mir::{self, DefLocation, Location, TerminatorKind, traversal};
 use rustc_middle::ty;
 use rustc_middle::ty::layout::{HasTyCtxt, LayoutOf};
+use rustc_session::config::{DebugInfo, OptLevel};
 use rustc_span::{bug, span_bug};
 use tracing::debug;
 
@@ -179,6 +180,21 @@ impl<'a, 'b, 'tcx, Bx: BuilderMethods<'b, 'tcx>> Visitor<'tcx> for LocalAnalyzer
 
         if let Some(local) = place.as_local() {
             self.define(local, DefLocation::Assignment(location));
+            let opts = &self.fx.cx.tcx().sess.opts;
+            // Unoptimized debug builds: keep constant lines breakable.
+            if opts.optimize == OptLevel::No
+                && opts.debuginfo != DebugInfo::None
+                && matches!(rvalue, mir::Rvalue::Use(mir::Operand::Constant(_), ..))
+                && matches!(self.locals[local], LocalKind::SSA(_))
+            {
+                let ty = self.fx.monomorphize(self.fx.mir.local_decls[local].ty);
+                let layout = self.fx.cx.layout_of(ty);
+                // Scalars only: pairs must stay in SSA.
+                if matches!(layout.backend_repr, abi::BackendRepr::Scalar(_)) {
+                    // Emit a `store` so the line is breakable.
+                    self.locals[local] = LocalKind::Memory;
+                }
+            }
         } else {
             self.visit_place(place, PlaceContext::MutatingUse(MutatingUseContext::Store), location);
         }
