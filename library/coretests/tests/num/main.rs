@@ -44,6 +44,7 @@
 // tidy-alphabetical-end
 #![deny(implicit_provenance_casts)]
 #![expect(internal_features)]
+#![allow(overflowing_literals)]
 
 use core::fmt::Debug;
 use core::num::{IntErrorKind, ParseIntError, TryFromIntError, can_not_overflow};

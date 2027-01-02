@@ -723,6 +723,7 @@ macro_rules! int_module {
                 assert_eq_const_safe!(($T, bool): (0 as $T).borrowing_sub(MIN, true), (MAX, false));
             }
 
+            #[allow(overflowing_consts)]
             fn test_carrying_mul() {
                 assert_eq_const_safe!(($U, $T): MAX.carrying_mul(MAX, 0), (1, MAX / 2));
                 assert_eq_const_safe!(($U, $T):
@@ -747,6 +748,7 @@ macro_rules! int_module {
                 );
             }
 
+            #[allow(overflowing_consts)]
             fn test_carrying_mul_add() {
                 assert_eq_const_safe!(($U, $T): MAX.carrying_mul_add(MAX, 0, 0), (1, MAX / 2));
                 assert_eq_const_safe!(($U, $T):

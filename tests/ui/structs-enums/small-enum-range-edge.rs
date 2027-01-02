@@ -17,6 +17,7 @@ enum Es { Ls = -128, Hs = 127 }
 static CLs: Es = Es::Ls;
 static CHs: Es = Es::Hs;
 
+#[allow(overflowing_literals, overflowing_discriminants)]
 pub fn main() {
     assert_eq!((Eu::Hu as u8).wrapping_add(1), Eu::Lu as u8);
     assert_eq!((Es::Hs as i8).wrapping_add(1), Es::Ls as i8);

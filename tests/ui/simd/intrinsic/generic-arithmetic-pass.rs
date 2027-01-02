@@ -20,6 +20,7 @@ macro_rules! all_eq {
 
 use std::intrinsics::simd::*;
 
+#[allow(overflowing_literals, overflowing_negative_literals)]
 const fn arithmetic() {
     let x1 = i32x4::from_array([1, 2, 3, 4]);
     let y1 = U32::<4>::from_array([1, 2, 3, 4]);

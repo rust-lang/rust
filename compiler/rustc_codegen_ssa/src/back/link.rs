@@ -1510,6 +1510,7 @@ fn link_natively(
 
                         // STATUS_STACK_BUFFER_OVERRUN is also used for fast abnormal program termination, e.g. abort().
                         // Emit a special diagnostic to let people know that this most likely doesn't indicate a stack buffer overrun.
+                        #[allow(overflowing_literals)]
                         const STATUS_STACK_BUFFER_OVERRUN: i32 = 0xc0000409u32 as _;
                         if code == STATUS_STACK_BUFFER_OVERRUN {
                             sess.dcx().emit_note(diagnostics::LinkExeStatusStackBufferOverrun);

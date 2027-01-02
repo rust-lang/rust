@@ -1,14 +1,18 @@
 error: literal out of range for `u8`
-  --> $DIR/deny-overflowing-literals.rs:2:17
+  --> $DIR/deny-overflowing-literals.rs:6:17
    |
 LL |     let x: u8 = 256;
    |                 ^^^
    |
    = note: the literal `256` does not fit into the type `u8` whose range is `0..=255`
-   = note: `#[deny(overflowing_literals)]` on by default
+note: the lint level is defined here
+  --> $DIR/deny-overflowing-literals.rs:2:5
+   |
+LL |     overflowing_literals, overflowing_negative_literals, overflowing_consts,
+   |     ^^^^^^^^^^^^^^^^^^^^
 
 error: range endpoint is out of range for `u8`
-  --> $DIR/deny-overflowing-literals.rs:5:14
+  --> $DIR/deny-overflowing-literals.rs:8:14
    |
 LL |     for _ in 0..256u8 {}
    |              ^^^^^^^^
@@ -19,5 +23,156 @@ LL -     for _ in 0..256u8 {}
 LL +     for _ in 0..=255u8 {}
    |
 
-error: aborting due to 2 previous errors
+error: literal out of range for `u8`
+  --> $DIR/deny-overflowing-literals.rs:9:17
+   |
+LL |     for _ in 0..257u8 {}
+   |                 ^^^^^
+   |
+   = note: the literal `257u8` does not fit into the type `u8` whose range is `0..=255`
+
+error: literal out of range for `u8`
+  --> $DIR/deny-overflowing-literals.rs:14:13
+   |
+LL |     let _ = 1234 as u8;
+   |             ^^^^^^^^^^
+   |
+   = note: the literal `1234` does not fit into the type `u8` whose range is `0..=255`
+
+error: literal out of range for `u8`
+  --> $DIR/deny-overflowing-literals.rs:15:13
+   |
+LL |     let _ = 1234usize as u8;
+   |             ^^^^^^^^^^^^^^^
+   |
+   = note: the literal `1234` does not fit into the type `u8` whose range is `0..=255`
+
+error: literal out of range for `u8`
+  --> $DIR/deny-overflowing-literals.rs:16:13
+   |
+LL |     let _ = 1234isize as u8;
+   |             ^^^^^^^^^^^^^^^
+   |
+   = note: the literal `1234` does not fit into the type `u8` whose range is `0..=255`
+
+error: literal out of range for `u8`
+  --> $DIR/deny-overflowing-literals.rs:17:13
+   |
+LL |     let _ = 1234u8 as u8;
+   |             ^^^^^^^^^^^^
+   |
+   = note: the literal `1234` does not fit into the type `u8` whose range is `0..=255`
+
+error: literal out of range for `u8`
+  --> $DIR/deny-overflowing-literals.rs:18:13
+   |
+LL |     let _ = -1isize as u8;
+   |             ^^^^^^^^^^^^^
+   |
+   = note: the literal `-1` does not fit into the type `u8` whose range is `0..=255`
+note: the lint level is defined here
+  --> $DIR/deny-overflowing-literals.rs:2:27
+   |
+LL |     overflowing_literals, overflowing_negative_literals, overflowing_consts,
+   |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: literal out of range for `u8`
+  --> $DIR/deny-overflowing-literals.rs:19:13
+   |
+LL |     let _ = -1i16 as u8;
+   |             ^^^^^^^^^^^
+   |
+   = note: the literal `-1` does not fit into the type `u8` whose range is `0..=255`
+
+error: literal out of range for `i8`
+  --> $DIR/deny-overflowing-literals.rs:20:13
+   |
+LL |     let _ = -1234 as i8;
+   |             ^^^^^^^^^^^
+   |
+   = note: the literal `-1234` does not fit into the type `i8` whose range is `-128..=127`
+   = help: consider using the type `i16` instead
+
+error: literal out of range for `i8`
+  --> $DIR/deny-overflowing-literals.rs:21:13
+   |
+LL |     let _ = -1234isize as i8;
+   |             ^^^^^^^^^^^^^^^^
+   |
+   = note: the literal `-1234` does not fit into the type `i8` whose range is `-128..=127`
+   = help: consider using the type `i16` instead
+
+error: literal out of range for `i8`
+  --> $DIR/deny-overflowing-literals.rs:22:13
+   |
+LL |     let _ = -1234i8 as i8;
+   |             ^^^^^^^^^^^^^
+   |
+   = note: the literal `-1234` does not fit into the type `i8` whose range is `-128..=127`
+   = help: consider using the type `i16` instead
+
+error: constant value `1234` out of range for `u8`
+  --> $DIR/deny-overflowing-literals.rs:23:13
+   |
+LL |     let _ = X as u8;
+   |             ^^^^^^^ value `1234` of this constant does not fit into type `u8` whose range is `0..=255`
+...
+LL | const X: i16 = 1234;
+   | ------------ this value does not fit in `u8`
+   |
+note: the lint level is defined here
+  --> $DIR/deny-overflowing-literals.rs:2:58
+   |
+LL |     overflowing_literals, overflowing_negative_literals, overflowing_consts,
+   |                                                          ^^^^^^^^^^^^^^^^^^
+
+error: discriminant value `-1234` out of range for `u8`
+  --> $DIR/deny-overflowing-literals.rs:24:13
+   |
+LL |     let _ = Y::Foo as u8;
+   |             ^^^^^^^^^^^^ discriminant `-1234` of this enum variant does not fit into type `u8` whose range is `0..=255`
+...
+LL | enum Y {
+LL |     Foo = -1234,
+   |           ----- this discriminant value does not fit in `u8`
+   |
+note: the lint level is defined here
+  --> $DIR/deny-overflowing-literals.rs:3:5
+   |
+LL |     overflowing_discriminants,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: discriminant value `1234` out of range for `u8`
+  --> $DIR/deny-overflowing-literals.rs:25:13
+   |
+LL |     let _ = Y::Bar as u8;
+   |             ^^^^^^^^^^^^ discriminant `1234` of this enum variant does not fit into type `u8` whose range is `0..=255`
+...
+LL | enum Y {
+LL |     Foo = -1234,
+LL |     Bar = 1234,
+   |           ---- this discriminant value does not fit in `u8`
+
+error: discriminant value `-1234` out of range for `u8`
+  --> $DIR/deny-overflowing-literals.rs:26:13
+   |
+LL |     let _ = Z::Foo as u8;
+   |             ^^^^^^^^^^^^ discriminant `-1234` of this enum variant does not fit into type `u8` whose range is `0..=255`
+...
+LL | enum Z {
+LL |     Foo = -1234,
+   |           ----- this discriminant value does not fit in `u8`
+
+error: discriminant value `1234` out of range for `u8`
+  --> $DIR/deny-overflowing-literals.rs:27:13
+   |
+LL |     let _ = Z::Bar as u8;
+   |             ^^^^^^^^^^^^ discriminant `1234` of this enum variant does not fit into type `u8` whose range is `0..=255`
+...
+LL | enum Z {
+LL |     Foo = -1234,
+LL |     Bar = 1234,
+   |           ---- this discriminant value does not fit in `u8`
+
+error: aborting due to 17 previous errors
 

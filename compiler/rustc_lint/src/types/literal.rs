@@ -15,10 +15,14 @@ use crate::LateContext;
 use crate::context::LintContext;
 use crate::diagnostics::{
     OnlyCastu8ToChar, OverflowingBinHex, OverflowingBinHexSign, OverflowingBinHexSignBitSub,
-    OverflowingBinHexSub, OverflowingInt, OverflowingIntHelp, OverflowingLiteral, OverflowingUInt,
-    RangeEndpointOutOfRange, SurrogateCharCast, TooLargeCharCast, UseInclusiveRange,
+    OverflowingBinHexSub, OverflowingConst, OverflowingInt, OverflowingIntHelp, OverflowingLiteral,
+    OverflowingUInt, OverflowingVariantDiscriminant, RangeEndpointOutOfRange, SurrogateCharCast,
+    TooLargeCharCast, UseInclusiveRange,
 };
-use crate::types::OVERFLOWING_LITERALS;
+use crate::types::{
+    OVERFLOWING_CONSTS, OVERFLOWING_DISCRIMINANTS, OVERFLOWING_LITERALS,
+    OVERFLOWING_NEGATIVE_LITERALS,
+};
 
 /// Attempts to special-case the overflowing literal lint when it occurs as a range endpoint (`expr..MAX+1`).
 /// Returns `true` iff the lint was emitted.
@@ -263,12 +267,237 @@ fn get_type_suggestion(t: Ty<'_>, val: u128, negative: bool) -> Option<&'static 
     }
 }
 
+pub(crate) fn literal_to_abs_u128(val: i128, negative: bool) -> u128 {
+    if negative {
+        if val == i128::MIN {
+            i128::MAX as u128 + 1
+        } else {
+            let (v, overflow) = val.overflowing_neg();
+            if overflow {
+                // This shouldn't happen, the only negative i128 that can't be represented is MIN.
+                panic!("negating {val} caused an overflow, resulting in {v}")
+            } else {
+                v.try_into().unwrap()
+            }
+        }
+    } else {
+        val.try_into().unwrap()
+    }
+}
+
 fn literal_to_i128(val: u128, negative: bool) -> Option<i128> {
     if negative {
         (val <= i128::MAX as u128 + 1).then(|| val.wrapping_neg() as i128)
     } else {
         val.try_into().ok()
     }
+}
+
+pub(crate) fn find_cast_expr<'tcx>(
+    cx: &LateContext<'tcx>,
+    hir_id: HirId,
+) -> Option<&'tcx hir::Expr<'tcx>> {
+    let Node::Expr(mut par_e) = cx.tcx.parent_hir_node(hir_id) else { return None };
+    match cx.tcx.parent_hir_node(par_e.hir_id) {
+        hir::Node::ExprField(field)
+            if let Node::Expr(parent) = cx.tcx.parent_hir_node(field.hir_id)
+                && hir::is_range_literal(parent) =>
+        {
+            // Handled elsewhere for more accurate wording.
+            return None;
+        }
+        Node::Expr(parent) if let hir::ExprKind::Unary(hir::UnOp::Neg, _) = par_e.kind => {
+            // `-42`, so we want to look at *that* expr's parent
+            par_e = parent;
+        }
+        _ => {}
+    }
+    match par_e.kind {
+        hir::ExprKind::Cast(..) => Some(par_e),
+        _ => None,
+    }
+}
+
+pub(crate) fn lint_cast<'tcx>(
+    cx: &LateContext<'tcx>,
+    par_e: &'tcx hir::Expr<'tcx>,
+    v: u128,
+    negative: bool,
+    const_span: Option<(String, Span)>,
+    variant_spans: Option<(String, Span, Span, Span)>,
+) -> bool {
+    let cast_ty = cx.typeck_results().expr_ty(par_e);
+    match cast_ty.kind() {
+        ty::Char if negative => {
+            cx.emit_span_lint(
+                OVERFLOWING_LITERALS,
+                par_e.span,
+                OnlyCastu8ToChar { span: par_e.span, literal: v },
+            );
+            return true;
+        }
+        ty::Char if v > u8::MAX.into() => {
+            if v > 0x10FFFF {
+                cx.emit_span_lint(
+                    OVERFLOWING_LITERALS,
+                    par_e.span,
+                    TooLargeCharCast { literal: v },
+                );
+            } else if (0xD800..=0xDFFF).contains(&v) {
+                cx.emit_span_lint(
+                    OVERFLOWING_LITERALS,
+                    par_e.span,
+                    SurrogateCharCast { literal: v },
+                );
+            } else {
+                cx.emit_span_lint(
+                    OVERFLOWING_LITERALS,
+                    par_e.span,
+                    OnlyCastu8ToChar { span: par_e.span, literal: v },
+                );
+            }
+            return true;
+        }
+        ty::Int(t) => {
+            let (min, max) = int_ty_range(t);
+            let max = max as u128;
+            if v > literal_to_abs_u128(min, true) {
+                let lit = format!("{}{v}", if negative { "-" } else { "" });
+                let help = get_type_suggestion(cast_ty, v, negative)
+                    .map(|suggestion_ty| OverflowingIntHelp { suggestion_ty });
+                if let Some((item, value_span)) = const_span {
+                    cx.emit_span_lint(
+                        OVERFLOWING_CONSTS,
+                        par_e.span,
+                        OverflowingConst {
+                            item,
+                            span: par_e.span,
+                            value_span,
+                            ty: t.name_str(),
+                            lit,
+                            min,
+                            max,
+                            help,
+                        },
+                    );
+                } else if let Some((item, enum_span, variant, discriminant)) = variant_spans {
+                    cx.emit_span_lint(
+                        OVERFLOWING_DISCRIMINANTS,
+                        par_e.span,
+                        OverflowingVariantDiscriminant {
+                            item,
+                            span: par_e.span,
+                            enum_span,
+                            variant,
+                            discriminant,
+                            ty: t.name_str(),
+                            lit,
+                            min,
+                            max,
+                            help,
+                        },
+                    );
+                } else {
+                    cx.emit_span_lint(
+                        OVERFLOWING_LITERALS,
+                        par_e.span,
+                        OverflowingInt { ty: t.name_str(), lit, min, max, help },
+                    );
+                }
+                return true;
+            }
+        }
+        ty::Uint(t) if negative => {
+            let (min, max) = uint_ty_range(t);
+            if let Some((item, value_span)) = const_span {
+                cx.emit_span_lint(
+                    OVERFLOWING_CONSTS,
+                    par_e.span,
+                    OverflowingConst {
+                        item,
+                        span: par_e.span,
+                        value_span,
+                        ty: t.name_str(),
+                        lit: format!("-{v}"),
+                        min: min as i128,
+                        max,
+                        help: None,
+                    },
+                );
+            } else if let Some((item, enum_span, variant, discriminant)) = variant_spans {
+                cx.emit_span_lint(
+                    OVERFLOWING_DISCRIMINANTS,
+                    par_e.span,
+                    OverflowingVariantDiscriminant {
+                        item,
+                        span: par_e.span,
+                        enum_span,
+                        variant,
+                        discriminant,
+                        ty: t.name_str(),
+                        lit: format!("-{v}"),
+                        min: min as i128,
+                        max,
+                        help: None,
+                    },
+                );
+            } else {
+                cx.emit_span_lint(
+                    OVERFLOWING_NEGATIVE_LITERALS,
+                    par_e.span,
+                    OverflowingUInt { ty: t.name_str(), lit: format!("-{v}"), min, max },
+                );
+            }
+            return true;
+        }
+        ty::Uint(t) => {
+            let (min, max) = uint_ty_range(t);
+            if v < min || v > max {
+                if let Some((item, value_span)) = const_span {
+                    cx.emit_span_lint(
+                        OVERFLOWING_CONSTS,
+                        par_e.span,
+                        OverflowingConst {
+                            item,
+                            span: par_e.span,
+                            value_span,
+                            ty: t.name_str(),
+                            lit: v.to_string(),
+                            min: min as i128,
+                            max,
+                            help: None,
+                        },
+                    );
+                } else if let Some((item, enum_span, variant, discriminant)) = variant_spans {
+                    cx.emit_span_lint(
+                        OVERFLOWING_DISCRIMINANTS,
+                        par_e.span,
+                        OverflowingVariantDiscriminant {
+                            item,
+                            span: par_e.span,
+                            enum_span,
+                            variant,
+                            discriminant,
+                            ty: t.name_str(),
+                            lit: v.to_string(),
+                            min: min as i128,
+                            max,
+                            help: None,
+                        },
+                    );
+                } else {
+                    cx.emit_span_lint(
+                        OVERFLOWING_LITERALS,
+                        par_e.span,
+                        OverflowingUInt { ty: t.name_str(), lit: v.to_string(), min, max },
+                    );
+                }
+                return true;
+            }
+        }
+        _ => {}
+    }
+    false
 }
 
 fn lint_int_literal<'tcx>(
@@ -285,9 +514,14 @@ fn lint_int_literal<'tcx>(
     let max = max as u128;
     let negative = surrounding_negation.is_some();
 
-    // Detect literal value out of range [min, max] inclusive
-    // avoiding use of -min to prevent overflow/panic
+    if let Some(par_e) = find_cast_expr(cx, hir_id)
+        && lint_cast(cx, par_e, v, negative, None, None)
+    {
+        return;
+    }
     if (negative && v > max + 1) || (!negative && v > max) {
+        // Detect literal value out of range [min, max] inclusive
+        // avoiding use of -min to prevent overflow/panic
         if let Some(repr_str) = get_bin_hex_repr(cx, lit) {
             report_bin_hex_error(
                 cx,
@@ -340,36 +574,12 @@ fn lint_uint_literal<'tcx>(
         _ => bug!(),
     };
 
+    if let Some(par_e) = find_cast_expr(cx, hir_id)
+        && lint_cast(cx, par_e, lit_val, false, None, None)
+    {
+        return;
+    }
     if lit_val < min || lit_val > max {
-        if let Node::Expr(par_e) = cx.tcx.parent_hir_node(hir_id) {
-            match par_e.kind {
-                hir::ExprKind::Cast(..) => {
-                    if let ty::Char = cx.typeck_results().expr_ty(par_e).kind() {
-                        if lit_val > 0x10FFFF {
-                            cx.emit_span_lint(
-                                OVERFLOWING_LITERALS,
-                                par_e.span,
-                                TooLargeCharCast { literal: lit_val },
-                            );
-                        } else if (0xD800..=0xDFFF).contains(&lit_val) {
-                            cx.emit_span_lint(
-                                OVERFLOWING_LITERALS,
-                                par_e.span,
-                                SurrogateCharCast { literal: lit_val },
-                            );
-                        } else {
-                            cx.emit_span_lint(
-                                OVERFLOWING_LITERALS,
-                                par_e.span,
-                                OnlyCastu8ToChar { span: par_e.span, literal: lit_val },
-                            );
-                        }
-                        return;
-                    }
-                }
-                _ => {}
-            }
-        }
         if lint_overflowing_range_endpoint(cx, lit, lit_val, max, hir_id, span, t.name_str()) {
             // The overflowing literal lint was emitted by `lint_overflowing_range_endpoint`.
             return;

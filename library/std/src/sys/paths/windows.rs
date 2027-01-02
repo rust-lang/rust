@@ -132,6 +132,7 @@ pub fn temp_dir() -> PathBuf {
 #[cfg(all(not(target_vendor = "uwp"), not(target_vendor = "win7")))]
 fn home_dir_crt() -> Option<PathBuf> {
     unsafe {
+        #[allow(overflowing_negative_literals)]
         // Defined in processthreadsapi.h.
         const CURRENT_PROCESS_TOKEN: usize = -4_isize as usize;
 

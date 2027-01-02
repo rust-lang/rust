@@ -1,3 +1,4 @@
+#![allow(overflowing_consts)]
 int_module!(i32, u32);
 
 #[test]

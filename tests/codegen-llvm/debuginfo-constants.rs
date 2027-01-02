@@ -4,8 +4,8 @@
 //@ compile-flags: -g -Copt-level=3 -Zdebug-info-const-items=true
 
 // Check that const item with integer types are emitted in the debuginfo.
-
 #![crate_type = "lib"]
+#![allow(overflowing_consts)]
 
 pub const A: u8 = 123;
 pub const B: i32 = -1;
