@@ -270,6 +270,13 @@ impl<'tcx> BestObligation<'tcx> {
                 _ => continue,
             }
 
+            if self.consider_ambiguities
+                && let ty::PredicateKind::Clause(ty::ClauseKind::TypeOutlives(_)) =
+                    obligation.predicate.kind().skip_binder()
+            {
+                continue;
+            }
+
             self.with_derived_obligation(obligation, |this| nested_goal.visit_with(this))?;
         }
 

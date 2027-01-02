@@ -1,0 +1,20 @@
+error[E0282]: type annotations needed
+  --> $DIR/ambiguous-type-outlives.rs:17:5
+   |
+LL |     foo::<&_>();
+   |     ^^^^^^^^^ cannot infer type of the type parameter `T` declared on the function `foo`
+
+error[E0282]: type annotations needed
+  --> $DIR/ambiguous-type-outlives.rs:21:5
+   |
+LL |     bar();
+   |     ^^^ cannot infer type of the type parameter `T` declared on the function `bar`
+   |
+help: consider specifying a concrete type for the type parameter `T`
+   |
+LL |     bar::</* Type */>();
+   |        ++++++++++++++
+
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0282`.
