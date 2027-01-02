@@ -570,6 +570,9 @@ pub(crate) fn enable_autodiff_settings(ad: &[config::AutoDiff]) {
             config::AutoDiff::LooseTypes => {
                 enzyme.set_loose_types(true);
             }
+            config::AutoDiff::MaxCache => {
+                enzyme.set_max_cache(true);
+            }
             config::AutoDiff::PrintSteps => {
                 enzyme.set_print(true);
             }

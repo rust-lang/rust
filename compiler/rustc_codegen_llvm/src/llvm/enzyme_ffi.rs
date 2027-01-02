@@ -154,6 +154,7 @@ pub(crate) mod Enzyme_AD {
         EnzymeStrictAliasing: *mut c_void,
         EnzymeInline: *mut c_void,
         EnzymeMaxTypeDepth: *mut c_void,
+        EfficientMaxCache: *mut c_void,
         RustTypeRules: *mut c_void,
         looseTypeAnalysis: *mut c_void,
 
@@ -372,6 +373,12 @@ pub(crate) mod Enzyme_AD {
             }
         }
 
+        pub(crate) fn set_max_cache(&mut self, val: bool) {
+            unsafe {
+                (self.EnzymeSetCLBool)(self.EfficientMaxCache, val as u8);
+            }
+        }
+
         pub(crate) fn set_rust_rules(&mut self, val: bool) {
             unsafe {
                 (self.EnzymeSetCLBool)(self.RustTypeRules, val as u8);
@@ -415,6 +422,7 @@ pub(crate) mod Enzyme_AD {
                 EnzymeMaxTypeDepth,
                 RustTypeRules,
                 looseTypeAnalysis,
+                EfficientMaxCache,
             );
 
             Ok(Self {
@@ -437,6 +445,7 @@ pub(crate) mod Enzyme_AD {
                 EnzymeStrictAliasing,
                 EnzymeInline,
                 EnzymeMaxTypeDepth,
+                EfficientMaxCache,
                 RustTypeRules,
                 looseTypeAnalysis,
                 EnzymeSetCLBool,
