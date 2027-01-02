@@ -271,6 +271,7 @@ marker_impls! {
         {T, const N: usize} [T; N],
         {T} [T],
         {T: PointeeSized} &T,
+        core::any::TypeId,
 }
 
 /// Types whose values can be duplicated simply by copying bits.
@@ -1131,6 +1132,7 @@ marker_impls! {
         char,
         (),
         {T: ConstParamTy_, const N: usize} [T; N],
+        core::any::TypeId,
 }
 
 marker_impls! {

@@ -17,6 +17,7 @@ use rustc_middle::query::Providers;
 use rustc_middle::ty::{RequiredDepth, TyCtxt};
 pub use select::InferCtxtSelectExt;
 
+#[tracing::instrument(skip(tcx), ret)]
 fn evaluate_root_goal_for_proof_tree_raw<'tcx>(
     tcx: TyCtxt<'tcx>,
     key: (rustc_middle::traits::solve::CanonicalInput<'tcx>, usize),

@@ -1254,3 +1254,11 @@ impl FieldId {
         intrinsics::reflection::type_id_reflected_attrs(self.frt_type_id)
     }
 }
+
+#[lang = "type_materializer"]
+/// Trait to expose the type behind a TypeId
+pub trait TypeMaterializer<const T: TypeId> {
+    /// The type behind the type id
+    #[lang = "type_materializer_target"]
+    type Ty;
+}
