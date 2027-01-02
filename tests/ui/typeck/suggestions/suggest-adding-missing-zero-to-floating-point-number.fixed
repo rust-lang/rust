@@ -9,3 +9,5 @@ fn main() {
     2.0e-12; //~ERROR `{integer}` is a primitive type and therefore doesn't have fields
     2.0e1f32; //~ERROR `{integer}` is a primitive type and therefore doesn't have fields
 }
+
+//@ reference: lex.token.literal.float.suffix

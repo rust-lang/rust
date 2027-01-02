@@ -8,3 +8,5 @@ fn main() {
 
     assert!(r"\u{".is_empty());
 }
+
+//@ reference: lex.token.literal.str-raw.content

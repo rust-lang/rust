@@ -19,3 +19,8 @@ fn main() {
 
     dbg!("this is some kind of string \xa7"); //~ ERROR out of range hex escape
 }
+
+//@ reference: expr.literal.escape.hex-ascii
+//@ reference: expr.literal.escape.hex-octet
+//@ reference: lex.token.literal.char-escape.ascii
+//@ reference: lex.token.str-byte.escape-byte

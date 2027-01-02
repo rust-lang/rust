@@ -24,3 +24,6 @@ pub fn main() {
     assert!(j > k);
     assert!(k < a);
 }
+
+//@ reference: expr.literal.float.type-suffix-stripped
+//@ reference: expr.literal.float.value

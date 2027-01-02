@@ -50,3 +50,6 @@ fn main() {
     //~| HELP consider using the type `u128` instead
     //~| HELP consider using the type `u128` for the literal and cast it to `i32`
 }
+
+//@ reference: expr.literal.int.cast
+//@ reference: expr.literal.int.inference-default

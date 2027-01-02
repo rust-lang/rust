@@ -7,3 +7,6 @@ fn main() {
     //~^ ERROR invalid suffix `f` for float literal
     //~| ERROR `{integer}` is a primitive type and therefore doesn't have fields
 }
+
+//@ reference: lex.token.literal.int.period
+//@ reference: lex.token.literal.int.syntax

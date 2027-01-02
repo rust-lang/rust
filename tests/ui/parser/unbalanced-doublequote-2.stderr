@@ -1,5 +1,5 @@
 error[E0765]: unterminated double quote string
-  --> $DIR/unbalanced-doublequote-2.rs:3:8
+  --> $DIR/unbalanced-doublequote-2.rs:4:8
    |
 LL |       "😊"";
    |  _________^

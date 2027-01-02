@@ -57,3 +57,5 @@ pub fn main() {
     id_u64(j);
     id_u64(18_446_744_073_709_551_615);
 }
+
+//@ reference: expr.literal.int.inference-unique-type

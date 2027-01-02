@@ -9,3 +9,5 @@ fn main() {
     let (foo, bar) = (0, 0);
     in(foo) { bar }; //~ ERROR expected expression, found keyword `in`
 }
+
+//@ reference: lex.token.punct.syntax

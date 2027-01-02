@@ -3,3 +3,5 @@
 fn main() {
     let _ = -0x8000_0000_0000_0000_0000_0000_0000_0000i128;
 }
+
+//@ reference: expr.literal.int.cast

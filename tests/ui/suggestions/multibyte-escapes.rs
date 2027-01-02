@@ -16,3 +16,6 @@ fn main() {
     //~| HELP: if you meant to use the UTF-8 encoding of '字', use \xHH escapes
     //~| NOTE: must be ASCII
 }
+
+//@ reference: lex.token.byte.intro
+//@ reference: lex.token.str-byte.intro

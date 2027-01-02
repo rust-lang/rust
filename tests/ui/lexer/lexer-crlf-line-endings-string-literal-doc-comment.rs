@@ -1,5 +1,4 @@
 //@ run-pass
-//@ reference: input.crlf
 // ignore-tidy-file-cr
 // license is ignored because tidy can't handle the CRLF here properly.
 
@@ -35,3 +34,12 @@ literal";
     let source = include_str!("lexer-crlf-line-endings-string-literal-doc-comment.rs");
     assert!(source.contains("string\r\nliteral"));
 }
+
+//@ reference: expr.literal.byte-string.raw
+//@ reference: expr.literal.continuation
+//@ reference: expr.literal.string-representation
+//@ reference: expr.literal.string.raw
+//@ reference: input.crlf
+//@ reference: lex.token.literal.str-raw.body
+//@ reference: lex.token.literal.str.linefeed
+//@ reference: lex.token.str-byte-raw.body

@@ -17,3 +17,7 @@ pub fn main() {
     assert_eq!(-1.7976931348623158e+308_f64, f64::MIN);
     assert_eq!(1.7976931348623158e+308_f64, f64::MAX);
 }
+
+//@ reference: expr.literal.float.separators-stripped
+//@ reference: expr.literal.float.value
+//@ reference: expr.literal.int.cast

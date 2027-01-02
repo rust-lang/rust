@@ -21,3 +21,5 @@ pub fn main() {
     let e_neg: isize = -e;
     println!("{}", e_neg);
 }
+
+//@ reference: expr.literal.int.inference-unique-type
