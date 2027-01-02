@@ -102,24 +102,21 @@ impl<T, A: Allocator> Iterator for IntoIter<T, A> {
 
         let (head, tail) = guard.deque.as_slices();
 
-        init = head
-            .iter()
-            .map(|elem| {
-                guard.consumed += 1;
-                // SAFETY: Because we incremented `guard.consumed`, the
-                // deque effectively forgot the element, so we can take
-                // ownership
-                unsafe { ptr::read(elem) }
-            })
-            .try_fold(init, &mut f)?;
+        for elem in head {
+            guard.consumed += 1;
+            // SAFETY: Because we incremented `guard.consumed`, the
+            // deque effectively forgot the element, so we can take
+            // ownership
+            init = f(init, unsafe { ptr::read(elem) })?;
+        }
 
-        tail.iter()
-            .map(|elem| {
-                guard.consumed += 1;
-                // SAFETY: Same as above.
-                unsafe { ptr::read(elem) }
-            })
-            .try_fold(init, &mut f)
+        for elem in tail {
+            guard.consumed += 1;
+            // SAFETY: Same as above.
+            init = f(init, unsafe { ptr::read(elem) })?;
+        }
+
+        R::from_output(init)
     }
 
     #[inline]
@@ -224,22 +221,19 @@ impl<T, A: Allocator> DoubleEndedIterator for IntoIter<T, A> {
 
         let (head, tail) = guard.deque.as_slices();
 
-        init = tail
-            .iter()
-            .map(|elem| {
-                guard.consumed += 1;
-                // SAFETY: See `try_fold`'s safety comment.
-                unsafe { ptr::read(elem) }
-            })
-            .try_rfold(init, &mut f)?;
+        for elem in tail.iter().rev() {
+            guard.consumed += 1;
+            // SAFETY: See `try_fold`'s safety comment.
+            init = f(init, unsafe { ptr::read(elem) })?;
+        }
 
-        head.iter()
-            .map(|elem| {
-                guard.consumed += 1;
-                // SAFETY: Same as above.
-                unsafe { ptr::read(elem) }
-            })
-            .try_rfold(init, &mut f)
+        for elem in head.iter().rev() {
+            guard.consumed += 1;
+            // SAFETY: Same as above.
+            init = f(init, unsafe { ptr::read(elem) })?;
+        }
+
+        R::from_output(init)
     }
 
     #[inline]

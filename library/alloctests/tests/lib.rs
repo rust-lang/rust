@@ -55,6 +55,8 @@
 #![feature(thin_box)]
 #![feature(trusted_len)]
 #![feature(try_reserve_kind)]
+#![feature(try_trait_v2)]
+#![feature(try_trait_v2_residual)]
 #![feature(try_with_capacity)]
 #![feature(unboxed_closures)]
 #![feature(unique_rc_arc)]
