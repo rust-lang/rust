@@ -172,6 +172,9 @@ mod c_char_definition {
         //   https://loboris.eu/ESP32/Xtensa_lx%20Overview%20handbook.pdf
         //
         // On the following operating systems, c_char is signed by default, regardless of architecture.
+        // Cosmopolitan libc:
+        //  "Actually Portable Executable defines `char` as signed."
+        //  https://github.com/jart/cosmopolitan/blob/master/ape/specification.md#char-signedness
         // Darwin (macOS, iOS, etc.):
         //   Apple targets' c_char is signed by default even on arm
         //   https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms#Handle-data-types-and-data-alignment-properly
@@ -195,6 +198,7 @@ mod c_char_definition {
             not(windows),
             not(target_os = "uefi"),
             not(target_vendor = "apple"),
+            not(target_os = "cosmo"),
             not(target_os = "vita"),
             any(
                 target_arch = "aarch64",
