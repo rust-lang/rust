@@ -1,16 +1,17 @@
+//@ check-pass
+
 #![feature(coroutines, stmt_expr_attributes)]
 
 fn foo(x: &i32) {
-    // In this case, a reference to `b` escapes the coroutine, but not
-    // because of a yield. We see that there is no yield in the scope of
-    // `b` and give the more generic error message.
+    // The by-value capture is owned by the coroutine, so this assignment
+    // stores a reference only in its own local state.
     let mut a = &3;
     let mut b = #[coroutine]
     move || {
         yield ();
         let b = 5;
         a = &b;
-        //~^ ERROR borrowed data escapes outside of coroutine
+        let _ = a;
     };
 }
 

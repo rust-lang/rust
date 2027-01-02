@@ -1,0 +1,47 @@
+error[E0373]: async block may outlive the current function, but it borrows `a`, which is owned by the current function
+  --> $DIR/async-move-capture-reassignment-issue-148389.rs:73:5
+   |
+LL |     async {
+   |     ^^^^^ may outlive borrowed value `a`
+LL |         a = &1;
+   |         - `a` is borrowed here
+   |
+note: async block is returned here
+  --> $DIR/async-move-capture-reassignment-issue-148389.rs:73:5
+   |
+LL | /     async {
+LL | |         a = &1;
+LL | |     }
+   | |_____^
+help: to force the async block to take ownership of `a` (and any other referenced variables), use the `move` keyword
+   |
+LL |     async move {
+   |           ++++
+
+error[E0515]: cannot return value referencing local data `b`
+  --> $DIR/async-move-capture-reassignment-issue-148389.rs:85:9
+   |
+LL |         a = &b;
+   |             -- `b` is borrowed here
+LL |         a
+   |         ^ returns a value referencing data owned by the current function
+
+error[E0597]: `b` does not live long enough
+  --> $DIR/async-move-capture-reassignment-issue-148389.rs:79:9
+   |
+LL | fn normal_fn<'a>(mut a: &'a i32, b: i32) {
+   |              --                  - binding `b` declared here
+   |              |
+   |              lifetime `'a` defined here
+LL |     a = &b;
+   |     ----^^
+   |     |   |
+   |     |   borrowed value does not live long enough
+   |     assignment requires that `b` is borrowed for `'a`
+LL | }
+   |  - `b` dropped here while still borrowed
+
+error: aborting due to 3 previous errors
+
+Some errors have detailed explanations: E0373, E0515, E0597.
+For more information about an error, try `rustc --explain E0373`.
