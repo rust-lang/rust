@@ -778,6 +778,8 @@ pub(super) enum UseSpans<'tcx> {
         /// The span of the use resulting in the captured path
         /// Check `ty::CaptureInfo` for more details
         path_span: Span,
+        /// The closure or block that captures the variable.
+        def_id: LocalDefId,
     },
     /// The access is caused by using a variable as the receiver of a method
     /// that takes 'self'
@@ -1056,7 +1058,13 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
             if let Some((args_span, closure_kind, capture_kind_span, path_span)) =
                 self.closure_span(def_id, moved_place, places)
             {
-                return ClosureUse { closure_kind, args_span, capture_kind_span, path_span };
+                return ClosureUse {
+                    closure_kind,
+                    args_span,
+                    capture_kind_span,
+                    path_span,
+                    def_id,
+                };
             }
         }
 
@@ -1073,7 +1081,13 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
             if let Some((args_span, closure_kind, capture_kind_span, path_span)) =
                 self.closure_span(closure_def_id, moved_place, IndexSlice::from_raw(places))
             {
-                return ClosureUse { closure_kind, args_span, capture_kind_span, path_span };
+                return ClosureUse {
+                    closure_kind,
+                    args_span,
+                    capture_kind_span,
+                    path_span,
+                    def_id: closure_def_id,
+                };
             }
         }
 
@@ -1183,7 +1197,13 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                 if let Some((args_span, closure_kind, capture_kind_span, path_span)) =
                     self.closure_span(def_id, Place::from(target).as_ref(), places)
                 {
-                    return ClosureUse { closure_kind, args_span, capture_kind_span, path_span };
+                    return ClosureUse {
+                        closure_kind,
+                        args_span,
+                        capture_kind_span,
+                        path_span,
+                        def_id,
+                    };
                 } else {
                     return OtherUse(use_span);
                 }
