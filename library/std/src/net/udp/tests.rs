@@ -345,6 +345,25 @@ fn peek_from() {
     })
 }
 
+// `recvfrom` has no source address to return for an unnamed Unix stream
+// socket. In that case, it reports an address length of zero and doesn't
+// write the address.
+#[test]
+#[cfg(unix)]
+fn recv_from_without_source_address() {
+    use crate::io::Write;
+    use crate::os::fd::OwnedFd;
+    use crate::os::unix::net::UnixStream;
+
+    let (mut sender, receiver) = t!(UnixStream::pair());
+    t!(sender.write_all(&[1]));
+    let socket = UdpSocket::from(OwnedFd::from(receiver));
+
+    let mut buf = [0];
+    let err = socket.recv_from(&mut buf).unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::InvalidInput);
+}
+
 #[test]
 fn ttl() {
     let ttl = 100;
