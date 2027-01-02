@@ -58,7 +58,9 @@ float_test! {
         let neg0 = flt(-0.0);
         let pos0 = flt(0.0);
         assert_biteq!(neg0, string_roundtrip(neg0));
+        assert_biteq!(neg0, Float::from_ascii_bytes(neg0.to_string()).unwrap());
         assert_biteq!(pos0, string_roundtrip(pos0));
+        assert_biteq!(pos0, Float::from_ascii_bytes(pos0.to_string()).unwrap());
         assert_ne!(neg0.to_bits(), pos0.to_bits());
     }
 }
@@ -74,7 +76,9 @@ float_test! {
         let neg_inf = Float::NEG_INFINITY;
         let pos_inf = Float::INFINITY;
         assert_biteq!(neg_inf, string_roundtrip(neg_inf));
+        assert_biteq!(neg_inf, Float::from_ascii_bytes(neg_inf.to_string()).unwrap());
         assert_biteq!(pos_inf, string_roundtrip(pos_inf));
+        assert_biteq!(pos_inf, Float::from_ascii_bytes(pos_inf.to_string()).unwrap());
         assert_ne!(neg_inf.to_bits(), pos_inf.to_bits());
     }
 }
@@ -144,7 +148,30 @@ float_test! {
         assert_biteq!(Float::NEG_INFINITY, Float::from_str("-inf").unwrap());
         assert_biteq!(Float::NEG_INFINITY, Float::from_str("-INF").unwrap());
         assert_biteq!(Float::NEG_INFINITY, Float::from_str("-INFinity").unwrap());
+    }
+}
 
+float_test! {
+    name: infinity_from_ascii_bytes,
+    attrs: {
+        const: #[cfg(false)],
+        f16: #[cfg(target_has_reliable_f16)],
+        f128: #[cfg(false)],
+    },
+    test {
+        // "+"?("inf"|"infinity") in any case => Infinity
+        assert_biteq!(Float::INFINITY, Float::from_ascii_bytes(b"infinity").unwrap());
+        assert_biteq!(Float::INFINITY, Float::from_ascii_bytes(b"inf").unwrap());
+        assert_biteq!(Float::INFINITY, Float::from_ascii_bytes(b"+infinity").unwrap());
+        assert_biteq!(Float::INFINITY, Float::from_ascii_bytes(b"+inf").unwrap());
+        // yes! this means you are weLcOmE tO mY iNfInItElY tWiStEd MiNd
+        assert_biteq!(Float::INFINITY, Float::from_ascii_bytes(b"+iNfInItY").unwrap());
+
+        // "-inf"|"-infinity" in any case => Negative Infinity
+        assert_biteq!(Float::NEG_INFINITY, Float::from_ascii_bytes(b"-infinity").unwrap());
+        assert_biteq!(Float::NEG_INFINITY, Float::from_ascii_bytes(b"-inf").unwrap());
+        assert_biteq!(Float::NEG_INFINITY, Float::from_ascii_bytes(b"-INF").unwrap());
+        assert_biteq!(Float::NEG_INFINITY, Float::from_ascii_bytes(b"-INFinity").unwrap());
     }
 }
 
@@ -162,5 +189,22 @@ float_test! {
         assert!("+nan".parse::<Float>().unwrap().is_nan());
         assert!("+NAN".parse::<Float>().unwrap().is_nan());
         assert!("-NaN".parse::<Float>().unwrap().is_nan());
+    }
+}
+
+float_test! {
+    name: qnan_from_ascii_bytes,
+    attrs: {
+        const: #[cfg(false)],
+        f16: #[cfg(target_has_reliable_f16)],
+        f128: #[cfg(false)],
+    },
+    test {
+        // ("+"|"-"")?"s"?"nan" in any case => qNaN
+        assert!(Float::from_ascii_bytes(b"nan").unwrap().is_nan());
+        assert!(Float::from_ascii_bytes(b"-nan").unwrap().is_nan());
+        assert!(Float::from_ascii_bytes(b"+nan").unwrap().is_nan());
+        assert!(Float::from_ascii_bytes(b"+NAN").unwrap().is_nan());
+        assert!(Float::from_ascii_bytes(b"-NaN").unwrap().is_nan());
     }
 }

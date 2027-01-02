@@ -205,9 +205,8 @@ fn biased_fp_to_float<F: FloatExt>(x: BiasedFp) -> F {
 }
 
 /// Converts a decimal string into a floating point number.
-#[inline(always)] // Will be inlined into a function with `#[inline(never)]`, see above
-pub fn dec2flt<F: Lemire>(s: &str) -> Result<F, ParseFloatError> {
-    let mut s = s.as_bytes();
+#[inline(never)]
+pub fn dec2flt<F: Lemire>(mut s: &[u8]) -> Result<F, ParseFloatError> {
     let Some(&c) = s.first() else { return Err(pfe_empty()) };
     let negative = c == b'-';
     if c == b'-' || c == b'+' {
