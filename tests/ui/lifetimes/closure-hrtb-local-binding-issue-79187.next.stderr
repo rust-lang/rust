@@ -1,0 +1,28 @@
+error[E0277]: expected `FnOnce(&u32)` signature, found `{closure@$DIR/closure-hrtb-local-binding-issue-79187.rs:8:13: 8:16}`
+  --> $DIR/closure-hrtb-local-binding-issue-79187.rs:9:11
+   |
+LL |     thing(f);
+   |     ----- ^ expected `FnOnce(&u32)` signature, found `{closure@$DIR/closure-hrtb-local-binding-issue-79187.rs:8:13: 8:16}`
+   |     |
+   |     required by a bound introduced by this call
+   |
+help: the trait `for<'a> FnOnce(&'a u32)` is not implemented for closure `{closure@$DIR/closure-hrtb-local-binding-issue-79187.rs:8:13: 8:16}`
+  --> $DIR/closure-hrtb-local-binding-issue-79187.rs:8:13
+   |
+LL |     let f = |_| ();
+   |             ^^^
+   = note: expected type with signature `for<'a> fn(&'a _)`
+           found closure with signature `fn(&_)`
+note: required by a bound in `thing`
+  --> $DIR/closure-hrtb-local-binding-issue-79187.rs:5:18
+   |
+LL | fn thing(_: impl FnOnce(&u32)) {}
+   |                  ^^^^^^^^^^^^ required by this bound in `thing`
+help: consider adding an explicit type annotation to the closure's argument
+   |
+LL |     let f = |_: &u32| ();
+   |               ++++++
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0277`.

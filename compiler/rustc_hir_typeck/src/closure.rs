@@ -11,14 +11,16 @@ use rustc_hir_analysis::hir_ty_lowering::HirTyLowerer;
 use rustc_infer::infer::{BoundRegionConversionTime, DefineOpaqueTypes, InferOk, InferResult};
 use rustc_infer::traits::{ObligationCauseCode, PredicateObligations};
 use rustc_macros::{TypeFoldable, TypeVisitable};
+use rustc_middle::ty::fast_reject::{SimplifiedType, TreatParams, simplify_type};
 use rustc_middle::ty::{
-    self, ClosureKind, FnSigKind, GenericArgs, Ty, TyCtxt, TypeSuperVisitable, TypeVisitable,
-    TypeVisitableExt, TypeVisitor, Unnormalized,
+    self, CallerBoundsIterator, ClosureKind, FnSigKind, GenericArgs, Ty, TyCtxt,
+    TypeSuperVisitable, TypeVisitable, TypeVisitableExt, TypeVisitor, Unnormalized,
 };
-use rustc_span::def_id::LocalDefId;
+use rustc_span::def_id::{DefId, LocalDefId};
 use rustc_span::{DUMMY_SP, Span, span_bug};
 use rustc_trait_selection::error_reporting::traits::ArgKind;
 use rustc_trait_selection::traits;
+use smallvec::SmallVec;
 use tracing::{debug, instrument, trace};
 
 use super::{CoroutineTypes, Expectation, FnCtxt, check_fn};
@@ -30,6 +32,19 @@ struct ExpectedSig<'tcx> {
     /// Span that gave us this expectation, if we know that.
     cause_span: Option<Span>,
     sig: ty::PolyFnSig<'tcx>,
+}
+
+enum BlanketImplHint<'tcx> {
+    Trait(DefId),
+    Signature(ty::PolyFnSig<'tcx>),
+}
+
+/// Tracks whether a single bound can guide closure signature inference.
+enum ClosureTraitBound<'tcx> {
+    None,
+    Unique(ty::PolyTraitClause<'tcx>, Span),
+    // Unlike `None`, this state prevents later bounds from supplying a hint.
+    Ambiguous,
 }
 
 #[derive(Debug)]
@@ -63,6 +78,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 self.deeply_resolve_ignoring_regions_with_obligations(ty),
                 closure.def_id,
                 closure.kind,
+                closure.fn_decl,
             ),
             None => (None, None),
         };
@@ -293,6 +309,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         expected_ty: Ty<'tcx>,
         closure_def_id: LocalDefId,
         closure_kind: hir::ClosureKind,
+        decl: &hir::FnDecl<'_>,
     ) -> (Option<ExpectedSig<'tcx>>, Option<ty::ClosureKind>) {
         match expected_ty.kind() {
             ty::Coroutine(def_id, args)
@@ -332,13 +349,9 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     .and_then(|did| self.tcx.fn_trait_kind_from_def_id(did));
                 (sig, kind)
             }
-            ty::Infer(ty::TyVar(vid)) => self.deduce_closure_signature_from_predicates(
-                Ty::new_var(self.tcx, self.root_var(vid)),
-                closure_kind,
-                self.obligations_for_self_ty(vid, UseSubtyping::No)
-                    .into_iter()
-                    .filter_map(|obl| Some((obl.predicate.as_clause()?, obl.cause.span))),
-            ),
+            ty::Infer(ty::TyVar(vid)) => {
+                self.deduce_closure_signature_from_ty_var(vid, closure_def_id, closure_kind, decl)
+            }
             ty::FnPtr(sig_tys, hdr) => match closure_kind {
                 hir::ClosureKind::Closure => {
                     let expected_sig = ExpectedSig { cause_span: None, sig: sig_tys.with(hdr) };
@@ -350,6 +363,284 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             },
             _ => (None, None),
         }
+    }
+
+    /// Prefer callable bounds on the expected type. A blanket impl can
+    /// supply a signature when the bounds provide no signature or closure kind.
+    fn deduce_closure_signature_from_ty_var(
+        &self,
+        vid: ty::TyVid,
+        closure_def_id: LocalDefId,
+        closure_kind: hir::ClosureKind,
+        decl: &hir::FnDecl<'_>,
+    ) -> (Option<ExpectedSig<'tcx>>, Option<ty::ClosureKind>) {
+        let expected = Ty::new_var(self.tcx, self.root_var(vid));
+        let obligations = self.obligations_for_self_ty(vid, UseSubtyping::No);
+
+        let mut candidate = ClosureTraitBound::None;
+        let infer_from_impl =
+            matches!(closure_kind, hir::ClosureKind::Closure) && Self::needs_closure_hint(decl);
+
+        // Collect the original bounds before elaboration adds supertraits.
+        let clauses = obligations.into_iter().filter_map(|obl| {
+            let span = obl.cause.span;
+            if let Some(bound) = obl.predicate.as_trait_clause() {
+                if infer_from_impl && !matches!(candidate, ClosureTraitBound::Ambiguous) {
+                    self.record_blanket_bound(&mut candidate, expected, bound, span);
+                }
+                // Skip elaboration when neither the trait nor its supertraits
+                // can provide a callable signature or closure kind.
+                if !self.needs_closure_elaboration(bound.skip_binder().def_id()) {
+                    return None;
+                }
+            } else {
+                // A projection may already constrain the signature independently.
+                candidate = ClosureTraitBound::Ambiguous;
+            }
+            Some((obl.predicate.as_clause()?, span))
+        });
+
+        let result = self.deduce_closure_signature_from_predicates(expected, closure_kind, clauses);
+        if matches!(result, (None, None))
+            && let ClosureTraitBound::Unique(bound, span) = candidate
+            && let Some(id) = Self::blanket_trait_id(bound)
+        {
+            // Fulfillment checks the original obligations. Capture analysis determines the kind.
+            return (self.blanket_closure_hint(id, span, closure_def_id, decl.inputs.len()), None);
+        }
+        result
+    }
+
+    fn needs_closure_elaboration(&self, id: DefId) -> bool {
+        let tcx = self.tcx;
+        // Sizedness bounds carry no callable information. Keep other lang items
+        // and external traits on the general path.
+        match tcx.as_lang_item(id) {
+            Some(LangItem::Sized | LangItem::MetaSized) => return false,
+            Some(_) => return true,
+            None if !id.is_local() => return true,
+            None => {}
+        }
+        tcx.explicit_super_clauses_of(id).skip_binder().iter().any(|(clause, _)| {
+            !clause
+                .as_trait_clause()
+                .is_some_and(|b| tcx.is_sizedness_trait(b.skip_binder().def_id()))
+        })
+    }
+
+    fn needs_closure_hint(decl: &hir::FnDecl<'_>) -> bool {
+        // An omitted return type is enough, regardless of the input annotations.
+        let hir::FnRetTy::Return(output) = decl.output else { return true };
+        let needs_inference = |ty: &hir::Ty<'_>| match ty.kind {
+            hir::TyKind::Infer(()) => true,
+            hir::TyKind::Ref(lt, ..) => lt.is_anonymous(),
+            _ => false,
+        };
+        needs_inference(output) || decl.inputs.iter().any(needs_inference)
+    }
+
+    /// Keep a unique positive bound on Self. Repeated bounds can have different spans.
+    fn record_blanket_bound(
+        &self,
+        slot: &mut ClosureTraitBound<'tcx>,
+        expected: Ty<'tcx>,
+        bound: ty::PolyTraitClause<'tcx>,
+        span: Span,
+    ) {
+        let data = bound.skip_binder();
+        if data.self_ty() != expected || data.polarity != ty::ClausePolarity::Positive {
+            *slot = ClosureTraitBound::Ambiguous;
+            return;
+        }
+        if self.tcx.is_lang_item(data.def_id(), LangItem::Sized) {
+            return;
+        }
+        match slot {
+            ClosureTraitBound::None => *slot = ClosureTraitBound::Unique(bound, span),
+            ClosureTraitBound::Unique(prev, _) if *prev == bound => {}
+            // Auto traits cannot determine a call signature. Only query them
+            // when two distinct bounds compete.
+            ClosureTraitBound::Unique(_, _) if self.tcx.trait_is_auto(data.def_id()) => {}
+            ClosureTraitBound::Unique(prev, _)
+                if self.tcx.trait_is_auto(prev.skip_binder().def_id()) =>
+            {
+                *slot = ClosureTraitBound::Unique(bound, span);
+            }
+            _ => *slot = ClosureTraitBound::Ambiguous,
+        }
+    }
+
+    /// Only Self can be passed from one blanket impl to the next.
+    fn blanket_trait_id(bound: ty::PolyTraitClause<'tcx>) -> Option<DefId> {
+        let bound = bound.no_bound_vars()?;
+        (bound.trait_ref.args.len() == 1).then(|| bound.def_id())
+    }
+
+    /// Follow a single chain of traits until we reach callable bounds.
+    /// Use the parts of the signature shared by all impls at that final step.
+    fn blanket_closure_hint(
+        &self,
+        mut id: DefId,
+        span: Span,
+        closure_def_id: LocalDefId,
+        arity: usize,
+    ) -> Option<ExpectedSig<'tcx>> {
+        let tcx = self.tcx;
+        // Each intermediate impl passes only `Self` to the next trait,
+        // so the trait ID uniquely identifies each step.
+        let key = SimplifiedType::Closure(closure_def_id.to_def_id());
+        let max_depth = tcx.recursion_limit().0;
+        let mut visited = SmallVec::<[_; 8]>::new();
+        loop {
+            if visited.len() >= max_depth || visited.contains(&id) {
+                return None;
+            }
+            visited.push(id);
+            if !id.is_local() || tcx.is_trait_alias(id) || tcx.as_lang_item(id).is_some() {
+                return None;
+            }
+            let def = tcx.trait_def(id);
+            if def.has_auto_impl || def.is_coinductive {
+                return None;
+            }
+            // Reject unrelated caller bounds, but keep projections that could
+            // normalize to the closure type.
+            if !self.param_env.is_empty()
+                && self
+                    .param_env
+                    .caller_bounds()
+                    .trait_clauses(tcx)
+                    .for_trait(id)
+                    .validate_self_ty(|self_ty| {
+                        !matches!(self_ty.kind(), ty::Param(_))
+                            && simplify_type(tcx, self_ty, TreatParams::InstantiateWithInfer)
+                                .is_none_or(|ty| ty == key)
+                    })
+                    .iter()
+                    .next()
+                    .is_some()
+            {
+                return None;
+            }
+            // Non-blanket impls for other types cannot match this closure.
+            let impls = tcx.trait_impls_of(id);
+            if impls.non_blanket_impls().contains_key(&key) {
+                return None;
+            }
+
+            // Use the first impl as a baseline for comparison. The solver
+            // still decides which impl applies to the closure.
+            let (&first, rest) = impls.blanket_impls().split_first()?;
+            match self.blanket_impl_hint(first, span)? {
+                BlanketImplHint::Trait(next) => {
+                    // Only follow a unique chain. Branching here could require
+                    // exploring exponentially many paths through the impls.
+                    if !rest.is_empty() {
+                        return None;
+                    }
+                    id = next;
+                }
+                BlanketImplHint::Signature(sig) => {
+                    if sig.skip_binder().inputs().len() != arity {
+                        return None;
+                    }
+                    // All candidates must agree on the inputs, but their outputs may differ.
+                    // Capture analysis determines the closure kind separately.
+                    let mut same_output = true;
+                    for &impl_id in rest {
+                        let BlanketImplHint::Signature(other) =
+                            self.blanket_impl_hint(impl_id, span)?
+                        else {
+                            return None;
+                        };
+                        if sig.inputs() != other.inputs() {
+                            return None;
+                        }
+                        same_output &= sig.output() == other.output();
+                    }
+                    // If the outputs differ, infer the return type from the closure body.
+                    let sig = if same_output {
+                        sig
+                    } else {
+                        sig.map_bound(|s| {
+                            tcx.mk_fn_sig_safe_rust_abi(
+                                s.inputs().iter().copied(),
+                                self.next_ty_var(span),
+                            )
+                        })
+                    };
+                    return Some(ExpectedSig { cause_span: Some(span), sig });
+                }
+            }
+        }
+    }
+
+    /// Extract the next trait in the chain or the callable signature
+    /// from the bounds of a blanket impl.
+    fn blanket_impl_hint(&self, impl_id: DefId, span: Span) -> Option<BlanketImplHint<'tcx>> {
+        let tcx = self.tcx;
+        if tcx.defaultness(impl_id).is_default()
+            || tcx.impl_polarity(impl_id) != ty::ImplPolarity::Positive
+            || tcx.generics_of(impl_id).count() != 1
+        {
+            return None;
+        }
+        // The impl must constrain the type parameter directly for its
+        // bounds to describe the closure itself.
+        let param = tcx.impl_trait_ref(impl_id).instantiate_identity().skip_norm_wip().self_ty();
+        if !matches!(param.kind(), ty::Param(_)) {
+            return None;
+        }
+        let clauses = tcx.clauses_of(impl_id);
+        if clauses.parent.is_some() {
+            return None;
+        }
+        // Collect the callable bound and its output projection separately,
+        // then check that they describe the same signature.
+        let mut prerequisite = ClosureTraitBound::None;
+        let mut output = None;
+        for &(clause, clause_span) in clauses.clauses {
+            if let Some(bound) = clause.as_trait_clause() {
+                self.record_blanket_bound(&mut prerequisite, param, bound, clause_span);
+                if matches!(prerequisite, ClosureTraitBound::Ambiguous) {
+                    return None;
+                }
+            } else {
+                let projection = clause.as_projection_clause()?;
+                if output.is_some_and(|prev| prev != projection) {
+                    return None;
+                }
+                output = Some(projection);
+            }
+        }
+        let ClosureTraitBound::Unique(bound, _) = prerequisite else { return None };
+        if tcx.fn_trait_kind_from_def_id(bound.skip_binder().def_id()).is_none() {
+            // Only the final callable bound can supply the output projection.
+            if output.is_some() {
+                return None;
+            }
+            return Some(BlanketImplHint::Trait(Self::blanket_trait_id(bound)?));
+        }
+        let output = output?;
+        // Compare `Self` and the argument tuple under their binders to
+        // preserve lifetime relationships between inputs and outputs.
+        if !tcx.is_lang_item(output.item_def_id(), LangItem::FnOnceOutput)
+            || bound.map_bound(|b| b.trait_ref.args) != output.map_bound(|p| p.projection_term.args)
+        {
+            return None;
+        }
+        // Only the inputs and output enter the caller's signature. Self is
+        // the impl parameter and must not escape through either of them.
+        let sig = output.map_bound(|p| (p.projection_term.args.type_at(1), p.term.expect_type()));
+        if sig.has_param()
+            || sig.has_escaping_bound_vars()
+            || sig.has_aliases()
+            || sig.has_non_region_bound_vars()
+        {
+            return None;
+        }
+        let sig = self.extract_sig_from_projection(Some(span), output)?;
+        Some(BlanketImplHint::Signature(sig.sig))
     }
 
     fn deduce_closure_signature_from_predicates(

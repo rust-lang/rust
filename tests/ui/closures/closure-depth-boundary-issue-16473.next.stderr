@@ -1,0 +1,31 @@
+error[E0282]: type annotations needed
+  --> $DIR/closure-depth-boundary-issue-16473.rs:38:20
+   |
+LL |     register_over(|x| x.reverse_bits());
+   |                    ^  - type must be known at this point
+   |
+help: consider giving this closure parameter an explicit type
+   |
+LL |     register_over(|x: /* Type */| x.reverse_bits());
+   |                     ++++++++++++
+
+warning: overflow evaluating the requirement `{closure@$DIR/closure-depth-boundary-issue-16473.rs:38:19: 38:22}: E`
+  --> $DIR/closure-depth-boundary-issue-16473.rs:38:5
+   |
+LL |     register_over(|x| x.reverse_bits());
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: which requires `{closure@$DIR/closure-depth-boundary-issue-16473.rs:38:19: 38:22}: F`
+   = note: which requires `{closure@$DIR/closure-depth-boundary-issue-16473.rs:38:19: 38:22}: G`
+   = note: which requires `{closure@$DIR/closure-depth-boundary-issue-16473.rs:38:19: 38:22}: H`
+   = note: and so on...
+   = help: consider adding a manual `impl` of auto traits like `Send` for intermediate types, if auto traits are involved
+   = help: or consider increasing the recursion limit by adding a `#![recursion_limit = "8"]` attribute to your crate (`closure_depth_boundary_issue_16473`)
+   = note: this lint is attached to the whole crate and can't be disabled on a per-function basis
+   = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+   = note: for more information, see issue #159228 <https://github.com/rust-lang/rust/issues/159228>
+   = note: `#[warn(recursion_depth_exceeding_limit)]` (part of `#[warn(future_incompatible)]`) on by default
+
+error: aborting due to 1 previous error; 1 warning emitted
+
+For more information about this error, try `rustc --explain E0282`.

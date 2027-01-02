@@ -1,16 +1,17 @@
-// This doesn't work, because we don't flow information from opaque types
-// into function arguments via the function's generic parameters
-// FIXME(oli-obk): make `expected_inputs_for_expected_output` support this
 //@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
 //@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
+//@ check-pass
+// The blanket-impl closure hint follows `ContFn` to `FnOnce(Continuation)`
+// and supplies the closure input, so opaque return bounds no longer leave
+// the closure parameter ambiguous.
+
 #![feature(type_alias_impl_trait)]
 
 fn reify_as() -> Thunk<impl FnOnce(Continuation) -> Continuation> {
     Thunk::new(|mut cont| {
-        //~^ ERROR type annotations needed
         cont.reify_as();
         cont
     })
@@ -21,7 +22,6 @@ type Tait = impl FnOnce(Continuation) -> Continuation;
 #[define_opaque(Tait)]
 fn reify_as_tait() -> Thunk<Tait> {
     Thunk::new(|mut cont| {
-        //~^ ERROR type annotations needed
         cont.reify_as();
         cont
     })

@@ -1381,8 +1381,6 @@ ui/lifetimes/issue-76168-hr-outlives-2.rs
 ui/lifetimes/issue-76168-hr-outlives-3.rs
 ui/lifetimes/issue-76168-hr-outlives.rs
 ui/lifetimes/issue-77175.rs
-ui/lifetimes/issue-79187-2.rs
-ui/lifetimes/issue-79187.rs
 ui/lifetimes/issue-83737-binders-across-types.rs
 ui/lifetimes/issue-83737-erasing-bound-vars.rs
 ui/lifetimes/issue-83753-invalid-associated-type-supertrait-hrtb.rs
