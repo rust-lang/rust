@@ -1,0 +1,29 @@
+name: Josh subtree push sync
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Run at 04:00 UTC every Wednesday
+    - cron: '0 4 * * 3'
+
+permissions: {}
+
+jobs:
+  push-rustc-dev-guide:
+    permissions:
+      contents: write # Required by `josh-sync/rustc-push` to push to a branch
+      pull-requests: write # Required by `josh-sync/rustc-push` to open a PR
+      id-token: write # Required by `josh-sync/rustc-push` for GitHub App OIDC authentication
+    # zizmor: ignore[unpinned-uses] We explicitly want to track the main branch.
+    uses: rust-lang/josh-sync/.github/workflows/rustc-push.yml@main
+    with:
+      github-app-client-id: ${{ vars.JOSH_PUSH_GITHUB_APP_CLIENT_ID }}
+      # https://rust-lang.zulipchat.com/#narrow/channel/196385-t-compiler.2Frustc-dev-guide/topic/Subtree.20sync.20automation/with/656844411
+      zulip-stream-id: 196385
+      zulip-bot-email:  "rustc-dev-guide-gha-notif-bot@rust-lang.zulipchat.com"
+      branch-name: automation/josh-sync/rustc-dev-guide/push
+      pr-title: "rustc-dev-guide subtree update"
+      repository: "rust-lang/rustc-dev-guide"
+      environment: josh-push
+    secrets:
+      zulip-api-token: ${{ secrets.ZULIP_RUSTC_DEV_GUIDE_API_TOKEN }}
