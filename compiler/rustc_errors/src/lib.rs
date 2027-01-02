@@ -7,6 +7,7 @@
 #![feature(macro_metavar_expr_concat)]
 #![feature(negative_impls)]
 #![feature(register_tool)]
+#![feature(try_blocks)]
 #![register_tool(lint)]
 // tidy-alphabetical-end
 
