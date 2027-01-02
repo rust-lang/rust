@@ -465,6 +465,17 @@ fn codegen_regular_intrinsic_call<'tcx>(
             let res = CValue::by_val(res, ret.layout());
             ret.write_cvalue(fx, res);
         }
+        sym::wrapping_abs => {
+            intrinsic_args!(fx, args => (val); intrinsic);
+
+            let signedness = type_signedness(val.layout().ty);
+            assert_eq!(signedness, Signedness::Signed);
+            let val = val.load_scalar(fx);
+            let res = fx.bcx.ins().iabs(val);
+
+            let res = CValue::by_val(res, ret.layout());
+            ret.write_cvalue(fx, res);
+        }
         sym::saturating_add | sym::saturating_sub => {
             intrinsic_args!(fx, args => (lhs, rhs); intrinsic);
 

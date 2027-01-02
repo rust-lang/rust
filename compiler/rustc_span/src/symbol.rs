@@ -2473,6 +2473,7 @@ symbols! {
         windows,
         windows_subsystem,
         with_negative_coherence,
+        wrapping_abs,
         wrapping_add,
         wrapping_div,
         wrapping_mul,
