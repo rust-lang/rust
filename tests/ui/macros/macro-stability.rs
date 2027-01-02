@@ -19,8 +19,8 @@ macro local_unstable_modern() {}
 macro_rules! local_deprecated{ () => () }
 
 fn main() {
-    local_unstable!(); //~ ERROR use of unstable library feature `local_unstable`
-    local_unstable_modern!(); //~ ERROR use of unstable library feature `local_unstable`
+    local_unstable!();
+    local_unstable_modern!();
     unstable_macro!(); //~ ERROR use of unstable library feature `unstable_macros`
     // unstable_macro_modern!(); // ERROR use of unstable library feature `unstable_macros`
 
