@@ -203,7 +203,10 @@ impl<'a> CrateOrigin<'a> {
 
 impl CStore {
     pub fn from_tcx(tcx: TyCtxt<'_>) -> FreezeReadGuard<'_, CStore> {
-        FreezeReadGuard::map(tcx.untracked().cstore.read(), |cstore| {
+        // We do a recursive read because `CStore` is always accessed through `CStore::from_tcx`,
+        // thus sometimes a thread tries to acquire a reader lock again while a writer is waiting.
+        // It thus waits as well and creates a dead lock.
+        FreezeReadGuard::map(tcx.untracked().cstore.read_recursive(), |cstore| {
             cstore.as_any().downcast_ref::<CStore>().expect("`tcx.cstore` is not a `CStore`")
         })
     }

@@ -82,6 +82,18 @@ impl<T> FreezeLock<T> {
     }
 
     #[inline]
+    pub fn read_recursive(&self) -> FreezeReadGuard<'_, T> {
+        FreezeReadGuard {
+            _lock_guard: if self.frozen.load(Ordering::Acquire) {
+                None
+            } else {
+                Some(self.lock.read_recusive())
+            },
+            data: unsafe { NonNull::new_unchecked(self.data.get()) },
+        }
+    }
+
+    #[inline]
     pub fn borrow(&self) -> FreezeReadGuard<'_, T> {
         self.read()
     }
