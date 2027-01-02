@@ -1,0 +1,27 @@
+warning: `#[target_feature(..)]` cannot be applied to safe trait method
+  --> $DIR/wasm-matching-errors.rs:22:22
+   |
+LL |     #[cfg_attr(wasm, target_feature(enable = "bulk-memory"))]
+   |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ cannot be applied to safe trait method
+...
+LL |     fn foo(&self) {}
+   |     ------------- not an `unsafe` function
+   |
+   = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+   = note: for more information, see issue #167941 <https://github.com/rust-lang/rust/issues/167941>
+   = note: `#[warn(wasm_safe_target_feature)]` (part of `#[warn(future_incompatible)]`) on by default
+
+warning: `#[target_feature(..)]` cannot be applied to safe trait method
+  --> $DIR/wasm-matching-errors.rs:11:22
+   |
+LL |     #[cfg_attr(wasm, target_feature(enable = "bulk-memory"))]
+   |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ cannot be applied to safe trait method
+...
+LL |     fn bar() {}
+   |     -------- not an `unsafe` function
+   |
+   = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+   = note: for more information, see issue #167941 <https://github.com/rust-lang/rust/issues/167941>
+
+warning: 2 warnings emitted
+

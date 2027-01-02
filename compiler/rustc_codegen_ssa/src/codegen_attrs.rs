@@ -120,35 +120,20 @@ fn process_builtin_attrs(
                     tcx.dcx().span_delayed_bug(*attr_span, "target_feature applied to non-fn");
                     continue;
                 };
+                // On WASM platforms, hir::HeaderSafety::SafeTargetFeatures is
+                // not used, the underlying safety is kept. Changing that would
+                // result in extra type errors in addition to the FCW about the
+                // problematic use of #[target_feature] on safe trait methods,
+                // so partially recreate the logic from the AST lowering here
+                // without the WASM handling rather than changing the signatures.
                 let safe_target_features =
                     matches!(sig.header.safety, hir::HeaderSafety::SafeTargetFeatures);
                 codegen_fn_attrs.safe_target_features = safe_target_features;
-                if safe_target_features && !was_forced {
-                    if tcx.sess.target.is_like_wasm || tcx.sess.opts.actually_rustdoc {
-                        // The `#[target_feature]` attribute is allowed on
-                        // WebAssembly targets on all functions. Prior to stabilizing
-                        // the `target_feature_11` feature, `#[target_feature]` was
-                        // only permitted on unsafe functions because on most targets
-                        // execution of instructions that are not supported is
-                        // considered undefined behavior. For WebAssembly which is a
-                        // 100% safe target at execution time it's not possible to
-                        // execute undefined instructions, and even if a future
-                        // feature was added in some form for this it would be a
-                        // deterministic trap. There is no undefined behavior when
-                        // executing WebAssembly so `#[target_feature]` is allowed
-                        // on safe functions (but again, only for WebAssembly)
-                        //
-                        // Note that this is also allowed if `actually_rustdoc` so
-                        // if a target is documenting some wasm-specific code then
-                        // it's not spuriously denied.
-                        //
-                        // Now that `#[target_feature]` is permitted on safe functions,
-                        // this exception must still exist for allowing the attribute on
-                        // `main`, `start`, and other functions that are not usually
-                        // allowed.
-                    } else {
-                        check_target_feature_trait_unsafe(tcx, did, *attr_span);
-                    }
+
+                let marked_unsafe =
+                    matches!(sig.header.safety, hir::HeaderSafety::Normal(hir::Safety::Unsafe));
+                if !marked_unsafe && !was_forced {
+                    check_target_feature_trait_unsafe(tcx, did, *attr_span);
                 }
                 from_target_feature_attr(
                     tcx,

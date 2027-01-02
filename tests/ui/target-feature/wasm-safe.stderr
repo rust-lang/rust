@@ -1,0 +1,36 @@
+warning: `#[target_feature(..)]` cannot be applied to safe trait method
+  --> $DIR/wasm-safe.rs:28:5
+   |
+LL |     #[target_feature(enable = "nontrapping-fptoint")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ cannot be applied to safe trait method
+...
+LL |     fn foo() {}
+   |     -------- not an `unsafe` function
+   |
+   = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+   = note: for more information, see issue #167941 <https://github.com/rust-lang/rust/issues/167941>
+   = note: `#[warn(wasm_safe_target_feature)]` (part of `#[warn(future_incompatible)]`) on by default
+
+warning: `#[target_feature(..)]` cannot be applied to safe trait method
+  --> $DIR/wasm-safe.rs:32:5
+   |
+LL |     #[target_feature(enable = "nontrapping-fptoint")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ cannot be applied to safe trait method
+...
+LL |     fn bar(&self) {}
+   |     ------------- not an `unsafe` function
+   |
+   = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+   = note: for more information, see issue #167941 <https://github.com/rust-lang/rust/issues/167941>
+
+warning: `main` function is not allowed to have `#[target_feature]`
+  --> $DIR/wasm-safe.rs:48:1
+   |
+LL | fn main() {}
+   | ^^^^^^^^^ `main` function is not allowed to have `#[target_feature]`
+   |
+   = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+   = note: for more information, see issue #167941 <https://github.com/rust-lang/rust/issues/167941>
+
+warning: 3 warnings emitted
+
