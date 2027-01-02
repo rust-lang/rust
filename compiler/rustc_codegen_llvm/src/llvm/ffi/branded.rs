@@ -138,3 +138,17 @@ unsafe extern "C" {
     /// Pointee type of the raw pointer wrapped by [`Metadata`].
     type MetadataRaw;
 }
+
+/// Corresponds to `LLVMBasicBlockRef`.
+#[derive(Clone, Copy)]
+#[repr(transparent)]
+#[lint::pass_by_value]
+pub(crate) struct BasicBlock<'ll> {
+    llbb_raw: ptr::NonNull<BasicBlockRaw>,
+    _invariant_ll: PhantomInvariantLifetime<'ll>,
+}
+
+unsafe extern "C" {
+    /// Pointee type of the raw pointer wrapped by [`BasicBlock`].
+    type BasicBlockRaw;
+}

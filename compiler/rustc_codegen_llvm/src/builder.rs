@@ -100,7 +100,7 @@ impl<'a, 'll, CX: Borrow<SCx<'ll>>> GenericBuilder<'a, 'll, CX> {
         cx: &'a GenericCx<'ll, CX>,
         llfn: Value<'ll>,
         name: &str,
-    ) -> &'ll BasicBlock {
+    ) -> BasicBlock<'ll> {
         unsafe {
             let name = SmallCStr::new(name);
             llvm::LLVMAppendBasicBlockInContext(cx.llcx(), llfn, name.as_ptr())
@@ -133,7 +133,7 @@ impl<'a, 'll, CX: Borrow<SCx<'ll>>> GenericBuilder<'a, 'll, CX> {
         }
     }
 
-    pub(crate) fn build(cx: &'a GenericCx<'ll, CX>, llbb: &'ll BasicBlock) -> Self {
+    pub(crate) fn build(cx: &'a GenericCx<'ll, CX>, llbb: BasicBlock<'ll>) -> Self {
         let bx = Self::with_cx(cx);
         unsafe {
             llvm::LLVMPositionBuilderAtEnd(bx.llbuilder(), llbb);
@@ -304,7 +304,7 @@ macro_rules! set_math_builder_methods {
 impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
     type CodegenCx = CodegenCx<'ll, 'tcx>;
 
-    fn build(cx: &'a CodegenCx<'ll, 'tcx>, llbb: &'ll BasicBlock) -> Self {
+    fn build(cx: &'a CodegenCx<'ll, 'tcx>, llbb: BasicBlock<'ll>) -> Self {
         let bx = Builder::with_cx(cx);
         unsafe {
             llvm::LLVMPositionBuilderAtEnd(bx.llbuilder(), llbb);
@@ -316,7 +316,7 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
         self.cx
     }
 
-    fn llbb(&self) -> &'ll BasicBlock {
+    fn llbb(&self) -> BasicBlock<'ll> {
         unsafe { llvm::LLVMGetInsertBlock(self.llbuilder()) }
     }
 
@@ -324,14 +324,14 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
         self.span = span;
     }
 
-    fn append_block(cx: &'a CodegenCx<'ll, 'tcx>, llfn: Value<'ll>, name: &str) -> &'ll BasicBlock {
+    fn append_block(cx: &'a CodegenCx<'ll, 'tcx>, llfn: Value<'ll>, name: &str) -> BasicBlock<'ll> {
         unsafe {
             let name = SmallCStr::new(name);
             llvm::LLVMAppendBasicBlockInContext(cx.llcx, llfn, name.as_ptr())
         }
     }
 
-    fn append_sibling_block(&mut self, name: &str) -> &'ll BasicBlock {
+    fn append_sibling_block(&mut self, name: &str) -> BasicBlock<'ll> {
         Self::append_block(self.cx, self.llfn(), name)
     }
 
@@ -349,13 +349,13 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
         }
     }
 
-    fn br(&mut self, dest: &'ll BasicBlock) {
+    fn br(&mut self, dest: BasicBlock<'ll>) {
         unsafe {
             llvm::LLVMBuildBr(self.llbuilder(), dest);
         }
     }
 
-    fn br_with_attrs(&mut self, dest: &'ll BasicBlock, loop_hint_attrs: &[UnrollAttr]) {
+    fn br_with_attrs(&mut self, dest: BasicBlock<'ll>, loop_hint_attrs: &[UnrollAttr]) {
         unsafe {
             let val = llvm::LLVMBuildBr(self.llbuilder(), dest);
 
@@ -399,7 +399,7 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
 
     fn br_with_phi<const N: usize>(
         &mut self,
-        dest: &'ll BasicBlock,
+        dest: BasicBlock<'ll>,
         phi_builders: [(&mut PhiBuilder<'ll>, Value<'ll>); N],
     ) {
         for (builder, value) in phi_builders {
@@ -411,8 +411,8 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
     fn cond_br(
         &mut self,
         cond: Value<'ll>,
-        then_llbb: &'ll BasicBlock,
-        else_llbb: &'ll BasicBlock,
+        then_llbb: BasicBlock<'ll>,
+        else_llbb: BasicBlock<'ll>,
     ) {
         unsafe {
             llvm::LLVMBuildCondBr(self.llbuilder(), cond, then_llbb, else_llbb);
@@ -422,8 +422,8 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
     fn switch(
         &mut self,
         v: Value<'ll>,
-        else_llbb: &'ll BasicBlock,
-        cases: impl ExactSizeIterator<Item = (u128, &'ll BasicBlock)>,
+        else_llbb: BasicBlock<'ll>,
+        cases: impl ExactSizeIterator<Item = (u128, BasicBlock<'ll>)>,
     ) {
         let switch =
             unsafe { llvm::LLVMBuildSwitch(self.llbuilder(), v, else_llbb, cases.len() as c_uint) };
@@ -479,8 +479,8 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
         llfn: Value<'ll>,
         return_slot: ReturnSlot<Value<'ll>>,
         args: &[Value<'ll>],
-        then: &'ll BasicBlock,
-        catch: &'ll BasicBlock,
+        then: BasicBlock<'ll>,
+        catch: BasicBlock<'ll>,
         funclet: Option<&Funclet<'ll>>,
         instance: Option<Instance<'tcx>>,
     ) -> Value<'ll> {
@@ -1356,7 +1356,7 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
         Funclet::new(ret.expect("LLVM does not have support for cleanuppad"))
     }
 
-    fn cleanup_ret(&mut self, funclet: &Funclet<'ll>, unwind: Option<&'ll BasicBlock>) {
+    fn cleanup_ret(&mut self, funclet: &Funclet<'ll>, unwind: Option<BasicBlock<'ll>>) {
         unsafe {
             llvm::LLVMBuildCleanupRet(self.llbuilder(), funclet.cleanuppad(), unwind)
                 .expect("LLVM does not have support for cleanupret");
@@ -1379,8 +1379,8 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
     fn catch_switch(
         &mut self,
         parent: Option<Value<'ll>>,
-        unwind: Option<&'ll BasicBlock>,
-        handlers: &[&'ll BasicBlock],
+        unwind: Option<BasicBlock<'ll>>,
+        handlers: &[BasicBlock<'ll>],
     ) -> Value<'ll> {
         let ret = unsafe {
             llvm::LLVMBuildCatchSwitch(
@@ -1392,7 +1392,7 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
             )
         };
         let ret = ret.expect("LLVM does not have support for catchswitch");
-        for handler in handlers {
+        for &handler in handlers {
             unsafe {
                 llvm::LLVMAddHandler(ret, handler);
             }
@@ -1673,7 +1673,7 @@ impl<'a, 'll, 'tcx> Builder<'a, 'll, 'tcx> {
 }
 
 impl<'a, 'll, CX: Borrow<SCx<'ll>>> GenericBuilder<'a, 'll, CX> {
-    fn position_at_start(&mut self, llbb: &'ll BasicBlock) {
+    fn position_at_start(&mut self, llbb: BasicBlock<'ll>) {
         unsafe {
             llvm::LLVMRustPositionBuilderAtStart(self.llbuilder(), llbb);
         }
@@ -1875,7 +1875,7 @@ impl<'a, 'll, CX: Borrow<SCx<'ll>>> GenericBuilder<'a, 'll, CX> {
     pub(crate) fn catch_ret(
         &mut self,
         funclet: &Funclet<'ll>,
-        unwind: &'ll BasicBlock,
+        unwind: BasicBlock<'ll>,
     ) -> Value<'ll> {
         let ret =
             unsafe { llvm::LLVMBuildCatchRet(self.llbuilder(), funclet.cleanuppad(), unwind) };
@@ -1947,7 +1947,7 @@ impl<'a, 'll, 'tcx> Builder<'a, 'll, 'tcx> {
     }
 }
 impl<'a, 'll, CX: Borrow<SCx<'ll>>> GenericBuilder<'a, 'll, CX> {
-    pub(crate) fn phi(&mut self, vals: &[Value<'ll>], bbs: &[&'ll BasicBlock]) -> Value<'ll> {
+    pub(crate) fn phi(&mut self, vals: &[Value<'ll>], bbs: &[BasicBlock<'ll>]) -> Value<'ll> {
         assert_eq!(vals.len(), bbs.len());
         let ty = common::val_ty(vals[0]);
         let phi = unsafe { llvm::LLVMBuildPhi(self.llbuilder(), ty, UNNAMED) };
@@ -1957,7 +1957,7 @@ impl<'a, 'll, CX: Borrow<SCx<'ll>>> GenericBuilder<'a, 'll, CX> {
         }
     }
 
-    fn add_incoming_to_phi(&mut self, phi: Value<'ll>, val: Value<'ll>, bb: &'ll BasicBlock) {
+    fn add_incoming_to_phi(&mut self, phi: Value<'ll>, val: Value<'ll>, bb: BasicBlock<'ll>) {
         unsafe {
             llvm::LLVMAddIncoming(phi, &val, &bb, 1 as c_uint);
         }
@@ -1986,8 +1986,8 @@ impl<'a, 'll, 'tcx> Builder<'a, 'll, 'tcx> {
         fn_abi: Option<&FnAbi<'tcx, Ty<'tcx>>>,
         llfn: Value<'ll>,
         args: &[Value<'ll>],
-        default_dest: &'ll BasicBlock,
-        indirect_dest: &[&'ll BasicBlock],
+        default_dest: BasicBlock<'ll>,
+        indirect_dest: &[BasicBlock<'ll>],
         funclet: Option<&Funclet<'ll>>,
         instance: Option<Instance<'tcx>>,
     ) -> Value<'ll> {

@@ -566,14 +566,14 @@ pub(crate) fn inline_asm_call<'ll>(
     cons: &str,
     inputs: &[Value<'ll>],
     output: llvm::Type<'ll>,
-    labels: &[&'ll llvm::BasicBlock],
+    labels: &[llvm::BasicBlock<'ll>],
     volatile: bool,
     alignstack: bool,
     dia: llvm::AsmDialect,
     line_spans: &[Span],
     unwind: bool,
-    dest: Option<&'ll llvm::BasicBlock>,
-    catch_funclet: Option<(&'ll llvm::BasicBlock, Option<&Funclet<'ll>>)>,
+    dest: Option<llvm::BasicBlock<'ll>>,
+    catch_funclet: Option<(llvm::BasicBlock<'ll>, Option<&Funclet<'ll>>)>,
 ) -> Option<Value<'ll>> {
     let argtys = inputs
         .iter()

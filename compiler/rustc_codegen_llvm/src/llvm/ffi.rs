@@ -21,8 +21,8 @@ use bitflags::bitflags;
 use libc::{c_char, c_int, c_uchar, c_uint, c_ulonglong, c_void, size_t};
 
 pub(crate) use self::branded::{
-    Attribute, Context, ContextRaw, FunctionSignature, Metadata, Module, ModuleRaw, Type, Value,
-    wrap_llcx, wrap_llmod,
+    Attribute, BasicBlock, Context, ContextRaw, FunctionSignature, Metadata, Module, ModuleRaw,
+    Type, Value, wrap_llcx, wrap_llmod,
 };
 use super::RustString;
 use super::debuginfo::{DIBuilder, DIFlags, DISPFlags, DebugEmissionKind, DebugNameTableKind};
@@ -705,7 +705,6 @@ struct InvariantOpaque<'a> {
 
 unsafe extern "C" {
     pub(crate) type ConstantInt;
-    pub(crate) type BasicBlock;
     pub(crate) type Comdat;
     /// `&'ll DbgRecord` represents `LLVMDbgRecordRef`.
     pub(crate) type DbgRecord;
@@ -1192,16 +1191,16 @@ unsafe extern "C" {
     pub(crate) fn LLVMGetParam<'ll>(Fn: Value<'ll>, Index: c_uint) -> Value<'ll>;
 
     // Operations on basic blocks
-    pub(crate) fn LLVMGetBasicBlockParent<'ll>(BB: &'ll BasicBlock) -> Value<'ll>;
+    pub(crate) fn LLVMGetBasicBlockParent<'ll>(BB: BasicBlock<'ll>) -> Value<'ll>;
     pub(crate) fn LLVMAppendBasicBlockInContext<'ll>(
         C: Context<'ll>,
         Fn: Value<'ll>,
         Name: *const c_char,
-    ) -> &'ll BasicBlock;
+    ) -> BasicBlock<'ll>;
 
     // Operations on instructions
     pub(crate) fn LLVMIsAInstruction<'ll>(Val: Value<'ll>) -> Option<Value<'ll>>;
-    pub(crate) fn LLVMGetFirstBasicBlock<'ll>(Fn: Value<'ll>) -> &'ll BasicBlock;
+    pub(crate) fn LLVMGetFirstBasicBlock<'ll>(Fn: Value<'ll>) -> BasicBlock<'ll>;
     pub(crate) fn LLVMGetOperand<'ll>(Val: Value<'ll>, Index: c_uint) -> Option<Value<'ll>>;
 
     // Operations on call sites
@@ -1215,14 +1214,14 @@ unsafe extern "C" {
     pub(crate) fn LLVMAddIncoming<'ll>(
         PhiNode: Value<'ll>,
         IncomingValues: *const Value<'ll>,
-        IncomingBlocks: *const &'ll BasicBlock,
+        IncomingBlocks: *const BasicBlock<'ll>,
         Count: c_uint,
     );
 
     // Instruction builders
     pub(crate) fn LLVMCreateBuilderForModule<'ll>(M: Module<'ll>) -> ptr::NonNull<Builder<'ll>>;
-    pub(crate) fn LLVMPositionBuilderAtEnd<'a>(Builder: &Builder<'a>, Block: &'a BasicBlock);
-    pub(crate) fn LLVMGetInsertBlock<'a>(Builder: &Builder<'a>) -> &'a BasicBlock;
+    pub(crate) fn LLVMPositionBuilderAtEnd<'ll>(Builder: &Builder<'ll>, Block: BasicBlock<'ll>);
+    pub(crate) fn LLVMGetInsertBlock<'ll>(Builder: &Builder<'ll>) -> BasicBlock<'ll>;
     pub(crate) fn LLVMDisposeBuilder<'ll>(Builder: ptr::NonNull<Builder<'ll>>);
 
     // Metadata
@@ -1237,17 +1236,17 @@ unsafe extern "C" {
     // Terminators
     pub(crate) safe fn LLVMBuildRetVoid<'ll>(B: &Builder<'ll>) -> Value<'ll>;
     pub(crate) fn LLVMBuildRet<'ll>(B: &Builder<'ll>, V: Value<'ll>) -> Value<'ll>;
-    pub(crate) fn LLVMBuildBr<'ll>(B: &Builder<'ll>, Dest: &'ll BasicBlock) -> Value<'ll>;
+    pub(crate) fn LLVMBuildBr<'ll>(B: &Builder<'ll>, Dest: BasicBlock<'ll>) -> Value<'ll>;
     pub(crate) fn LLVMBuildCondBr<'ll>(
         B: &Builder<'ll>,
         If: Value<'ll>,
-        Then: &'ll BasicBlock,
-        Else: &'ll BasicBlock,
+        Then: BasicBlock<'ll>,
+        Else: BasicBlock<'ll>,
     ) -> Value<'ll>;
     pub(crate) fn LLVMBuildSwitch<'ll>(
         B: &Builder<'ll>,
         V: Value<'ll>,
-        Else: &'ll BasicBlock,
+        Else: BasicBlock<'ll>,
         NumCases: c_uint,
     ) -> Value<'ll>;
     pub(crate) fn LLVMBuildLandingPad<'ll>(
@@ -1270,7 +1269,7 @@ unsafe extern "C" {
     pub(crate) fn LLVMBuildCleanupRet<'ll>(
         B: &Builder<'ll>,
         CleanupPad: Value<'ll>,
-        BB: Option<&'ll BasicBlock>,
+        BB: Option<BasicBlock<'ll>>,
     ) -> Option<Value<'ll>>;
     pub(crate) fn LLVMBuildCatchPad<'ll>(
         B: &Builder<'ll>,
@@ -1282,20 +1281,20 @@ unsafe extern "C" {
     pub(crate) fn LLVMBuildCatchRet<'ll>(
         B: &Builder<'ll>,
         CatchPad: Value<'ll>,
-        BB: &'ll BasicBlock,
+        BB: BasicBlock<'ll>,
     ) -> Option<Value<'ll>>;
     pub(crate) fn LLVMBuildCatchSwitch<'ll>(
         Builder: &Builder<'ll>,
         ParentPad: Option<Value<'ll>>,
-        UnwindBB: Option<&'ll BasicBlock>,
+        UnwindBB: Option<BasicBlock<'ll>>,
         NumHandlers: c_uint,
         Name: *const c_char,
     ) -> Option<Value<'ll>>;
-    pub(crate) fn LLVMAddHandler<'ll>(CatchSwitch: Value<'ll>, Dest: &'ll BasicBlock);
+    pub(crate) fn LLVMAddHandler<'ll>(CatchSwitch: Value<'ll>, Dest: BasicBlock<'ll>);
     pub(crate) fn LLVMSetPersonalityFn<'ll>(Func: Value<'ll>, Pers: Value<'ll>);
 
     // Add a case to the switch instruction
-    pub(crate) fn LLVMAddCase<'ll>(Switch: Value<'ll>, OnVal: Value<'ll>, Dest: &'ll BasicBlock);
+    pub(crate) fn LLVMAddCase<'ll>(Switch: Value<'ll>, OnVal: Value<'ll>, Dest: BasicBlock<'ll>);
 
     // Add a clause to the landing pad instruction
     pub(crate) fn LLVMAddClause<'ll>(LandingPad: Value<'ll>, ClauseVal: Value<'ll>);
@@ -1748,8 +1747,8 @@ unsafe extern "C" {
         Fn: Value<'ll>,
         Args: *const Value<'ll>,
         NumArgs: c_uint,
-        Then: &'ll BasicBlock,
-        Catch: &'ll BasicBlock,
+        Then: BasicBlock<'ll>,
+        Catch: BasicBlock<'ll>,
         Bundles: *const &OperandBundle<'ll>,
         NumBundles: c_uint,
         Name: *const c_char,
@@ -1758,8 +1757,8 @@ unsafe extern "C" {
         B: &Builder<'ll>,
         Ty: FunctionSignature<'ll>,
         Fn: Value<'ll>,
-        DefaultDest: &'ll BasicBlock,
-        IndirectDests: *const &'ll BasicBlock,
+        DefaultDest: BasicBlock<'ll>,
+        IndirectDests: *const BasicBlock<'ll>,
         NumIndirectDests: c_uint,
         Args: *const Value<'ll>,
         NumArgs: c_uint,
@@ -1979,7 +1978,7 @@ unsafe extern "C" {
         VarInfo: Metadata<'ll>,
         Expr: Metadata<'ll>,
         DebugLoc: Metadata<'ll>,
-        Block: &'ll BasicBlock,
+        Block: BasicBlock<'ll>,
     ) -> &'ll DbgRecord;
 
     pub(crate) fn LLVMDIBuilderInsertDbgValueRecordAtEnd<'ll>(
@@ -1988,7 +1987,7 @@ unsafe extern "C" {
         VarInfo: Metadata<'ll>,
         Expr: Metadata<'ll>,
         DebugLoc: Metadata<'ll>,
-        Block: &'ll BasicBlock,
+        Block: BasicBlock<'ll>,
     ) -> &'ll DbgRecord;
 
     pub(crate) fn LLVMDIBuilderCreateAutoVariable<'ll>(
@@ -2599,7 +2598,7 @@ unsafe extern "C" {
     pub(crate) fn LLVMRustSetDataLayoutFromTargetMachine<'ll>(M: Module<'ll>, TM: &TargetMachine);
 
     pub(crate) fn LLVMRustPositionBuilderPastAllocas<'ll>(B: &Builder<'ll>, Fn: Value<'ll>);
-    pub(crate) fn LLVMRustPositionBuilderAtStart<'a>(B: &Builder<'a>, BB: &'a BasicBlock);
+    pub(crate) fn LLVMRustPositionBuilderAtStart<'ll>(B: &Builder<'ll>, BB: BasicBlock<'ll>);
 
     pub(crate) fn LLVMRustSetModulePICLevel<'ll>(M: Module<'ll>);
     pub(crate) fn LLVMRustSetModulePIELevel<'ll>(M: Module<'ll>);
