@@ -430,12 +430,12 @@ impl<'ll> CodegenCx<'ll, '_> {
                 // as the code generation happens out of process. Instead we assume static linkage
                 // and disallow dynamic linking when linker plugin based LTO is enabled.
                 // Regular in-process ThinLTO doesn't need this workaround.
-                && !self.tcx.sess.opts.cg.linker_plugin_lto.enabled();
+                && !self.tcx.sess.linker_plugin_lto().enabled();
 
             // If this assertion triggers, there's something wrong with commandline
             // argument validation.
             assert!(
-                !(self.tcx.sess.opts.cg.linker_plugin_lto.enabled()
+                !(self.tcx.sess.linker_plugin_lto().enabled()
                     && self.tcx.sess.target.is_like_windows
                     && self.tcx.sess.opts.cg.prefer_dynamic)
             );

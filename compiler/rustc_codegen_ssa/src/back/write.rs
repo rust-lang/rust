@@ -139,7 +139,7 @@ impl ModuleConfig {
         let emit_obj = if !should_emit_obj {
             EmitObj::None
         } else if sess.target.obj_is_bitcode
-            || (sess.opts.cg.linker_plugin_lto.enabled()
+            || (sess.linker_plugin_lto().enabled()
                 && (!no_builtins || tcx.sess.is_sanitizer_cfi_enabled()))
         {
             // This case is selected if the target uses objects as bitcode, or
@@ -166,7 +166,7 @@ impl ModuleConfig {
             // `#![no_builtins]` crate must still use rustc's `EmitObj::Bitcode`
             // path (and emit LLVM bitcode in the `.o` for linker-based LTO).
             EmitObj::Bitcode
-        } else if need_bitcode_in_object(tcx) || sess.target.requires_lto {
+        } else if need_bitcode_in_object(tcx) {
             EmitObj::ObjectCode(BitcodeSection::Full)
         } else {
             EmitObj::ObjectCode(BitcodeSection::None)
@@ -323,6 +323,7 @@ pub struct CodegenContext {
     pub use_linker_plugin_lto: bool,
     pub dylib_lto: bool,
     pub prefer_dynamic: bool,
+    pub obj_is_bitcode: bool,
     pub save_temps: bool,
     pub fewer_names: bool,
     pub time_trace: bool,
@@ -1258,9 +1259,10 @@ fn start_executing_work<B: WriteBackendMethods>(
     let cgcx = CodegenContext {
         crate_types: tcx.crate_types().to_vec(),
         lto: sess.lto(),
-        use_linker_plugin_lto: sess.opts.cg.linker_plugin_lto.enabled(),
+        use_linker_plugin_lto: sess.linker_plugin_lto().enabled(),
         dylib_lto: sess.opts.unstable_opts.dylib_lto,
         prefer_dynamic: sess.opts.cg.prefer_dynamic,
+        obj_is_bitcode: sess.target.obj_is_bitcode,
         fewer_names: sess.fewer_names(),
         save_temps: sess.opts.cg.save_temps,
         time_trace: sess.opts.unstable_opts.llvm_time_trace,
@@ -2337,7 +2339,7 @@ fn msvc_imps_needed(tcx: TyCtxt<'_>) -> bool {
     // This should never be true (because it's not supported). If it is true,
     // something is wrong with commandline arg validation.
     assert!(
-        !(tcx.sess.opts.cg.linker_plugin_lto.enabled()
+        !(tcx.sess.linker_plugin_lto().enabled()
             && tcx.sess.target.is_like_windows
             && tcx.sess.opts.cg.prefer_dynamic)
     );
@@ -2353,5 +2355,5 @@ fn msvc_imps_needed(tcx: TyCtxt<'_>) -> bool {
     // ThinLTO can't handle this workaround in all cases, so we don't
     // emit the `__imp_` symbols. Instead we make them unnecessary by disallowing
     // dynamic linking when linker plugin LTO is enabled.
-    !tcx.sess.opts.cg.linker_plugin_lto.enabled()
+    !tcx.sess.linker_plugin_lto().enabled()
 }

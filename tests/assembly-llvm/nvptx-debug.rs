@@ -1,6 +1,7 @@
 //@ assembly-output: emit-asm
 //@ compile-flags: --crate-type cdylib -C debuginfo=2
 //@ only-nvptx64
+//@ no-prefer-dynamic
 
 // Tests related to debug symbols for nvptx
 

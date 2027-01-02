@@ -2490,9 +2490,10 @@ pub struct TargetOptions {
 
     /// Flag indicating whether #[thread_local] is available for this target.
     pub has_thread_local: bool = false,
-    /// This is mainly for easy compatibility with emscripten.
+    /// This is for targets that do not support linking compiled object files.
     /// If we give emcc .o files that are actually .bc files it
     /// will 'just work'.
+    /// It will enable linker-plugin-lto for supported linkers and disable thin lto.
     pub obj_is_bitcode: bool = false,
 
     /// Don't use this field; instead use the `.min_atomic_width()` method.
@@ -2543,7 +2544,7 @@ pub struct TargetOptions {
     pub trap_unreachable: bool = true,
 
     /// This target requires everything to be compiled with LTO to emit a final
-    /// executable, aka there is no native linker for this target.
+    /// executable, this forces lto.
     pub requires_lto: bool = false,
 
     /// This target has no support for threads.

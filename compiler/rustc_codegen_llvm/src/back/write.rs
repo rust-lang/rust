@@ -1013,7 +1013,7 @@ pub(crate) fn codegen(
                         "LLVM_module_codegen_make_bitcode",
                         &*module.name,
                     );
-                    ModuleBuffer::new(llmod, cgcx.lto != Lto::Fat)
+                    ModuleBuffer::new(llmod, cgcx.lto != Lto::Fat && !cgcx.obj_is_bitcode)
                 };
                 let data = thin.data();
                 let _timer = prof
