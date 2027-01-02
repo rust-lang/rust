@@ -1,6 +1,9 @@
 error[E0434]: can't capture dynamic environment in a fn item
   --> $DIR/bad-env-capture3.rs:3:31
    |
+LL | fn foo(x: isize) {
+   |        - captured value declared here
+LL |     fn mth() {
 LL |         fn bar() { log(debug, x); }
    |                               ^
    |

@@ -13,6 +13,10 @@ LL |         let _ = T::Default();
 error[E0434]: can't capture dynamic environment in a fn item
   --> $DIR/target-expr.rs:26:17
    |
+LL | fn main() {
+LL |     let y = 0;
+   |         - captured value declared here
+LL |     reuse <S as Trait>::static_method {
 LL |         let x = y;
    |                 ^
    |

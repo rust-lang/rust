@@ -273,6 +273,10 @@ pub(crate) struct CannotCaptureDynamicEnvironmentInFnItem {
     pub(crate) span: Span,
     #[help("use the `|| {\"{\"} ... {\"}\"}` closure form instead")]
     pub(crate) suggest_closure: bool,
+    #[label("captured value declared here")]
+    pub(crate) outer_ident: Span,
+    #[context]
+    pub(crate) context: Span,
 }
 
 #[derive(Diagnostic)]

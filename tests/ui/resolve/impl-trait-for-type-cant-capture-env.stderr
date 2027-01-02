@@ -1,6 +1,10 @@
 error[E0434]: can't capture dynamic environment in a fn item
   --> $DIR/impl-trait-for-type-cant-capture-env.rs:15:22
    |
+LL | fn siphash(k0 : u64) {
+   |            -- captured value declared here
+...
+LL |         fn reset(&self) {
 LL |            self.v0 = k0 ^ 0x736f6d6570736575;
    |                      ^^
 

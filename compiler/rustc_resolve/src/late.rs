@@ -794,7 +794,7 @@ pub(crate) struct DiagMetadata<'ast> {
     currently_processing_generic_args: bool,
 
     /// The current enclosing (non-closure) function (used for better errors).
-    current_function: Option<(FnKind<'ast>, Span)>,
+    pub(crate) current_function: Option<(FnKind<'ast>, Span)>,
 
     /// A list of labels as of yet unused. Labels will be removed from this map when
     /// they are used (in a `break` or `continue` statement)
