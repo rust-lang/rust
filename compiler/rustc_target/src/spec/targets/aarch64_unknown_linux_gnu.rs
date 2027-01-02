@@ -8,7 +8,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "aarch64-unknown-linux-gnu".into(),
         metadata: TargetMetadata {
             description: Some("ARM64 Linux (kernel 4.1, glibc 2.17+)".into()),
-            tier: Some(1),
+            tier: 1,
             host_tools: Some(true),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

@@ -5,7 +5,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "wasm32-unknown-emscripten".into(),
         metadata: TargetMetadata {
             description: Some("WebAssembly via Emscripten".into()),
-            tier: Some(2),
+            tier: 2,
             host_tools: Some(false),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

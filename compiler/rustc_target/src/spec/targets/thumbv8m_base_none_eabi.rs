@@ -9,7 +9,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "thumbv8m.base-none-eabi".into(),
         metadata: TargetMetadata {
             description: Some("Bare ARMv8-M Baseline".into()),
-            tier: Some(2),
+            tier: 2,
             host_tools: Some(false),
             std: Some(false),
             standard_library_support: StdSupport::from_crate(StdCrate::Alloc),

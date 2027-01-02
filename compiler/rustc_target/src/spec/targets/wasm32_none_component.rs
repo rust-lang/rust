@@ -19,7 +19,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "wasm32-none-component".into(),
         metadata: TargetMetadata {
             description: Some("WebAssembly".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: Some(false),
             standard_library_support: StdSupport::from_crate(StdCrate::Core),

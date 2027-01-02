@@ -33,7 +33,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "x86_64-unknown-none-elf".into(),
         metadata: TargetMetadata {
             description: Some("Freestanding/bare-metal x86_64 softfloat".into()),
-            tier: Some(2),
+            tier: 2,
             host_tools: Some(false),
             std: Some(false),
             standard_library_support: StdSupport::from_crate(StdCrate::Alloc),

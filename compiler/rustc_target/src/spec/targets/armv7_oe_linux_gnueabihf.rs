@@ -5,7 +5,7 @@ pub(crate) fn target() -> Target {
 
     base.metadata = TargetMetadata {
         description: Some("Armv7-A Linux, hardfloat (kernel 3.2, glibc 2.17) for yocto".into()),
-        tier: Some(3),
+        tier: 3,
         host_tools: Some(false),
         std: Some(true),
         standard_library_support: StdSupport::from_crate(StdCrate::Std),

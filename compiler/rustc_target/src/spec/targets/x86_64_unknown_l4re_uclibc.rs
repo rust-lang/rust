@@ -13,7 +13,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "x86_64-unknown-l4re-gnu".into(),
         metadata: TargetMetadata {
             description: None,
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: None,                                     // ?
             standard_library_support: StdSupport::empty(), // ?

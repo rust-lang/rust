@@ -11,7 +11,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "arm64ec-pc-windows-gnu".into(),
         metadata: TargetMetadata {
             description: Some("ARM64EC MinGW (Windows 11+)".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

@@ -12,7 +12,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "armv7-unknown-linux-ohos".into(),
         metadata: TargetMetadata {
             description: Some("Armv7-A OpenHarmony".into()),
-            tier: Some(2),
+            tier: 2,
             host_tools: Some(false),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

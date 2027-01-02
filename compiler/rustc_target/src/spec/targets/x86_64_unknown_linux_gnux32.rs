@@ -19,7 +19,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "x86_64-unknown-linux-gnux32".into(),
         metadata: TargetMetadata {
             description: Some("64-bit Linux (x32 ABI) (kernel 4.15, glibc 2.27)".into()),
-            tier: Some(2),
+            tier: 2,
             host_tools: Some(false),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

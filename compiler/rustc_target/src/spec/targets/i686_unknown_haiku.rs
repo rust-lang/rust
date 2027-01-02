@@ -15,7 +15,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "i686-unknown-haiku".into(),
         metadata: TargetMetadata {
             description: Some("32-bit Haiku".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(true),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

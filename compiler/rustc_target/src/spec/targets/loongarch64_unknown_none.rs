@@ -8,7 +8,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "loongarch64-unknown-none".into(),
         metadata: TargetMetadata {
             description: Some("Freestanding/bare-metal LoongArch64".into()),
-            tier: Some(2),
+            tier: 2,
             host_tools: Some(false),
             std: Some(false),
             standard_library_support: StdSupport::from_crate(StdCrate::Alloc),

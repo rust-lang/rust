@@ -9,7 +9,7 @@ pub(crate) fn target() -> Target {
         arch: Arch::Xtensa,
         metadata: TargetMetadata {
             description: Some("Xtensa ESP32-S3".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: Some(false),
             standard_library_support: StdSupport::from_crate(StdCrate::Core),

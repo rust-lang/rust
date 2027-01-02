@@ -17,7 +17,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "x86_64-unknown-linux-none".into(),
         metadata: TargetMetadata {
             description: None,
-            tier: Some(3),
+            tier: 3,
             host_tools: None,
             std: Some(false),
             standard_library_support: StdSupport::from_crate(StdCrate::Core),

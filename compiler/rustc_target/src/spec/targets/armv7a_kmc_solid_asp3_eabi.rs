@@ -9,7 +9,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "armv7a-none-eabi".into(),
         metadata: TargetMetadata {
             description: Some("Arm SOLID with TOPPERS/ASP3".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

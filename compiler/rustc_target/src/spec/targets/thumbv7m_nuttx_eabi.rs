@@ -10,7 +10,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "thumbv7m-none-eabi".into(),
         metadata: TargetMetadata {
             description: None,
-            tier: Some(3),
+            tier: 3,
             host_tools: None,
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

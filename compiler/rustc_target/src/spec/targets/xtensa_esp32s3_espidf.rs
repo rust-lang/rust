@@ -11,7 +11,7 @@ pub(crate) fn target() -> Target {
         arch: Arch::Xtensa,
         metadata: TargetMetadata {
             description: None,
-            tier: Some(3),
+            tier: 3,
             host_tools: None,
             std: None,
             standard_library_support: StdSupport::empty(),

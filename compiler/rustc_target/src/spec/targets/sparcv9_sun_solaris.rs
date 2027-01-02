@@ -19,7 +19,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "sparcv9-sun-solaris".into(),
         metadata: TargetMetadata {
             description: Some("SPARC Solaris 11.4".into()),
-            tier: Some(2),
+            tier: 2,
             host_tools: Some(true),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

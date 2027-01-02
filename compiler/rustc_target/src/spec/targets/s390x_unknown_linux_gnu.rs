@@ -20,7 +20,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "s390x-unknown-linux-gnu".into(),
         metadata: TargetMetadata {
             description: Some("S390x Linux (kernel 3.2, glibc 2.17)".into()),
-            tier: Some(2),
+            tier: 2,
             host_tools: Some(true),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

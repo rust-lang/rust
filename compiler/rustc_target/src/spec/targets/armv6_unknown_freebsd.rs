@@ -7,7 +7,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "armv6-unknown-freebsd-gnueabihf".into(),
         metadata: TargetMetadata {
             description: Some("Armv6 FreeBSD".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(true),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

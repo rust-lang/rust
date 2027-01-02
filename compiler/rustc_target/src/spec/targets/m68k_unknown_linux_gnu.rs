@@ -14,7 +14,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "m68k-unknown-linux-gnu".into(),
         metadata: TargetMetadata {
             description: Some("Motorola 680x0 Linux".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

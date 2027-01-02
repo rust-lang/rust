@@ -7,7 +7,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "arm-unknown-linux-gnueabihf".into(),
         metadata: TargetMetadata {
             description: Some("Armv7-A for VxWorks".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: None,                                     // ?
             standard_library_support: StdSupport::empty(), // ?

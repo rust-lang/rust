@@ -8,7 +8,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "armv7-unknown-none-eabihf".into(),
         metadata: TargetMetadata {
             description: Some("Armv7 RTEMS (Requires RTEMS toolchain and kernel".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

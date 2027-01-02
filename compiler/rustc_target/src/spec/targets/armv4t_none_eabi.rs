@@ -18,7 +18,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "armv4t-none-eabi".into(),
         metadata: TargetMetadata {
             description: Some("Bare Armv4T".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: Some(false),
             standard_library_support: StdSupport::from_crate(StdCrate::Alloc),

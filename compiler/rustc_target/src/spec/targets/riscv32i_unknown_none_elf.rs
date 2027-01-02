@@ -9,7 +9,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "riscv32".into(),
         metadata: TargetMetadata {
             description: Some("Bare RISC-V (RV32I ISA)".into()),
-            tier: Some(2),
+            tier: 2,
             host_tools: Some(false),
             std: Some(false),
             standard_library_support: StdSupport::from_crate(StdCrate::Core),

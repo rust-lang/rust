@@ -8,7 +8,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "aarch64-unknown-linux-gnu_ilp32".into(),
         metadata: TargetMetadata {
             description: Some("ARM64 Linux (ILP32 ABI)".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(true),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

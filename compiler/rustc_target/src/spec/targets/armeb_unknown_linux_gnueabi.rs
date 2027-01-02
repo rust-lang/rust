@@ -9,7 +9,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "armeb-unknown-linux-gnueabi".into(),
         metadata: TargetMetadata {
             description: Some("Arm BE8 the default Arm big-endian architecture since Armv6".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: None, // ?
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

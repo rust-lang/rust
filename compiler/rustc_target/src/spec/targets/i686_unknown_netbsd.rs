@@ -15,7 +15,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "i686-unknown-netbsdelf".into(),
         metadata: TargetMetadata {
             description: Some("NetBSD/i386 with SSE2".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(true),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

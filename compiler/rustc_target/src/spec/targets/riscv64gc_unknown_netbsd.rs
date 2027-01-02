@@ -7,7 +7,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "riscv64-unknown-netbsd".into(),
         metadata: TargetMetadata {
             description: Some("RISC-V NetBSD".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(true),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

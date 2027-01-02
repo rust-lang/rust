@@ -24,7 +24,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "x86_64-unknown-none-elf".into(),
         metadata: crate::spec::TargetMetadata {
             description: Some("Motor OS".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: None,
             std: None,
             standard_library_support: StdSupport::empty(),

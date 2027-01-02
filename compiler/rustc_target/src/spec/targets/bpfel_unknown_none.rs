@@ -7,7 +7,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "bpfel".into(),
         metadata: TargetMetadata {
             description: Some("BPF (little endian)".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: Some(false),
             standard_library_support: StdSupport::from_crate(StdCrate::Core),

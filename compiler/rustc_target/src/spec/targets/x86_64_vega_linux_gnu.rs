@@ -5,7 +5,7 @@ pub(crate) fn target() -> Target {
 
     base.metadata = TargetMetadata {
         description: Some("64-bit Vega OS (glibc 2.35)".into()),
-        tier: Some(3),
+        tier: 3,
         host_tools: Some(false),
         std: Some(true),
         standard_library_support: StdSupport::from_crate(StdCrate::Std),

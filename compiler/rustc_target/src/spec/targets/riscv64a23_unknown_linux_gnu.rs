@@ -10,7 +10,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "riscv64-unknown-linux-gnu".into(),
         metadata: TargetMetadata {
             description: Some("RISC-V Linux (kernel 6.8.0, glibc 2.39)".into()),
-            tier: Some(2),
+            tier: 2,
             host_tools: Some(false),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

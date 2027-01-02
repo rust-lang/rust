@@ -7,7 +7,7 @@ pub(crate) fn target() -> Target {
         description: Some(
             "PowerPC64 (little endian) Linux (kernel 3.10, glibc 2.17) for yocto".into(),
         ),
-        tier: Some(3),
+        tier: 3,
         host_tools: Some(false),
         std: Some(true),
         standard_library_support: StdSupport::from_crate(StdCrate::Std),

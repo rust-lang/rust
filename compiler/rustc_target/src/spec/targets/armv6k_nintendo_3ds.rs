@@ -16,7 +16,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "armv6k-none-eabihf".into(),
         metadata: TargetMetadata {
             description: Some("Armv6K Nintendo 3DS, Horizon (Requires devkitARM toolchain)".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: None,                                     // ?
             standard_library_support: StdSupport::empty(), // ?

@@ -18,7 +18,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "powerpc64-unknown-freebsd".into(),
         metadata: TargetMetadata {
             description: Some("PPC64 FreeBSD (ELFv2)".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(true),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),

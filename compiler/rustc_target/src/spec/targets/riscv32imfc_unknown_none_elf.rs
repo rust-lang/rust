@@ -19,7 +19,7 @@ pub(crate) fn target() -> Target {
             description: Some(
                 "Bare RISC-V (RV32IMFC ISA, hardware single-float, no atomics)".into(),
             ),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: Some(false),
             standard_library_support: StdSupport::from_crate(StdCrate::Core),

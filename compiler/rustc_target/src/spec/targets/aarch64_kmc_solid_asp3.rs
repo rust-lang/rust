@@ -9,7 +9,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "aarch64-unknown-none".into(),
         metadata: TargetMetadata {
             description: Some("ARM64 SOLID with TOPPERS/ASP3".into()),
-            tier: Some(3),
+            tier: 3,
             host_tools: Some(false),
             std: Some(true),
             standard_library_support: StdSupport::from_crate(StdCrate::Std),
