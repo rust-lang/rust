@@ -416,9 +416,12 @@ impl<'tcx> HirTyLowerer<'tcx> for FnCtxt<'_, 'tcx> {
         Ok((item_def_id, item_args))
     }
 
-    fn probe_adt(&self, span: Span, ty: Ty<'tcx>) -> Option<ty::AdtDef<'tcx>> {
-        match ty.kind() {
-            ty::Adt(adt_def, _) => Some(adt_def),
+    fn probe_adt(
+        &self,
+        span: Span,
+        ty: Ty<'tcx>,
+    ) -> Option<(ty::AdtDef<'tcx>, ty::GenericArgs<'tcx>)> {
+        let ty = match ty.kind() {
             // FIXME(#104767): Should we handle bound regions here?
             ty::Alias(
                 _,
@@ -426,9 +429,11 @@ impl<'tcx> HirTyLowerer<'tcx> for FnCtxt<'_, 'tcx> {
                     kind: ty::Projection { .. } | ty::Inherent { .. } | ty::Free { .. },
                     ..
                 },
-            ) if !ty.has_escaping_bound_vars() => {
-                self.normalize(span, Unnormalized::new_wip(ty)).ty_adt_def()
-            }
+            ) if !ty.has_escaping_bound_vars() => self.normalize(span, Unnormalized::new_wip(ty)),
+            _ => ty,
+        };
+        match ty.kind() {
+            ty::Adt(adt_def, args) => Some((adt_def, args)),
             _ => None,
         }
     }
