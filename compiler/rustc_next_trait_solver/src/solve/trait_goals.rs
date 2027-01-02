@@ -1671,7 +1671,20 @@ where
         if let Some(response) = self.try_merge_candidates(candidates) {
             (response, Some(proven_via))
         } else {
-            (self.bail_with_ambiguity(candidates), None)
+            // If we know that the goal is provable via alias bounds, we return
+            // `proven_via` so that the normalization can make inference progress
+            // and possibly resolve the ambiguities here.
+            let proven_via = if matches!(proven_via, TraitGoalProvenVia::AliasBound)
+                && candidates.iter().any(|c| {
+                    c.result.value.certainty == Certainty::Yes
+                        && has_only_region_constraints(c.result)
+                }) {
+                Some(proven_via)
+            } else {
+                None
+            };
+
+            (self.bail_with_ambiguity(candidates), proven_via)
         }
     }
 
