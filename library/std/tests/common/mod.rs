@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::{env, fs, thread};
 
-use rand::RngCore;
+use rand::Rng;
 
 /// Copied from `std::test_helpers::test_rng`, since these tests rely on the
 /// seed not being the same for every RNG invocation too.

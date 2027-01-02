@@ -1,4 +1,4 @@
-use rand::Rng;
+use rand::RngExt;
 use test::{Bencher, black_box};
 
 const ITERATIONS: usize = 128; // Uses an ITERATIONS * 20 Byte stack allocation

@@ -302,6 +302,7 @@ const PERMITTED_RUSTC_DEPENDENCIES: &[&str] = &[
     "cc",
     "cfg-if",
     "cfg_aliases",
+    "chacha20",
     "colorchoice",
     "constant_time_eq",
     "cpufeatures",
@@ -384,7 +385,6 @@ const PERMITTED_RUSTC_DEPENDENCIES: &[&str] = &[
     "polonius-engine",
     "portable-atomic", // dependency for platforms doesn't support `AtomicU64` in std
     "portable-atomic-util",
-    "ppv-lite86",
     "proc-macro-hack",
     "proc-macro2",
     "pulldown-cmark",
@@ -393,7 +393,6 @@ const PERMITTED_RUSTC_DEPENDENCIES: &[&str] = &[
     "quote",
     "r-efi",
     "rand",
-    "rand_chacha",
     "rand_core",
     "rand_xorshift", // dependency for doc-tests in rustc_thread_pool
     "rand_xoshiro",
@@ -486,8 +485,6 @@ const PERMITTED_RUSTC_DEPENDENCIES: &[&str] = &[
     "wit-bindgen-rt@0.39.0", // pinned to a specific version due to using a binary blob: <https://github.com/rust-lang/rust/pull/136395#issuecomment-2692769062>
     "yoke",
     "yoke-derive",
-    "zerocopy",
-    "zerocopy-derive",
     "zerofrom",
     "zerofrom-derive",
     "zerovec",

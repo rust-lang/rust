@@ -1,7 +1,7 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::thread;
 
-use rand::RngCore;
+use rand::Rng;
 
 use super::*;
 use crate::testing::crash_test::{CrashTestDummy, Panic};
@@ -468,7 +468,7 @@ fn test_split_off_2() {
     }
 }
 
-fn fuzz_test(sz: i32, rng: &mut impl RngCore) {
+fn fuzz_test(sz: i32, rng: &mut impl Rng) {
     let mut m: LinkedList<_> = LinkedList::new();
     let mut v = vec![];
     for i in 0..sz {

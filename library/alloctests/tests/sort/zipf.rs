@@ -2,7 +2,7 @@
 //
 // Based on https://github.com/jonhoo/rust-zipf.
 
-use rand::Rng;
+use rand::RngExt;
 
 /// Random number generator that generates Zipf-distributed random numbers using rejection
 /// inversion.
@@ -56,7 +56,7 @@ impl ZipfDistribution {
 }
 
 impl ZipfDistribution {
-    fn next<R: Rng + ?Sized>(&self, rng: &mut R) -> usize {
+    fn next<R: RngExt + ?Sized>(&self, rng: &mut R) -> usize {
         // The paper describes an algorithm for exponents larger than 1 (Algorithm ZRI).
         //
         // The original method uses
@@ -146,7 +146,7 @@ impl ZipfDistribution {
 }
 
 impl rand::distr::Distribution<usize> for ZipfDistribution {
-    fn sample<R: Rng + ?Sized>(&self, rng: &mut R) -> usize {
+    fn sample<R: RngExt + ?Sized>(&self, rng: &mut R) -> usize {
         self.next(rng)
     }
 }
