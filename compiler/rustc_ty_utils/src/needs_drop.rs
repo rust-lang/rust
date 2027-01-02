@@ -4,8 +4,11 @@ use rustc_attr_ir::find_attr;
 use rustc_data_structures::fx::FxHashSet;
 use rustc_hir::def_id::DefId;
 use rustc_middle::query::Providers;
+use rustc_middle::ty::fast_reject::DeepRejectCtxt;
 use rustc_middle::ty::util::{AlwaysRequiresDrop, needs_drop_components};
-use rustc_middle::ty::{self, EarlyBinder, GenericArgs, Ty, TyCtxt, Unnormalized};
+use rustc_middle::ty::{
+    self, CallerBoundsIterator, EarlyBinder, GenericArgs, Ty, TyCtxt, Unnormalized,
+};
 use rustc_span::bug;
 use rustc_structures::Limit;
 use tracing::{debug, instrument};
@@ -102,7 +105,6 @@ fn has_significant_drop_raw<'tcx>(
         adt_consider_insignificant_dtor(tcx),
         DropTysOptions::default().only_significant(),
     )
-    .filter(filter_array_elements(tcx, query.typing_env))
     .next()
     .is_some();
     debug!("has_significant_drop_raw({:?}) = {:?}", query, res);
@@ -121,6 +123,8 @@ struct NeedsDropTypes<'tcx, F> {
     unchecked_tys: Vec<(Ty<'tcx>, usize)>,
     recursion_limit: Limit,
     adt_components: F,
+    only_significant: bool,
+    copy_bounds: Option<Vec<Ty<'tcx>>>,
     /// Set this to true if an exhaustive list of types involved in
     /// drop obligation is requested.
     // FIXME: Calling this bool `exhaustive` is confusing and possibly a footgun,
@@ -140,7 +144,7 @@ impl<'tcx, F> NeedsDropTypes<'tcx, F> {
         tcx: TyCtxt<'tcx>,
         typing_env: ty::TypingEnv<'tcx>,
         ty: Ty<'tcx>,
-        exhaustive: bool,
+        options: DropTysOptions,
         adt_components: F,
     ) -> Self {
         let mut seen_tys = FxHashSet::default();
@@ -153,8 +157,35 @@ impl<'tcx, F> NeedsDropTypes<'tcx, F> {
             unchecked_tys: vec![(ty, 0)],
             recursion_limit: tcx.recursion_limit(),
             adt_components,
-            exhaustive,
+            only_significant: options.only_significant,
+            copy_bounds: None,
+            exhaustive: options.exhaustive,
         }
+    }
+
+    fn can_skip_as_copy(&mut self, ty: Ty<'tcx>) -> bool {
+        let tcx = self.tcx;
+        // Arrays delegate to their elements and types with destructors cannot implement
+        // Copy. Only ask the solver if a caller bound like `[T; N]: Copy` could apply.
+        if self.only_significant
+            && (ty.is_array() || ty.ty_adt_def().is_some_and(|d| d.has_dtor(tcx)))
+            && let Some(copy) = tcx.lang_items().copy_trait()
+        {
+            let bounds = self.copy_bounds.get_or_insert_with(|| {
+                let clauses = self.typing_env.param_env.caller_bounds().trait_clauses(tcx);
+                clauses
+                    .for_trait(copy)
+                    .validate_self_ty(|t| !matches!(t.kind(), ty::Param(_)))
+                    .iter()
+                    .map(|b| b.skip_binder().self_ty())
+                    .collect()
+            });
+            let drcx = DeepRejectCtxt::relate_rigid_rigid(tcx);
+            if !bounds.iter().any(|&bound| drcx.types_may_unify(ty, bound)) {
+                return false;
+            }
+        }
+        tcx.type_is_copy_modulo_regions(self.typing_env, ty)
     }
 
     /// Called when `ty` is found to always require drop.
@@ -192,11 +223,12 @@ where
             };
             debug!("needs_drop_components({:?}) = {:?}", ty, components);
 
-            let queue_type = move |this: &mut Self, component: Ty<'tcx>| {
+            let queue_at = |this: &mut Self, component, depth| {
                 if this.seen_tys.insert(component) {
-                    this.unchecked_tys.push((component, level + 1));
+                    this.unchecked_tys.push((component, depth));
                 }
             };
+            let queue_type = |this: &mut Self, component| queue_at(this, component, level + 1);
 
             for component in components {
                 match component.kind() {
@@ -241,7 +273,7 @@ where
                         queue_type(self, ty);
                     }
 
-                    _ if tcx.type_is_copy_modulo_regions(self.typing_env, component) => {}
+                    _ if self.can_skip_as_copy(component) => {}
 
                     ty::Closure(_, args) => {
                         for upvar in args.as_closure().upvar_tys() {
@@ -265,6 +297,9 @@ where
                             }
                             Ok(tys) => tys,
                         };
+                        // Following an unchanged type argument cannot grow the type.
+                        let delegated = self.only_significant
+                            && find_attr!(tcx, adt_def.did(), RustcInsignificantDtor);
                         for required_ty in tys {
                             let required = tcx
                                 .try_normalize_erasing_regions(
@@ -273,8 +308,16 @@ where
                                 )
                                 .unwrap_or(required_ty);
 
-                            queue_type(self, required);
+                            if delegated && required == required_ty {
+                                queue_at(self, required, level);
+                            } else {
+                                queue_type(self, required);
+                            }
                         }
+                    }
+                    // As with known nonzero lengths, peeling an array costs no depth.
+                    ty::Array(elem, _) if self.only_significant => {
+                        queue_at(self, elem, level);
                     }
                     ty::Alias(..) | ty::Array(..) | ty::Placeholder(_) | ty::Param(_) => {
                         if ty == component {
@@ -451,7 +494,7 @@ fn drop_tys_helper<'tcx>(
         .map(|v| v.into_iter())
     };
 
-    NeedsDropTypes::new(tcx, typing_env, ty, options.exhaustive, adt_components)
+    NeedsDropTypes::new(tcx, typing_env, ty, options, adt_components)
 }
 
 fn adt_consider_insignificant_dtor<'tcx>(
