@@ -10,7 +10,7 @@ fn f(mut x: [bool; 4]) -> u32 {
     match x {
         A if {
             let [ref mut first, ..] = x;
-            //~^ ERROR: cannot borrow `x[..]` as mutable because it is also borrowed as immutable
+            //~^ ERROR: cannot mutably borrow `x[..]` in match guard
             *first = false; // x would now be B
             false
         } => 1,
