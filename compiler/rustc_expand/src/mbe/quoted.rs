@@ -388,8 +388,13 @@ fn parse_metavar_decl(
             err.emit();
             parser.bump(); // past `$`
             return fallback_metavar_decl(parser.prev_token.span);
-        } else if parser.token.kind.open_delim().is_some() {
-            let _ = parser.parse_token_tree();
+        } else if parser.token.kind.open_delim().is_some()
+            || parser.token.kind.is_close_delim_or_eof()
+        {
+            // Skip the invalid token tree.
+            if !parser.token.kind.is_close_delim_or_eof() {
+                let _ = parser.parse_token_tree();
+            }
             return missing_fragment_specifier(
                 colon.span.with_lo(metavar_span.lo()),
                 colon.span.shrink_to_hi(),
