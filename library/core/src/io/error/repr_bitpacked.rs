@@ -227,22 +227,47 @@ impl Repr {
 }
 
 impl Drop for Repr {
+    // What this will end up inlining into the destructor call site is merely a
+    // bitwise AND of the pointer with the constant TAG_MASK, a comparison to
+    // the constant TAG_CUSTOM, and a call to drop_custom that is jumped over
+    // if the tag isn't TAG_CUSTOM.
     #[inline]
     fn drop(&mut self) {
-        // SAFETY: We're a Repr, decode_repr is fine. The `Box::from_raw` is
-        // safe because we're being dropped.
-        unsafe {
-            let _ = decode_repr(self.0, |p| {
-                CustomOwner::from_raw(core::ptr::NonNull::new_unchecked(p))
+        // Inlining the destructor of a custom error does not confer any
+        // optimization opportunities, as it is type-erased. The cost,
+        // meanwhile, is a code size increase by a factor of up to 5.4 in the
+        // case of dropping multiple io::Results in the same function
+        // (https://godbolt.org/z/8hfGchjsT).
+        #[inline(never)]
+        // The destructor of a custom error value is normally only called
+        // after it has been displayed or logged, or if it has been downcasted
+        // and handled appropriately. Displaying and logging errors is
+        // considered a cold path in most programs, and downcasting is
+        // similarly not something that is considered performance-critical.
+        // Thus, in the interest of happy path performance, have block
+        // placement get the calls to this function out of the way.
+        #[cold]
+        fn drop_custom(ptr: NonNull<()>) {
+            let _ = convert_custom(ptr, |ptr| {
+                // SAFETY: the variant is `Custom`
+                let ptr = unsafe { NonNull::new_unchecked(ptr) };
+                // SAFETY: we're being dropped
+                let _ = unsafe { CustomOwner::from_raw(ptr) };
             });
+        }
+
+        // Using decode_repr produces too much IR
+        // and results in terrible codegen
+        if self.0.addr().get() & TAG_MASK == TAG_CUSTOM {
+            drop_custom(self.0);
         }
     }
 }
 
-// Shared helper to decode a `Repr`'s internal pointer into an ErrorData.
-//
-// Safety: `ptr`'s bits should be encoded as described in the document at the
-// top (it should `some_repr.0`)
+/// Shared helper to decode a [`Repr`]'s internal pointer into an [`ErrorData`].
+///
+/// # Safety
+/// `ptr`'s bits should be encoded as described in the document at the top of the file.
 #[inline]
 unsafe fn decode_repr<C, F>(ptr: NonNull<()>, make_custom: F) -> ErrorData<C>
 where
@@ -272,18 +297,21 @@ where
             // SAFETY: per tag
             unsafe { ErrorData::SimpleMessage(&*ptr.cast::<SimpleMessage>().as_ptr()) }
         }
-        TAG_CUSTOM => {
-            // It would be correct for us to use `ptr::byte_sub` here (see the
-            // comment above the `wrapping_add` call in `new_custom` for why),
-            // but it isn't clear that it makes a difference, so we don't.
-            let custom = ptr.as_ptr().wrapping_byte_sub(TAG_CUSTOM).cast::<Custom>();
-            ErrorData::Custom(make_custom(custom))
-        }
+        TAG_CUSTOM => ErrorData::Custom(convert_custom(ptr, make_custom)),
         _ => {
-            // Can't happen, and compiler can tell
-            unreachable!();
+            // Will be optimized out, bitwise AND with two bits gives 4 possible values
+            unreachable!()
         }
     }
+}
+
+/// Shared helper to decode a [`Repr`] that is assumed to be of kind `Custom`.
+fn convert_custom<C>(ptr: NonNull<()>, make_custom: impl FnOnce(*mut Custom) -> C) -> C {
+    // It would be correct for us to use `ptr::byte_sub` here (see the
+    // comment above the `wrapping_add` call in `new_custom` for why),
+    // but it isn't clear that it makes a difference, so we don't.
+    let custom_ptr = ptr.as_ptr().wrapping_byte_sub(TAG_CUSTOM).cast::<Custom>();
+    make_custom(custom_ptr)
 }
 
 // Some static checking to alert us if a change breaks any of the assumptions
