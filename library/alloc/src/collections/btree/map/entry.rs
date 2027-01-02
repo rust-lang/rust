@@ -662,7 +662,8 @@ impl<'a, K: Ord, V, A: AllocatorClone> OccupiedEntry<'a, K, V, A> {
         map.length -= 1;
         if emptied_internal_root {
             let root = map.root.as_mut().unwrap();
-            root.pop_internal_level(self.alloc);
+            // SAFETY: The root is internal (and empty).
+            unsafe { root.cast_to_internal_unchecked_mut() }.pop_internal_level(self.alloc);
         }
         old_kv
     }
