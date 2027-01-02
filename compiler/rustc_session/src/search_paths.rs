@@ -8,6 +8,8 @@ use crate::EarlyDiagCtxt;
 use crate::filesearch::make_target_lib_path;
 
 /// Directory containing object/library files, passed through the command-line `-L` flag.
+///
+/// For [`PathKind::Dependency`], `dir` may instead be the library file itself.
 #[derive(Clone, Debug)]
 pub struct SearchPath {
     pub kind: PathKind,
