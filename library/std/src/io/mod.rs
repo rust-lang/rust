@@ -332,6 +332,8 @@ pub use self::stdio::IsTerminal;
 #[unstable(feature = "print_internals", issue = "none")]
 #[doc(hidden)]
 pub use self::stdio::{_eprint, _print};
+#[unstable(feature = "parse_line", issue = "167647")]
+pub use self::stdio::{ParseLineError, parse_line};
 #[stable(feature = "rust1", since = "1.0.0")]
 pub use self::stdio::{
     Stderr, StderrLock, Stdin, StdinLock, Stdout, StdoutLock, stderr, stdin, stdout,
