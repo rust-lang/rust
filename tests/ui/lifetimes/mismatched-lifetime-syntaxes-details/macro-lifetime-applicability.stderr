@@ -1,0 +1,55 @@
+warning: hiding a lifetime that's named elsewhere is confusing
+  --> $DIR/macro-lifetime-applicability.rs:13:9
+   |
+LL | macro_rules! out {
+LL |     () => {
+LL |         Wrap
+   |         ^^^^ the same lifetime is hidden here
+...
+LL | fn macro_lifetime_applicability_a<'a>(x: &'a u8) -> out!() {
+   |                                           --        ------ in this macro invocation
+   |                                           |
+   |                                           the lifetime is named here
+   |
+   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = note: `#[warn(mismatched_lifetime_syntaxes)]` on by default
+help: consistently use `'a`
+   |
+LL |         Wrap<'a>
+   |             ++++
+
+warning: hiding a lifetime that's named elsewhere is confusing
+  --> $DIR/macro-lifetime-applicability.rs:13:9
+   |
+LL | macro_rules! out {
+LL |     () => {
+LL |         Wrap
+   |         ^^^^ the same lifetime is hidden here
+...
+LL | fn macro_lifetime_applicability_b<'b>(x: &'b u8) -> out!() {
+   |                                           --        ------ in this macro invocation
+   |                                           |
+   |                                           the lifetime is named here
+   |
+   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: consistently use `'b`
+   |
+LL |         Wrap<'b>
+   |             ++++
+
+warning: hiding a lifetime that's named elsewhere is confusing
+  --> $DIR/macro-lifetime-applicability.rs:27:55
+   |
+LL | fn non_macro_lifetime_applicability<'a>(x: &'a u8) -> Wrap {
+   |                                             --        ^^^^ the same lifetime is hidden here
+   |                                             |
+   |                                             the lifetime is named here
+   |
+   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: consistently use `'a`
+   |
+LL | fn non_macro_lifetime_applicability<'a>(x: &'a u8) -> Wrap<'a> {
+   |                                                           ++++
+
+warning: 3 warnings emitted
+
