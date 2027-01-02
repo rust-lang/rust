@@ -258,6 +258,7 @@ pub fn target_supports_cranelift_backend(target: TargetSelection) -> bool {
 
 /// Value returned from [`is_valid_test_suite_arg`], which figures out which paths start with the
 /// suite name (and therefore which should be run).
+#[derive(Debug, PartialEq)]
 pub enum TestFilterCategory<'a> {
     /// If a path is equal to the name of the suite, this is returned.
     Fullsuite,
@@ -274,7 +275,7 @@ pub fn is_valid_test_suite_arg<'a, P: AsRef<Path>>(
     builder: &Builder<'_>,
 ) -> TestFilterCategory<'a> {
     let suite_path = suite_path.as_ref();
-    let path = path.trim_prefix(".");
+    let path = path.trim_prefix(&builder.src).trim_prefix(".");
     if !path.starts_with(suite_path) {
         return TestFilterCategory::Uninteresting;
     }
