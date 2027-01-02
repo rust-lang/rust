@@ -1,5 +1,7 @@
 use crate::intrinsics;
-use crate::iter::{FusedIterator, TrustedLen, TrustedRandomAccess, from_fn};
+use crate::iter::{
+    FusedIterator, TrustedLen, TrustedRandomAccess, TrustedRandomAccessNoCoerce, from_fn,
+};
 use crate::num::NonZero;
 use crate::ops::{Range, Try};
 use crate::range::RangeIter;
@@ -85,6 +87,11 @@ where
     {
         self.spec_fold(acc, f)
     }
+
+    #[inline]
+    fn count(self) -> usize {
+        self.spec_count()
+    }
 }
 
 impl<I> StepBy<I>
@@ -148,6 +155,35 @@ impl<I> FusedIterator for StepBy<I> where I: FusedIterator {}
 // This also covers the Range specializations since the ranges also implement TRA
 #[unstable(feature = "trusted_len", issue = "37572")]
 unsafe impl<I> TrustedLen for StepBy<I> where I: Iterator + TrustedRandomAccess {}
+
+trait SpecCount: Iterator {
+    fn spec_count(self) -> usize;
+}
+
+impl<I: Iterator> SpecCount for StepBy<I> {
+    #[inline]
+    default fn spec_count(self) -> usize {
+        fold_count(self)
+    }
+}
+
+// Without side effects, skipping elements is unobservable, and the `size_hint` of a
+// `TrustedRandomAccessNoCoerce` iterator is exact.
+impl<I: Iterator + TrustedRandomAccessNoCoerce> SpecCount for StepBy<I> {
+    #[inline]
+    fn spec_count(self) -> usize {
+        if I::MAY_HAVE_SIDE_EFFECT { fold_count(self) } else { self.size_hint().0 }
+    }
+}
+
+#[inline]
+fn fold_count<I: Iterator>(iter: StepBy<I>) -> usize {
+    iter.fold(
+        0,
+        #[rustc_inherit_overflow_checks]
+        |count, _| count + 1,
+    )
+}
 
 trait SpecRangeSetup<T> {
     fn setup(inner: T, step: usize) -> T;
