@@ -3266,7 +3266,6 @@ impl SelfTypeConversion<'_> {
 }
 struct ConditionalTypeCollector<'tcx> {
     tcx: TyCtxt<'tcx>,
-    ignored_mods: FxHashSet<DefId>,
     ignored_types: FxHashSet<Ty<'tcx>>,
     into_in_macros: FxHashMap<DefId, Vec<Span>>,
 }
@@ -3275,7 +3274,6 @@ impl<'tcx> ConditionalTypeCollector<'tcx> {
     fn new(tcx: TyCtxt<'tcx>) -> Self {
         Self {
             tcx,
-            ignored_mods: Default::default(),
             ignored_types: Default::default(),
             into_in_macros: Default::default(),
         }
@@ -3437,10 +3435,6 @@ impl<'tcx> hir::intravisit::Visitor<'tcx> for ConditionalTypeCollector<'tcx> {
             for res in use_tree.resolutions() {
                 for res in res.present_items() {
                     let def_id = match res {
-                        Res::Def(DefKind::Mod, def_id) if import_has_cfg => {
-                            self.ignored_mods.insert(def_id);
-                            continue;
-                        }
                         Res::Def(
                             DefKind::Struct | DefKind::Enum | DefKind::Union | DefKind::TyAlias,
                             def_id,
