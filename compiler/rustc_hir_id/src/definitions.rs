@@ -125,11 +125,17 @@ impl<E: SpanEncoder> Encodable<E> for DefKey {
 
 impl DefKey {
     pub(crate) fn compute_stable_hash(&self, parent: DefPathHash) -> DefPathHash {
+        DefPathHash::new(
+            parent.stable_crate_id(),
+            self.compute_local_hash(parent.local_hash()),
+        )
+    }
+
+    pub fn compute_local_hash(&self, parent: rustc_hashes::Hash64) -> rustc_hashes::Hash64 {
         let mut hasher = StableHasher::new();
 
-        // The new path is in the same crate as `parent`, and will contain the stable_crate_id.
-        // Therefore, we only need to include information of the parent's local hash.
-        parent.local_hash().hash(&mut hasher);
+        // Extend the parent's local path hash with this path component.
+        parent.hash(&mut hasher);
 
         let DisambiguatedDefPathData { ref data, disambiguator } = self.disambiguated_data;
 
@@ -142,13 +148,7 @@ impl DefKey {
 
         disambiguator.hash(&mut hasher);
 
-        let local_hash = hasher.finish();
-
-        // Construct the new DefPathHash, making sure that the `crate_id`
-        // portion of the hash is properly copied from the parent. This way the
-        // `crate_id` part will be recursively propagated from the root to all
-        // DefPathHashes in this Definitions.
-        DefPathHash::new(parent.stable_crate_id(), local_hash)
+        hasher.finish()
     }
 
     #[inline]

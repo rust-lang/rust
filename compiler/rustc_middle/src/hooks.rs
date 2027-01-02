@@ -61,6 +61,11 @@ macro_rules! declare_hooks {
 }
 
 declare_hooks! {
+    hook uses_structural_symbol_order(
+        instance: ty::Instance<'tcx>,
+        symbol: ty::SymbolName<'tcx>,
+    ) -> bool;
+
     /// Tries to destructure an `mir::Const` ADT or array into its variant index
     /// and its field values. This should only be used for pretty printing.
     hook try_destructure_mir_constant_for_user_output(val: mir::ConstValue, ty: Ty<'tcx>) -> Option<mir::DestructuredConstant<'tcx>>;

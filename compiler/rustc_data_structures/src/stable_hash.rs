@@ -22,6 +22,21 @@ mod tests;
 /// certain operations to be defined in `rustc_middle` where more things are
 /// visible.
 pub trait StableHashCtxt {
+    fn codegen_ordering(&self) -> bool {
+        false
+    }
+
+    fn codegen_ordering_list_hash(
+        &mut self,
+        _key: *const (),
+        _compute: impl FnOnce(&mut Self) -> Fingerprint,
+    ) -> Option<Fingerprint>
+    where
+        Self: Sized,
+    {
+        None
+    }
+
     /// The main event: stable hashing of a span.
     fn stable_hash_span(&mut self, span: RawSpan, hasher: &mut StableHasher);
 

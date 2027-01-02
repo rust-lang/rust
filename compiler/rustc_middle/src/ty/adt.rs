@@ -158,6 +158,11 @@ impl Hash for AdtDefData {
 
 impl StableHash for AdtDefData {
     fn stable_hash<Hcx: StableHashCtxt>(&self, hcx: &mut Hcx, hasher: &mut StableHasher) {
+        if hcx.codegen_ordering() {
+            self.did.stable_hash(hcx, hasher);
+            return;
+        }
+
         thread_local! {
             static CACHE: RefCell<FxHashMap<(usize, StableHashControls), Fingerprint>> = Default::default();
         }
