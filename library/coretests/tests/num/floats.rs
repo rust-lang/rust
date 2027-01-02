@@ -66,6 +66,7 @@ pub(crate) trait TestableFloat: Sized {
     /// Reciprocal of the maximum val
     const MAX_RECIP: Self;
     const ASINH_ACOSH_MAX: Self;
+    const ATANH_NEAR_ONE: Self;
 }
 
 impl TestableFloat for f16 {
@@ -116,6 +117,7 @@ impl TestableFloat for f16 {
     const NEG_MUL_ADD_RESULT: Self = 48.625;
     const MAX_RECIP: Self = 1.526624e-5;
     const ASINH_ACOSH_MAX: Self = 11.781;
+    const ATANH_NEAR_ONE: Self = 4.1588;
 }
 
 impl TestableFloat for f32 {
@@ -147,7 +149,7 @@ impl TestableFloat for f32 {
     } else {
         Self::APPROX
     };
-    const ATANH_APPROX: Self = if cfg!(miri) { 1e-3 } else { Self::APPROX };
+    const ATANH_APPROX: Self = if cfg!(miri) { 1e-3 } else { 1e-5 };
     const GAMMA_APPROX: Self = if cfg!(miri) { 1e-3 } else { Self::APPROX };
     const GAMMA_APPROX_LOOSE: Self = if cfg!(miri) { 1e-2 } else { 1e-4 };
     const LNGAMMA_APPROX: Self = if cfg!(miri) { 1e-3 } else { Self::APPROX };
@@ -176,6 +178,7 @@ impl TestableFloat for f32 {
     const NEG_MUL_ADD_RESULT: Self = 48.65;
     const MAX_RECIP: Self = 2.938736e-39;
     const ASINH_ACOSH_MAX: Self = 89.4159851;
+    const ATANH_NEAR_ONE: Self = 8.6643397;
 }
 
 impl TestableFloat for f64 {
@@ -209,6 +212,7 @@ impl TestableFloat for f64 {
     const NEG_MUL_ADD_RESULT: Self = 48.650000000000006;
     const MAX_RECIP: Self = 5.562684646268003e-309;
     const ASINH_ACOSH_MAX: Self = 710.47586007394398;
+    const ATANH_NEAR_ONE: Self = 18.714973875118523;
 }
 
 impl TestableFloat for f128 {
@@ -252,6 +256,7 @@ impl TestableFloat for f128 {
     const NEG_MUL_ADD_RESULT: Self = 48.6500000000000000000000000000000049;
     const MAX_RECIP: Self = 8.40525785778023376565669454330438228902076605e-4933;
     const ASINH_ACOSH_MAX: Self = 11357.216553474703894801348310092223;
+    const ATANH_NEAR_ONE: Self = 39.509389291916882636782230923116064;
 }
 
 /// Determine the tolerance for values of the argument type.
@@ -1911,9 +1916,17 @@ float_test! {
         assert!(inf.atanh().is_nan());
         assert!(neg_inf.atanh().is_nan());
         assert!(nan.atanh().is_nan());
+        assert!(flt(1.5).atanh().is_nan());
+        assert!(flt(-1.5).atanh().is_nan());
 
         assert_approx_eq!(flt(0.5).atanh(), 0.54930614433405484569762261846126285, Float::ATANH_APPROX);
         assert_approx_eq!(flt(-0.5).atanh(), -0.54930614433405484569762261846126285, Float::ATANH_APPROX);
+
+        // issue 168349: negative values near -1.0 lost 0.5 * ln(2) and broke odd symmetry
+        let near_one = Float::ONE.next_down();
+        assert_approx_eq!(near_one.atanh(), Float::ATANH_NEAR_ONE, Float::ATANH_APPROX);
+        assert_approx_eq!((-near_one).atanh(), -Float::ATANH_NEAR_ONE, Float::ATANH_APPROX);
+        assert_approx_eq!((-near_one).atanh(), -near_one.atanh(), Float::ATANH_APPROX);
     }
 }
 

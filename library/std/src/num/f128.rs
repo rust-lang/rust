@@ -900,7 +900,7 @@ impl f128 {
     #[unstable(feature = "f128", issue = "116909")]
     #[must_use = "method returns a new number and does not mutate the original value"]
     pub fn atanh(self) -> f128 {
-        0.5 * ((2.0 * self) / (1.0 - self)).ln_1p()
+        cmath::atanhf128(self)
     }
 
     /// Gamma function.

@@ -1150,7 +1150,7 @@ impl f32 {
     #[stable(feature = "rust1", since = "1.0.0")]
     #[inline]
     pub fn atanh(self) -> f32 {
-        0.5 * ((2.0 * self) / (1.0 - self)).ln_1p()
+        cmath::atanhf(self)
     }
 
     /// Gamma function.

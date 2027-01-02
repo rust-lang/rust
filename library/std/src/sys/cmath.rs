@@ -9,6 +9,7 @@ unsafe extern "C" {
     pub safe fn asinh(n: f64) -> f64;
     pub safe fn atan(n: f64) -> f64;
     pub safe fn atan2(a: f64, b: f64) -> f64;
+    pub safe fn atanh(n: f64) -> f64;
     pub safe fn cosh(n: f64) -> f64;
     pub safe fn expm1(n: f64) -> f64;
     pub safe fn expm1f(n: f32) -> f32;
@@ -37,6 +38,7 @@ unsafe extern "C" {
     pub safe fn asinhf128(n: f128) -> f128;
     pub safe fn atanf128(n: f128) -> f128;
     pub safe fn atan2f128(a: f128, b: f128) -> f128;
+    pub safe fn atanhf128(n: f128) -> f128;
     pub safe fn cbrtf128(n: f128) -> f128;
     pub safe fn coshf128(n: f128) -> f128;
     pub safe fn expm1f128(n: f128) -> f128;
@@ -87,6 +89,11 @@ cfg_select! {
         }
 
         #[inline]
+        pub fn atanhf(n: f32) -> f32 {
+            f64::atanh(n as f64) as f32
+        }
+
+        #[inline]
         pub fn coshf(n: f32) -> f32 {
             f64::cosh(n as f64) as f32
         }
@@ -114,6 +121,7 @@ cfg_select! {
             pub safe fn asinhf(n: f32) -> f32;
             pub safe fn atan2f(a: f32, b: f32) -> f32;
             pub safe fn atanf(n: f32) -> f32;
+            pub safe fn atanhf(n: f32) -> f32;
             pub safe fn coshf(n: f32) -> f32;
             pub safe fn sinhf(n: f32) -> f32;
             pub safe fn tanf(n: f32) -> f32;
