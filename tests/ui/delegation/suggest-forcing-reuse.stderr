@@ -1,0 +1,13 @@
+error: expected one of `!` or `::`, found `;`
+  --> $DIR/suggest-forcing-reuse.rs:10:31
+   |
+LL | reuse ::std::mem::discriminant;
+   |                               ^ expected one of `!` or `::`
+   |
+help: if you meant to write a delegation item, force `reuse` to be a keyword (needs `#![feature(forced_keywords)]`)
+   |
+LL | k#reuse ::std::mem::discriminant;
+   | ++
+
+error: aborting due to 1 previous error
+
