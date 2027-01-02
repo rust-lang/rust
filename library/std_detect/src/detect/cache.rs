@@ -187,13 +187,13 @@ cfg_select! {
                         )
                     };
                     if len > 0 {
-                        // +1 to include the null terminator.
-                        let mut env = vec![0; len as usize + 1];
+                        // `len` already includes space for the null terminator.
+                        let mut env = vec![0; len as usize];
                         let len = unsafe {
                             GetEnvironmentVariableA(
                                 RUST_STD_DETECT_UNSTABLE.as_ptr().cast::<u8>(),
                                 env.as_mut_ptr(),
-                                len + 1,
+                                len,
                             )
                         };
                         if len > 0 {
