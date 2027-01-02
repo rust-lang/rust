@@ -78,7 +78,15 @@ LL |
 LL |     fn foo() {}
    |        ^^^
 
-error: aborting due to 9 previous errors
+error[E0568]: auto traits cannot have `where` clauses
+  --> $DIR/auto-trait-validation.rs:29:24
+   |
+LL | auto trait WhereClause where i32: WhereClause {}
+   |            ----------- ^^^^^^^^^^^^^^^^^^^^^^
+   |            |
+   |            auto traits cannot have `where` clauses
+
+error: aborting due to 10 previous errors
 
 Some errors have detailed explanations: E0380, E0567, E0568.
 For more information about an error, try `rustc --explain E0380`.

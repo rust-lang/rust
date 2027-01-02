@@ -26,4 +26,6 @@ auto trait All2: Copy + 'static {
     //~^ ERROR auto traits cannot have associated items [E0380]
     fn foo() {}
 }
+auto trait WhereClause where i32: WhereClause {}
+//~^ ERROR auto traits cannot have `where` clauses [E0568]
 fn main() {}

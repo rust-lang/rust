@@ -616,6 +616,21 @@ pub(crate) struct AutoTraitBounds {
 }
 
 #[derive(Diagnostic)]
+#[diag("auto traits cannot have `where` clauses", code = E0568)]
+pub(crate) struct AutoTraitWhereClause {
+    #[primary_span]
+    #[suggestion(
+        "remove the `where` clause",
+        code = "",
+        applicability = "machine-applicable",
+        style = "tool-only"
+    )]
+    pub span: Span,
+    #[label("auto traits cannot have `where` clauses")]
+    pub ident: Span,
+}
+
+#[derive(Diagnostic)]
 #[diag("auto traits cannot have associated items", code = E0380)]
 pub(crate) struct AutoTraitItems {
     #[primary_span]

@@ -1126,13 +1126,8 @@ impl<'a> AstValidator<'a> {
 
     fn deny_where_clause(&self, where_clause: &WhereClause, ident: Span) {
         if !where_clause.predicates.is_empty() {
-            // FIXME: The current diagnostic is misleading since it only talks about
-            // super trait and lifetime bounds while we should just say “bounds”.
-            self.dcx().emit_err(diagnostics::AutoTraitBounds {
-                span: vec![where_clause.span],
-                removal: where_clause.span,
-                ident,
-            });
+            self.dcx()
+                .emit_err(diagnostics::AutoTraitWhereClause { span: where_clause.span, ident });
         }
     }
 

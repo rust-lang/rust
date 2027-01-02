@@ -6,13 +6,13 @@ LL | auto trait Magic : Sized where Option<Self> : Magic {}
    |            |
    |            auto traits cannot have super traits or lifetime bounds
 
-error[E0568]: auto traits cannot have super traits or lifetime bounds
+error[E0568]: auto traits cannot have `where` clauses
   --> $DIR/typeck-auto-trait-no-supertraits-2.rs:4:26
    |
 LL | auto trait Magic : Sized where Option<Self> : Magic {}
    |            -----         ^^^^^^^^^^^^^^^^^^^^^^^^^^
    |            |
-   |            auto traits cannot have super traits or lifetime bounds
+   |            auto traits cannot have `where` clauses
 
 error[E0382]: use of moved value: `x`
   --> $DIR/typeck-auto-trait-no-supertraits-2.rs:8:41
