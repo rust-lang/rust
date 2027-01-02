@@ -6,7 +6,7 @@
 //@revisions: windows_host unix_host
 //@[unix_host] ignore-host: windows
 //@[windows_host] only-host: windows
-
+#![allow(useless_conversion)]
 #[path = "../../utils/libc.rs"]
 #[macro_use]
 mod libc_utils;
