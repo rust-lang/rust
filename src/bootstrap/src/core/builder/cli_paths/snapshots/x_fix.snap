@@ -83,6 +83,7 @@ expression: fix
     - Set({compiler/rustc_type_ir_macros})
     - Set({compiler/rustc_unicode})
     - Set({compiler/rustc_windows_rc})
+    - Set({compiler/sigmalloc})
 [Fix] check::Rustdoc
     targets: [x86_64-unknown-linux-gnu]
     - Set({src/librustdoc, src/tools/rustdoc})

@@ -3556,6 +3556,7 @@ dependencies = [
  "rustc_public",
  "rustc_public_bridge",
  "rustc_windows_rc",
+ "sigmalloc",
  "tikv-jemalloc-sys",
  "wasi 0.14.2+wasi-0.2.4",
 ]
@@ -5429,6 +5430,13 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
+name = "sigmalloc"
+version = "0.0.0"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "simd-adler32"

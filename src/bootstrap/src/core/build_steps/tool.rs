@@ -245,6 +245,31 @@ pub fn prepare_tool_cargo(
     // RustcPrivate tools can pick them up.
     if mode == Mode::ToolRustcPrivate {
         cargo.add_rustc_lib_path(builder);
+        if builder.config.allocator(target) == Allocator::Sigmalloc
+            && target.contains("linux")
+            && (target.starts_with("x86_64") || target.starts_with("aarch64"))
+        {
+            for sym in [
+                "malloc",
+                "free",
+                "calloc",
+                "realloc",
+                "posix_memalign",
+                "aligned_alloc",
+                "memalign",
+                "valloc",
+                "pvalloc",
+                "reallocarray",
+                "malloc_usable_size",
+                "cfree",
+                "free_sized",
+                "free_aligned_sized",
+                "mallopt",
+                "malloc_trim",
+            ] {
+                cargo.rustflag(&format!("-Clink-arg=-Wl,--export-dynamic-symbol={sym}"));
+            }
+        }
     }
 
     // if tools are using lzma we want to force the build script to build its
@@ -912,7 +937,7 @@ impl CommandLineStep for Cargo {
         builder.std(self.build_compiler, self.target);
 
         let extra_features = match builder.allocator(self.target) {
-            Allocator::System => vec![],
+            Allocator::System | Allocator::Sigmalloc => vec![],
             Allocator::Jemalloc => vec!["jemalloc".to_string()],
         };
         builder.ensure(ToolBuild {

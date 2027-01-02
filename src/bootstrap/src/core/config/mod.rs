@@ -112,6 +112,7 @@ impl<'de> Deserialize<'de> for CompilerBuiltins {
 pub enum Allocator {
     System,
     Jemalloc,
+    Sigmalloc,
 }
 
 impl Allocator {
@@ -119,6 +120,7 @@ impl Allocator {
         match self {
             Allocator::System => None,
             Allocator::Jemalloc => Some("jemalloc"),
+            Allocator::Sigmalloc => Some("sigmalloc"),
         }
     }
 }
@@ -132,7 +134,10 @@ impl<'de> Deserialize<'de> for Allocator {
         match name.as_str() {
             "system" => Ok(Self::System),
             "jemalloc" => Ok(Self::Jemalloc),
-            other => Err(serde::de::Error::unknown_variant(other, &["system", "jemalloc"])),
+            "sigmalloc" => Ok(Self::Sigmalloc),
+            other => {
+                Err(serde::de::Error::unknown_variant(other, &["system", "jemalloc", "sigmalloc"]))
+            }
         }
     }
 }
