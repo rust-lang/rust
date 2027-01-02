@@ -62,9 +62,9 @@ use crate::os::unix::net::UnixStream;
 use crate::process::{ChildStderr, ChildStdin, ChildStdout};
 use crate::ptr;
 use crate::sync::atomic::{Atomic, AtomicBool, AtomicU8, Ordering};
-use crate::sys::cvt;
 use crate::sys::fs::CachedFileMetadata;
 use crate::sys::weak::syscall;
+use crate::sys::{cvt, cvt_r};
 
 #[cfg(test)]
 mod tests;
@@ -733,7 +733,9 @@ fn copy_regular_files(reader: RawFd, writer: RawFd, max_len: u64) -> CopyResult 
         let copy_result = unsafe {
             // We actually don't have to adjust the offsets,
             // because copy_file_range adjusts the file offset automatically
-            cvt(copy_file_range(reader, ptr::null_mut(), writer, ptr::null_mut(), bytes_to_copy, 0))
+            cvt_r(|| {
+                copy_file_range(reader, ptr::null_mut(), writer, ptr::null_mut(), bytes_to_copy, 0)
+            })
         };
 
         if !have_probed && copy_result.is_ok() {
@@ -849,9 +851,9 @@ fn sendfile_splice(mode: SpliceMode, reader: RawFd, writer: RawFd, len: u64) -> 
 
         let result = match mode {
             SpliceMode::Sendfile => {
-                cvt(unsafe { sendfile64(writer, reader, ptr::null_mut(), chunk_size) })
+                cvt_r(|| unsafe { sendfile64(writer, reader, ptr::null_mut(), chunk_size) })
             }
-            SpliceMode::Splice => cvt(unsafe {
+            SpliceMode::Splice => cvt_r(|| unsafe {
                 splice(reader, ptr::null_mut(), writer, ptr::null_mut(), chunk_size, 0)
             }),
         };

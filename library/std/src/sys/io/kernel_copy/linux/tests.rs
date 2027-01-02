@@ -145,6 +145,41 @@ fn copy_updates_take_correctly() {
     assert_eq!(src.stream_position().unwrap(), 0);
 }
 
+#[test]
+fn copy_retries_when_interrupted() {
+    use crate::thread;
+    use crate::time::Duration;
+
+    extern "C" fn handler(_: libc::c_int) {}
+
+    unsafe {
+        let mut action: libc::sigaction = crate::mem::zeroed();
+        action.sa_sigaction = (handler as *const ()).expose_provenance();
+        assert_eq!(libc::sigaction(libc::SIGUSR1, &action, crate::ptr::null_mut()), 0);
+    }
+
+    let (mut source, mut source_writer) = io::pipe().unwrap();
+    let (mut sink_reader, mut sink) = io::pipe().unwrap();
+    let copying_thread = unsafe { libc::pthread_self() };
+
+    let interrupter = thread::spawn(move || {
+        for _ in 0..10 {
+            thread::sleep(Duration::from_millis(10));
+            assert_eq!(unsafe { libc::pthread_kill(copying_thread, libc::SIGUSR1) }, 0);
+        }
+        source_writer.write_all(b"hello").unwrap();
+    });
+
+    let result = io::copy(&mut source, &mut sink);
+    interrupter.join().unwrap();
+    assert_eq!(result.unwrap(), 5);
+
+    drop(sink);
+    let mut copied = Vec::new();
+    sink_reader.read_to_end(&mut copied).unwrap();
+    assert_eq!(copied, b"hello");
+}
+
 #[bench]
 fn bench_file_to_file_copy(b: &mut test::Bencher) {
     const BYTES: usize = 128 * 1024;
