@@ -285,6 +285,7 @@
 #![feature(decl_macro)]
 #![feature(deprecated_suggestion)]
 #![feature(diagnostic_on_move)]
+#![feature(diagnostic_opaque)]
 #![feature(doc_cfg)]
 #![feature(doc_masked)]
 #![feature(doc_notable_trait)]

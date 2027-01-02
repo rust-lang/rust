@@ -11,7 +11,7 @@ use crate::diagnostics::OpaqueDoesNotExpectArgs;
 use crate::parser::ArgParser;
 use crate::target_checking::AllowedTargets;
 use crate::target_checking::Policy::Allow;
-use crate::{template, unstable};
+use crate::template;
 
 #[derive(Default)]
 pub(crate) struct OpaqueParser {
@@ -19,27 +19,15 @@ pub(crate) struct OpaqueParser {
 }
 
 impl AttributeParser for OpaqueParser {
-    const ATTRIBUTES: AcceptMapping<Self> = &[
-        (
-            &[sym::diagnostic, sym::opaque],
-            template!(Word),
-            AttributeStability::Stable, // Unstable, stability checked manually below
-            |this, cx, args| {
-                gate_diagnostic_attr!(diagnostic_opaque);
-                this.parse(cx, args);
-            },
-        ),
-        (
-            // For use on exported macros, where using tool attributes is an error.
-            &[sym::rustc_diagnostic_opaque],
-            template!(Word),
-            unstable!(
-                rustc_attrs,
-                "see `#[diagnostic::opaque]` for the nightly equivalent of this attribute"
-            ),
-            OpaqueParser::parse,
-        ),
-    ];
+    const ATTRIBUTES: AcceptMapping<Self> = &[(
+        &[sym::diagnostic, sym::opaque],
+        template!(Word),
+        AttributeStability::Stable, // Unstable, stability checked manually below
+        |this, cx, args| {
+            gate_diagnostic_attr!(diagnostic_opaque);
+            this.parse(cx, args);
+        },
+    )];
     const ALLOWED_TARGETS: AllowedTargets<'_> =
         AllowedTargets::AllowList(&[Allow(Target::MacroDef)]);
 

@@ -697,16 +697,6 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                         });
                     }
                 }
-                if kind == MacroKind::Attr
-                    && let [tool, _second, ..] = path.segments.as_slice()
-                    && self.registered_attr_tool_decls.contains_key(&IdentKey::new(tool.ident))
-                {
-                    self.dcx().emit_err(diagnostics::ToolAttrAmbiguity {
-                        path_span: path.span,
-                        attr_path: pprust::path_to_string(path),
-                        tool: tool.ident.name,
-                    });
-                }
             }
             Res::NonMacroAttr(..) | Res::Err => {}
             _ => panic!("expected `DefKind::Macro` or `Res::NonMacroAttr`"),
@@ -760,17 +750,13 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
 
         // We are trying to avoid reporting this error if other related errors were reported.
         if res != Res::Err && inner_attr && !self.features.custom_inner_attributes() {
-            let is_macro = match res {
-                Res::Def(..) => true,
-                Res::NonMacroAttr(..) => false,
-                _ => unreachable!(),
-            };
-            let msg = if is_macro {
-                "inner macro attributes are unstable"
-            } else {
-                "custom inner attributes are unstable"
-            };
-            feature_err(&self.tcx.sess, sym::custom_inner_attributes, path.span, msg).emit();
+            feature_err(
+                &self.tcx.sess,
+                sym::custom_inner_attributes,
+                path.span,
+                "inner macro attributes are unstable",
+            )
+            .emit();
         }
 
         Ok((ext, res))
@@ -1106,6 +1092,37 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 None,
                 None,
             );
+        }
+
+        let tool_attrs = mem::take(&mut self.tool_attrs);
+        for (path, parent_scope) in tool_attrs {
+            let res = self
+                .cm_mut()
+                .resolve_ident_in_scope_set(
+                    path.segments[0].ident,
+                    ScopeSet::All(Namespace::TypeNS),
+                    &parent_scope,
+                    Some(Finalize::new(ast::CRATE_NODE_ID, path.segments[0].ident.span)),
+                    None,
+                    None,
+                )
+                .unwrap();
+
+            fn descr(kind: &DeclKind<'_>) -> &'static str {
+                match kind {
+                    DeclKind::Def(r, _) => r.descr(),
+                    DeclKind::Import { source_decl, .. } => descr(&source_decl.kind),
+                }
+            }
+
+            if !matches!(res.kind, DeclKind::Def(Res::ToolMod, _)) {
+                self.dcx().emit_err(diagnostics::ToolAttrAmbiguity {
+                    path_span: path.span,
+                    attr_path: pprust::path_to_string(&path),
+                    tool: path.segments[0].ident.name,
+                    other: descr(&res.kind),
+                });
+            }
         }
     }
 

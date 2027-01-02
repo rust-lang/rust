@@ -1,20 +1,18 @@
-error: attribute macro `my_tool::attr` is ambiguous
+error: attribute `my_tool::attr` is ambiguous
   --> $DIR/no_implicit_prelude.rs:10:7
    |
 LL |     #[my_tool::attr(Debug)]
    |       ^^^^^^^^^^^^^
    |
-   = note: ambiguous because of a name conflict with a tool namespace
-   = note: `my_tool` could refer to a tool namespace
+   = note: `my_tool` could refer to either a tool namespace or module
 
-error: attribute macro `clippy::format_args` is ambiguous
+error: attribute `clippy::format_args` is ambiguous
   --> $DIR/no_implicit_prelude.rs:22:7
    |
 LL |     #[clippy::format_args(Debug)]
    |       ^^^^^^^^^^^^^^^^^^^
    |
-   = note: ambiguous because of a name conflict with a tool namespace
-   = note: `clippy` could refer to a tool namespace
+   = note: `clippy` could refer to either a tool namespace or module
 
 error: aborting due to 2 previous errors
 
