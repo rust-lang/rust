@@ -28,7 +28,7 @@ impl SingleAttributeParser for ProcMacroDeriveParser {
     const ALLOWED_TARGETS: AllowedTargets<'_> = PROC_MACRO_ALLOWED_TARGETS;
     const TEMPLATE: AttributeTemplate = template!(
         List: &["TraitName", "TraitName, attributes(name1, name2, ...)"],
-        "https://doc.rust-lang.org/reference/procedural-macros.html#derive-macros"
+        "https://doc.rust-lang.org/reference/procedural-macros.html#the-proc_macro_derive-attribute"
     );
     const STABILITY: AttributeStability = AttributeStability::Stable;
 
