@@ -284,7 +284,7 @@ enum ResolutionError<'ra> {
     /// Error E0435: attempt to use a non-constant value in a constant.
     AttemptToUseNonConstantValueInConstant {
         ident: Ident,
-        suggestion: &'static str,
+        suggestion: Option<&'static str>,
         current: &'static str,
         type_span: Option<Span>,
         requires_type: ConstantRequiresType,
