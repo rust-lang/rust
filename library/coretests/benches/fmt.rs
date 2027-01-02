@@ -366,3 +366,66 @@ fn write_i128_exp(bh: &mut Bencher) {
         black_box(&mut buf).clear();
     });
 }
+
+fn random_i128s(digits: u32) -> impl FnMut() -> i128 {
+    use rand::Rng;
+    use rand::distr::Uniform;
+
+    let mut rng = crate::bench_rng();
+    let min = 10_i128.pow(digits - 1);
+    let max = 10_i128.checked_pow(digits).map_or(i128::MAX, |n| n - 1);
+    let range = Uniform::new_inclusive(min, max).unwrap();
+    move || {
+        let value = rng.sample(range);
+        if rng.random() { value } else { -value }
+    }
+}
+
+fn random_u128s(digits: u32) -> impl FnMut() -> u128 {
+    use rand::Rng;
+    use rand::distr::Uniform;
+
+    let mut rng = crate::bench_rng();
+    let min = 10_u128.pow(digits - 1);
+    let max = 10_u128.checked_pow(digits).map_or(u128::MAX, |n| n - 1);
+    let range = Uniform::new_inclusive(min, max).unwrap();
+    move || rng.sample(range)
+}
+
+macro_rules! bench_128_exp {
+    ($signed:ident, $unsigned:ident, $digits:literal, $format:literal) => {
+        bench_128_exp!(@bench $signed, random_i128s, $digits, $format);
+        bench_128_exp!(@bench $unsigned, random_u128s, $digits, $format);
+    };
+    (@bench $name:ident, $generate:ident, $digits:literal, $format:literal) => {
+        #[bench]
+        fn $name(bh: &mut Bencher) {
+            let mut generate = $generate($digits);
+            let mut buf = String::with_capacity(64);
+            bh.iter(|| {
+                let value = generate();
+                write!(&mut buf, $format, black_box(value)).unwrap();
+                black_box(buf.as_str());
+                buf.clear();
+            });
+        }
+    };
+}
+
+bench_128_exp!(write_i128_exp_1_digit, write_u128_exp_1_digit, 1, "{:e}");
+bench_128_exp!(write_i128_exp_3_digits, write_u128_exp_3_digits, 3, "{:e}");
+bench_128_exp!(write_i128_exp_4_digits, write_u128_exp_4_digits, 4, "{:e}");
+bench_128_exp!(write_i128_exp_5_digits, write_u128_exp_5_digits, 5, "{:e}");
+bench_128_exp!(write_i128_exp_8_digits, write_u128_exp_8_digits, 8, "{:e}");
+bench_128_exp!(write_i128_exp_9_digits, write_u128_exp_9_digits, 9, "{:e}");
+bench_128_exp!(write_i128_exp_17_digits, write_u128_exp_17_digits, 17, "{:e}");
+bench_128_exp!(write_i128_exp_39_digits, write_u128_exp_39_digits, 39, "{:e}");
+
+bench_128_exp!(write_i128_exp_39_digits_prec_0, write_u128_exp_39_digits_prec_0, 39, "{:.0e}");
+bench_128_exp!(write_i128_exp_39_digits_prec_1, write_u128_exp_39_digits_prec_1, 39, "{:.1e}");
+bench_128_exp!(write_i128_exp_39_digits_prec_3, write_u128_exp_39_digits_prec_3, 39, "{:.3e}");
+bench_128_exp!(write_i128_exp_39_digits_prec_7, write_u128_exp_39_digits_prec_7, 39, "{:.7e}");
+bench_128_exp!(write_i128_exp_39_digits_prec_8, write_u128_exp_39_digits_prec_8, 39, "{:.8e}");
+bench_128_exp!(write_i128_exp_39_digits_prec_18, write_u128_exp_39_digits_prec_18, 39, "{:.18e}");
+bench_128_exp!(write_i128_exp_39_digits_prec_38, write_u128_exp_39_digits_prec_38, 39, "{:.38e}");
+bench_128_exp!(write_i128_exp_39_digits_prec_40, write_u128_exp_39_digits_prec_40, 39, "{:.40e}");
