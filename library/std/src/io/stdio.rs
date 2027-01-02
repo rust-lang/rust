@@ -64,7 +64,7 @@ struct StderrRaw(stdio::Stderr);
 /// handles is **not** available to raw handles returned from this function.
 ///
 /// The returned handle has no external synchronization or buffering.
-#[unstable(feature = "libstd_sys_internals", issue = "none")]
+#[unstable(feature = "libstd_sys_internals", internal)]
 const fn stdin_raw() -> StdinRaw {
     StdinRaw(stdio::Stdin::new())
 }
@@ -78,7 +78,7 @@ const fn stdin_raw() -> StdinRaw {
 ///
 /// The returned handle has no external synchronization or buffering layered on
 /// top.
-#[unstable(feature = "libstd_sys_internals", issue = "none")]
+#[unstable(feature = "libstd_sys_internals", internal)]
 const fn stdout_raw() -> StdoutRaw {
     StdoutRaw(stdio::Stdout::new())
 }
@@ -90,7 +90,7 @@ const fn stdout_raw() -> StdoutRaw {
 ///
 /// The returned handle has no external synchronization or buffering layered on
 /// top.
-#[unstable(feature = "libstd_sys_internals", issue = "none")]
+#[unstable(feature = "libstd_sys_internals", internal)]
 const fn stderr_raw() -> StderrRaw {
     StderrRaw(stdio::Stderr::new())
 }
@@ -536,7 +536,7 @@ impl Read for StdinLock<'_> {
 }
 
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(feature = "core_io_internals", internal)]
 impl SpecReadByte for StdinLock<'_> {
     #[inline]
     fn spec_read_byte(&mut self) -> Option<io::Result<u8>> {
@@ -1092,12 +1092,7 @@ impl fmt::Debug for StderrLock<'_> {
 }
 
 /// Sets the thread-local output capture buffer and returns the old one.
-#[unstable(
-    feature = "internal_output_capture",
-    reason = "this function is meant for use in the test crate \
-        and may disappear in the future",
-    issue = "none"
-)]
+#[unstable(feature = "internal_output_capture", internal)]
 #[doc(hidden)]
 pub fn set_output_capture(sink: Option<LocalStream>) -> Option<LocalStream> {
     try_set_output_capture(sink).expect(
@@ -1109,12 +1104,7 @@ pub fn set_output_capture(sink: Option<LocalStream>) -> Option<LocalStream> {
 /// Tries to set the thread-local output capture buffer and returns the old one.
 /// This may fail once thread-local destructors are called. It's used in panic
 /// handling instead of `set_output_capture`.
-#[unstable(
-    feature = "internal_output_capture",
-    reason = "this function is meant for use in the test crate \
-    and may disappear in the future",
-    issue = "none"
-)]
+#[unstable(feature = "internal_output_capture", internal)]
 #[doc(hidden)]
 pub fn try_set_output_capture(
     sink: Option<LocalStream>,
@@ -1251,22 +1241,14 @@ macro_rules! impl_is_terminal {
 
 impl_is_terminal!(File, Stdin, StdinLock<'_>, Stdout, StdoutLock<'_>, Stderr, StderrLock<'_>);
 
-#[unstable(
-    feature = "print_internals",
-    reason = "implementation detail which may disappear or be replaced at any time",
-    issue = "none"
-)]
+#[unstable(feature = "print_internals", internal)]
 #[doc(hidden)]
 #[cfg(not(test))]
 pub fn _print(args: fmt::Arguments<'_>) {
     print_to(args, stdout, "stdout");
 }
 
-#[unstable(
-    feature = "print_internals",
-    reason = "implementation detail which may disappear or be replaced at any time",
-    issue = "none"
-)]
+#[unstable(feature = "print_internals", internal)]
 #[doc(hidden)]
 #[cfg(not(test))]
 pub fn _eprint(args: fmt::Arguments<'_>) {

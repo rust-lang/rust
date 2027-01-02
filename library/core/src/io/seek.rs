@@ -179,7 +179,7 @@ pub trait Seek {
 /// This may be desirable in `libstd` where the default implementation is desirable,
 /// but additional work needs to be done before or after.
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(feature = "core_io_internals", internal)]
 pub fn stream_len_default<T: Seek + ?Sized>(self_: &mut T) -> Result<u64> {
     let old_pos = self_.stream_position()?;
     let len = self_.seek(SeekFrom::End(0))?;

@@ -17,11 +17,7 @@ pub use core::num::NonZero;
 pub use core::num::Saturating;
 #[stable(feature = "rust1", since = "1.0.0")]
 pub use core::num::Wrapping;
-#[unstable(
-    feature = "nonzero_internals",
-    reason = "implementation detail which may disappear or be replaced at any time",
-    issue = "none"
-)]
+#[unstable(feature = "nonzero_internals", internal)]
 pub use core::num::ZeroablePrimitive;
 #[unstable(feature = "f16b", issue = "160630")]
 pub use core::num::f16b;

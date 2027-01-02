@@ -17,11 +17,7 @@
 #![cfg_attr(test, allow(unused))]
 #![doc(hidden)]
 #![forbid(unsafe_op_in_unsafe_fn)]
-#![unstable(
-    feature = "thread_local_internals",
-    reason = "internal details of the thread_local macro",
-    issue = "none"
-)]
+#![unstable(feature = "thread_local_internals", internal)]
 #![deny(
     clippy::arithmetic_side_effects,
     clippy::expect_used,

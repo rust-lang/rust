@@ -175,11 +175,7 @@ macro_rules! impl_Display {
         #[cfg(not(feature = "optimize_for_size"))]
         impl $Unsigned {
             #[doc(hidden)]
-            #[unstable(
-                feature = "fmt_internals",
-                reason = "specialized method meant to only be used by `SpecToString` implementation",
-                issue = "none"
-            )]
+            #[unstable(feature = "fmt_internals", internal)]
             pub unsafe fn _fmt<'a>(self, buf: &'a mut [MaybeUninit::<u8>]) -> &'a str {
                 // SAFETY: `buf` will always be big enough to contain all digits.
                 let offset = unsafe { self._fmt_inner(buf) };
@@ -664,11 +660,7 @@ impl u128 {
     /// Format optimized for u128. Computation of 128 bits is limited by processing
     /// in batches of 16 decimals at a time.
     #[doc(hidden)]
-    #[unstable(
-        feature = "fmt_internals",
-        reason = "specialized method meant to only be used by `SpecToString` implementation",
-        issue = "none"
-    )]
+    #[unstable(feature = "fmt_internals", internal)]
     pub unsafe fn _fmt<'a>(self, buf: &'a mut [MaybeUninit<u8>]) -> &'a str {
         // SAFETY: `buf` will always be big enough to contain all digits.
         let offset = unsafe { self._fmt_inner(buf) };

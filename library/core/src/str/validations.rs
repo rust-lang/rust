@@ -31,7 +31,7 @@ pub(super) const fn utf8_is_cont_byte(byte: u8) -> bool {
 /// # Safety
 ///
 /// `bytes` must produce a valid UTF-8-like (UTF-8 or WTF-8) string
-#[unstable(feature = "str_internals", issue = "none")]
+#[unstable(feature = "str_internals", internal)]
 #[inline]
 pub unsafe fn next_code_point<'a, I: Iterator<Item = &'a u8>>(bytes: &mut I) -> Option<u32> {
     // Decode UTF-8
@@ -279,7 +279,7 @@ const UTF8_CHAR_WIDTH: &[u8; 256] = &[
 ];
 
 /// Given a first byte, determines how many bytes are in this UTF-8 character.
-#[unstable(feature = "str_internals", issue = "none")]
+#[unstable(feature = "str_internals", internal)]
 #[must_use]
 #[inline]
 pub const fn utf8_char_width(b: u8) -> usize {

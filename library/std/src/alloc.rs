@@ -451,7 +451,7 @@ fn default_alloc_error_hook(layout: Layout) {
 #[cfg(not(test))]
 #[doc(hidden)]
 #[alloc_error_handler]
-#[unstable(feature = "alloc_internals", issue = "none")]
+#[unstable(feature = "alloc_internals", internal)]
 pub fn rust_oom(layout: Layout) -> ! {
     crate::sys::backtrace::__rust_end_short_backtrace(|| {
         let hook = HOOK.load(Ordering::Acquire);
@@ -464,7 +464,7 @@ pub fn rust_oom(layout: Layout) -> ! {
 
 #[cfg(not(test))]
 #[doc(hidden)]
-#[unstable(feature = "alloc_internals", issue = "none")]
+#[unstable(feature = "alloc_internals", internal)]
 pub mod __default_lib_allocator {
     use super::Layout;
     // We call the system functions directly to avoid any overheads introduced

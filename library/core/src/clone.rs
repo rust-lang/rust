@@ -450,21 +450,13 @@ impl_use_cloned! {
 // These structs should never appear in user code.
 #[doc(hidden)]
 #[allow(missing_debug_implementations)]
-#[unstable(
-    feature = "derive_clone_copy_internals",
-    reason = "deriving hack, should not be public",
-    issue = "none"
-)]
+#[unstable(feature = "derive_clone_copy_internals", internal)]
 pub struct AssertParamIsClone<T: Clone + PointeeSized> {
     _field: crate::marker::PhantomData<T>,
 }
 #[doc(hidden)]
 #[allow(missing_debug_implementations)]
-#[unstable(
-    feature = "derive_clone_copy_internals",
-    reason = "deriving hack, should not be public",
-    issue = "none"
-)]
+#[unstable(feature = "derive_clone_copy_internals", internal)]
 pub struct AssertParamIsCopy<T: Copy + PointeeSized> {
     _field: crate::marker::PhantomData<T>,
 }

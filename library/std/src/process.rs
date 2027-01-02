@@ -2320,11 +2320,7 @@ impl ExitCode {
     //
     // More info: https://internals.rust-lang.org/t/mini-pre-rfc-redesigning-process-exitstatus/5426
     /// Converts an `ExitCode` into an i32
-    #[unstable(
-        feature = "process_exitcode_internals",
-        reason = "exposed only for libstd",
-        issue = "none"
-    )]
+    #[unstable(feature = "process_exitcode_internals", internal)]
     #[inline]
     #[doc(hidden)]
     pub fn to_i32(self) -> i32 {

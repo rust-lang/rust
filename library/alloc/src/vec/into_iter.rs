@@ -574,17 +574,17 @@ where
 }
 
 #[doc(hidden)]
-#[unstable(issue = "none", feature = "std_internals")]
+#[unstable(feature = "std_internals", internal)]
 #[unsafe(rustc_allow_lifetime_dependent_specialization)]
 trait NonDrop {}
 
 // T: Copy as approximation for !Drop since get_unchecked does not advance self.ptr
 // and thus we can't implement drop-handling
-#[unstable(issue = "none", feature = "std_internals")]
+#[unstable(feature = "std_internals", internal)]
 impl<T: Copy> NonDrop for T {}
 
 #[doc(hidden)]
-#[unstable(issue = "none", feature = "std_internals")]
+#[unstable(feature = "std_internals", internal)]
 // TrustedRandomAccess (without NoCoerce) must not be implemented because
 // subtypes/supertypes of `T` might not be `NonDrop`
 unsafe impl<T, A: Allocator> TrustedRandomAccessNoCoerce for IntoIter<T, A>

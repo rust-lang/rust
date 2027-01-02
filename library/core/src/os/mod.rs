@@ -9,7 +9,7 @@
         all(target_vendor = "fortanix", target_env = "sgx")
     )
 ))]
-#[unstable(issue = "none", feature = "std_internals")]
+#[unstable(feature = "std_internals", internal)]
 pub mod darwin {}
 
 // darwin

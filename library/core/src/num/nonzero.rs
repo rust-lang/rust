@@ -26,11 +26,7 @@ use crate::{fmt, intrinsics, ptr, slice, ub_checks};
 /// - `Option<Self::NonZeroInner>` to `Self`
 ///
 /// (And, consequently, `Self::NonZeroInner` to `Self`.)
-#[unstable(
-    feature = "nonzero_internals",
-    reason = "implementation detail which may disappear or be replaced at any time",
-    issue = "none"
-)]
+#[unstable(feature = "nonzero_internals", internal)]
 pub impl(self) unsafe trait ZeroablePrimitive: Sized + Copy {
     /// A type like `Self` but with a niche that includes zero.
     type NonZeroInner: Sized + Copy;
@@ -41,8 +37,7 @@ macro_rules! impl_zeroable_primitive {
         $(
             #[unstable(
                 feature = "nonzero_internals",
-                reason = "implementation detail which may disappear or be replaced at any time",
-                issue = "none"
+                internal
             )]
             unsafe impl ZeroablePrimitive for $primitive {
                 type NonZeroInner = super::niche_types::$NonZeroInner;

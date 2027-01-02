@@ -388,8 +388,8 @@ macro_rules! dbg {
 
 #[doc(hidden)]
 #[macro_export]
-#[allow_internal_unstable(hash_map_internals)]
-#[unstable(feature = "hash_map_internals", issue = "none")]
+#[allow_internal_unstable(hashmap_internals)]
+#[unstable(feature = "hashmap_internals", internal)]
 macro_rules! repetition_utils {
     (@count $($tokens:tt),*) => {{
         [$($crate::repetition_utils!(@replace $tokens => ())),*].len()
@@ -446,7 +446,7 @@ macro_rules! repetition_utils {
 /// [`HashMap::insert`]: crate::collections::HashMap::insert
 /// [`HashMap::with_capacity`]: crate::collections::HashMap::with_capacity
 #[macro_export]
-#[allow_internal_unstable(hash_map_internals)]
+#[allow_internal_unstable(hashmap_internals)]
 #[unstable(feature = "hash_map_macro", issue = "144032")]
 macro_rules! hash_map {
     () => {{

@@ -99,39 +99,39 @@ impl fmt::Debug for Error {
 #[doc(hidden)]
 impl Error {
     #[doc(hidden)]
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(feature = "core_io_internals", internal)]
     pub const INVALID_UTF8: Self =
         const_error!(ErrorKind::InvalidData, "stream did not contain valid UTF-8");
 
     #[doc(hidden)]
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(feature = "core_io_internals", internal)]
     pub const READ_EXACT_EOF: Self =
         const_error!(ErrorKind::UnexpectedEof, "failed to fill whole buffer");
 
     #[doc(hidden)]
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(feature = "core_io_internals", internal)]
     pub const UNKNOWN_THREAD_COUNT: Self = const_error!(
         ErrorKind::NotFound,
         "the number of hardware threads is not known for the target platform",
     );
 
     #[doc(hidden)]
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(feature = "core_io_internals", internal)]
     pub const UNSUPPORTED_PLATFORM: Self =
         const_error!(ErrorKind::Unsupported, "operation not supported on this platform");
 
     #[doc(hidden)]
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(feature = "core_io_internals", internal)]
     pub const WRITE_ALL_EOF: Self =
         const_error!(ErrorKind::WriteZero, "failed to write whole buffer");
 
     #[doc(hidden)]
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(feature = "core_io_internals", internal)]
     pub const ZERO_TIMEOUT: Self =
         const_error!(ErrorKind::InvalidInput, "cannot set a 0 duration timeout");
 
     #[doc(hidden)]
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(feature = "core_io_internals", internal)]
     pub const NO_ADDRESSES: Self =
         const_error!(ErrorKind::InvalidInput, "could not resolve to any addresses");
 }
@@ -161,7 +161,7 @@ enum ErrorData<C> {
 // if `error/repr_bitpacked.rs` is in use — for the unpacked repr it doesn't
 // matter at all)
 #[doc(hidden)]
-#[unstable(feature = "io_const_error_internals", issue = "none")]
+#[unstable(feature = "io_const_error_internals", internal)]
 #[repr(align(4))]
 #[derive(Debug)]
 pub struct SimpleMessage {
@@ -225,7 +225,7 @@ impl Error {
     ///
     /// The provided `CustomOwner` must have been constructed from a `Box` from the `alloc` crate.
     #[doc(hidden)]
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(feature = "core_io_internals", internal)]
     #[must_use]
     #[inline]
     pub unsafe fn from_custom_owner(custom: CustomOwner) -> Error {
@@ -233,7 +233,7 @@ impl Error {
     }
 
     #[doc(hidden)]
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(feature = "core_io_internals", internal)]
     #[inline]
     pub fn into_custom_owner(self) -> result::Result<CustomOwner, Self> {
         if matches!(self.repr.data(), ErrorData::Custom(..)) {
@@ -259,7 +259,7 @@ impl Error {
     /// str>(kind: ErrorKind)` in the future, when const generics allow that.
     #[inline]
     #[doc(hidden)]
-    #[unstable(feature = "io_const_error_internals", issue = "none")]
+    #[unstable(feature = "io_const_error_internals", internal)]
     pub const fn from_static_message(msg: &'static SimpleMessage) -> Error {
         Self { repr: Repr::new_simple_message(msg) }
     }
@@ -269,7 +269,7 @@ impl Error {
     /// `functions` must point to data that is entirely constant; it must
     /// not be created during runtime.
     #[doc(hidden)]
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(feature = "core_io_internals", internal)]
     #[must_use]
     #[inline]
     pub unsafe fn from_raw_os_error_with_functions(
@@ -478,7 +478,7 @@ impl Error {
         }
     }
 
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(feature = "core_io_internals", internal)]
     #[doc(hidden)]
     #[inline]
     pub fn is_interrupted(&self) -> bool {
@@ -560,7 +560,7 @@ fn _assert_error_is_sync_send() {
 
 #[doc(hidden)]
 #[derive(Debug)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(feature = "core_io_internals", internal)]
 pub struct OsFunctions {
     pub format_os_error: fn(_: RawOsError, _: &mut fmt::Formatter<'_>) -> fmt::Result,
     pub decode_error_kind: fn(_: RawOsError) -> ErrorKind,
@@ -581,7 +581,7 @@ impl OsFunctions {
 // already be this high or higher.
 #[doc(hidden)]
 #[repr(align(4))]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(feature = "core_io_internals", internal)]
 pub struct Custom {
     kind: ErrorKind,
     /// `Box<dyn Error + ...>` without `alloc`.
@@ -595,21 +595,21 @@ pub struct Custom {
 }
 
 // SAFETY: All members of `Custom` are `Send`
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(feature = "core_io_internals", internal)]
 unsafe impl Send for Custom {}
 
 // SAFETY: All members of `Custom` are `Sync`
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(feature = "core_io_internals", internal)]
 unsafe impl Sync for Custom {}
 
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(feature = "core_io_internals", internal)]
 impl fmt::Debug for Custom {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Custom").field("kind", &self.kind).field("error", self.error_ref()).finish()
     }
 }
 
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(feature = "core_io_internals", internal)]
 impl Drop for Custom {
     fn drop(&mut self) {
         // SAFETY: by `Custom` invariants, this is a drop call on a valid pointer.
@@ -626,7 +626,7 @@ impl Custom {
     /// * `error_drop` must be safe to call for the pointer `error` exactly once.
     /// * `outer_drop` must be safe to call on a pointer to this instance of `Custom`
     ///   (the pointer is likely stored within a [`CustomOwner`]).
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(feature = "core_io_internals", internal)]
     pub unsafe fn from_raw(
         kind: ErrorKind,
         error: NonNull<dyn error::Error + Send + Sync>,
@@ -637,7 +637,7 @@ impl Custom {
         Custom { kind, error, error_drop, outer_drop }
     }
 
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(feature = "core_io_internals", internal)]
     pub fn into_raw(self) -> NonNull<dyn error::Error + Send + Sync> {
         let ptr = self.error;
         // Avoid `Custom::drop` which would free the error pointer.
@@ -664,19 +664,19 @@ impl Custom {
 // INVARIANT: `self.0.outer_drop` must be safe to call once with `self.0`.
 #[derive(Debug)]
 #[repr(transparent)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(feature = "core_io_internals", internal)]
 #[doc(hidden)]
 pub struct CustomOwner(NonNull<Custom>);
 
 // SAFETY: Custom is `Send`
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(feature = "core_io_internals", internal)]
 unsafe impl Send for CustomOwner {}
 
 // SAFETY: Custom is `Sync`
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(feature = "core_io_internals", internal)]
 unsafe impl Sync for CustomOwner {}
 
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(feature = "core_io_internals", internal)]
 impl Drop for CustomOwner {
     fn drop(&mut self) {
         // SAFETY: by `CustomOwner` invariants, this is a drop call on a valid pointer.
@@ -692,13 +692,13 @@ impl CustomOwner {
     /// * `custom` must point to valid `Custom`.
     /// * The `outer_drop` of the provided `custom` must be the drop function for this pointer.
     #[doc(hidden)]
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(feature = "core_io_internals", internal)]
     pub unsafe fn from_raw(custom: NonNull<Custom>) -> CustomOwner {
         // INVARIANT: by the preconditions, `custom.outer_drop` is the drop for `custom`.
         CustomOwner(custom)
     }
 
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(feature = "core_io_internals", internal)]
     pub fn into_raw(self) -> NonNull<Custom> {
         let ptr = self.0;
         // Avoid `CustomOwner::drop`, which would free the pointer.

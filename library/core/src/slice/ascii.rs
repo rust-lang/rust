@@ -570,7 +570,7 @@ impl<'a> fmt::Debug for EscapeAscii<'a> {
 /// This is carefully structured to produce nice small code -- it's smaller in
 /// `-O` than what the "obvious" ways produces under `-C opt-level=s`.  If you
 /// touch it, be sure to run (and update if needed) the assembly test.
-#[unstable(feature = "str_internals", issue = "none")]
+#[unstable(feature = "str_internals", internal)]
 #[doc(hidden)]
 #[inline]
 pub const fn is_ascii_simple(mut bytes: &[u8]) -> bool {

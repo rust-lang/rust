@@ -94,12 +94,12 @@ impl_float_primitive!(f16 => u16, f32 => u32, f64 => u64, f128 => u128);
 ///
 /// # Safety
 /// Must actually *be* such a type.
-#[rustc_const_unstable(feature = "core_intrinsics", issue = "none")]
+#[rustc_const_unstable(feature = "core_intrinsics", internal)]
 pub const unsafe trait IntegerPrimitive: Copy + [const] Ord {}
 
 macro_rules! impl_integer_primitive {
     ($($t:ty),*) => {$(
-        #[rustc_const_unstable(feature = "core_intrinsics", issue = "none")]
+        #[rustc_const_unstable(feature = "core_intrinsics", internal)]
         const unsafe impl IntegerPrimitive for $t {}
     )*};
 }
