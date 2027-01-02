@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use rustc_session::config::{self, Sysroot, host_tuple};
@@ -97,29 +97,21 @@ impl TpdeWrapper {
     }
 
     fn get_tpde_path(sysroot: &Sysroot) -> Result<PathBuf, TpdeLibraryError> {
-        let path_buf = sysroot
+        let plugin = Path::new("tpde-plugin").with_extension(std::env::consts::DLL_EXTENSION);
+        let candidates: Vec<PathBuf> = sysroot
             .all_paths()
-            .map(|sysroot_path| {
-                filesearch::make_target_lib_path(sysroot_path, host_tuple())
-                    .join("lib")
-                    .with_file_name("tpde-plugin")
-                    .with_extension(std::env::consts::DLL_EXTENSION)
-            })
-            .find(|f| f.exists())
-            .ok_or_else(|| {
-                let candidates = sysroot
-                    .all_paths()
-                    .map(|p| p.join("lib").display().to_string())
-                    .collect::<Vec<String>>()
-                    .join("\n* ");
-                TpdeLibraryError::NotFound {
-                    err: format!(
-                        "failed to find the `tpde-plugin` shared library \
-                    in the sysroot candidates:\n* {candidates}"
-                    ),
-                }
-            })?;
+            .map(|p| filesearch::make_target_lib_path(p, host_tuple()).join(&plugin))
+            .collect();
 
-        Ok(path_buf)
+        candidates.iter().find(|f| f.exists()).cloned().ok_or_else(|| {
+            let candidates =
+                candidates.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("\n* ");
+            TpdeLibraryError::NotFound {
+                err: format!(
+                    "failed to find the `tpde-plugin` shared library \
+                    in the sysroot candidates:\n* {candidates}"
+                ),
+            }
+        })
     }
 }
