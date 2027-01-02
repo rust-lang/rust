@@ -113,6 +113,7 @@ pub struct ModuleConfig {
     pub autodiff: Vec<config::AutoDiff>,
     pub autodiff_post_passes: Option<String>,
     pub offload: Vec<config::Offload>,
+    pub virtual_function_elimination: bool,
 }
 
 impl ModuleConfig {
@@ -261,6 +262,10 @@ impl ModuleConfig {
                 None
             ),
             offload: if_regular!(sess.opts.unstable_opts.offload.clone(), vec![]),
+            virtual_function_elimination: if_regular!(
+                sess.opts.unstable_opts.virtual_function_elimination,
+                false
+            ),
         }
     }
 

@@ -191,15 +191,21 @@ fn to_llvm_tls_model(tls_model: TlsModel) -> llvm::ThreadLocalMode {
 pub(crate) unsafe fn create_module<'ll>(
     tcx: TyCtxt<'_>,
     llcx: llvm::Context<'ll>,
+    tm: &llvm::TargetMachine,
     mod_name: &str,
 ) -> llvm::Module<'ll> {
     let mod_name_cstr = SmallCStr::new(mod_name);
     let llmod = unsafe { llvm::LLVMModuleCreateWithNameInContext(mod_name_cstr.as_ptr(), llcx) };
-    init_module(tcx, llcx, llmod);
+    init_module(tcx, llcx, llmod, tm);
     llmod
 }
 
-fn init_module<'ll, 'tcx>(tcx: TyCtxt<'tcx>, llcx: llvm::Context<'ll>, llmod: llvm::Module<'ll>) {
+fn init_module<'ll, 'tcx>(
+    tcx: TyCtxt<'tcx>,
+    llcx: llvm::Context<'ll>,
+    llmod: llvm::Module<'ll>,
+    tm: &llvm::TargetMachine,
+) {
     let sess = tcx.sess;
     let cx = SimpleCx::new(llmod, llcx, tcx.data_layout.pointer_size());
 
@@ -230,9 +236,8 @@ fn init_module<'ll, 'tcx>(tcx: TyCtxt<'tcx>, llcx: llvm::Context<'ll>, llmod: ll
     }
     // Ensure the data-layout values hardcoded remain the defaults.
     {
-        let tm = crate::back::write::create_informational_target_machine(sess);
         unsafe {
-            llvm::LLVMRustSetDataLayoutFromTargetMachine(llmod, tm.raw());
+            llvm::LLVMRustSetDataLayoutFromTargetMachine(llmod, tm);
         }
 
         let llvm_data_layout = unsafe { llvm::LLVMGetDataLayoutStr(llmod) };
