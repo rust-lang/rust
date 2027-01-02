@@ -2504,3 +2504,24 @@ pub(crate) struct IgnoredUnlessCrateSpecified {
     pub level: Symbol,
     pub lint_name: LintName,
 }
+
+#[derive(Diagnostic)]
+#[diag("the `macro_escape` attribute is deprecated")]
+pub(crate) struct MacroExternDeprecated {
+    #[primary_span]
+    pub attr_span: Span,
+    #[suggestion(
+        "use the `macro_use` attribute instead",
+        code = "macro_use",
+        style = "verbose",
+        applicability = "machine-applicable"
+    )]
+    pub macro_use_span: Option<Span>,
+}
+
+#[derive(Diagnostic)]
+#[diag("`macro_use` on modules does not accept any arguments")]
+pub(crate) struct ArgumentsMacroUseNotAllowed {
+    #[primary_span]
+    pub span: Span,
+}

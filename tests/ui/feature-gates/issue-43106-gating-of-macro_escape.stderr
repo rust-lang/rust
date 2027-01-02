@@ -1,13 +1,18 @@
-warning: `#[macro_escape]` is a deprecated synonym for `#[macro_use]`
-  --> $DIR/issue-43106-gating-of-macro_escape.rs:8:1
+warning: the `macro_escape` attribute is deprecated
+  --> $DIR/issue-43106-gating-of-macro_escape.rs:3:1
    |
 LL | #![macro_escape]
    | ^^^^^^^^^^^^^^^^
    |
-   = help: try an outer attribute: `#[macro_use]`
+   = note: `#[warn(deprecated)]` on by default
+help: use the `macro_use` attribute instead
+   |
+LL - #![macro_escape]
+LL + #![macro_use]
+   |
 
 warning: the `macro_escape` attribute cannot be used on crates
-  --> $DIR/issue-43106-gating-of-macro_escape.rs:8:4
+  --> $DIR/issue-43106-gating-of-macro_escape.rs:3:4
    |
 LL | #![macro_escape]
    |    ^^^^^^^^^^^^

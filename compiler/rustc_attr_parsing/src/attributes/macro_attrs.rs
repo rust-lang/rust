@@ -1,19 +1,33 @@
 use rustc_attr_ir::target::AstTarget;
 use rustc_attr_ir::{MacroUseArgs, find_attr};
 use rustc_feature::AttributeStability;
-use rustc_lint_defs::builtin::INVALID_MACRO_EXPORT_ARGUMENTS;
+use rustc_lint_defs::builtin::{DEPRECATED, INVALID_MACRO_EXPORT_ARGUMENTS, UNUSED_ATTRIBUTES};
 use rustc_structures::CollapseMacroDebuginfo;
 
 use super::prelude::*;
 use crate::diagnostics::{MacroExportOnDeclMacro, MacroOnlyAttribute};
-
+use crate::{ShouldEmit, diagnostics};
 pub(crate) struct MacroEscapeParser;
-impl NoArgsAttributeParser for MacroEscapeParser {
+impl SingleAttributeParser for MacroEscapeParser {
     const PATH: &[Symbol] = &[sym::macro_escape];
     const ON_DUPLICATE: OnDuplicate = OnDuplicate::Warn;
     const ALLOWED_TARGETS: AllowedTargets<'_> = MACRO_USE_ALLOWED_TARGETS;
     const STABILITY: AttributeStability = AttributeStability::Stable;
-    const CREATE: fn(Span) -> AttributeKind = |_| AttributeKind::MacroEscape;
+    const TEMPLATE: AttributeTemplate = template!(Word);
+    fn convert(cx: &mut AcceptContext<'_, '_>, args: &ArgParser) -> Option<AttributeKind> {
+        let attr_span = cx.attr_span;
+        let macro_use_span =
+            matches!(cx.target, Target::Mod | Target::Crate).then_some(cx.attr_path.span);
+
+        cx.expect_no_args(args);
+
+        cx.emit_lint(
+            DEPRECATED,
+            diagnostics::MacroExternDeprecated { attr_span, macro_use_span },
+            attr_span,
+        );
+        Some(AttributeKind::MacroEscape)
+    }
 }
 
 /// `#[macro_use]` attributes can either:
@@ -29,6 +43,7 @@ pub(crate) struct MacroUseParser {
     /// If `state` is `UseSpecific`, stores the span of the first `#[macro_use]` argument, used as the span for this attribute
     /// If `state` is `UseAll`, stores the span of the first `#[macro_use]` arguments without arguments
     first_span: Option<Span>,
+    count: u32,
 }
 
 const MACRO_USE_TEMPLATE: AttributeTemplate = template!(
@@ -91,6 +106,7 @@ impl AttributeParser for MacroUseParser {
         MACRO_USE_TEMPLATE,
         AttributeStability::Stable,
         |group: &mut Self, cx: &mut AcceptContext<'_, '_>, args| {
+            group.count += 1;
             let span = cx.attr_span;
             group.first_span.get_or_insert(span);
             match args {
@@ -114,6 +130,17 @@ impl AttributeParser for MacroUseParser {
                     }
                 }
                 ArgParser::List(list) => {
+                    if !matches!(cx.should_emit, ShouldEmit::Nothing { .. })
+                        && matches!(cx.target, Target::Mod | Target::Crate)
+                    {
+                        let diag = diagnostics::ArgumentsMacroUseNotAllowed { span: list.span };
+                        if group.count == 1 {
+                            cx.emit_err(diag);
+                        } else {
+                            // FIXME accidentally allowed in the past
+                            cx.emit_lint(UNUSED_ATTRIBUTES, diag, list.span)
+                        }
+                    }
                     if list.is_empty() {
                         cx.adcx().warn_empty_attribute(list.span, None);
                         return;

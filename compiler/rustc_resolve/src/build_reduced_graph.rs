@@ -1235,26 +1235,9 @@ impl<'a, 'ra, 'tcx> DefCollector<'a, 'ra, 'tcx> {
         import_all.is_some() || !single_imports.is_empty()
     }
 
-    /// Returns `true` if this attribute list contains `macro_use`.
+    /// Returns `true` if this attribute list contains `macro_use` or `macro_escape`.
     pub(crate) fn contains_macro_use(&self, attrs: &[ast::Attribute]) -> bool {
-        for attr in attrs {
-            if attr.has_name(sym::macro_escape) {
-                let inner_attribute = matches!(attr.style, ast::AttrStyle::Inner);
-                self.r.dcx().emit_warn(diagnostics::MacroExternDeprecated {
-                    span: attr.span,
-                    inner_attribute,
-                });
-            } else if !attr.has_name(sym::macro_use) {
-                continue;
-            }
-
-            if !attr.get_normal_item().is_word() {
-                self.r.dcx().emit_err(diagnostics::ArgumentsMacroUseNotAllowed { span: attr.span });
-            }
-            return true;
-        }
-
-        false
+        attrs.iter().any(|attr| attr.has_name(sym::macro_use) || attr.has_name(sym::macro_escape))
     }
 
     pub(crate) fn visit_invoc(&mut self, id: NodeId) -> LocalExpnId {
