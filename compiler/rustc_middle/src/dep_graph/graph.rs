@@ -10,7 +10,7 @@ use rustc_data_structures::fx::FxHashSet;
 use rustc_data_structures::profiling::{QueryInvocationId, SelfProfilerRef};
 use rustc_data_structures::sharded::ShardedHashMap;
 use rustc_data_structures::stable_hash::{StableHash, StableHasher};
-use rustc_data_structures::sync::{AtomicU64, Lock, WorkerLocal};
+use rustc_data_structures::sync::{AtomicU64, Lock, WorkerLocal, par_range};
 use rustc_data_structures::unord::UnordMap;
 use rustc_errors::DiagInner;
 use rustc_index::IndexVec;
@@ -1078,7 +1078,8 @@ impl DepGraph {
         let _prof_timer = tcx.prof.generic_activity("incr_comp_query_cache_promotion");
 
         let data = self.data.as_ref().unwrap();
-        for prev_index in data.colors.values.indices() {
+        par_range(0..data.colors.values.len(), |prev_index| {
+            let prev_index = SerializedDepNodeIndex::from_usize(prev_index);
             match data.colors.get(prev_index) {
                 DepNodeColor::Green(dep_node_index) => {
                     let dep_node = data.previous.index_to_node(prev_index);
@@ -1094,7 +1095,7 @@ impl DepGraph {
                     // already in memory.
                 }
             }
-        }
+        });
     }
 
     pub(crate) fn finish_encoding(&self) -> FileEncodeResult {
