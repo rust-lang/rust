@@ -12,6 +12,8 @@ from ..common import (
     Field,
     Type,
     Variable,
+    is_arraylike,
+    make_arraylike,
 )
 
 try:
@@ -173,6 +175,9 @@ def variable_from_gdb(var: gdb.Value) -> Variable:
 
     children = [child_from_gdb(i, c) for i, c in get_children(visualizer)]
 
+    if is_arraylike(children):
+        children = make_arraylike(children)
+
     return Variable(
         type=ty_name,
         pretty_type_name=pretty_type_name,
@@ -207,11 +212,16 @@ def child_from_gdb(ident: str, child: gdb.Value) -> Child:
 
     visualizer = make_visualizer(child)
 
+    children = [child_from_gdb(i, c) for i, c in get_children(visualizer)]
+
+    if is_arraylike(children):
+        children = make_arraylike(children)
+
     return Child(
         ident,
         get_type_name(ty),
         value,
-        [child_from_gdb(i, c) for i, c in get_children(visualizer)],
+        children,
     )
 
 

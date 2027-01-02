@@ -1,7 +1,7 @@
 {
  "bless_metadata": {
-  "python_version": "3.14.5 (main, May 11 2026, 00:00:00) [GCC 16.1.1 20260501 (Red Hat 16.1.1-1)]",
-  "debugger_version": "GNU gdb (Fedora Linux) 17.1-6.fc44",
+  "python_version": "3.14.8 (main, Oct  1 2026, 00:00:00) [GCC 16.2.1 20260819 (Red Hat 16.2.1-2)]",
+  "debugger_version": "GNU gdb (Fedora Linux) 18.1-1.fc44",
   "feature_flags": ""
  },
  "breakpoints": [
