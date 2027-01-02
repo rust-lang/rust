@@ -2588,10 +2588,10 @@ fn test_vec_dedup() {
         vec.extend(iter);
         template.extend_from_slice(&vec);
 
-        let (dedup, _) = template.partition_dedup();
+        let len = template.partition_dedup();
         vec.dedup();
 
-        assert_eq!(vec, dedup);
+        assert_eq!(vec, template[..len]);
     }
 }
 

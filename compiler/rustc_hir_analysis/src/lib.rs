@@ -60,10 +60,10 @@ This API is completely unstable and subject to change.
 #![feature(gen_blocks)]
 #![feature(iter_intersperse)]
 #![feature(register_tool)]
-#![feature(slice_partition_dedup)]
 #![feature(try_blocks)]
 #![register_tool(lint)]
 // tidy-alphabetical-end
+#![cfg_attr(bootstrap, feature(slice_partition_dedup))]
 
 // These are used by Clippy.
 pub mod check;
