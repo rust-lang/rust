@@ -731,6 +731,11 @@ fn register_builtins(store: &mut LintStore) {
         "converted into a hard error, \
          see <https://github.com/rust-lang/rust/issues/68585> for more information",
     );
+    store.register_removed(
+        "forbidden_lint_groups",
+        "converted into a hard error, \
+         see <https://github.com/rust-lang/rust/issues/81670> for more information",
+    );
 }
 
 fn register_internals(store: &mut LintStore) {

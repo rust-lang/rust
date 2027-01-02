@@ -17,8 +17,8 @@ use rustc_hir::HirId;
 use rustc_hir::intravisit::{self, Visitor};
 use rustc_index::IndexVec;
 use rustc_lint_defs::builtin::{
-    self, FORBIDDEN_LINT_GROUPS, RENAMED_AND_REMOVED_LINTS, SINGLE_USE_LIFETIMES,
-    UNFULFILLED_LINT_EXPECTATIONS, UNKNOWN_LINTS,
+    self, RENAMED_AND_REMOVED_LINTS, SINGLE_USE_LIFETIMES, UNFULFILLED_LINT_EXPECTATIONS,
+    UNKNOWN_LINTS,
 };
 use rustc_lint_defs::{
     CheckLintNameResult, Level, Lint, LintExpectationId, LintId, LintName, ReportInDeps,
@@ -34,14 +34,14 @@ use rustc_middle::ty::{RegisteredTools, TyCtxt};
 use rustc_session::{DynLintStore, Session};
 use rustc_span::def_id::CRATE_MOD_ID;
 use rustc_span::{AttrId, DUMMY_SP, Span, Symbol, sym};
-use tracing::{debug, instrument};
+use tracing::instrument;
 
 use crate::builtin::MISSING_DOCS;
 use crate::context::LintStore;
 use crate::diagnostics::{
     CheckNameUnknownTool, DeprecatedLintNameFromCommandLine, OverruledAttribute,
-    OverruledAttributeLint, OverruledAttributeSub, RemovedLintFromCommandLine,
-    RenamedLintFromCommandLine, RequestedLevel, UnknownLintFromCommandLine, UnsupportedGroup,
+    OverruledAttributeSub, RemovedLintFromCommandLine, RenamedLintFromCommandLine, RequestedLevel,
+    UnknownLintFromCommandLine, UnsupportedGroup,
 };
 use crate::late::unerased_lint_store;
 
@@ -577,24 +577,6 @@ where
             // Having a deny inside a forbid is fine and is ignored, so we skip this check.
             return;
         } else if self.lint_added_lints && level != Level::Forbid && old_level == Level::Forbid {
-            // Backwards compatibility check:
-            //
-            // We used to not consider `forbid(lint_group)`
-            // as preventing `allow(lint)` for some lint `lint` in
-            // `lint_group`. For now, issue a future-compatibility
-            // warning for this case.
-            let fcw_warning = match old_src {
-                LintLevelSource::Default => false,
-                LintLevelSource::Node { name, .. } => self.store.is_lint_group(name),
-                LintLevelSource::CommandLine(name, _) => self.store.is_lint_group(name),
-            };
-            debug!(
-                "fcw_warning={:?}, specs.get(&id) = {:?}, old_src={:?}, id_name={:?}",
-                fcw_warning,
-                self.provider.current_specs(),
-                old_src,
-                id.lint.name_lower(),
-            );
             let sub = match old_src {
                 LintLevelSource::Default => {
                     OverruledAttributeSub::DefaultSource { id: id.to_string() }
@@ -606,33 +588,16 @@ where
                     OverruledAttributeSub::CommandLineSource { forbidden_lint_name: lint_name }
                 }
             };
-            if !fcw_warning {
-                self.sess.dcx().emit_err(OverruledAttribute {
-                    span: src.span(),
-                    overruled: src.span(),
-                    lint_level: level.as_str(),
-                    lint_name: src.name(),
-                    sub,
-                });
-            } else {
-                self.emit_span_lint(
-                    FORBIDDEN_LINT_GROUPS,
-                    src.span().into(),
-                    OverruledAttributeLint {
-                        overruled: src.span(),
-                        lint_level: level.as_str(),
-                        lint_name: src.name(),
-                        sub,
-                    },
-                );
-            }
+            self.sess.dcx().emit_err(OverruledAttribute {
+                span: src.span(),
+                overruled: src.span(),
+                lint_level: level.as_str(),
+                lint_name: src.name(),
+                sub,
+            });
 
-            // Retain the forbid lint level, unless we are
-            // issuing a FCW. In the FCW case, we want to
-            // respect the new setting.
-            if !fcw_warning {
-                return;
-            }
+            // Retain the forbid lint level.
+            return;
         }
 
         // The lint `unfulfilled_lint_expectations` can't be expected, as it would suppress itself.
