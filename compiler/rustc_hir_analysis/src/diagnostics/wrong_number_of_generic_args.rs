@@ -458,6 +458,7 @@ impl<'a, 'tcx> WrongNumberOfGenericArgs<'a, 'tcx> {
         let is_in_a_method_call = self
             .tcx
             .hir_parent_iter(self.path_segment.hir_id)
+            .take_while(|(id, _)| !id.is_owner())
             .skip(1)
             .find_map(|(_, node)| match node {
                 hir::Node::Expr(expr) => Some(expr),
