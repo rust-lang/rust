@@ -2540,7 +2540,12 @@ impl<'a> Parser<'a> {
             || self.token == TokenKind::Dot;
         // This will be true when a trait object type `Foo +` or a path which was a `const fn` with
         // type params has been parsed.
-        let was_op = matches!(self.prev_token.kind, token::Plus | token::Shr | token::Gt);
+        let was_op = match self.prev_token.kind {
+            token::Plus => true,
+            // `Foo<T> x` and `Foo<T> 1` are never expressions.
+            token::Shr | token::Gt => !self.token.is_ident() && !self.token.is_lit(),
+            _ => false,
+        };
         if !is_op_or_dot && !was_op {
             // We perform these checks and early return to avoid taking a snapshot unnecessarily.
             return Err(err);
