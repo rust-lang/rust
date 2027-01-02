@@ -182,9 +182,16 @@ impl<Cx: HasDataLayout> LayoutCalculator<Cx> {
 
     pub fn layout_of_array_like<FieldIdx: Idx, VariantIdx: Idx, F>(
         &self,
-        element: &LayoutData<FieldIdx, VariantIdx>,
+        element: F,
         count_if_sized: Option<u64>, // None for slices
-    ) -> LayoutCalculatorResult<FieldIdx, VariantIdx, F> {
+    ) -> LayoutCalculatorResult<FieldIdx, VariantIdx, F>
+    where
+        F: AsRef<LayoutData<FieldIdx, VariantIdx>> + fmt::Debug,
+    {
+        if element.as_ref().is_unsized() {
+            return Err(LayoutCalculatorError::UnexpectedUnsized(element));
+        }
+        let element = element.as_ref();
         let count = count_if_sized.unwrap_or(0);
         let size =
             element.size.checked_mul(count, &self.cx).ok_or(LayoutCalculatorError::SizeOverflow)?;

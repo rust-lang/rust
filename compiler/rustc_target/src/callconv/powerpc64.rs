@@ -120,7 +120,7 @@ where
     // The incoming parameter is represented as a pointer in the IR,
     // the alignment is associated with the size of the register. (align 8 for 64bit)
     if !is_ret && abi == AIX {
-        arg.pass_by_stack_offset(Some(Align::from_bytes(8).unwrap()));
+        arg.pass_by_stack_offset(Some(Align::EIGHT));
         return;
     }
 

@@ -3049,11 +3049,7 @@ impl Target {
         // FIXME(#112480) MSVC on x86-32 is unsound and fails to properly align many types with
         // more-than-4-byte-alignment on the stack. This makes alignments larger than 4 generally
         // unreliable on 32bit Windows.
-        if self.is_like_windows && self.arch == Arch::X86 {
-            Align::from_bytes(4).unwrap()
-        } else {
-            Align::MAX
-        }
+        if self.is_like_windows && self.arch == Arch::X86 { Align::FOUR } else { Align::MAX }
     }
 
     pub fn vendor_symbol(&self) -> Symbol {

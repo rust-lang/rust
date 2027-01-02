@@ -1,0 +1,19 @@
+error[E0277]: the size for values of type `[&'static str]` cannot be known at compilation time
+  --> $DIR/invalid_unsized_type_construction.rs:3:13
+   |
+LL | struct Data([[&'static str]; 1]);
+   |             ^^^^^^^^^^^^^^^^^^^ doesn't have a size known at compile-time
+   |
+   = help: the trait `Sized` is not implemented for `[&'static str]`
+   = note: slice and array elements must have `Sized` type
+
+error[E0080]: the type `[[&str]; 1]` has an unknown layout
+  --> $DIR/invalid_unsized_type_construction.rs:5:39
+   |
+LL | const _: &'static Data = unsafe { &*(&[] as *const Data) };
+   |                                       ^^ evaluation of `_` failed here
+
+error: aborting due to 2 previous errors
+
+Some errors have detailed explanations: E0080, E0277.
+For more information about an error, try `rustc --explain E0080`.
