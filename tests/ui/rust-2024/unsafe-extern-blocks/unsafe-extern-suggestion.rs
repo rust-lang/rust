@@ -17,3 +17,5 @@ unsafe extern "C" {
 }
 
 fn main() {}
+
+//@ reference: items.extern.unsafe-required

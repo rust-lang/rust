@@ -52,3 +52,5 @@ unsafe extern "C" {
     //~^ ERROR link name may not contain null characters
     safe fn middle_null();
 }
+
+//@ reference: items.extern.attributes.link_name.invalid-names

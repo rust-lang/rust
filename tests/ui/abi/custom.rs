@@ -98,3 +98,5 @@ pub fn main() {
     unsafe { asm!("call {}", sym const_generic::<84>, out("rax") x) };
     assert_eq!(x, 84);
 }
+
+//@ reference: items.extern.abi.custom

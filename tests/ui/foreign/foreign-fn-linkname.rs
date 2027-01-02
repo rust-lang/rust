@@ -22,3 +22,5 @@ pub fn main() {
     let len = strlen("Rust".to_string());
     assert_eq!(len, 4);
 }
+
+//@ reference: items.extern.attributes.link_name.intro

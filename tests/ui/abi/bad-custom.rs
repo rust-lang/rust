@@ -174,3 +174,5 @@ pub fn main() {
 }
 
 //@ reference: attributes.codegen.cold.extern-custom
+//@ reference: items.extern.abi.custom
+//@ reference: items.extern.fn.qualifiers

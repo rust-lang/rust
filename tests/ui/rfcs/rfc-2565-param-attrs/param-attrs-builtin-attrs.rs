@@ -162,3 +162,5 @@ fn main() {
         //~^ ERROR attribute cannot be used on
     | {};
 }
+
+//@ reference: items.extern.attributes.fn-parameters

@@ -40,3 +40,5 @@ fn main() {
         foo(1, 2, 1u16); //~ ERROR can't pass
     }
 }
+
+//@ reference: items.extern.variadic.conventions

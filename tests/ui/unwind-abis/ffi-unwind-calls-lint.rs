@@ -23,3 +23,5 @@ fn main() {
     ptr();
     //~^ WARNING call to function pointer with FFI-unwind ABI
 }
+
+//@ reference: items.extern.abi.unwind

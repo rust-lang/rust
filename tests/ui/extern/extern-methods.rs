@@ -27,3 +27,6 @@ fn main() {
     <S as A>::test2(2);
     S::test3(3);
 }
+
+//@ reference: items.extern.abi.fastcall
+//@ reference: items.extern.abi.stdcall

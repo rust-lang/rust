@@ -105,3 +105,5 @@ pub fn main() {
 
 #[cfg(not(target_arch = "x86_64"))]
 pub fn main() {}
+
+//@ reference: items.extern.abi.sysv64

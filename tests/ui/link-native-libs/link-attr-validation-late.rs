@@ -35,3 +35,7 @@ extern "C" {}
 extern "C" {}
 
 fn main() {}
+
+//@ reference: items.extern.attributes.link.modifiers-multiple
+//@ reference: items.extern.attributes.link.modifiers-syntax
+//@ reference: items.extern.attributes.link.syntax

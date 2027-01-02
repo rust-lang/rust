@@ -16,3 +16,5 @@ extern "C" {
     fn and_so_is_this(_: usize);
 }
 fn main() {}
+
+//@ reference: items.extern.fn.param-patterns

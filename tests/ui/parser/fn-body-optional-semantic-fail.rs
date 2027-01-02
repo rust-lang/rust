@@ -29,3 +29,5 @@ fn main() {
         fn f6() {} //~ ERROR incorrect function inside `extern` block
     }
 }
+
+//@ reference: items.extern.fn.body

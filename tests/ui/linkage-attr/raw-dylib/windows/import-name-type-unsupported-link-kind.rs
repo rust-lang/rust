@@ -17,3 +17,5 @@ extern "C" { }
 // Specifying `import_name_type` before `kind` shouldn't raise an error.
 #[link(name = "bar", import_name_type = "decorated", kind = "raw-dylib")]
 extern "C" { }
+
+//@ reference: items.extern.attributes.link.import_name_type.values

@@ -13,3 +13,7 @@ fn test2() {
 }
 
 fn main() {}
+
+//@ reference: items.extern.fn.qualifiers
+//@ reference: items.extern.fn.safety
+//@ reference: items.extern.static.safety

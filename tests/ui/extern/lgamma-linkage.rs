@@ -37,3 +37,5 @@ pub fn main() {
     let x: &mut isize = &mut y;
     assert_eq!(lgamma(1.0 as c_double, x), 0.0 as c_double);
 }
+
+//@ reference: items.extern.attributes.link_name.intro

@@ -9,3 +9,5 @@ extern "C" {
         fn g() {}
     }
 }
+
+//@ reference: items.extern.fn.body

@@ -13,3 +13,5 @@ fn main() {
     let xa = XA; //~ ERROR use of extern static is unsafe
     let xra = &XA; //~ ERROR use of extern static is unsafe
 }
+
+//@ reference: items.extern.static.safety

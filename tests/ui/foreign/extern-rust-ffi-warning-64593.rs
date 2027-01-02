@@ -11,3 +11,5 @@ extern "Rust" {
 fn main() {
     let _ = unsafe { foo(&mut []) };
 }
+
+//@ reference: items.extern.abi.rust

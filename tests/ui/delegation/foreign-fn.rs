@@ -19,3 +19,6 @@ fn main() {
     //~^ ERROR mismatched types
     let _: extern "C" fn() = safe_foo;
 }
+
+//@ reference: items.extern.fn.fn-ptr
+//@ reference: items.extern.fn.safety

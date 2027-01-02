@@ -7,3 +7,5 @@ extern "C" {
     //~^ ERROR extern items cannot be `const`
     //~| ERROR incorrect `static` inside `extern` block
 }
+
+//@ reference: items.extern.allowed-kinds

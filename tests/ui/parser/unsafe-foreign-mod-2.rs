@@ -4,3 +4,5 @@ extern "C" unsafe {
 }
 
 fn main() {}
+
+//@ reference: items.extern.unsafe-required

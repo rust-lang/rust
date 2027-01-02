@@ -1,4 +1,3 @@
-//@ reference: items.extern.attributes.link_name.allowed-positions
 #![warn(unused_attributes)] //~ NOTE lint level is defined here
 
 #[link_name = "foo"]
@@ -30,3 +29,6 @@ extern "C" {
 }
 
 fn main() {}
+
+//@ reference: items.extern.attributes.link_name.allowed-positions
+//@ reference: items.extern.attributes.link_name.syntax

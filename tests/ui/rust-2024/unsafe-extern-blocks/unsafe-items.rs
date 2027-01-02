@@ -20,3 +20,7 @@ fn test3() {
 }
 
 fn main() {}
+
+//@ reference: items.extern.fn.safety
+//@ reference: items.extern.safety
+//@ reference: items.extern.static.safety
