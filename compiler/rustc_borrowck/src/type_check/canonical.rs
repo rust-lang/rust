@@ -260,7 +260,16 @@ impl<'a, 'tcx> TypeChecker<'a, 'tcx> {
             category,
             param_env.and(type_op::normalize::Normalize { value }),
         );
-        result.unwrap_or(value.skip_norm_wip())
+        result.unwrap_or_else(|guar| {
+            // We want to replace only non-rigid aliases with error, but we won't have
+            // any non-region infer vars in borrowck
+            ty::replace_infer_and_non_rigid_alias_with_error(
+                &self.infcx.infcx,
+                value.skip_norm_wip(),
+                guar,
+                ty::ReplaceRegions::No,
+            )
+        })
     }
 
     #[instrument(skip(self), level = "debug")]

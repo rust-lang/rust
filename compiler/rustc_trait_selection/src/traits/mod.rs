@@ -32,8 +32,8 @@ use rustc_macros::TypeVisitable;
 use rustc_middle::query::Providers;
 use rustc_middle::ty::error::{ExpectedFound, TypeError};
 use rustc_middle::ty::{
-    self, BottomUpFolder, CallerBoundsIterator, Clause, GenericArgs, Ty, TyCtxt, TypeFoldable,
-    TypeFolder, TypeSuperFoldable, TypeSuperVisitable, TypeVisitable, TypeVisitableExt, TypingMode,
+    self, CallerBoundsIterator, Clause, GenericArgs, Ty, TyCtxt, TypeFoldable, TypeFolder,
+    TypeSuperFoldable, TypeSuperVisitable, TypeVisitable, TypeVisitableExt, TypingMode,
     Unnormalized, Upcast,
 };
 use rustc_span::Span;
@@ -280,58 +280,6 @@ fn set_projection_term_to_non_rigid<'tcx>(
     })
 }
 
-enum ReplaceRegions {
-    Yes,
-    No,
-}
-
-fn replace_infer_and_non_rigid_alias_with_error<'tcx, T>(
-    infcx: &InferCtxt<'tcx>,
-    value: T,
-    guar: ErrorGuaranteed,
-    replace_regions: ReplaceRegions,
-) -> T
-where
-    T: TypeFoldable<TyCtxt<'tcx>>,
-{
-    let tcx = infcx.tcx;
-    value.fold_with(&mut BottomUpFolder {
-        tcx,
-        ty_op: |ty| {
-            let ty = infcx.shallow_resolve(ty);
-            match ty.kind() {
-                ty::Infer(ty::TyVar(_) | ty::IntVar(_) | ty::FloatVar(_)) => {
-                    Ty::new_error(tcx, guar)
-                }
-                ty::Alias(ty::IsRigid::No, _) if tcx.next_trait_solver_globally() => {
-                    Ty::new_error(tcx, guar)
-                }
-                _ => ty,
-            }
-        },
-        lt_op: |lt| match replace_regions {
-            // We can't resolve regions using lexical resolution here since
-            // that's private. It probably doesn't matter since we already
-            // got more severe error.
-            ReplaceRegions::Yes => match lt.kind() {
-                ty::ReVar(_) => ty::Region::new_error(tcx, guar),
-                _ => lt,
-            },
-            ReplaceRegions::No => lt,
-        },
-        ct_op: |ct| {
-            let ct = infcx.shallow_resolve_const(ct);
-            match ct.kind() {
-                ty::ConstKind::Infer(ty::InferConst::Var(_)) => ty::Const::new_error(tcx, guar),
-                ty::ConstKind::Alias(ty::IsRigid::No, _) if tcx.next_trait_solver_globally() => {
-                    ty::Const::new_error(tcx, guar)
-                }
-                _ => ct,
-            }
-        },
-    })
-}
-
 #[instrument(level = "debug", skip(tcx, elaborated_env))]
 fn do_normalize_clauses<'tcx>(
     tcx: TyCtxt<'tcx>,
@@ -398,7 +346,12 @@ fn do_normalize_clauses<'tcx>(
     let clauses = if let TraitErrors::HasErrors(errors) = errors {
         debug!("do_normalize_clauses: failed to normalize clauses");
         let guar = infcx.err_ctxt().report_fulfillment_errors(errors);
-        replace_infer_and_non_rigid_alias_with_error(&infcx, clauses, guar, ReplaceRegions::No)
+        ty::replace_infer_and_non_rigid_alias_with_error(
+            &infcx,
+            clauses,
+            guar,
+            ty::ReplaceRegions::No,
+        )
     } else {
         clauses
     };
@@ -440,7 +393,12 @@ fn do_normalize_clauses<'tcx>(
             //
             // We still need to replace regions because `fully_resolve` eagerly returns `Err` if
             // it encounters unconstrained ty/const var. Thus region vars might not get replaced.
-            replace_infer_and_non_rigid_alias_with_error(&infcx, clauses, guar, ReplaceRegions::Yes)
+            ty::replace_infer_and_non_rigid_alias_with_error(
+                &infcx,
+                clauses,
+                guar,
+                ty::ReplaceRegions::Yes,
+            )
         }
     }
 }
