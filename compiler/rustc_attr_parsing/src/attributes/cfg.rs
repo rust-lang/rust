@@ -18,6 +18,7 @@ use rustc_span::{Span, Symbol, sym};
 use thin_vec::ThinVec;
 
 use crate::attributes::AttributeSafety;
+use crate::check_cfg::CfgNameSyntax;
 use crate::context::{AcceptContext, ShouldEmit};
 use crate::diagnostics::{
     AttributeParseError, AttributeParseErrorReason, CfgAttrBadDelim, MetaBadDelimSugg,
@@ -203,12 +204,25 @@ pub(crate) fn parse_name_value(
         }
     };
 
+    lint_unexpected_cfg(name, name_span, value, span, CfgNameSyntax::Predicate, cx);
+
+    Ok(CfgEntry::NameValue { name, value: value.map(|(v, _)| v), span })
+}
+
+pub(crate) fn lint_unexpected_cfg(
+    name: Symbol,
+    name_span: Span,
+    value: Option<(Symbol, Span)>,
+    span: Span,
+    syntax: CfgNameSyntax,
+    cx: &mut AcceptContext<'_, '_>,
+) {
     match cx.sess.check_config.expecteds.get(&name) {
         Some(ExpectedValues::Some(values)) if !values.contains(&value.map(|(v, _)| v)) => cx
             .emit_lint_with_sess(
                 UNEXPECTED_CFGS,
                 move |dcx, level, sess| {
-                    check_cfg::unexpected_cfg_value(sess, (name, name_span), value)
+                    check_cfg::unexpected_cfg_value(sess, (name, name_span), value, syntax)
                         .into_diag(dcx, level)
                 },
                 span,
@@ -216,14 +230,13 @@ pub(crate) fn parse_name_value(
         None if cx.sess.check_config.exhaustive_names => cx.emit_lint_with_sess(
             UNEXPECTED_CFGS,
             move |dcx, level, sess| {
-                check_cfg::unexpected_cfg_name(sess, (name, name_span), value).into_diag(dcx, level)
+                check_cfg::unexpected_cfg_name(sess, (name, name_span), value, syntax)
+                    .into_diag(dcx, level)
             },
             span,
         ),
         _ => { /* not unexpected */ }
     }
-
-    Ok(CfgEntry::NameValue { name, value: value.map(|(v, _)| v), span })
 }
 
 #[inline]

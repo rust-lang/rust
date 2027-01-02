@@ -11,6 +11,7 @@ use std::time::Instant;
 use cranelift_object::{ObjectBuilder, ObjectModule};
 use rustc_ast::expand::allocator::AllocatorMethod;
 use rustc_attr_ir::Linkage as RLinkage;
+use rustc_codegen_ssa::back::link::ensure_removed;
 use rustc_codegen_ssa::back::lto::ThinModule;
 use rustc_codegen_ssa::back::write::{
     CodegenContext, FatLtoInput, ModuleConfig, SharedEmitter, TargetMachineFactoryFn, ThinLtoInput,
@@ -89,6 +90,7 @@ fn make_module(tcx: TyCtxt<'_>, cgu_name: &str) -> AotModule {
 fn emit_module(
     output_filenames: &OutputFilenames,
     prof: &SelfProfilerRef,
+    dcx: DiagCtxtHandle<'_>,
     module: UnwindModule<ObjectModule>,
     debug: Option<DebugContext>,
     kind: ModuleKind,
@@ -115,6 +117,7 @@ fn emit_module(
     }
 
     let tmp_file = output_filenames.temp_path_for_cgu(OutputType::Object, &name);
+    ensure_removed(dcx, &tmp_file);
     let file = match File::create(&tmp_file) {
         Ok(file) => file,
         Err(err) => return Err(format!("error creating object file: {}", err)),
@@ -245,6 +248,7 @@ fn compile_cgu(
             }
 
             let global_asm_object_file = output_filenames.temp_path_ext_for_cgu("asm.o", &cgu_name);
+            ensure_removed(dcx, &global_asm_object_file);
             crate::global_asm::compile_global_asm(
                 &aot_module.global_asm_config,
                 aot_module.global_asm,
@@ -258,6 +262,7 @@ fn compile_cgu(
         emit_module(
             output_filenames,
             prof,
+            dcx,
             aot_module.module,
             aot_module.debug_context,
             kind,

@@ -1,10 +1,19 @@
 use std::ffi::OsStr;
-use std::io::Write;
+use std::io::{Read, Write};
+use std::ops::ControlFlow;
 use std::path::Path;
-use std::process::{Command as StdCommand, ExitStatus, Output, Stdio};
-use std::{ffi, panic};
+use std::process::{Child, Command as StdCommand, ExitStatus, Output, Stdio};
+use std::time::Duration;
+use std::{ffi, panic, thread};
 
 use build_helper::drop_bomb::DropBomb;
+#[cfg(unix)]
+use rustix::{
+    io::Errno,
+    process::{
+        Pid, Signal, WaitId, WaitIdOptions, kill_process_group, test_kill_process_group, waitid,
+    },
+};
 
 use crate::util::{handle_failed_output, verbose_print_command};
 use crate::{
@@ -263,6 +272,55 @@ impl Command {
     }
 
     #[track_caller]
+    pub fn run_until(
+        &mut self,
+        mut poll: impl FnMut() -> ControlFlow<()>,
+    ) -> ControlFlow<CompletedProcess, CompletedProcess> {
+        assert!(!self.already_executed, "command was already executed");
+        self.already_executed = true;
+        self.drop_bomb.defuse();
+        assert!(self.stdin_buf.is_none(), "`run_until` doesn't support `stdin_buf`");
+        self.cmd.stdin(self.stdin.take().unwrap_or(Stdio::null()));
+        self.cmd.stdout(self.stdout.take().unwrap_or(Stdio::piped()));
+        self.cmd.stderr(self.stderr.take().unwrap_or(Stdio::piped()));
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut self.cmd, 0);
+        let mut child = self.cmd.spawn().unwrap();
+        drop(child.stdin.take());
+        let stdout = child.stdout.take().map(read_in_background);
+        let stderr = child.stderr.take().map(read_in_background);
+        let (interruption, status) = loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                break (ControlFlow::Continue(()), status);
+            }
+            #[cfg(unix)]
+            pause(&child);
+            match poll() {
+                ControlFlow::Continue(()) => {
+                    #[cfg(unix)]
+                    signal_group(&child, Signal::CONT);
+                    thread::sleep(Duration::from_micros(200));
+                }
+                ControlFlow::Break(()) => {
+                    break (ControlFlow::Break(()), kill_with_descendants(&mut child));
+                }
+            }
+        };
+        let [stdout, stderr] = [stdout, stderr]
+            .map(|reader| reader.map_or_else(Vec::new, |reader| reader.join().unwrap()));
+        let process = CompletedProcess::from(Output { status, stdout, stderr });
+        #[cfg(unix)]
+        let interruption = match std::os::unix::process::ExitStatusExt::signal(&status) {
+            Some(libc::SIGKILL) => interruption,
+            Some(_) | None => ControlFlow::Continue(()),
+        };
+        match interruption {
+            ControlFlow::Break(()) => ControlFlow::Break(process),
+            ControlFlow::Continue(()) => ControlFlow::Continue(process),
+        }
+    }
+
+    #[track_caller]
     fn command_output(&mut self) -> CompletedProcess {
         if self.already_executed {
             panic!("command was already executed");
@@ -290,6 +348,59 @@ impl Command {
         };
         output.into()
     }
+}
+
+fn read_in_background(mut pipe: impl Read + Send + 'static) -> thread::JoinHandle<Vec<u8>> {
+    thread::spawn(move || {
+        let mut bytes = Vec::new();
+        pipe.read_to_end(&mut bytes).unwrap();
+        bytes
+    })
+}
+
+#[cfg(unix)]
+fn kill_with_descendants(child: &mut Child) -> ExitStatus {
+    signal_group(child, Signal::KILL);
+    let status = child.wait().unwrap();
+    while let Ok(()) = test_kill_process_group(Pid::from_child(child)) {
+        thread::sleep(Duration::from_millis(1));
+    }
+    status
+}
+
+#[cfg(unix)]
+fn signal_group(child: &Child, signal: Signal) {
+    match kill_process_group(Pid::from_child(child), signal) {
+        Ok(()) | Err(Errno::PERM) => {}
+        Err(error) => panic!("failed to signal the process group {}: {error}", child.id()),
+    }
+}
+
+#[cfg(unix)]
+fn pause(child: &Child) {
+    let id = Pid::from_child(child);
+    loop {
+        signal_group(child, Signal::STOP);
+        for _ in 0..20 {
+            for events in [WaitIdOptions::STOPPED, WaitIdOptions::EXITED | WaitIdOptions::NOWAIT] {
+                match waitid(WaitId::Pid(id), events | WaitIdOptions::NOHANG) {
+                    Ok(Some(_)) => return,
+                    Ok(None) | Err(Errno::INTR) => {}
+                    Err(error) => panic!("failed to wait for the process {}: {error}", child.id()),
+                }
+            }
+            thread::sleep(Duration::from_micros(50));
+        }
+    }
+}
+
+#[cfg(windows)]
+fn kill_with_descendants(child: &mut Child) -> ExitStatus {
+    let _ = StdCommand::new("taskkill")
+        .args(["/T", "/F", "/PID", &child.id().to_string()])
+        .output()
+        .unwrap();
+    child.wait().unwrap()
 }
 
 /// Represents the result of an executed process.

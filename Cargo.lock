@@ -362,6 +362,9 @@ dependencies = [
 name = "build_helper"
 version = "0.1.0"
 dependencies = [
+ "camino",
+ "indexmap",
+ "rustc-hash 2.1.4",
  "serde",
  "serde_derive",
 ]
@@ -3496,11 +3499,17 @@ version = "0.0.0"
 dependencies = [
  "bstr",
  "build_helper",
+ "camino",
  "gimli",
+ "indexmap",
  "libc",
+ "libloading",
  "object 0.39.1",
+ "rand 0.10.4",
  "regex",
+ "rustc-hash 2.1.4",
  "rustdoc-json-types",
+ "rustix",
  "serde_json",
  "similar",
  "tempfile",
@@ -4271,7 +4280,6 @@ dependencies = [
 name = "rustc_interface"
 version = "0.0.0"
 dependencies = [
- "rand 0.9.5",
  "rustc_abi",
  "rustc_ast",
  "rustc_ast_lowering",

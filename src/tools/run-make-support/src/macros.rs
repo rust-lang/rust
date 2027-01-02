@@ -157,6 +157,18 @@ macro_rules! impl_common_helpers {
                 self.cmd.run_unchecked()
             }
 
+            #[track_caller]
+            pub fn run_until(
+                &mut self,
+                poll: impl FnMut() -> ::std::ops::ControlFlow<()>,
+            ) -> ::std::ops::ControlFlow<
+                crate::command::CompletedProcess,
+                crate::command::CompletedProcess,
+            > {
+                $before_exec(&mut *self);
+                self.cmd.run_until(poll)
+            }
+
             /// Set the path where the command will be run.
             pub fn current_dir<P: AsRef<::std::path::Path>>(&mut self, path: P) -> &mut Self {
                 self.cmd.current_dir(path);

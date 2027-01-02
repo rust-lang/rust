@@ -106,7 +106,7 @@ use rustc_data_structures::fx::FxIndexSet;
 use rustc_data_structures::unord::{UnordMap, UnordSet};
 use rustc_data_structures::{base_n, flock};
 use rustc_fs_util::try_canonicalize;
-use rustc_middle::dep_graph::{IncrCompSession, WorkProduct};
+use rustc_middle::dep_graph::{IncrCompSession, OldSession, WorkProduct};
 use rustc_session::output::OutputType;
 use rustc_session::{Session, StableCrateId};
 use rustc_span::{Symbol, bug};
@@ -193,7 +193,7 @@ pub fn in_old_incr_comp_dir_sess(
     incr_comp_session: &IncrCompSession,
     file_name: &str,
 ) -> Option<PathBuf> {
-    incr_comp_session.old_session_directory.as_ref().map(|dir| dir.join(file_name))
+    incr_comp_session.old_session_directory().map(|dir| dir.join(file_name))
 }
 
 /// Returns the path for a given filename within the incremental compilation directory
@@ -260,15 +260,15 @@ pub fn prepare_session_directory(
     // have already tried before.
     let old_source_directory = find_source_directory(sess, &crate_dir);
 
-    let old_session_directory = if let Some(old_source_directory) = old_source_directory {
+    let old_session = if let Some(old_source_directory) = old_source_directory {
         debug!("attempting to use: {}", old_source_directory.display());
-        Some(old_source_directory)
+        OldSession::Found(old_source_directory)
     } else {
         debug!("no source directory found. Continuing with empty session directory.");
-        None
+        OldSession::NotFound
     };
 
-    let incr_comp_session = IncrCompSession::new(old_session_directory, new_session_directory);
+    let incr_comp_session = IncrCompSession::new(old_session, new_session_directory);
 
     sess.time("incr_comp_garbage_collect_session_directories", || {
         if let Err(e) = garbage_collect_session_directories(sess, &incr_comp_session) {
@@ -351,31 +351,17 @@ pub fn finalize_session_directory(sess: &Session, mut incr_comp_session: IncrCom
             sess.dcx().emit_note(diagnostics::Finalize { path: incr_comp_session_dir, err: e });
 
             debug!("finalize_session_directory() - error");
+
+            // Garbage collection would delete the old session directory, which is still the newest
+            // one that the next session can use.
+            return;
         }
     }
 
     // Unlock the old session directory now that we will no longer read from it.
-    incr_comp_session.old_session_directory = None;
+    incr_comp_session.old_session = OldSession::Discarded;
 
     let _ = garbage_collect_session_directories(sess, &incr_comp_session);
-}
-
-pub(crate) fn invalidate_old_session_dir(sess: &Session, incr_comp_session: &mut IncrCompSession) {
-    if let Some(old_incr_comp_session_dir) = incr_comp_session.old_session_directory.take() {
-        let res = try {
-            let sess_dir_iterator = old_incr_comp_session_dir.read_dir()?;
-            for entry in sess_dir_iterator {
-                let entry = entry?;
-                safe_remove_file(&entry.path())?
-            }
-        };
-        if let Err(err) = res {
-            sess.dcx().emit_err(diagnostics::DeleteIncompatible {
-                path: (*old_incr_comp_session_dir).to_owned(),
-                err,
-            });
-        }
-    }
 }
 
 /// Generates unique directory path of the form:

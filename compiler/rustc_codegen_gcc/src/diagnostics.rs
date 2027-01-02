@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use rustc_macros::Diagnostic;
 use rustc_span::Span;
 
@@ -35,6 +37,13 @@ pub(crate) struct ThinLtoWithoutLto;
 pub(crate) struct CompileFailed<'a> {
     pub path: &'a str,
     pub gcc_err: String,
+}
+
+#[derive(Diagnostic)]
+#[diag("failed to write LLVM IR to {$path}: {$err}")]
+pub(crate) struct WriteLlvmIr<'a> {
+    pub path: &'a Path,
+    pub err: std::io::Error,
 }
 
 #[derive(Diagnostic)]

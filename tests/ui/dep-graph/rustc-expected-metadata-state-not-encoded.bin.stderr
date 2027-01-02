@@ -1,0 +1,10 @@
+error: this session did not encode metadata
+  --> $DIR/rustc-expected-metadata-state-not-encoded.rs:14:1
+   |
+LL | #![rustc_expected_metadata_state(cfg = "bin", state = "reused")]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: only sessions that produce an rlib, a dylib or a proc macro encode metadata
+
+error: aborting due to 1 previous error
+

@@ -33,20 +33,31 @@ fn main() {
 
     let poison_dylib = find_proc_macro_dylib("poison");
 
+    let foo = || {
+        let mut rustc = rustc();
+        rustc
+            .input("foo.rs")
+            .crate_type("rlib")
+            .incremental("incr")
+            .extern_("poison", &poison_dylib);
+        rustc
+    };
+
+    foo().run();
+
     // Incremental compile with the poison macro active
-    let out = rustc()
-        .input("foo.rs")
-        .crate_type("rlib")
-        .incremental("incr")
-        .extern_("poison", &poison_dylib)
-        .env("POISON_INCR_DIR", "incr")
-        .run();
+    let out = foo().env("POISON_INCR_DIR", "incr").run();
 
     out.assert_stderr_contains("note: did not finalize incremental compilation session directory");
     out.assert_stderr_contains(
         "help: the next build will not be able to reuse work from this compilation",
     );
     out.assert_stderr_not_contains("internal compiler error");
+
+    #[cfg(unix)]
+    restore_permissions(Path::new("incr"));
+
+    foo().arg("-Zassert-incr-state=loaded").run();
 }
 
 impl Drop for IncrDirCleanup {

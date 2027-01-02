@@ -1,5 +1,5 @@
 use std::panic;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use rustc_data_structures::flock;
@@ -26,10 +26,16 @@ mod graph;
 mod retained;
 mod serialized;
 
+pub enum OldSession {
+    NotFound,
+    /// The directory from which cached data of a previous session can be read.
+    Found(flock::LockedDir),
+    Discarded,
+}
+
 /// Holds data on the current incremental compilation session, if there is one.
 pub struct IncrCompSession {
-    /// The directory from which cached data of a previous session can be read.
-    pub old_session_directory: Option<flock::LockedDir>,
+    pub old_session: OldSession,
     /// The directory to which cached data for the current session can be
     /// written to.
     pub new_session_directory: flock::LockedDir,
@@ -38,21 +44,25 @@ pub struct IncrCompSession {
 }
 
 impl IncrCompSession {
-    pub fn new(
-        old_session_directory: Option<flock::LockedDir>,
-        new_session_directory: flock::LockedDir,
-    ) -> Self {
+    pub fn new(old_session: OldSession, new_session_directory: flock::LockedDir) -> Self {
         IncrCompSession {
-            old_session_directory,
+            old_session,
             new_session_directory,
             new_work_products: WorkProductMap::default(),
             borrows: Arc::new(()),
         }
     }
 
+    pub fn old_session_directory(&self) -> Option<&Path> {
+        match &self.old_session {
+            OldSession::Found(directory) => Some(directory),
+            OldSession::NotFound | OldSession::Discarded => None,
+        }
+    }
+
     pub fn borrow(&self) -> BorrowedIncrCompSession {
         BorrowedIncrCompSession {
-            old_session_directory: self.old_session_directory.as_deref().map(ToOwned::to_owned),
+            old_session_directory: self.old_session_directory().map(ToOwned::to_owned),
             new_session_directory: (&*self.new_session_directory).to_owned(),
             _borrows: Arc::clone(&self.borrows),
         }
