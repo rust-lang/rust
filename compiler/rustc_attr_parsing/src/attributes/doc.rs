@@ -1021,7 +1021,6 @@ const CRATE_DOC_TARGETS: AllowedTargets<'static> = {
         Warn(Target::ForeignMod),
         Warn(Target::ForeignStatic),
         Warn(Target::ForeignTy),
-        Warn(Target::GlobalAsm),
         Warn(Target::Impl { of_trait: false }),
         Warn(Target::Impl { of_trait: true }),
         Warn(Target::LifetimeParam),

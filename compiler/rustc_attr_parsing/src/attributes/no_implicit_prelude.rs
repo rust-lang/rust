@@ -32,7 +32,6 @@ impl NoArgsAttributeParser for NoImplicitPreludeParser {
         Warn(Target::ForeignFn),
         Warn(Target::ForeignMod),
         Warn(Target::ForeignStatic),
-        Warn(Target::GlobalAsm),
         Warn(Target::Impl { of_trait: false }),
         Warn(Target::Impl { of_trait: true }),
         Warn(Target::LifetimeParam),
