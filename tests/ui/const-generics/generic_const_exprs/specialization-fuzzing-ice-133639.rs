@@ -1,4 +1,5 @@
 //@ check-pass
+//@ compile-flags: -Znext-solver=coherence
 
 // Regression test for #133639.
 

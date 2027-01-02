@@ -1,6 +1,7 @@
 // issue: rust-lang/rust#113776
 // ice: expected type of closure body to be a closure or coroutine
 //@ edition: 2021
+//@ compile-flags: -Znext-solver=coherence
 #![allow(incomplete_features)]
 #![feature(generic_const_exprs)]
 

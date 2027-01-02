@@ -1,5 +1,5 @@
 error[E0425]: cannot find type `F` in this scope
-  --> $DIR/expected-type-of-closure-body-to-be-a-closure-or-coroutine-ice-113776.rs:11:17
+  --> $DIR/expected-type-of-closure-body-to-be-a-closure-or-coroutine-ice-113776.rs:12:17
    |
 LL |          let f: F = async { 1 };
    |                 ^ not found in this scope
@@ -16,7 +16,7 @@ LL | fn f<T, F>(
    |       +++
 
 error[E0782]: expected a type, found a trait
-  --> $DIR/expected-type-of-closure-body-to-be-a-closure-or-coroutine-ice-113776.rs:16:27
+  --> $DIR/expected-type-of-closure-body-to-be-a-closure-or-coroutine-ice-113776.rs:17:27
    |
 LL | ) -> impl Iterator<Item = SubAssign> {
    |                           ^^^^^^^^^
@@ -32,7 +32,7 @@ LL + ) -> impl Iterator<Item: SubAssign> {
    |
 
 error[E0782]: expected a type, found a trait
-  --> $DIR/expected-type-of-closure-body-to-be-a-closure-or-coroutine-ice-113776.rs:16:27
+  --> $DIR/expected-type-of-closure-body-to-be-a-closure-or-coroutine-ice-113776.rs:17:27
    |
 LL | ) -> impl Iterator<Item = SubAssign> {
    |                           ^^^^^^^^^
@@ -49,7 +49,7 @@ LL + ) -> impl Iterator<Item: SubAssign> {
    |
 
 error[E0277]: `()` is not an iterator
-  --> $DIR/expected-type-of-closure-body-to-be-a-closure-or-coroutine-ice-113776.rs:16:6
+  --> $DIR/expected-type-of-closure-body-to-be-a-closure-or-coroutine-ice-113776.rs:17:6
    |
 LL | ) -> impl Iterator<Item = SubAssign> {
    |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `()` is not an iterator

@@ -1,5 +1,5 @@
 error: unconstrained generic constant
-  --> $DIR/issue-90455.rs:6:8
+  --> $DIR/issue-90455.rs:7:8
    |
 LL |     n: [u64; num_limbs(N)],
    |        ^^^^^^^^^^^^^^^^^^^

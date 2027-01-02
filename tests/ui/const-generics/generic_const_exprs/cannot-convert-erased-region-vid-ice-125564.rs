@@ -1,6 +1,7 @@
 //! Regression test for <https://github.com/rust-lang/rust/issues/125564>.
 
 //@ incremental
+//@ compile-flags: -Znext-solver=coherence
 
 #![allow(incomplete_features)]
 #![feature(adt_const_params, unsized_const_params, generic_const_exprs)]

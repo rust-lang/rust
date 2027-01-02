@@ -1,3 +1,5 @@
+//@ compile-flags: -Znext-solver=coherence
+
 #![feature(non_lifetime_binders, generic_const_exprs)]
 
 fn fun()

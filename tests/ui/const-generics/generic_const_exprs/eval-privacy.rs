@@ -1,3 +1,5 @@
+//@ compile-flags: -Znext-solver=coherence
+
 #![crate_type = "lib"]
 #![feature(generic_const_exprs)]
 #![allow(incomplete_features)]

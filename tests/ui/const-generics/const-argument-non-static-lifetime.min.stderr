@@ -1,5 +1,5 @@
 error: generic parameters may not be used in const operations
-  --> $DIR/const-argument-non-static-lifetime.rs:14:17
+  --> $DIR/const-argument-non-static-lifetime.rs:15:17
    |
 LL |         let _: &'a ();
    |                 ^^ cannot perform const operation using `'a`

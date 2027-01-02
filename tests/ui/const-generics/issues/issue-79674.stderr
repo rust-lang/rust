@@ -1,5 +1,5 @@
 error[E0308]: mismatched types
-  --> $DIR/issue-79674.rs:26:5
+  --> $DIR/issue-79674.rs:28:5
    |
 LL |     requires_distinct("str", 12);
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `true`, found `false`
@@ -7,7 +7,7 @@ LL |     requires_distinct("str", 12);
    = note: expected constant `true`
               found constant `false`
 note: required by a bound in `requires_distinct`
-  --> $DIR/issue-79674.rs:23:37
+  --> $DIR/issue-79674.rs:25:37
    |
 LL | fn requires_distinct<A, B>(_a: A, _b: B) where
 LL |     A: MiniTypeId, B: MiniTypeId,

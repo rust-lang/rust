@@ -1,5 +1,5 @@
 warning: function cannot return without recursing
-  --> $DIR/issue-85031-2.rs:12:5
+  --> $DIR/issue-85031-2.rs:13:5
    |
 LL |     pub fn foo<const A: usize>() -> [(); A - 0] {
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ cannot return without recursing

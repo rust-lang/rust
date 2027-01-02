@@ -1,3 +1,5 @@
+//@ compile-flags: -Znext-solver=coherence
+
 #![feature(generic_const_exprs)]
 
 fn foo<T>() {

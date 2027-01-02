@@ -1,5 +1,5 @@
 error[E0308]: mismatched types
-  --> $DIR/issue-67945-1.rs:10:20
+  --> $DIR/issue-67945-1.rs:11:20
    |
 LL | struct Bug<S> {
    |            - expected this type parameter

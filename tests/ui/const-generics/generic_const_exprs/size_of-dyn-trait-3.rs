@@ -1,5 +1,6 @@
 //! Regression test for #114663
 //@ edition:2021
+//@ compile-flags: -Znext-solver=coherence
 
 #![feature(generic_const_exprs)]
 #![allow(incomplete_features)]

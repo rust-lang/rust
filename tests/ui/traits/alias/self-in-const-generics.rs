@@ -1,4 +1,5 @@
 //@ ignore-parallel-frontend triage https://github.com/rust-lang/rust/issues/162316
+//@ compile-flags: -Znext-solver=coherence
 
 #![allow(incomplete_features)]
 #![feature(generic_const_exprs)]

@@ -1,3 +1,5 @@
+//@ compile-flags: -Znext-solver=coherence
+
 #![feature(gca_min_const_items, generic_const_exprs, generic_const_items)]
 #![expect(incomplete_features)]
 

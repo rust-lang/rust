@@ -1,5 +1,5 @@
 error: cannot capture late-bound lifetime in constant
-  --> $DIR/simple.rs:20:25
+  --> $DIR/simple.rs:21:25
    |
 LL | fn test<'a>() {
    |         -- lifetime defined here
@@ -7,7 +7,7 @@ LL |     let _: [u8; inner::<'a>()];
    |                         ^^
 
 error: cannot capture late-bound lifetime in constant
-  --> $DIR/simple.rs:21:25
+  --> $DIR/simple.rs:22:25
    |
 LL | fn test<'a>() {
    |         -- lifetime defined here

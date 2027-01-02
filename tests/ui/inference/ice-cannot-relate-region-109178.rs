@@ -1,3 +1,4 @@
+//@ compile-flags: -Znext-solver=coherence
 // test for ice #109178  cannot relate region: LUB(ReErased, ReError)
 
 #![allow(incomplete_features)]

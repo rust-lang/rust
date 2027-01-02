@@ -1,5 +1,5 @@
 warning: struct `F` is never constructed
-  --> $DIR/issue-86535.rs:5:8
+  --> $DIR/issue-86535.rs:6:8
    |
 LL | struct F<const S: &'static str>;
    |        ^

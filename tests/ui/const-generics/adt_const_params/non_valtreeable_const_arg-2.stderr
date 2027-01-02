@@ -1,5 +1,5 @@
 error[E0425]: cannot find function `bar` in this scope
-  --> $DIR/non_valtreeable_const_arg-2.rs:11:16
+  --> $DIR/non_valtreeable_const_arg-2.rs:13:16
    |
 LL | impl Wrapper<{ bar() }> {
    |                ^^^ not found in this scope
@@ -10,13 +10,13 @@ LL | impl<const bar: /* Type */> Wrapper<{ bar() }> {
    |     +++++++++++++++++++++++
 
 error[E0741]: using function pointers as const generic parameters is forbidden
-  --> $DIR/non_valtreeable_const_arg-2.rs:8:25
+  --> $DIR/non_valtreeable_const_arg-2.rs:10:25
    |
 LL | struct Wrapper<const F: fn()>;
    |                         ^^^^
 
 error[E0599]: the associated function or constant `call` exists for struct `Wrapper<function>`, but its trait bounds were not satisfied
-  --> $DIR/non_valtreeable_const_arg-2.rs:17:26
+  --> $DIR/non_valtreeable_const_arg-2.rs:19:26
    |
 LL | struct Wrapper<const F: fn()>;
    | ----------------------------- associated function or constant `call` not found for this struct because it doesn't satisfy `Wrapper<function>: Fn<_>`

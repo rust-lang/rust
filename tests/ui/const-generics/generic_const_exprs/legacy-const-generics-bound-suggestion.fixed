@@ -1,5 +1,6 @@
 //@ run-rustfix
 //@ aux-crate: legacy_const_generics_bounds=legacy_const_generics_bounds.rs
+//@ compile-flags: -Znext-solver=coherence
 #![allow(incomplete_features)]
 #![feature(generic_const_exprs)]
 

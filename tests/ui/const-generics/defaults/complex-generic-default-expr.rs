@@ -1,5 +1,6 @@
 //@ revisions: full min
 //@[full] check-pass
+//@[full] compile-flags: -Znext-solver=coherence
 #![cfg_attr(full, feature(generic_const_exprs))]
 #![cfg_attr(full, allow(incomplete_features))]
 

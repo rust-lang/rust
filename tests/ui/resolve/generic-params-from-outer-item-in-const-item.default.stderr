@@ -1,5 +1,5 @@
 error[E0401]: can't use generic parameters from outer item
-  --> $DIR/generic-params-from-outer-item-in-const-item.rs:12:20
+  --> $DIR/generic-params-from-outer-item-in-const-item.rs:13:20
    |
 LL | fn outer<T: Tr>() { // outer function
    |          - type parameter from outer item
@@ -17,7 +17,7 @@ LL +     let K: u32 = T::C;
    |
 
 error[E0401]: can't use generic parameters from outer item
-  --> $DIR/generic-params-from-outer-item-in-const-item.rs:20:24
+  --> $DIR/generic-params-from-outer-item-in-const-item.rs:21:24
    |
 LL | impl<T> Tr for T { // outer impl block
    |      - type parameter from outer item
@@ -36,7 +36,7 @@ LL +         let I: u32 = T::C;
    |
 
 error[E0401]: can't use generic parameters from outer item
-  --> $DIR/generic-params-from-outer-item-in-const-item.rs:29:20
+  --> $DIR/generic-params-from-outer-item-in-const-item.rs:30:20
    |
 LL | struct S<T: Tr>(U32<{ // outer struct
    |          - type parameter from outer item

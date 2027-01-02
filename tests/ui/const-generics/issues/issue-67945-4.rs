@@ -2,6 +2,7 @@
 // https://github.com/rust-lang/rust/issues/67945#issuecomment-572617285
 
 //@ revisions: full min
+//@[full] compile-flags: -Znext-solver=coherence
 #![cfg_attr(full, feature(generic_const_exprs))]
 #![cfg_attr(full, allow(incomplete_features))]
 

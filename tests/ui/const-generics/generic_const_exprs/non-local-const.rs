@@ -1,5 +1,6 @@
 // regression test for #133808.
 //@ aux-build:non_local_type_const.rs
+//@ compile-flags: -Znext-solver=coherence
 
 #![feature(gca_min_const_items, gca_macroless_args, generic_const_exprs)]
 #![allow(incomplete_features)]

@@ -1,6 +1,7 @@
 // This is a regression test for issue #104400.
 
 //@ run-rustfix
+//@ compile-flags: -Znext-solver=coherence
 
 // Test that we can constrain generic const items that appear inside associated consts by
 // adding a (makeshift) "evaluatable"-bound to the item, after applying the suggestion.

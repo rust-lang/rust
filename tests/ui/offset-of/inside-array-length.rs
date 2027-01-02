@@ -1,5 +1,6 @@
 //! Regression test for ICEs #123959, #125680, #129425 and #136175.
 //@ edition:2021
+//@ compile-flags: -Znext-solver=coherence
 
 #![allow(incomplete_features)]
 #![feature(generic_const_exprs)]

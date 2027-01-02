@@ -1,5 +1,5 @@
 error[E0308]: mismatched types
-  --> $DIR/unused-substs-4.rs:10:11
+  --> $DIR/unused-substs-4.rs:12:11
    |
 LL |     arr = bind(arr);
    |           ^^^^^^^^^ encountered a self-referencing constant

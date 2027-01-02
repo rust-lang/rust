@@ -1,5 +1,6 @@
 //@ edition:2018
 //@ run-pass
+//@ compile-flags: -Znext-solver=coherence
 
 #![allow(incomplete_features)]
 #![feature(generic_const_exprs)]

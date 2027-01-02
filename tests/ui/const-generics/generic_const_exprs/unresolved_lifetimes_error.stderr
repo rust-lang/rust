@@ -1,5 +1,5 @@
 error[E0261]: use of undeclared lifetime name `'a`
-  --> $DIR/unresolved_lifetimes_error.rs:5:13
+  --> $DIR/unresolved_lifetimes_error.rs:7:13
    |
 LL |     let a: &'a ();
    |             ^^ undeclared lifetime

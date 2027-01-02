@@ -1,5 +1,6 @@
 //@ revisions: pos neg
 //@[pos] check-pass
+//@ compile-flags: -Znext-solver=coherence
 
 #![feature(generic_const_exprs)]
 #![feature(trivial_bounds)] // only used in test case `ct_unused_1`

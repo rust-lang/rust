@@ -1,3 +1,4 @@
+//@ compile-flags: -Znext-solver=coherence
 // Regression test for #128176. Previously we would call `type_of` on the `1` anon const
 // before the anon const had been lowered and had the `type_of` fed with a result.
 

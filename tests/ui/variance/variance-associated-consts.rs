@@ -1,3 +1,4 @@
+//@ compile-flags: -Znext-solver=coherence
 // Test that the variance computation considers types that
 // appear in const expressions to be invariant.
 

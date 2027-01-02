@@ -1,3 +1,4 @@
+//@ compile-flags: -Znext-solver=coherence
 //! With `feature(generic_const_exprs)`, anon consts (e.g. length in array types) will
 //! inherit their parent's predicates. When combined with `feature(trivial_bounds)`, it
 //! is possible to have an unevaluated constant that is rigid, but not generic.

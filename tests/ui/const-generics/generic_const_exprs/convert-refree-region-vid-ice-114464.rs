@@ -1,3 +1,4 @@
+//@ compile-flags: -Znext-solver=coherence
 // ICE cannot convert Refree.. to a region vid
 // issue: rust-lang/rust#114464
 

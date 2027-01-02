@@ -1,3 +1,4 @@
+//@ compile-flags: -Znext-solver=coherence
 // checks that when we relate a `Expr::Cast` we also relate the type of the
 // const argument.
 #![feature(generic_const_exprs)]

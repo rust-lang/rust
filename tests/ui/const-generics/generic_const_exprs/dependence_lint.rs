@@ -1,5 +1,6 @@
 //@ revisions: full gce
 //@ compile-flags: -Zdeduplicate-diagnostics=yes
+//@[gce] compile-flags: -Znext-solver=coherence
 
 #![cfg_attr(gce, feature(generic_const_exprs))]
 #![allow(incomplete_features)]

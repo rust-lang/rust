@@ -1,5 +1,5 @@
 error: unconstrained generic constant
-  --> $DIR/issue-84659.rs:9:15
+  --> $DIR/issue-84659.rs:10:15
    |
 LL |     type Baz: Bar<{ Self::N }>;
    |               ^^^^^^^^^^^^^^^^

@@ -1,5 +1,5 @@
 error: generic parameters may not be used in const operations
-  --> $DIR/issue-68366.rs:12:37
+  --> $DIR/issue-68366.rs:13:37
    |
 LL | impl <const N: usize> Collatz<{Some(N)}> {}
    |                                     ^ cannot perform const operation using `N`
@@ -9,7 +9,7 @@ LL | impl <const N: usize> Collatz<{Some(N)}> {}
    = help: alternatively, you can use `#![feature(gca_const_items)]` and wrap the expression in the `gca!` macro
 
 error: `Option<usize>` is forbidden as the type of a const generic parameter
-  --> $DIR/issue-68366.rs:9:25
+  --> $DIR/issue-68366.rs:10:25
    |
 LL | struct Collatz<const N: Option<usize>>;
    |                         ^^^^^^^^^^^^^
@@ -21,7 +21,7 @@ LL + #![feature(min_adt_const_params)]
    |
 
 error[E0207]: the const parameter `N` is not constrained by the impl trait, self type, or predicates
-  --> $DIR/issue-68366.rs:12:7
+  --> $DIR/issue-68366.rs:13:7
    |
 LL | impl <const N: usize> Collatz<{Some(N)}> {}
    |      -^^^^^^^^^^^^^^-
@@ -33,7 +33,7 @@ LL | impl <const N: usize> Collatz<{Some(N)}> {}
    = note: proving the result of expressions other than the parameter are unique is not supported
 
 error[E0207]: the const parameter `N` is not constrained by the impl trait, self type, or predicates
-  --> $DIR/issue-68366.rs:19:6
+  --> $DIR/issue-68366.rs:20:6
    |
 LL | impl<const N: usize> Foo {}
    |     -^^^^^^^^^^^^^^-

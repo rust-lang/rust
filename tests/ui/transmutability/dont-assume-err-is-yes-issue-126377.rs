@@ -1,3 +1,5 @@
+//@ compile-flags: -Znext-solver=coherence
+
 #![feature(transmutability)]
 #![feature(generic_const_exprs)]
 

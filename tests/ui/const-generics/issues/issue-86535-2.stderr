@@ -1,5 +1,5 @@
 warning: struct `Bar` is never constructed
-  --> $DIR/issue-86535-2.rs:12:8
+  --> $DIR/issue-86535-2.rs:13:8
    |
 LL | struct Bar<const N: &'static ()>;
    |        ^^^

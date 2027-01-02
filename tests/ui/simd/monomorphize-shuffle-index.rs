@@ -2,6 +2,7 @@
 //@[old]run-pass
 //@[generic_with_fn]run-pass
 //@ ignore-backends: gcc
+//@ compile-flags: -Znext-solver=coherence
 #![feature(
     repr_simd,
     intrinsics,

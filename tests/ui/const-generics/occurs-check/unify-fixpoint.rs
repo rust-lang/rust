@@ -3,6 +3,7 @@
 // right: `Binder(<[u8; 4] as std::default::Default>, [])
 
 //@ compile-flags: -Zunstable-options
+//@ compile-flags: -Znext-solver=coherence
 //@ check-pass
 #![feature(generic_const_exprs)]
 

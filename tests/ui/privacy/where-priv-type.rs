@@ -1,3 +1,4 @@
+//@ compile-flags: -Znext-solver=coherence
 // priv-in-pub lint tests where the private type appears in the
 // `where` clause of a public item
 

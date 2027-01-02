@@ -1,3 +1,5 @@
+//@ compile-flags: -Znext-solver=coherence
+
 #![feature(generic_const_exprs)]
 
 // Regression test for #125770 which would ICE under the old effects desugaring that

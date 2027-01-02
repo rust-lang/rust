@@ -1,5 +1,5 @@
 error[E0423]: cannot find value `usize` in this scope
-  --> $DIR/const-item-missing-type-153735.rs:4:24
+  --> $DIR/const-item-missing-type-153735.rs:5:24
    |
 LL | const INC = core::gca!(usize);
    |                        ^^^^^ not found in this scope
@@ -7,7 +7,7 @@ LL | const INC = core::gca!(usize);
    = note: a builtin type named `usize` exists in another namespace
 
 error: missing type for `const` item
-  --> $DIR/const-item-missing-type-153735.rs:4:10
+  --> $DIR/const-item-missing-type-153735.rs:5:10
    |
 LL | const INC = core::gca!(usize);
    |          ^

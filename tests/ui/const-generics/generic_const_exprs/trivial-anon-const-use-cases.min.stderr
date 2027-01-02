@@ -1,5 +1,5 @@
 error: generic parameters may not be used in const operations
-  --> $DIR/trivial-anon-const-use-cases.rs:14:19
+  --> $DIR/trivial-anon-const-use-cases.rs:15:19
    |
 LL |     stuff: [u8; { S + 1 }], // `S + 1` is NOT a valid const expression in this context.
    |                   ^ cannot perform const operation using `S`

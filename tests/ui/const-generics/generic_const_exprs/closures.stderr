@@ -1,5 +1,5 @@
 error[E0391]: cycle detected when building an abstract representation for `test::{constant#0}`
-  --> $DIR/closures.rs:3:35
+  --> $DIR/closures.rs:5:35
    |
 LL | fn test<const N: usize>() -> [u8; N + (|| 42)()] {}
    |                                   ^^^^^^^^^^^^^
@@ -8,7 +8,7 @@ LL | fn test<const N: usize>() -> [u8; N + (|| 42)()] {}
    = note: ...which requires type-checking `test::{constant#0}`...
    = note: ...which again requires building an abstract representation for `test::{constant#0}`, completing the cycle
 note: cycle used when checking that `test` is well-formed
-  --> $DIR/closures.rs:3:1
+  --> $DIR/closures.rs:5:1
    |
 LL | fn test<const N: usize>() -> [u8; N + (|| 42)()] {}
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

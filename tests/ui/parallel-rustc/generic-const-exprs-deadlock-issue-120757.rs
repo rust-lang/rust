@@ -1,3 +1,4 @@
+//@ compile-flags: -Znext-solver=coherence
 // Test for #120757, deadlock due to query cycle
 
 #![feature(generic_const_exprs)]

@@ -2,6 +2,7 @@
 #![cfg_attr(const_arg, feature(generic_const_exprs, generic_pattern_types))]
 // gate-test-generic_pattern_types line to the test file.
 //@ revisions: default const_arg
+//@[const_arg] compile-flags: -Znext-solver=coherence
 
 //@[const_arg] check-pass
 

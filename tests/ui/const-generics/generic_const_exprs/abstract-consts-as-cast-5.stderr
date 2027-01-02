@@ -1,5 +1,5 @@
 error: unconstrained generic constant
-  --> $DIR/abstract-consts-as-cast-5.rs:5:11
+  --> $DIR/abstract-consts-as-cast-5.rs:7:11
    |
 LL |     bar::<{ N as usize as usize }>();
    |           ^^^^^^^^^^^^^^^^^^^^^^^

@@ -1,5 +1,5 @@
 error: generic parameters may not be used in const operations
-  --> $DIR/intrinsics-type_name-as-const-argument.rs:14:45
+  --> $DIR/intrinsics-type_name-as-const-argument.rs:15:45
    |
 LL |     T: Trait<{ std::intrinsics::type_name::<T>() }>,
    |                                             ^ cannot perform const operation using `T`
@@ -9,7 +9,7 @@ LL |     T: Trait<{ std::intrinsics::type_name::<T>() }>,
    = help: alternatively, you can use `#![feature(gca_const_items)]` and wrap the expression in the `gca!` macro
 
 error: `&'static str` is forbidden as the type of a const generic parameter
-  --> $DIR/intrinsics-type_name-as-const-argument.rs:9:22
+  --> $DIR/intrinsics-type_name-as-const-argument.rs:10:22
    |
 LL | trait Trait<const S: &'static str> {}
    |                      ^^^^^^^^^^^^

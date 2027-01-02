@@ -1,5 +1,6 @@
 // ignore-tidy-linelength
 //@ normalize-stderr: "values of the type `[^`]+` are too big" -> "values of the type $$REALLY_TOO_BIG are too big"
+//@ compile-flags: -Znext-solver=coherence
 
 #![feature(transmute_generic_consts)]
 #![feature(generic_const_exprs)]

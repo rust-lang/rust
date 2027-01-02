@@ -1,4 +1,5 @@
 //@ compile-flags: -Copt-level=0
+//@ compile-flags: -Znext-solver=coherence
 //@ check-pass
 // ignore-tidy-file-linelength
 

@@ -1,5 +1,5 @@
 error: unconstrained generic constant
-  --> $DIR/no_where_clause.rs:10:6
+  --> $DIR/no_where_clause.rs:12:6
    |
 LL |   b: [f32; complex_maths(N)],
    |      ^^^^^^^^^^^^^^^^^^^^^^^
@@ -10,7 +10,7 @@ LL | pub struct Example<const N: usize> where [(); complex_maths(N)]: {
    |                                    +++++++++++++++++++++++++++++
 
 error: unconstrained generic constant
-  --> $DIR/no_where_clause.rs:18:10
+  --> $DIR/no_where_clause.rs:20:10
    |
 LL |       b: [0.; complex_maths(N)],
    |          ^^^^^^^^^^^^^^^^^^^^^^
@@ -21,7 +21,7 @@ LL |   pub fn new() -> Self where [(); complex_maths(N)]: {
    |                        +++++++++++++++++++++++++++++
 
 error: unconstrained generic constant
-  --> $DIR/no_where_clause.rs:18:15
+  --> $DIR/no_where_clause.rs:20:15
    |
 LL |       b: [0.; complex_maths(N)],
    |               ^^^^^^^^^^^^^^^^

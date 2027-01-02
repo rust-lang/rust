@@ -1,3 +1,4 @@
+//@ compile-flags: -Znext-solver=coherence
 // ICE unknown alias DefKind: AnonConst
 // issue: rust-lang/rust#116710
 #![feature(generic_const_exprs)]

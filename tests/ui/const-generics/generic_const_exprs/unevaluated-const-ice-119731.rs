@@ -1,3 +1,4 @@
+//@ compile-flags: -Znext-solver=coherence
 // rust-lang/rust#119731
 // ICE ... unevaluated constant UnevaluatedConst
 

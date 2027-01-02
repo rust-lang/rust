@@ -1,5 +1,5 @@
 error: overly complex generic constant
-  --> $DIR/issue-67945-4.rs:9:13
+  --> $DIR/issue-67945-4.rs:10:13
    |
 LL |       A: [(); {
    |  _____________^

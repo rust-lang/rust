@@ -1,4 +1,5 @@
 //@ compile-flags: -Zmir-opt-level=3
+//@ compile-flags: -Znext-solver=coherence
 //@ check-pass
 
 #![feature(generic_const_exprs)]

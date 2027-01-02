@@ -1,11 +1,11 @@
 error[E0425]: cannot find type `Inner` in this scope
-  --> $DIR/cannot-convert-erased-region-vid-ice-125564.rs:13:56
+  --> $DIR/cannot-convert-erased-region-vid-ice-125564.rs:14:56
    |
 LL |     impl<const A: &'static str, const B: &'static str> Inner<A, B>
    |                                                        ^^^^^ not found in this scope
 
 error[E0308]: mismatched types
-  --> $DIR/cannot-convert-erased-region-vid-ice-125564.rs:8:27
+  --> $DIR/cannot-convert-erased-region-vid-ice-125564.rs:9:27
    |
 LL | const fn concat_strs() -> &'static str {
    |          -----------      ^^^^^^^^^^^^ expected `&str`, found `()`
@@ -13,7 +13,7 @@ LL | const fn concat_strs() -> &'static str {
    |          implicitly returns `()` as its body has no tail or `return` expression
 
 error[E0308]: mismatched types
-  --> $DIR/cannot-convert-erased-region-vid-ice-125564.rs:10:84
+  --> $DIR/cannot-convert-erased-region-vid-ice-125564.rs:11:84
    |
 LL |     const fn concat_arr<const M: usize, const N: usize>(a: [u8; M], b: [u8; N]) -> [u8; M + N] {}
    |              ----------                                                            ^^^^^^^^^^^ expected `[u8; M + N]`, found `()`
@@ -21,13 +21,13 @@ LL |     const fn concat_arr<const M: usize, const N: usize>(a: [u8; M], b: [u8;
    |              implicitly returns `()` as its body has no tail or `return` expression
    |
 note: consider returning one of these bindings
-  --> $DIR/cannot-convert-erased-region-vid-ice-125564.rs:10:57
+  --> $DIR/cannot-convert-erased-region-vid-ice-125564.rs:11:57
    |
 LL |     const fn concat_arr<const M: usize, const N: usize>(a: [u8; M], b: [u8; N]) -> [u8; M + N] {}
    |                                                         ^           ^
 
 warning: type annotations needed
-  --> $DIR/cannot-convert-erased-region-vid-ice-125564.rs:22:35
+  --> $DIR/cannot-convert-erased-region-vid-ice-125564.rs:23:35
    |
 LL |                 A.as_ptr().cast().read(),
    |                                   ^^^^
@@ -37,7 +37,7 @@ LL |                 A.as_ptr().cast().read(),
    = note: `#[warn(tyvar_behind_raw_pointer)]` (part of `#[warn(rust_2018_compatibility)]`) on by default
 
 warning: type annotations needed
-  --> $DIR/cannot-convert-erased-region-vid-ice-125564.rs:25:35
+  --> $DIR/cannot-convert-erased-region-vid-ice-125564.rs:26:35
    |
 LL |                 B.as_ptr().cast().read(),
    |                                   ^^^^

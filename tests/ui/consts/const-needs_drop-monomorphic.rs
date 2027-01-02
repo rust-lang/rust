@@ -1,3 +1,4 @@
+//@ compile-flags: -Znext-solver=coherence
 // Check that evaluation of needs_drop<T> fails when T is not monomorphic.
 #![feature(generic_const_exprs)]
 #![allow(const_evaluatable_unchecked)]

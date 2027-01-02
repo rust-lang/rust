@@ -1,5 +1,5 @@
 error: overly complex generic constant
-  --> $DIR/unused_expr.rs:4:34
+  --> $DIR/unused_expr.rs:6:34
    |
 LL | fn add<const N: usize>() -> [u8; { N + 1; 5 }] {
    |                                  ^^^^^^^^^^^^ blocks are not supported in generic constants
@@ -8,7 +8,7 @@ LL | fn add<const N: usize>() -> [u8; { N + 1; 5 }] {
    = note: this operation may be supported in the future
 
 error: overly complex generic constant
-  --> $DIR/unused_expr.rs:9:34
+  --> $DIR/unused_expr.rs:11:34
    |
 LL | fn div<const N: usize>() -> [u8; { N / 1; 5 }] {
    |                                  ^^^^^^^^^^^^ blocks are not supported in generic constants
@@ -17,7 +17,7 @@ LL | fn div<const N: usize>() -> [u8; { N / 1; 5 }] {
    = note: this operation may be supported in the future
 
 error: overly complex generic constant
-  --> $DIR/unused_expr.rs:16:38
+  --> $DIR/unused_expr.rs:18:38
    |
 LL | fn fn_call<const N: usize>() -> [u8; { foo(N); 5 }] {
    |                                      ^^^^^^^^^^^^^ blocks are not supported in generic constants
