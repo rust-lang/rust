@@ -3395,7 +3395,22 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
         proper_span: Span,
         explanation: BorrowExplanation<'tcx>,
     ) -> Diag<'diag> {
-        if let BorrowExplanation::MustBeValidFor { ref best_blame, .. } = explanation
+        // Emit E0492 when interior mutability prevents promotion of `&const { expr }`.
+        let tcx = self.infcx.tcx;
+        let interior_mut_const_span = if matches!(borrow.kind(), BorrowKind::Shared)
+            && let Some(expr) = self.find_expr(proper_span)
+            && let hir::ExprKind::ConstBlock(const_block) = expr.kind
+            // If the value needs dropping, that alone prevents promotion.
+            && let mir::ConstQualifs { has_mut_interior: true, needs_drop: false, .. } =
+                tcx.mir_const_qualif(const_block.def_id)
+        {
+            Some(tcx.hir_body(const_block.body).value.peel_blocks().span)
+        } else {
+            None
+        };
+
+        if interior_mut_const_span.is_none()
+            && let BorrowExplanation::MustBeValidFor { ref best_blame, .. } = explanation
             && let OutlivesConstraint { category, span, from_closure: false, .. } =
                 best_blame.constraint()
         {
@@ -3410,9 +3425,43 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
             }
         }
 
-        let mut err = self.temporary_value_borrowed_for_too_long(proper_span);
-        err.span_label(proper_span, "creates a temporary value which is freed while still in use");
-        err.span_label(drop_span, "temporary value is freed at the end of this statement");
+        let mut err = if let Some(inner_span) = interior_mut_const_span {
+            // FIXME(#154810): this message is duplicated from
+            // `rustc_const_eval::diagnostics::InteriorMutableBorrowEscaping`. Deduplicate once the
+            // diagnostic struct can be shared across the borrowck/const_eval crate boundary.
+            let mut err = struct_span_code_err!(
+                self.dcx(),
+                inner_span,
+                E0492,
+                "interior mutable shared borrows of temporaries that have their \
+                lifetime extended until the end of the program are not allowed"
+            );
+            err.span_label(
+                inner_span,
+                "this borrow of an interior mutable value refers to such a temporary",
+            );
+            err.note(
+                "temporaries in constants and statics can have their lifetime \
+                extended until the end of the program",
+            );
+            err.note(
+                "to avoid accidentally creating global mutable state, such \
+                temporaries must be immutable",
+            );
+            err.help(
+                "if you really want global mutable state, try replacing the \
+                temporary by an interior mutable `static` or a `static mut`",
+            );
+            err
+        } else {
+            let mut err = self.temporary_value_borrowed_for_too_long(proper_span);
+            err.span_label(
+                proper_span,
+                "creates a temporary value which is freed while still in use",
+            );
+            err.span_label(drop_span, "temporary value is freed at the end of this statement");
+            err
+        };
 
         match explanation {
             BorrowExplanation::UsedLater(..)
