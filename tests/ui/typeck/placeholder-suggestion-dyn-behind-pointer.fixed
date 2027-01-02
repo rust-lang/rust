@@ -1,0 +1,39 @@
+//@ run-rustfix
+// Regression test for #168157. A suggested type with a `dyn` of several bounds
+// behind a reference or raw pointer must keep its parentheses.
+#![allow(dead_code)]
+
+fn shared(f: &(dyn Fn(u8) -> u8 + Send)) -> &(dyn Fn(u8) -> u8 + Send) {
+    //~^ ERROR the placeholder `_` is not allowed within types on item signatures for return types
+    f
+}
+
+fn unique(f: &mut (dyn Fn(u8) -> u8 + Send)) -> &mut (dyn Fn(u8) -> u8 + Send) {
+    //~^ ERROR the placeholder `_` is not allowed within types on item signatures for return types
+    f
+}
+
+fn raw(p: *const (dyn Fn(u8) -> u8 + Send)) -> *const (dyn Fn(u8) -> u8 + Send + 'static) {
+    //~^ ERROR the placeholder `_` is not allowed within types on item signatures for return types
+    p
+}
+
+fn auto_traits_only(x: &(dyn Send + Sync)) -> &(dyn Send + Sync) {
+    //~^ ERROR the placeholder `_` is not allowed within types on item signatures for return types
+    x
+}
+
+// A single bound needs no parentheses.
+fn single_bound(x: &dyn Send) -> &dyn Send {
+    //~^ ERROR the placeholder `_` is not allowed within types on item signatures for return types
+    x
+}
+
+fn id(x: u8) -> u8 {
+    x
+}
+
+static F: &(dyn Fn(u8) -> u8 + Sync) = &id as &(dyn Fn(u8) -> u8 + Sync);
+//~^ ERROR the placeholder `_` is not allowed within types on item signatures for static variables
+
+fn main() {}
