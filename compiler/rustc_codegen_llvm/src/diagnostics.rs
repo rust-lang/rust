@@ -223,6 +223,15 @@ pub(crate) struct FromLlvmDiag {
 }
 
 #[derive(Diagnostic)]
+#[diag("failed to read the BPF bitcode linked by `{$lld}`: {$error}")]
+#[note("it may come from a newer LLVM than rustc's (LLVM {$llvm_version})")]
+pub(crate) struct BpfParseLinkedBitcode<'a> {
+    pub lld: &'a Path,
+    pub error: String,
+    pub llvm_version: String,
+}
+
+#[derive(Diagnostic)]
 #[diag("failed to write bytecode to {$path}: {$err}")]
 pub(crate) struct WriteBytecode<'a> {
     pub path: &'a Path,

@@ -711,7 +711,14 @@ pub struct ModuleBuffer {
 impl ModuleBuffer {
     pub(crate) fn new<'ll>(m: llvm::Module<'ll>, is_thin: bool) -> ModuleBuffer {
         unsafe {
-            let buffer = llvm::LLVMRustModuleSerialize(m, is_thin);
+            let buffer = llvm::LLVMRustModuleSerialize(m, is_thin, true);
+            ModuleBuffer { data: Buffer(buffer) }
+        }
+    }
+
+    pub(crate) fn without_summary<'ll>(m: llvm::Module<'ll>) -> ModuleBuffer {
+        unsafe {
+            let buffer = llvm::LLVMRustModuleSerialize(m, false, false);
             ModuleBuffer { data: Buffer(buffer) }
         }
     }

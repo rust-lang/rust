@@ -1,10 +1,10 @@
 use std::any::Any;
 use std::ops::{Deref, DerefMut};
 use std::path::Component::Prefix;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
+use std::sync::{Arc, OnceLock};
 use std::{env, io};
 
 use rustc_abi::PackCoroutineLayout;
@@ -26,12 +26,12 @@ pub use rustc_span::def_id::StableCrateId;
 use rustc_span::edition::Edition;
 use rustc_span::source_map::{FilePathMapping, SourceMap};
 use rustc_span::{RealFileName, Span, Symbol};
-use rustc_structures::{CrateType, Limit};
+use rustc_structures::{CrateType, Limit, NativeLibKind};
 use rustc_target::asm::InlineAsmArch;
 use rustc_target::spec::{
-    Arch, CfgAbi, CodeModel, DebuginfoKind, MergeFunctions, Os, PanicStrategy, RelocModel,
-    RelroLevel, SanitizerSet, SmallDataThresholdSupport, SplitDebuginfo, StackProtector,
-    SymbolVisibility, Target, TargetTuple, TlsModel, apple,
+    Arch, CfgAbi, CodeModel, DebuginfoKind, LinkerFeatures, LinkerFlavor, MergeFunctions, Os,
+    PanicStrategy, RelocModel, RelroLevel, SanitizerSet, SmallDataThresholdSupport, SplitDebuginfo,
+    StackProtector, SymbolVisibility, Target, TargetTuple, TlsModel, apple,
 };
 
 use crate::code_stats::CodeStats;
@@ -458,6 +458,9 @@ pub struct CodegenBackendInit {
 
     /// See `Session::thin_lto_supported`.
     pub thin_lto_supported: bool = true,
+
+    /// See `Session::bpf_lld_supported`.
+    pub bpf_lld_supported: bool,
 }
 
 /// Represents the data associated with a compilation
@@ -553,6 +556,9 @@ pub struct Session {
     /// Does the codegen backend support ThinLTO?
     pub thin_lto_supported: bool,
 
+    /// Can `rust-lld` from the codegen backend's LLVM link BPF bitcode?
+    pub bpf_lld_supported: bool,
+
     /// Global per-session counter for MIR optimization pass applications.
     ///
     /// Used by `-Zmir-opt-bisect-limit` to assign an index to each
@@ -562,6 +568,8 @@ pub struct Session {
     /// Whether the test harness removed a user-written `#[rustc_main]` attribute
     /// while generating the synthetic test entry point.
     pub removed_rustc_main_attr: AtomicBool,
+
+    bpf_lld: OnceLock<Option<PathBuf>>,
 
     /// Config specifying targets' pointer authentication preference.
     pub pointer_auth_config: Option<PointerAuthConfig>,
@@ -1063,6 +1071,11 @@ impl Session {
             }
         }
 
+        // Objects that are bitcode are optimized together when they are linked.
+        if self.target.obj_is_bitcode {
+            return config::Lto::No;
+        }
+
         // If there's only one codegen unit and LTO isn't enabled then there's
         // no need for ThinLTO so just return false.
         if self.codegen_units().as_usize() == 1 {
@@ -1274,6 +1287,51 @@ impl Session {
 
     pub fn edition(&self) -> Edition {
         self.opts.edition
+    }
+
+    /// `rust-lld` from the sysroot is used unless `-C linker`,
+    /// `-C linker-flavor` or `-C linker-features=-lld` is given. If it is
+    /// missing, `bpf-linker` is used, or with `-C linker-features=+lld`,
+    /// `rust-lld` from `PATH`.
+    ///
+    /// Linker arguments (`-C link-arg(s)`, `-Z pre-link-arg(s)`,
+    /// `-l link-arg=`, and those of the target for the `bpf` linker flavor)
+    /// were written for `bpf-linker` (e.g. `--btf`), so they also select it
+    /// unless `-C linker-features=+lld` is given. So does a codegen backend
+    /// that can't use `rust-lld` for BPF.
+    pub fn bpf_lld(&self) -> Option<&Path> {
+        let features = self.opts.cg.linker_features;
+        let link_args = !self.opts.cg.link_args.is_empty()
+            || !self.opts.unstable_opts.pre_link_args.is_empty()
+            || self.opts.libs.iter().any(|lib| lib.kind == NativeLibKind::LinkArg)
+            || [
+                &self.target.pre_link_args,
+                &self.target.late_link_args,
+                &self.target.late_link_args_dynamic,
+                &self.target.late_link_args_static,
+                &self.target.post_link_args,
+            ]
+            .into_iter()
+            .any(|args| args.get(&LinkerFlavor::Bpf).is_some_and(|args| !args.is_empty()));
+        if self.target.linker_flavor != LinkerFlavor::Bpf
+            || self.opts.cg.linker.is_some()
+            || self.opts.cg.linker_flavor.is_some()
+            || features.disabled.contains(LinkerFeatures::LLD)
+            || (link_args && !features.enabled.contains(LinkerFeatures::LLD))
+            || (!self.bpf_lld_supported && !features.enabled.contains(LinkerFeatures::LLD))
+        {
+            return None;
+        }
+        self.bpf_lld
+            .get_or_init(|| {
+                let name = format!("rust-lld{}", std::env::consts::EXE_SUFFIX);
+                self.get_tools_search_paths(false)
+                    .into_iter()
+                    .map(|dir| dir.join(&name))
+                    .find(|path| path.is_file())
+                    .or_else(|| features.enabled.contains(LinkerFeatures::LLD).then(|| name.into()))
+            })
+            .as_deref()
     }
 
     pub fn link_dead_code(&self) -> bool {
@@ -1510,6 +1568,7 @@ pub fn build_session(
         replaced_rustc_intrinsics,
         fallback_rustc_intrinsics,
         thin_lto_supported,
+        bpf_lld_supported,
     } = codegen_backend_init;
 
     let sess = Session {
@@ -1542,8 +1601,10 @@ pub fn build_session(
         replaced_rustc_intrinsics: FxHashSet::from_iter(replaced_rustc_intrinsics),
         fallback_rustc_intrinsics: FxHashSet::from_iter(fallback_rustc_intrinsics),
         thin_lto_supported,
+        bpf_lld_supported,
         mir_opt_bisect_eval_count: AtomicUsize::new(0),
         removed_rustc_main_attr: AtomicBool::new(false),
+        bpf_lld: OnceLock::new(),
         pointer_auth_config,
         sanitizers,
     };

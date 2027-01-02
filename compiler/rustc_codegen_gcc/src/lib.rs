@@ -306,6 +306,7 @@ impl CodegenBackend for GccCodegenBackend {
             replaced_rustc_intrinsics: vec![],
             fallback_rustc_intrinsics: vec![sym::type_id_eq],
             thin_lto_supported: false,
+            bpf_lld_supported: false,
         };
 
         (init, target_config(sess, &self.config().target_info))

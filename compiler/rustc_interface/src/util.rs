@@ -526,7 +526,7 @@ impl CodegenBackend for DummyCodegenBackend {
             crate_info,
             metadata,
             outputs,
-            self.name(),
+            self,
         );
     }
 }

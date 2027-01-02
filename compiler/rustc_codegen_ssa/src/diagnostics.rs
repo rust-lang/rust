@@ -562,6 +562,33 @@ pub(crate) struct StrippingDebugInfoFailed<'a> {
 }
 
 #[derive(Diagnostic)]
+#[diag("failed to read the BPF bitcode linked by `rust-lld` from `{$path}`: {$error}")]
+pub(crate) struct BpfReadLinkedBitcode<'a> {
+    pub path: &'a Path,
+    pub error: Error,
+}
+
+#[derive(Diagnostic)]
+#[diag("failed to save the BPF bitcode linked by `rust-lld` to `{$path}`: {$error}")]
+pub(crate) struct BpfSaveLinkedBitcode<'a> {
+    pub path: &'a Path,
+    pub error: Error,
+}
+
+#[derive(Diagnostic)]
+#[diag("crate `{$crate_name}` passes linker arguments, which may be meant for `bpf-linker`")]
+#[help(
+    "pass `-C linker=bpf-linker` to link with `bpf-linker`, or `-Z unstable-options -C linker-features=+lld` to pass them to `rust-lld`"
+)]
+pub(crate) struct BpfLldCrateLinkArgs {
+    pub crate_name: Symbol,
+}
+
+#[derive(Diagnostic)]
+#[diag("linking BPF with `rust-lld` requires the LLVM codegen backend")]
+pub(crate) struct BpfLldNeedsLlvm;
+
+#[derive(Diagnostic)]
 #[diag("unable to run `{$util}`: {$error}")]
 pub(crate) struct UnableToRun<'a> {
     pub util: &'a str,
