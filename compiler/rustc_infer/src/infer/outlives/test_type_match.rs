@@ -121,16 +121,33 @@ impl<'tcx> MatchAgainstHigherRankedOutlives<'tcx> {
         br: ty::BoundRegion<'tcx>,
         value: ty::Region<'tcx>,
     ) -> RelateResult<'tcx, ty::Region<'tcx>> {
+        let shifted_value = match value.kind() {
+            ty::RegionKind::ReBound(ty::BoundVarIndexKind::Bound(depth), value_br) => {
+                if depth < self.pattern_depth {
+                    return self.no_match();
+                }
+                ty::Region::new_bound(
+                    self.tcx,
+                    depth.shifted_out_to_binder(self.pattern_depth),
+                    value_br,
+                )
+            }
+            ty::RegionKind::ReBound(ty::BoundVarIndexKind::Canonical, _) => {
+                return self.no_match();
+            }
+            _ => value,
+        };
+
         match self.map.entry(br) {
             Entry::Occupied(entry) => {
-                if *entry.get() == value {
+                if *entry.get() == shifted_value {
                     Ok(value)
                 } else {
                     self.no_match()
                 }
             }
             Entry::Vacant(entry) => {
-                entry.insert(value);
+                entry.insert(shifted_value);
                 Ok(value)
             }
         }
