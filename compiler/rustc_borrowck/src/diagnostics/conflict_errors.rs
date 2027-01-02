@@ -38,9 +38,7 @@ use rustc_trait_selection::error_reporting::traits::FindExprBySpan;
 use rustc_trait_selection::error_reporting::traits::call_kind::CallKind;
 use rustc_trait_selection::infer::InferCtxtExt;
 use rustc_trait_selection::traits::query::evaluate_obligation::InferCtxtExt as _;
-use rustc_trait_selection::traits::{
-    Obligation, ObligationCause, ObligationCtxt, supertrait_def_ids,
-};
+use rustc_trait_selection::traits::{Obligation, ObligationCause, ObligationCtxt};
 use tracing::{debug, instrument};
 
 use super::explain_borrow::{BorrowExplanation, LaterUseKind};
@@ -691,11 +689,18 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
         // This keeps us from suggesting borrowing the argument to `mem::drop`, e.g.
         if !clauses.instantiate_identity(tcx).clauses.iter().any(|clause| {
             clause.as_trait_clause().is_some_and(|tc| {
+                let did = tc.def_id();
                 tc.self_ty().skip_binder().is_param(param.index)
                     && tc.polarity() == ty::ClausePolarity::Positive
-                    && supertrait_def_ids(tcx, tc.def_id())
-                        .flat_map(|trait_did| tcx.associated_items(trait_did).in_definition_order())
-                        .any(|item| item.is_method())
+                    && !tcx.trait_is_auto(did)
+                    && ![
+                        LangItem::Sized,
+                        LangItem::MetaSized,
+                        LangItem::PointeeSized,
+                        LangItem::Destruct,
+                    ]
+                    .into_iter()
+                    .any(|item| tcx.is_lang_item(did, item))
             })
         }) {
             return None;
