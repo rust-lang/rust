@@ -14,6 +14,7 @@ use tracing::debug;
 
 use super::macro_rules::{MacroRule, NoopTracker, parser_from_cx};
 use crate::expand::{AstFragmentKind, parse_ast_fragment};
+use crate::mbe::TokenTree;
 use crate::mbe::macro_parser::ParseResult::*;
 use crate::mbe::macro_parser::{MatcherLoc, NamedParseResult, TtParser};
 use crate::mbe::macro_rules::{
@@ -412,25 +413,48 @@ pub(super) fn emit_frag_parse_err(
                      statement",
                 );
 
-                if parser.token == token::Semi
-                    || matches!(parser.token.kind, token::TokenKind::OpenInvisible(_))
-                {
-                    e.multipart_suggestion(
-                        "invoke the macro in a new block with a single statement to interpret the \
+                match parser.token.kind {
+                    token::Semi | token::OpenInvisible(_) => {
+                        e.multipart_suggestion(
+                            "invoke the macro in a new block with a single statement to interpret the \
                          expansion as a statement",
-                        vec![
-                            (site_span.shrink_to_lo(), "{ ".to_string()),
-                            (site_span.shrink_to_hi(), "; }".to_string()),
-                        ],
-                        Applicability::MaybeIncorrect,
-                    );
-                } else {
-                    e.span_suggestion_verbose(
-                        site_span.shrink_to_hi(),
-                        "add `;` to interpret the expansion as a statement",
-                        ";",
-                        Applicability::MaybeIncorrect,
-                    );
+                            vec![
+                                (site_span.shrink_to_lo(), "{ ".to_string()),
+                                (site_span.shrink_to_hi(), "; }".to_string()),
+                            ],
+                            Applicability::MaybeIncorrect,
+                        );
+                    }
+                    token::Eof => {
+                        let close_arm_span = bindings.iter().find_map(|rule| {
+                            let MacroRule::Func { rhs, .. } = rule else {
+                                return None;
+                            };
+
+                            let TokenTree::Delimited(delim, ..) = rhs else {
+                                return None;
+                            };
+
+                            Some(delim.close)
+                        });
+
+                        if let Some(span) = close_arm_span {
+                            e.span_suggestion_verbose(
+                                span.shrink_to_lo(),
+                                "return an expression from the macro expansion",
+                                "/* expression */",
+                                Applicability::MaybeIncorrect,
+                            );
+                        }
+                    }
+                    _ => {
+                        e.span_suggestion_verbose(
+                            site_span.shrink_to_hi(),
+                            "add `;` to interpret the expansion as a statement",
+                            ";",
+                            Applicability::MaybeIncorrect,
+                        );
+                    }
                 }
             }
         },
