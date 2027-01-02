@@ -1,62 +1,35 @@
 // MIR for `main::{closure#0}` 0 coroutine_drop
 
-fn main::{closure#0}(_1: &mut {coroutine@$DIR/coroutine_drop_cleanup.rs:12:5: 12:7}) -> () {
+fn main::{closure#0}(_1: &mut {coroutine@$DIR/coroutine_drop_cleanup.rs:13:5: 13:7}) -> () {
     let mut _0: ();
-    let mut _2: ();
-    let _3: std::string::String;
-    let _4: ();
-    let mut _5: ();
-    let mut _6: ();
-    let mut _7: u32;
+    let _2: i32;
+    let mut _3: u32;
     scope 1 {
-        debug _s => (((*_1) as variant#3).0: std::string::String);
+        debug _transient => _2;
+        scope 2 {
+            debug _s => (((*_1) as variant#3).0: std::string::String);
+        }
     }
 
     bb0: {
-        _7 = discriminant((*_1));
+        _3 = discriminant((*_1));
         _0 = const ();
-        switchInt(move _7) -> [0: bb7, 3: bb8, otherwise: bb9];
+        switchInt(move _3) -> [0: bb3, 3: bb1, otherwise: bb4];
     }
 
     bb1: {
-        StorageDead(_5);
-        StorageDead(_4);
-        drop((((*_1) as variant#3).0: std::string::String)) -> [return: bb2, unwind: bb5];
+        drop((((*_1) as variant#3).0: std::string::String)) -> [return: bb2, unwind continue];
     }
 
     bb2: {
-        nop;
-        goto -> bb3;
+        return;
     }
 
     bb3: {
         return;
     }
 
-    bb4 (cleanup): {
-        resume;
-    }
-
-    bb5 (cleanup): {
-        nop;
-        goto -> bb4;
-    }
-
-    bb6: {
-        return;
-    }
-
-    bb7: {
-        goto -> bb6;
-    }
-
-    bb8: {
-        StorageLive(_4);
-        StorageLive(_5);
-        goto -> bb1;
-    }
-
-    bb9: {
+    bb4: {
         return;
     }
 }

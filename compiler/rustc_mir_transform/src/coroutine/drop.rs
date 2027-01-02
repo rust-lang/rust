@@ -230,6 +230,26 @@ pub(super) fn create_coroutine_drop_shim<'tcx>(
     // Run derefer to fix Derefs that are not in the first place
     deref_finder(tcx, &mut body, false);
 
+    // Creating a coroutine drop shim happens on `Analysis(PostCleanup) -> Runtime(Initial)`
+    // but the pass manager doesn't update the phase of the coroutine drop shim. Update the
+    // phase of the drop shim so that later on when we run the pass manager on the shim, in
+    // the `mir_shims` query, we don't ICE on the intra-pass validation before we've updated
+    // the phase of the body from analysis.
+    body.phase = MirPhase::Runtime(RuntimePhase::Initial);
+
+    crate::clear_local_info(&mut body);
+    pm::run_passes_no_validate(
+        tcx,
+        &mut body,
+        &[
+            &crate::remove_storage_markers::RemoveStorageMarkers,
+            &simplify::SimplifyLocals::Final,
+            &pm::WithMinOptLevel(1, crate::remove_noop_landing_pads::RemoveNoopLandingPads),
+            &pm::WithMinOptLevel(1, simplify::SimplifyCfg::MakeShim),
+        ],
+        None,
+    );
+
     // Update the body's def to become the drop glue.
     let coroutine_instance = body.source.instance;
     let drop_glue = tcx.require_lang_item(LangItem::DropGlue, body.span);
@@ -242,13 +262,6 @@ pub(super) fn create_coroutine_drop_shim<'tcx>(
         dumper.dump_mir(&body);
     }
     body.source.instance = drop_instance;
-
-    // Creating a coroutine drop shim happens on `Analysis(PostCleanup) -> Runtime(Initial)`
-    // but the pass manager doesn't update the phase of the coroutine drop shim. Update the
-    // phase of the drop shim so that later on when we run the pass manager on the shim, in
-    // the `mir_shims` query, we don't ICE on the intra-pass validation before we've updated
-    // the phase of the body from analysis.
-    body.phase = MirPhase::Runtime(RuntimePhase::Initial);
 
     body
 }
