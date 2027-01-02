@@ -3,7 +3,7 @@
 //@ compile-flags: --target xtensa-esp32-none-elf -Zmerge-functions=disabled
 //@ needs-llvm-components: xtensa
 
-#![feature(no_core, lang_items, rustc_attrs, asm_experimental_arch, asm_nonnull_inputs)]
+#![feature(no_core, lang_items, rustc_attrs, asm_experimental_arch)]
 #![crate_type = "rlib"]
 #![no_core]
 #![allow(asm_sub_register, non_camel_case_types)]
@@ -13,7 +13,6 @@ use minicore::simd::*;
 use minicore::*;
 
 type ptr = *mut u8;
-type nonnull = NonNull<u8>;
 
 extern "C" {
     fn extern_func();
@@ -30,11 +29,14 @@ pub unsafe fn sym_fn() {
 
 macro_rules! check_general_reg {
     ($func:ident $ty:ident $class:ident $mov:literal) => {
-        check_general_reg!($func $ty:$ty $class $mov);
-    };
-    ($func:ident $in_ty:ident:$out_ty:ident $class:ident $mov:literal) => {
         #[no_mangle]
-        pub unsafe fn $func(x: $in_ty) -> $out_ty {
+        pub unsafe fn $func(x: $ty) -> $ty {
+            let _uninit: MaybeUninit<$ty>;
+            asm!(
+                concat!($mov, " {}, {}"),
+                out($class) _uninit,
+                in($class) MaybeUninit::<$ty>::uninit()
+            );
             let y;
             asm!(concat!($mov, " {}, {}"), out($class) y, in($class) x);
             y
@@ -66,19 +68,16 @@ check_general_reg!(reg_i32 i32 reg "mov");
 // CHECK: #NO_APP
 check_general_reg!(reg_ptr ptr reg "mov");
 
-// CHECK-LABEL: reg_nonnull:
-// CHECK: #APP
-// CHECK: or a{{[0-9]+}}, a{{[0-9]+}}, a{{[0-9]+}}
-// CHECK: #NO_APP
-check_general_reg!(reg_nonnull nonnull:ptr reg "mov");
-
 macro_rules! check_explicit_reg {
     ($func:ident $ty:ident $reg:tt $mov:literal) => {
-        check_explicit_reg!($func $ty:$ty $reg $mov);
-    };
-    ($func:ident $in_ty:ident:$out_ty:ident $reg:tt $mov:literal) => {
         #[no_mangle]
-        pub unsafe fn $func(x: $in_ty) -> $out_ty {
+        pub unsafe fn $func(x: $ty) -> $ty {
+            let _uninit: MaybeUninit<$ty>;
+            asm!(
+                concat!($mov, " ", $reg, ", ", $reg),
+                lateout($reg) _uninit,
+                in($reg) MaybeUninit::<$ty>::uninit()
+            );
             let y;
             asm!(concat!($mov, " ", $reg, ", ", $reg), lateout($reg) y, in($reg) x);
             y
@@ -115,12 +114,6 @@ check_explicit_reg!(a5_i32 i32 "a5" "mov");
 // CHECK: or a5, a5, a5
 // CHECK: #NO_APP
 check_explicit_reg!(a5_ptr ptr "a5" "mov");
-
-// CHECK-LABEL: a5_nonnull:
-// CHECK: #APP
-// CHECK: or a5, a5, a5
-// CHECK: #NO_APP
-check_explicit_reg!(a5_nonnull nonnull:ptr "a5" "mov");
 
 // CHECK-LABEL: a14_i32:
 // CHECK: #APP
@@ -245,3 +238,10 @@ check_breg_clobber!(b7_clobber "b7");
 // CHECK: andb b15, b15, b15
 // CHECK: #NO_APP
 check_breg_clobber!(b15_clobber "b15");
+
+// FIXME: This requires LLVM 24
+// LLVM24-LABEL: freg_f32:
+// LLVM24: #APP
+// LLVM24: mov.s f{{[0-9]+}}, f{{[0-9]+}}
+// LLVM24: #NO_APP
+// check_general_reg!(freg_f32 f32 freg "mov.s");

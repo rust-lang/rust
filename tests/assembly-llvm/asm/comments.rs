@@ -7,6 +7,8 @@
 // CHECK-LABEL: test_comments:
 #[no_mangle]
 pub fn test_comments() {
+    // CHECK: #APP
     // CHECK: example comment
+    // CHECK: #NO_APP
     unsafe { core::arch::asm!("nop // example comment") };
 }

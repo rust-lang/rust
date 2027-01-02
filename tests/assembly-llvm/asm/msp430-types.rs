@@ -1,5 +1,6 @@
 //@ add-minicore
 //@ assembly-output: emit-asm
+//@ compile-flags: -Zmerge-functions=disabled
 //@ compile-flags: --target msp430-none-elf
 //@ needs-llvm-components: msp430
 
@@ -17,6 +18,8 @@ macro_rules! check {
     ($func:ident $ty:ident $class:ident) => {
         #[no_mangle]
         pub unsafe fn $func(x: $ty) -> $ty {
+            let _uninit: MaybeUninit<$ty>;
+            asm!("mov {}, {}", lateout($class) _uninit, in($class) MaybeUninit::<$ty>::uninit());
             let y;
             asm!("mov {}, {}", lateout($class) y, in($class) x);
             y
@@ -28,6 +31,8 @@ macro_rules! checkb {
     ($func:ident $ty:ident $class:ident) => {
         #[no_mangle]
         pub unsafe fn $func(x: $ty) -> $ty {
+            let _uninit: MaybeUninit<$ty>;
+            asm!("mov.b {}, {}", lateout($class) _uninit, in($class) MaybeUninit::<$ty>::uninit());
             let y;
             asm!("mov.b {}, {}", lateout($class) y, in($class) x);
             y
@@ -39,6 +44,12 @@ macro_rules! check_reg {
     ($func:ident $ty:ident $reg:tt) => {
         #[no_mangle]
         pub unsafe fn $func(x: $ty) -> $ty {
+            let _uninit: MaybeUninit<$ty>;
+            asm!(
+                concat!("mov ", $reg, ", ", $reg),
+                lateout($reg) _uninit,
+                in($reg) MaybeUninit::<$ty>::uninit()
+            );
             let y;
             asm!(concat!("mov ", $reg, ", ", $reg), lateout($reg) y, in($reg) x);
             y
@@ -50,6 +61,12 @@ macro_rules! check_regb {
     ($func:ident $ty:ident $reg:tt) => {
         #[no_mangle]
         pub unsafe fn $func(x: $ty) -> $ty {
+            let _uninit: MaybeUninit<$ty>;
+            asm!(
+                concat!("mov.b ", $reg, ", ", $reg),
+                lateout($reg) _uninit,
+                in($reg) MaybeUninit::<$ty>::uninit()
+            );
             let y;
             asm!(concat!("mov.b ", $reg, ", ", $reg), lateout($reg) y, in($reg) x);
             y
@@ -116,6 +133,12 @@ check!(reg_i8 i8 reg);
 // CHECK: ;NO_APP
 check!(reg_i16 i16 reg);
 
+// CHECK-LABEL: reg_ptr:
+// CHECK: ;APP
+// CHECK: mov r{{[0-9]+}}, r{{[0-9]+}}
+// CHECK: ;NO_APP
+check!(reg_ptr ptr reg);
+
 // CHECK-LABEL: reg_i8b:
 // CHECK: ;APP
 // CHECK: mov.b r{{[0-9]+}}, r{{[0-9]+}}
@@ -133,6 +156,12 @@ check_reg!(r5_i8 i8 "r5");
 // CHECK: mov r5, r5
 // CHECK: ;NO_APP
 check_reg!(r5_i16 i16 "r5");
+
+// CHECK-LABEL: r5_ptr:
+// CHECK: ;APP
+// CHECK: mov r5, r5
+// CHECK: ;NO_APP
+check_reg!(r5_ptr ptr "r5");
 
 // CHECK-LABEL: r5_i8b:
 // CHECK: ;APP

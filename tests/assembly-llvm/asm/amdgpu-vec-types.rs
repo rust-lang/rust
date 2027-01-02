@@ -45,6 +45,12 @@ macro_rules! check {
     ($func:ident $ty:ident $class:ident $mov:literal) => {
         #[no_mangle]
         pub unsafe extern "gpu-kernel" fn $func(x: $ty) {
+            let _uninit: MaybeUninit<$ty>;
+            asm!(
+                concat!($mov, " {}, {}"),
+                out($class) _uninit,
+                in($class) MaybeUninit::<$ty>::uninit()
+            );
             let y: $ty;
             asm!(concat!($mov, " {}, {}"), out($class) y, in($class) x);
         }
@@ -59,6 +65,12 @@ macro_rules! check {
         $mov:literal, $tail:literal) => {
         #[no_mangle]
         pub unsafe extern "gpu-kernel" fn $func($($arg_name: $arg_ty,)*) {
+            let _uninit: MaybeUninit<$ret_ty>;
+            asm!(
+                concat!($mov, " {}", $(", {", stringify!($arg_name), "}",)* $tail),
+                out($ret_class) _uninit,
+                $($arg_name = in($arg_class) MaybeUninit::<$arg_ty>::uninit(),)*
+            );
             let result: $ret_ty;
             asm!(concat!($mov, " {}", $(", {", stringify!($arg_name), "}",)* $tail),
                 out($ret_class) result, $($arg_name = in($arg_class) $arg_name,)*);
@@ -70,6 +82,12 @@ macro_rules! check_reg {
     ($func:ident $ty:ident $reg:tt $mov:literal) => {
         #[no_mangle]
         pub unsafe extern "gpu-kernel" fn $func(x: $ty) {
+            let _uninit: MaybeUninit<$ty>;
+            asm!(
+                concat!($mov, " ", $reg, ", ", $reg),
+                lateout($reg) _uninit,
+                in($reg) MaybeUninit::<$ty>::uninit()
+            );
             let y: $ty;
             asm!(concat!($mov, " ", $reg, ", ", $reg), lateout($reg) y, in($reg) x);
         }
@@ -84,6 +102,12 @@ macro_rules! check_reg {
         $mov:literal, $tail:literal) => {
         #[no_mangle]
         pub unsafe extern "gpu-kernel" fn $func($($arg_name: $arg_ty,)*) {
+            let _uninit: MaybeUninit<$ret_ty>;
+            asm!(
+                concat!($mov, " ", $ret_reg, $(", ", $arg_reg,)* $tail),
+                lateout($ret_reg) _uninit,
+                $(in($arg_reg) MaybeUninit::<$arg_ty>::uninit(),)*
+            );
             let result: $ret_ty;
             asm!(concat!($mov, " ", $ret_reg, $(", ", $arg_reg,)* $tail), lateout($ret_reg) result,
                 $(in($arg_reg) $arg_name,)*);

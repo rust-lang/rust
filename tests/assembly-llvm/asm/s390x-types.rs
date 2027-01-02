@@ -7,7 +7,7 @@
 //@[s390x_vector] needs-llvm-components: systemz
 //@ compile-flags: -Zmerge-functions=disabled
 
-#![feature(asm_nonnull_inputs, no_core, f16, f128)]
+#![feature(no_core, f16, f128)]
 #![crate_type = "rlib"]
 #![no_core]
 #![allow(asm_sub_register, non_camel_case_types)]
@@ -17,7 +17,6 @@ use minicore::simd::*;
 use minicore::*;
 
 type ptr = *const i32;
-type nonnull = NonNull<i32>;
 
 extern "C" {
     fn extern_func();
@@ -26,11 +25,14 @@ extern "C" {
 
 macro_rules! check {
     ($func:ident, $ty:ty, $class:ident, $mov:literal) => {
-        check!($func, $ty:$ty, $class, $mov);
-    };
-    ($func:ident, $in_ty:ty:$out_ty:ty, $class:ident, $mov:literal) => {
         #[no_mangle]
-        pub unsafe fn $func(x: $in_ty) -> $out_ty {
+        pub unsafe fn $func(x: $ty) -> $ty {
+            let _uninit: MaybeUninit<$ty>;
+            asm!(
+                concat!($mov," {}, {}"),
+                out($class) _uninit,
+                in($class) MaybeUninit::<$ty>::uninit()
+            );
             let y;
             asm!(concat!($mov," {}, {}"), out($class) y, in($class) x);
             y
@@ -38,14 +40,22 @@ macro_rules! check {
     };
 }
 
-macro_rules! check_reg { ($func:ident, $ty:ty, $reg:tt, $mov:literal) => {
-    #[no_mangle]
-    pub unsafe fn $func(x: $ty) -> $ty {
-        let y;
-        asm!(concat!($mov, " %", $reg, ", %", $reg), lateout($reg) y, in($reg) x);
-        y
-    }
-};}
+macro_rules! check_reg {
+    ($func:ident, $ty:ty, $reg:tt, $mov:literal) => {
+        #[no_mangle]
+        pub unsafe fn $func(x: $ty) -> $ty {
+            let _uninit: MaybeUninit<$ty>;
+            asm!(
+                concat!($mov, " %", $reg, ", %", $reg),
+                lateout($reg) _uninit,
+                in($reg) MaybeUninit::<$ty>::uninit()
+            );
+            let y;
+            asm!(concat!($mov, " %", $reg, ", %", $reg), lateout($reg) y, in($reg) x);
+            y
+        }
+    };
+}
 
 // CHECK-LABEL: sym_fn_32:
 // CHECK: #APP
@@ -113,6 +123,12 @@ check!(reg_i32_addr, i32, reg_addr, "lgr");
 // CHECK: #NO_APP
 check!(reg_i64_addr, i64, reg_addr, "lgr");
 
+// CHECK-LABEL: reg_ptr_addr:
+// CHECK: #APP
+// CHECK: lgr %r{{[0-9]+}}, %r{{[0-9]+}}
+// CHECK: #NO_APP
+check!(reg_ptr_addr, ptr, reg_addr, "lgr");
+
 // CHECK-LABEL: reg_f16:
 // CHECK: #APP
 // CHECK: ler %f{{[0-9]+}}, %f{{[0-9]+}}
@@ -136,12 +152,6 @@ check!(reg_f64, f64, freg, "ldr");
 // CHECK: lgr %r{{[0-9]+}}, %r{{[0-9]+}}
 // CHECK: #NO_APP
 check!(reg_ptr, ptr, reg, "lgr");
-
-// CHECK-LABEL: reg_nonnull:
-// CHECK: #APP
-// CHECK: lgr %r{{[0-9]+}}, %r{{[0-9]+}}
-// CHECK: #NO_APP
-check!(reg_nonnull, nonnull:ptr, reg, "lgr");
 
 // s390x_vector-LABEL: vreg_i8x16:
 // s390x_vector: #APP
@@ -206,6 +216,13 @@ check!(vreg_i32, i32, vreg, "vlr");
 #[cfg(s390x_vector)]
 check!(vreg_i64, i64, vreg, "vlr");
 
+// s390x_vector-LABEL: vreg_ptr:
+// s390x_vector: #APP
+// s390x_vector: vlr %v{{[0-9]+}}, %v{{[0-9]+}}
+// s390x_vector: #NO_APP
+#[cfg(s390x_vector)]
+check!(vreg_ptr, ptr, vreg, "vlr");
+
 // s390x_vector-LABEL: vreg_i128:
 // s390x_vector: #APP
 // s390x_vector: vlr %v{{[0-9]+}}, %v{{[0-9]+}}
@@ -264,6 +281,12 @@ check_reg!(r0_i32, i32, "r0", "lr");
 // CHECK: lr %r0, %r0
 // CHECK: #NO_APP
 check_reg!(r0_i64, i64, "r0", "lr");
+
+// CHECK-LABEL: r0_ptr:
+// CHECK: #APP
+// CHECK: lgr %r0, %r0
+// CHECK: #NO_APP
+check_reg!(r0_ptr, ptr, "r0", "lgr");
 
 // CHECK-LABEL: f0_f16:
 // CHECK: #APP
@@ -346,6 +369,13 @@ check_reg!(v0_i32, i32, "v0", "vlr");
 #[cfg(s390x_vector)]
 check_reg!(v0_i64, i64, "v0", "vlr");
 
+// s390x_vector-LABEL: v0_ptr:
+// s390x_vector: #APP
+// s390x_vector: vlr %v0, %v0
+// s390x_vector: #NO_APP
+#[cfg(s390x_vector)]
+check_reg!(v0_ptr, ptr, "v0", "vlr");
+
 // s390x_vector-LABEL: v0_i128:
 // s390x_vector: #APP
 // s390x_vector: vlr %v0, %v0
@@ -380,3 +410,33 @@ check_reg!(v0_f64, f64, "v0", "vlr");
 // s390x_vector: #NO_APP
 #[cfg(s390x_vector)]
 check_reg!(v0_f128, f128, "v0", "vlr");
+
+// CHECK-LABEL: r1_i64:
+// CHECK: #APP
+// CHECK: lgr %r1, %r1
+// CHECK: #NO_APP
+check_reg!(r1_i64, i64, "r1", "lgr");
+
+// CHECK-LABEL: r1_i8:
+// CHECK: #APP
+// CHECK: lgr %r1, %r1
+// CHECK: #NO_APP
+check_reg!(r1_i8, i8, "r1", "lgr");
+
+// CHECK-LABEL: r1_i16:
+// CHECK: #APP
+// CHECK: lgr %r1, %r1
+// CHECK: #NO_APP
+check_reg!(r1_i16, i16, "r1", "lgr");
+
+// CHECK-LABEL: r1_i32:
+// CHECK: #APP
+// CHECK: lgr %r1, %r1
+// CHECK: #NO_APP
+check_reg!(r1_i32, i32, "r1", "lgr");
+
+// CHECK-LABEL: r1_ptr:
+// CHECK: #APP
+// CHECK: lgr %r1, %r1
+// CHECK: #NO_APP
+check_reg!(r1_ptr, ptr, "r1", "lgr");
