@@ -28,9 +28,7 @@ macro_rules! item_type {
 /// using the path and the item type together to sort ensures that search sorting is stable.
 ///
 /// In addition, code in `html::render` uses this enum to generate CSS classes, page prefixes, and
-/// module headings. If you are adding to this enum and want to ensure that the sidebar also prints
-/// a heading, edit the listing in `html/render.rs`, function `sidebar_module`. This uses an
-/// ordering based on a helper function inside `item_module`, in the same file.
+/// module headings.
 #[derive(Copy, PartialEq, Eq, Hash, Clone, Debug, PartialOrd, Ord)]
 #[repr(u8)]
 pub(crate) enum ItemType {

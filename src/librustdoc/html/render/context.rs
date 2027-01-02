@@ -3,13 +3,14 @@ use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::mpsc::{Receiver, channel};
 
 use askama::Template;
 use rustc_ast::join_path_syms;
 use rustc_attr_ir::{Attribute, AttributeKind};
 use rustc_data_structures::fx::{FxHashMap, FxHashSet, FxIndexMap, FxIndexSet};
-use rustc_hir::def_id::{DefIdMap, LOCAL_CRATE};
+use rustc_hir::def_id::LOCAL_CRATE;
 use rustc_middle::ty::TyCtxt;
 use rustc_session::Session;
 use rustc_span::edition::Edition;
@@ -18,7 +19,7 @@ use serde::ser::SerializeSeq;
 use tracing::info;
 
 use super::print_item::{full_path, print_item, print_item_path, print_ty_path};
-use super::sidebar::{ModuleLike, Sidebar, print_sidebar, sidebar_module_like};
+use super::sidebar::{LinkBlock, Sidebar, docblock_toc};
 use super::{AllTypes, StylePath};
 use crate::clean::types::ExternalLocation;
 use crate::clean::utils::has_doc_flag;
@@ -49,9 +50,6 @@ pub(crate) struct Context<'tcx> {
     /// The current destination folder of where HTML artifacts should be placed.
     /// This changes as the context descends into the module hierarchy.
     pub(crate) dst: PathBuf,
-    /// Tracks section IDs for `Deref` targets so they match in both the main
-    /// body and the sidebar.
-    pub(super) deref_id_map: RefCell<DefIdMap<String>>,
     /// The map used to ensure all generated 'id=' attributes are unique.
     pub(super) id_map: RefCell<IdMap>,
     /// Collection of all types with notable traits referenced in the current module.
@@ -251,7 +249,8 @@ impl<'tcx> Context<'tcx> {
                 tyname.as_str()
             };
 
-            let content = print_item(self, it);
+            let sidebar_links = Rc::new(RefCell::new(Vec::from_iter(docblock_toc(self, it))));
+            let content = print_item(self, it, Rc::clone(&sidebar_links));
             let page = layout::Page {
                 css_class: tyname_s,
                 root_path: &self.root_path(),
@@ -267,7 +266,59 @@ impl<'tcx> Context<'tcx> {
             layout::render(
                 &self.layout,
                 &page,
-                fmt::from_fn(|f| print_sidebar(self, it, f)),
+                fmt::from_fn(|buffer| {
+                    let mut blocks = sidebar_links.borrow_mut();
+                    blocks.sort();
+                    // The sidebar is designed to display sibling functions, modules and
+                    // other miscellaneous information. since there are lots of sibling
+                    // items (and that causes quadratic growth in large modules),
+                    // we refactor common parts into a shared JavaScript file per module.
+                    // still, we don't move everything into JS because we want to preserve
+                    // as much HTML as possible in order to allow non-JS-enabled browsers
+                    // to navigate the documentation (though slightly inefficiently).
+                    //
+                    // crate title is displayed as part of logo lockup
+                    let (title_prefix, title) = if !blocks.is_empty() && !it.is_crate() {
+                        (
+                            match it.kind {
+                                ItemKind::Module(..) => "Module ",
+                                _ => "",
+                            },
+                            it.name.as_ref().unwrap().as_str(),
+                        )
+                    } else {
+                        ("", "")
+                    };
+                    // need to show parent path header if:
+                    //   - it's a child module, instead of the crate root
+                    //   - there's a sidebar section for the item itself
+                    //
+                    // otherwise, the parent path header is redundant with the big crate
+                    // branding area at the top of the sidebar
+                    let sidebar_path = if it.is_mod() {
+                        &self.current[..self.current.len() - 1]
+                    } else {
+                        &self.current[..]
+                    };
+                    let path: String = if sidebar_path.len() > 1 || !title.is_empty() {
+                        let path =
+                            sidebar_path.iter().map(|s| s.as_str()).intersperse("::").collect();
+                        if sidebar_path.len() == 1 { format!("crate {path}") } else { path }
+                    } else {
+                        "".into()
+                    };
+                    let sidebar = Sidebar {
+                        title_prefix,
+                        title,
+                        is_mod: it.is_mod(),
+                        is_crate: it.is_crate(),
+                        parent_is_crate: sidebar_path.len() == 1,
+                        blocks: &blocks,
+                        path,
+                    };
+                    sidebar.render_into(buffer)?;
+                    Ok(())
+                }),
                 content,
                 &self.style_files,
             )
@@ -554,7 +605,6 @@ impl<'tcx> Context<'tcx> {
             current: Vec::new(),
             dst: output,
             id_map: RefCell::new(id_map),
-            deref_id_map: Default::default(),
             types_with_notable_traits: RefCell::new(FxIndexSet::default()),
             info: ContextInfo::new(include_sources),
             tcx,
@@ -603,7 +653,6 @@ impl<'tcx> FormatRenderer<'tcx> for Context<'tcx> {
     type ModuleData = ContextInfo;
 
     fn save_module_data(&mut self) -> Self::ModuleData {
-        self.deref_id_map.borrow_mut().clear();
         self.id_map.borrow_mut().clear();
         self.types_with_notable_traits.borrow_mut().clear();
         self.info
@@ -627,24 +676,31 @@ impl<'tcx> FormatRenderer<'tcx> for Context<'tcx> {
             resource_suffix: &self.resource_suffix,
             rust_logo: has_doc_flag(self.tcx, LOCAL_CRATE.as_def_id(), |d| d.rust_logo.is_some()),
         };
+        let sidebar_links: Rc<RefCell<Vec<LinkBlock>>> = Rc::new(RefCell::default());
         let all = self.all.replace(AllTypes::new());
-        let mut sidebar = String::new();
+        let all = all.print(Rc::clone(&sidebar_links));
 
-        // all.html is not customizable, so a blank id map is fine
-        let blocks = sidebar_module_like(all.item_sections(), &mut IdMap::new(), ModuleLike::Crate);
-        let bar = Sidebar {
-            title_prefix: "",
-            title: "",
-            is_crate: false,
-            is_mod: false,
-            parent_is_crate: false,
-            blocks: vec![blocks],
-            path: String::new(),
-        };
+        let v = layout::render(
+            &self.layout,
+            &page,
+            fmt::from_fn(move |buffer| {
+                let blocks = Rc::clone(&sidebar_links);
+                let sidebar = Sidebar {
+                    title_prefix: "",
+                    title: "",
+                    is_crate: false,
+                    is_mod: false,
+                    parent_is_crate: false,
+                    blocks: &blocks.borrow(),
+                    path: String::new(),
+                };
 
-        bar.render_into(&mut sidebar).unwrap();
-
-        let v = layout::render(&self.layout, &page, sidebar, all.print(), &self.style_files);
+                sidebar.render_into(buffer)?;
+                Ok(())
+            }),
+            all,
+            &self.style_files,
+        );
         self.fs.write(final_file, v)?;
 
         if let Some(ref redirections) = self.redirections
