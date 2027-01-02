@@ -107,7 +107,7 @@ fn process_builtin_attrs(
                     // FIXME remove this comment once #[no_mangle] on foreign items is a hard error.
 
                     if codegen_fn_attrs.symbol_name.is_none() {
-                        codegen_fn_attrs.symbol_name = Some(name);
+                        codegen_fn_attrs.symbol_name = Some(name.without_raw_prefix());
                     }
                 } else {
                     tcx.dcx()
@@ -481,7 +481,7 @@ fn apply_overrides(tcx: TyCtxt<'_>, did: LocalDefId, codegen_fn_attrs: &mut Code
             // import will *still* be mangled despite this.
             //
             // if none of the exceptions apply; do not mangle the symbol name
-            codegen_fn_attrs.symbol_name = Some(tcx.item_name(did));
+            codegen_fn_attrs.symbol_name = Some(tcx.item_name(did).without_raw_prefix());
         }
     }
 }

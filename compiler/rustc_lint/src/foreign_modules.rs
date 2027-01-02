@@ -132,7 +132,7 @@ impl ClashingExternDeclarations {
             let mismatch_label = get_relevant_span(tcx, this_fi.owner_id);
             let sub =
                 BuiltinClashingExternSub { tcx, expected: existing_decl_ty, found: this_decl_ty };
-            let decorator = if orig == this {
+            let decorator = if orig == this.without_raw_prefix() {
                 BuiltinClashingExtern::SameName {
                     this,
                     orig,
