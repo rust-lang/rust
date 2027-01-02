@@ -646,11 +646,19 @@ impl<'a, 'tcx> Visitor<'tcx> for BoundVarContext<'a, 'tcx> {
             | hir::ItemKind::Enum(_, generics, _)
             | hir::ItemKind::Struct(_, generics, _)
             | hir::ItemKind::Union(_, generics, _)
-            | hir::ItemKind::Trait { generics, .. }
-            | hir::ItemKind::TraitAlias(_, _, generics, ..)
             | hir::ItemKind::Impl(hir::Impl { generics, .. }) => {
                 // These kinds of items have only early-bound lifetime parameters.
-                self.visit_early(item.hir_id(), generics, |this| intravisit::walk_item(this, item));
+                self.visit_early(item.hir_id(), generics, None, |this| {
+                    intravisit::walk_item(this, item)
+                });
+            }
+            hir::ItemKind::Trait { generics, .. }
+            | hir::ItemKind::TraitAlias(_, _, generics, ..) => {
+                // Like above, but the implicit `Self` param isn't part of the HIR generics.
+                // It reuses the `DefId` of the trait, see `generics_of`.
+                self.visit_early(item.hir_id(), generics, Some(item.owner_id.def_id), |this| {
+                    intravisit::walk_item(this, item)
+                });
             }
             hir::ItemKind::TestBinderConstraints { generics, body } => {
                 self.visit_test_binder_constraints(item.hir_id(), generics, body)
@@ -852,7 +860,7 @@ impl<'a, 'tcx> Visitor<'tcx> for BoundVarContext<'a, 'tcx> {
                 });
             }
             Type(bounds, ty) => {
-                self.visit_early(trait_item.hir_id(), trait_item.generics, |this| {
+                self.visit_early(trait_item.hir_id(), trait_item.generics, None, |this| {
                     this.visit_generics(trait_item.generics);
                     for bound in bounds {
                         this.visit_param_bound(bound);
@@ -862,9 +870,11 @@ impl<'a, 'tcx> Visitor<'tcx> for BoundVarContext<'a, 'tcx> {
                     }
                 })
             }
-            Const(_, _) => self.visit_early(trait_item.hir_id(), trait_item.generics, |this| {
-                intravisit::walk_trait_item(this, trait_item)
-            }),
+            Const(_, _) => {
+                self.visit_early(trait_item.hir_id(), trait_item.generics, None, |this| {
+                    intravisit::walk_trait_item(this, trait_item)
+                })
+            }
         }
     }
 
@@ -875,11 +885,11 @@ impl<'a, 'tcx> Visitor<'tcx> for BoundVarContext<'a, 'tcx> {
             Fn(..) => self.visit_early_late(impl_item.hir_id(), impl_item.generics, |this| {
                 intravisit::walk_impl_item(this, impl_item)
             }),
-            Type(ty) => self.visit_early(impl_item.hir_id(), impl_item.generics, |this| {
+            Type(ty) => self.visit_early(impl_item.hir_id(), impl_item.generics, None, |this| {
                 this.visit_generics(impl_item.generics);
                 this.visit_ty_unambig(ty);
             }),
-            Const(_, _) => self.visit_early(impl_item.hir_id(), impl_item.generics, |this| {
+            Const(_, _) => self.visit_early(impl_item.hir_id(), impl_item.generics, None, |this| {
                 intravisit::walk_impl_item(this, impl_item)
             }),
         }
@@ -1267,12 +1277,20 @@ impl<'a, 'tcx> BoundVarContext<'a, 'tcx> {
         self.with(scope, walk);
     }
 
-    fn visit_early<F>(&mut self, hir_id: HirId, generics: &'tcx hir::Generics<'tcx>, walk: F)
-    where
+    fn visit_early<F>(
+        &mut self,
+        hir_id: HirId,
+        generics: &'tcx hir::Generics<'tcx>,
+        self_param: Option<LocalDefId>,
+        walk: F,
+    ) where
         F: for<'b, 'c> FnOnce(&'b mut BoundVarContext<'c, 'tcx>),
     {
-        let bound_vars =
-            generics.params.iter().map(|param| (param.def_id, ResolvedArg::early(param))).collect();
+        let bound_vars = self_param
+            .into_iter()
+            .map(|def_id| (def_id, ResolvedArg::EarlyBound(def_id)))
+            .chain(generics.params.iter().map(|param| (param.def_id, ResolvedArg::early(param))))
+            .collect();
         self.record_late_bound_vars(hir_id, vec![]);
         let scope = Scope::Binder {
             hir_id,
