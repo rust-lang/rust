@@ -876,6 +876,18 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
 
     fn assume_nonnull(&mut self, val: Self::Value) {
         if self.cx.sess().opts.optimize != OptLevel::No {
+            unsafe {
+                // `inttoptr` on a non-zero int is trivially non-null; omit the `assume`.
+                if let Some(c) = llvm::LLVMIsAConstantExpr(val)
+                    && llvm::LLVMGetConstOpcode(c) == llvm::Opcode::IntToPtr
+                    && let Some(int) = llvm::LLVMGetOperand(c, 0)
+                    && let Some(n) = self.cx.const_to_opt_uint(int)
+                    && n != 0
+                {
+                    return;
+                }
+            }
+
             // In LLVM 23 and later we use an assume operand bundle
             // <https://llvm.org/docs/LangRef.html#assume-operand-bundles>. In earlier versions we
             // use a vanilla `assume` call because operand bundles aren't handled as well by LLVM
