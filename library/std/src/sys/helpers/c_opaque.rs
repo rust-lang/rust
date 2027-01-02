@@ -1,3 +1,4 @@
+use crate::cell::UnsafeCell;
 use crate::mem::MaybeUninit;
 use crate::pin::{Pin, UnsafePinned};
 
@@ -45,8 +46,8 @@ use crate::pin::{Pin, UnsafePinned};
 /// a pointer which should be directly passed to the platform functions.
 ///
 /// In effect, a pinned instance of this wrapper acts very much like a C variable.
-pub struct COpaque<T> {
-    inner: UnsafePinned<MaybeUninit<T>>,
+pub struct COpaque<#[rustc_assert_variance(invariant)] T> {
+    inner: UnsafePinned<UnsafeCell<MaybeUninit<T>>>,
 }
 
 impl<T> COpaque<T> {
@@ -61,7 +62,7 @@ impl<T> COpaque<T> {
     /// let var = pin!(COpaque::uninit());
     /// ```
     pub fn uninit() -> COpaque<T> {
-        COpaque { inner: UnsafePinned::new(MaybeUninit::uninit()) }
+        COpaque { inner: UnsafePinned::new(UnsafeCell::new(MaybeUninit::uninit())) }
     }
 
     /// Creates a zero-initialized C-like storage for `T`.
@@ -75,7 +76,7 @@ impl<T> COpaque<T> {
     /// let var = pin!(COpaque::zeroed());
     /// ```
     pub fn zeroed() -> COpaque<T> {
-        COpaque { inner: UnsafePinned::new(MaybeUninit::zeroed()) }
+        COpaque { inner: UnsafePinned::new(UnsafeCell::new(MaybeUninit::zeroed())) }
     }
 
     /// Creates a pre-initialized C-like storage for `T`.
@@ -89,13 +90,13 @@ impl<T> COpaque<T> {
     /// let var = pin!(COpaque::new(T_INITIALIZER));
     /// ```
     pub fn new(initializer: T) -> COpaque<T> {
-        COpaque { inner: UnsafePinned::new(MaybeUninit::new(initializer)) }
+        COpaque { inner: UnsafePinned::new(UnsafeCell::new(MaybeUninit::new(initializer))) }
     }
 
     /// Gets a pointer to the value.
     ///
     /// Use this as a replacement for C's ampersand operator.
     pub fn get(self: Pin<&Self>) -> *mut T {
-        self.inner.get().cast_init()
+        UnsafeCell::raw_get(self.inner.get()).cast_init()
     }
 }
