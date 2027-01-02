@@ -223,28 +223,31 @@ pub fn dec2flt<F: Lemire>(s: &str) -> Result<F, ParseFloatError> {
         None => return Err(pfe_invalid()),
     };
     num.negative = negative;
-    if !cfg!(feature = "optimize_for_size") {
+    let fp = if cfg!(feature = "optimize_for_size") {
+        parse_long_mantissa::<F>(s)
+    } else {
         if let Some(value) = num.try_fast_path::<F>() {
             return Ok(value);
         }
-    }
 
-    // If significant digits were truncated, then we can have rounding error
-    // only if `mantissa + 1` produces a different result. We also avoid
-    // redundantly using the Eisel-Lemire algorithm if it was unable to
-    // correctly round on the first pass.
-    let mut fp = compute_float::<F>(num.exponent, num.mantissa);
-    if num.many_digits
-        && fp.p_biased >= 0
-        && fp != compute_float::<F>(num.exponent, num.mantissa + 1)
-    {
-        fp.p_biased = -1;
-    }
-    // Unable to correctly round the float using the Eisel-Lemire algorithm.
-    // Fallback to a slower, but always correct algorithm.
-    if fp.p_biased < 0 {
-        fp = parse_long_mantissa::<F>(s);
-    }
+        // If significant digits were truncated, then we can have rounding error
+        // only if `mantissa + 1` produces a different result. We also avoid
+        // redundantly using the Eisel-Lemire algorithm if it was unable to
+        // correctly round on the first pass.
+        let mut fp = compute_float::<F>(num.exponent, num.mantissa);
+        if num.many_digits
+            && fp.p_biased >= 0
+            && fp != compute_float::<F>(num.exponent, num.mantissa + 1)
+        {
+            fp.p_biased = -1;
+        }
+        // Unable to correctly round the float using the Eisel-Lemire algorithm.
+        // Fallback to a slower, but always correct algorithm.
+        if fp.p_biased < 0 {
+            fp = parse_long_mantissa::<F>(s);
+        }
+        fp
+    };
 
     let mut float = biased_fp_to_float::<F>(fp);
     if num.negative {
