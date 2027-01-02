@@ -225,6 +225,57 @@ impl fmt::Display for AllocError {
 ///    - `max` is the actual size returned from [`allocate`], [`allocate_zeroed`],
 ///      [`grow`], [`grow_zeroed`], or [`shrink`].
 ///
+/// ### Deallocation provenance
+///
+/// When passing a pointer to a deallocating method ([`deallocate`], [`grow`], [`grow_zeroed`],
+/// or [`shrink`]), the allocator may assume that the pointer to the memory block being passed in has
+/// the same [provenance](core::ptr#provenance) as the pointer that the memory block was originally
+/// returned with.
+///
+/// This allows allocators to store metadata about allocations in extra space at a known location
+/// near a memory block (such as directly next to it, or at a page boundary). This is typically
+/// done by system allocators for bookkeeping.
+///
+/// Thus, for deallocation, containers over an arbitrary [`Allocator`] must use a copy of exactly the
+/// pointer they got from the allocator.
+/// For example, storing the original pointer in a struct and then later passing it to [`deallocate`]
+/// is okay, but deallocating through a pointer derived from a reference to the memory block is not.
+/// In particular, you cannot "unleak" the result of [`Box::leak`] for arbitrary allocators.
+///
+/// Likewise, converting to a [`Box`] *with the wrong allocator* may result in the pointer
+/// acquired from functions like [`Box::into_raw_with_allocator`] having the wrong provenance.
+/// Round-tripping through a [`Box`] with an equivalent allocator is however guaranteed to
+/// return a pointer that is okay to pass to [`deallocate`] (this is an [invariant of `Box`]).
+///
+/// ```no_run (has intentional UB)
+/// # use std::{alloc::{Allocator, Layout}, ptr::NonNull, mem::MaybeUninit};
+/// # let my_alloc = std::alloc::System;
+/// // Okay: Deallocating a copy of the original pointer
+/// let ptr = my_alloc.allocate(Layout::new::<i32>()).unwrap();
+/// unsafe { my_alloc.deallocate(ptr.cast(), Layout::new::<i32>()) }
+///
+/// // Unsound: Deallocating through pointer derived from a reference
+/// let ptr = my_alloc.allocate(Layout::new::<i32>()).unwrap();
+/// let r: &mut MaybeUninit<i32> = unsafe { ptr.cast().as_mut() };
+/// unsafe { my_alloc.deallocate(NonNull::from(r).cast(), Layout::new::<i32>()) }
+///
+/// // Unsound: Deallocating through pointer derived from a reference
+/// let b = Box::new_in(1i32, &my_alloc);
+/// let r: &mut i32 = Box::leak(b);
+/// unsafe { drop(Box::from_raw_in(r, &my_alloc)) }
+///
+/// // Okay: `&my_alloc` is equivalent to `my_alloc`, so going through `Box` is correct
+/// let ptr = my_alloc.allocate(Layout::new::<i32>()).unwrap();
+/// unsafe { drop(Box::from_non_null_in(ptr.cast::<MaybeUninit<i32>>(), &my_alloc)) }
+///
+/// // Unsound: Going through `Box` with the wrong allocator (here, `Global`).
+/// let ptr = my_alloc.allocate(Layout::new::<i32>()).unwrap();
+/// unsafe {
+///     let ptr = Box::into_non_null(Box::from_non_null(ptr.cast::<MaybeUninit<i32>>()));
+///     my_alloc.deallocate(ptr.cast(), Layout::new::<i32>());
+/// }
+/// ```
+///
 /// # Safety
 ///
 /// Implementors of `Allocator` must ensure that every memory block that
@@ -360,6 +411,10 @@ impl fmt::Display for AllocError {
 /// [*ownership*]: #memory-ownership
 /// [`shrink`]: Allocator::shrink
 /// [`handle_alloc_error`]: ../../std/alloc/fn.handle_alloc_error.html
+/// [`Box::leak`]: ../../alloc/boxed/struct.Box.html#method.leak
+/// [`Box::into_raw_with_allocator`]: ../../alloc/boxed/struct.Box.html#method.into_raw_with_allocator
+/// [`Box`]: ../../alloc/boxed/struct.Box.html
+/// [invariant of `Box`]: ../../alloc/boxed/index.html#memory-layout
 #[stable(feature = "allocator_api", since = "1.100.0")]
 #[rustc_const_unstable(feature = "const_heap", issue = "79597")]
 pub const unsafe trait Allocator {
@@ -470,11 +525,13 @@ pub const unsafe trait Allocator {
     /// # Safety
     ///
     /// * `ptr` must point to a block of memory acquired from this allocator (or an equivalent one),
+    /// * `ptr` must have the correct provenance (see [*deallocation provenance*]),
     /// * `layout` must [*fit*] that block of memory, and
     /// * the ownership contract of the allocator must be upheld.
     ///
     /// [*fit*]: #memory-fitting
     /// [*ownership*]: #memory-ownership
+    /// [*deallocation provenance*]: #deallocation-provenance
     #[stable(feature = "allocator_api", since = "1.100.0")]
     unsafe fn deallocate(&self, ptr: NonNull<u8>, layout: Layout);
 
@@ -502,6 +559,7 @@ pub const unsafe trait Allocator {
     /// # Safety
     ///
     /// * `ptr` must point to a block of memory acquired from this allocator (or an equivalent one),
+    /// * `ptr` must have the correct provenance (see [*deallocation provenance*]),
     /// * `old_layout` must [*fit*] that block of memory (the `new_layout` argument need not fit it),
     /// * `new_layout.size()` must be greater than or equal to `old_layout.size()`, and
     /// * the ownership contract of the allocator must be upheld.
@@ -564,6 +622,7 @@ pub const unsafe trait Allocator {
     /// [*fit*]: #memory-fitting
     /// [*ownership*]: #memory-ownership
     /// [`grow_zeroed`]: Allocator::grow_zeroed
+    /// [*deallocation provenance*]: #deallocation-provenance
     #[stable(feature = "allocator_api", since = "1.100.0")]
     unsafe fn grow(
         &self,
@@ -678,6 +737,7 @@ pub const unsafe trait Allocator {
     /// # Safety
     ///
     /// * `ptr` must point to a block of memory acquired from this allocator (or an equivalent one),
+    /// * `ptr` must have the correct provenance (see [*deallocation provenance*]),
     /// * `old_layout` must [*fit*] that block of memory (the `new_layout` argument need not fit it),
     /// * `new_layout.size()` must be less than or equal to `old_layout.size()`, and
     /// * the ownership contract of the allocator must be upheld.
@@ -726,6 +786,7 @@ pub const unsafe trait Allocator {
     /// [*fit*]: #memory-fitting
     /// [*ownership*]: #memory-ownership
     /// [`handle_alloc_error`]: ../../alloc/alloc/fn.handle_alloc_error.html
+    /// [*deallocation provenance*]: #deallocation-provenance
     #[stable(feature = "allocator_api", since = "1.100.0")]
     unsafe fn shrink(
         &self,
