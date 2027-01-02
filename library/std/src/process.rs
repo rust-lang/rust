@@ -1117,8 +1117,8 @@ impl Command {
     ///
     /// By default, stdout and stderr are captured (and used to provide the
     /// resulting output). Stdin is not inherited from the parent and any
-    /// attempt by the child process to read from the stdin stream will result
-    /// in the stream immediately closing.
+    /// attempt by the child process to read from the stdin stream will indicate
+    /// an "end of file" (equivalent to `self.stdin(Stdio::null())`).
     ///
     /// # Errors
     ///
