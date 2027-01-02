@@ -30,7 +30,7 @@ impl<'a, T: fmt::Display> From<&'a T> for DiagArgFromDisplay<'a> {
 }
 
 impl<'a, T: Clone + IntoDiagArg> IntoDiagArg for &'a T {
-    fn into_diag_arg(self, path: &mut Option<std::path::PathBuf>) -> DiagArgValue {
+    fn into_diag_arg(self, path: &mut crate::LongTypes) -> DiagArgValue {
         self.clone().into_diag_arg(path)
     }
     fn full_string(self) -> DiagArgValue {
