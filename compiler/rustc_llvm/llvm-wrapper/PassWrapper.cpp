@@ -559,8 +559,10 @@ extern "C" LLVMRustResult LLVMRustWriteOutputFile(
   Error CodeGenError =
       runCodeGenPipeline(*unwrap(Target), *unwrap(M), BOS, BDwoOS.get(),
                          FileType, !VerifyIR, DisableSimplifyLibCalls);
-  if (CodeGenError)
+  if (CodeGenError) {
+    LLVMRustSetLastError(toString(std::move(CodeGenError)).c_str());
     return LLVMRustResult::Failure;
+  }
 #else
   std::unique_ptr<llvm::legacy::PassManager> PM =
       std::make_unique<llvm::legacy::PassManager>();
