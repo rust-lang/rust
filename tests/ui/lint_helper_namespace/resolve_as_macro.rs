@@ -6,7 +6,9 @@
 #![cfg_attr(registered, feature(register_tool))]
 #![cfg_attr(registered, register_tool(lint))]
 
-#[lint::as_ptr] //[registered]~ERROR attribute macro `lint::as_ptr` is ambiguous
+#[lint::as_ptr]
+//[registered]~^ ERROR attribute `lint::as_ptr` is ambiguous
+//[registered]~| ERROR use of an internal attribute
 fn foo() {}
 
 mod lint {

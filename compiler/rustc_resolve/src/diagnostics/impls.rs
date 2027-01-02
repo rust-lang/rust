@@ -28,7 +28,7 @@ use rustc_hir::def::{CtorKind, CtorOf, DefKind, MacroKinds, NonMacroAttrKind, Pe
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId};
 use rustc_lint_defs::builtin::{
     ABSOLUTE_PATHS_NOT_STARTING_WITH_CRATE, AMBIGUOUS_GLOB_IMPORTS, AMBIGUOUS_IMPORT_VISIBILITIES,
-    AMBIGUOUS_PANIC_IMPORTS, MACRO_EXPANDED_MACRO_EXPORTS_ACCESSED_BY_ABSOLUTE_PATHS,
+    AMBIGUOUS_PANIC_IMPORTS,
 };
 use rustc_middle::ty::{TyCtxt, Visibility};
 use rustc_session::Session;
@@ -340,14 +340,10 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         self.report_with_use_injections(krate, use_injections);
 
         for &(span_use, span_def) in &self.macro_expanded_macro_export_errors {
-            self.lint_buffer.buffer_lint(
-                MACRO_EXPANDED_MACRO_EXPORTS_ACCESSED_BY_ABSOLUTE_PATHS,
-                CRATE_NODE_ID,
-                span_use.0,
-                diagnostics::MacroExpandedMacroExportsAccessedByAbsolutePaths {
-                    definition: span_def.0,
-                },
-            );
+            self.dcx().emit_err(diagnostics::MacroExpandedMacroExportsAccessedByAbsolutePaths {
+                definition: span_def.0,
+                span: span_use.0,
+            });
         }
 
         for ambiguity_error in &self.ambiguity_errors {

@@ -23,6 +23,7 @@ use rustc_data_structures::flat_map_in_place::FlatMapInPlace;
 use rustc_errors::PResult;
 use rustc_feature::Features;
 use rustc_hir::def::MacroKinds;
+use rustc_lint_defs::is_registered_attr;
 use rustc_parse::parser::{
     AllowConstBlockItems, AttemptLocalParseRecovery, CommaRecoveryMode, ForceCollect, Parser,
     RecoverColon, RecoverComma, Recovery, token_descr,
@@ -2340,6 +2341,20 @@ impl<'a, 'b> InvocationCollector<'a, 'b> {
                         self.expand_cfg_attr(&mut node, &attr, pos);
                         continue;
                     }
+                    None if let AttrKind::Normal(normal) = &attr.kind
+                        && is_registered_attr(
+                            self.cx.resolver.registered_attr_tools(),
+                            &normal.item,
+                        ) =>
+                    {
+                        self.cx.expanded_inert_attrs.mark(&attr);
+
+                        if matches!(Node::KIND, AstFragmentKind::Expr | AstFragmentKind::OptExpr) {
+                            self.cfg().maybe_emit_expr_attr_err(&attr, attr.span)
+                        }
+                        node.visit_attrs(|attrs| attrs.insert(pos, attr));
+                        continue;
+                    }
                     _ => {
                         let annotatable = node.to_annotatable();
                         Node::pre_flat_map_node_collect_attr(
@@ -2438,6 +2453,19 @@ impl<'a, 'b> InvocationCollector<'a, 'b> {
                     }
                     Some(sym::cfg_attr) => {
                         self.expand_cfg_attr(node, &attr, pos);
+                        continue;
+                    }
+                    None if let AttrKind::Normal(normal) = &attr.kind
+                        && is_registered_attr(
+                            self.cx.resolver.registered_attr_tools(),
+                            &normal.item,
+                        ) =>
+                    {
+                        self.cx.expanded_inert_attrs.mark(&attr);
+                        if matches!(Node::KIND, AstFragmentKind::Expr | AstFragmentKind::OptExpr) {
+                            self.cfg().maybe_emit_expr_attr_err(&attr, attr.span)
+                        }
+                        node.visit_attrs(|attrs| attrs.insert(pos, attr));
                         continue;
                     }
                     _ => {

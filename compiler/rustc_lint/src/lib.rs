@@ -731,6 +731,11 @@ fn register_builtins(store: &mut LintStore) {
         "converted into a hard error, \
          see <https://github.com/rust-lang/rust/issues/68585> for more information",
     );
+
+    store.register_removed(
+        "macro_expanded_macro_exports_accessed_by_absolute_paths",
+        "converted into hard error",
+    )
 }
 
 fn register_internals(store: &mut LintStore) {

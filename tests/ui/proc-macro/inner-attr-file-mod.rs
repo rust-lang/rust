@@ -13,5 +13,4 @@ mod module_with_attrs;
 fn main() {}
 
 //~? ERROR custom inner attributes are unstable
-//~? ERROR custom inner attributes are unstable
 //~? ERROR inner macro attributes are unstable

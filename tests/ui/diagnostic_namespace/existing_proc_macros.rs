@@ -16,7 +16,8 @@ mod test2 {
     }
 
     #[diagnostic::on_unimplemented]
-    //~^ ERROR attribute macro `diagnostic::on_unimplemented` is ambiguous
+    //~^ ERROR attribute `diagnostic::on_unimplemented` is ambiguous
+    //~| WARN missing options for `diagnostic::on_unimplemented` attribute
     trait Foo {}
 }
 

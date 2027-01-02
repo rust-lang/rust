@@ -50,6 +50,18 @@ LL |     ( $( $i:ident ),* ) => { ${ count } };
    |
    = note: metavariable expressions use function-like parentheses syntax
 
+error: expected identifier or string literal
+  --> $DIR/syntax-errors.rs:38:14
+   |
+LL |     () => { ${} };
+   |              ^^
+
+error: expected identifier, found `"hi"`
+  --> $DIR/syntax-errors.rs:44:17
+   |
+LL |      () => { ${ "hi" } };
+   |                 ^^^^ help: try removing `"hi"`
+
 error: expected `(`
   --> $DIR/syntax-errors.rs:49:33
    |
@@ -73,6 +85,12 @@ error: expected identifier, found `123`
    |
 LL |     () => { ${ignore($123)} }
    |                       ^^^ help: try removing `123`
+
+error: expected identifier or string literal
+  --> $DIR/syntax-errors.rs:65:33
+   |
+LL |     ( $( $i:ident ),* ) => { ${ {} } };
+   |                                 ^^
 
 error: unexpected trailing tokens
   --> $DIR/syntax-errors.rs:71:19
@@ -199,24 +217,6 @@ LL |     ( $( $i:ident ),* ) => { ${ aaaaaaaaaaaaaa(i) } };
    |                                 ^^^^^^^^^^^^^^ not a valid metavariable expression
    |
    = note: valid metavariable expressions are `count`, `ignore`, `index`, `len`, and `concat`
-
-error: expected identifier or string literal
-  --> $DIR/syntax-errors.rs:38:14
-   |
-LL |     () => { ${} };
-   |              ^^
-
-error: expected identifier, found `"hi"`
-  --> $DIR/syntax-errors.rs:44:17
-   |
-LL |      () => { ${ "hi" } };
-   |                 ^^^^ help: try removing `"hi"`
-
-error: expected identifier or string literal
-  --> $DIR/syntax-errors.rs:65:33
-   |
-LL |     ( $( $i:ident ),* ) => { ${ {} } };
-   |                                 ^^
 
 error: aborting due to 27 previous errors
 

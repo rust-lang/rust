@@ -58,7 +58,7 @@ extern crate macro_helpers as _;
 /* lang and libs implicitly in scope */
 
 // tool/extern -> extern
-#[type_ns::inner] //~ ERROR cannot find `inner` in `type_ns`
+#[type_ns::inner] //~ ERROR attribute `type_ns::inner` is ambiguous
 fn t1() {}
 
 // tool/lang -> tool

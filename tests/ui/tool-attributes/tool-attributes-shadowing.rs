@@ -19,10 +19,10 @@
 
 mod rustfmt {}
 
-#[rustfmt::skip] //~ ERROR cannot find `skip` in `rustfmt`
+#[rustfmt::skip] //~ ERROR attribute `rustfmt::skip` is ambiguous
 struct X;
 
 mod custom_tool {}
 
-#[custom_tool::custom_attr] //~ ERROR cannot find `custom_attr` in `custom_tool`
+#[custom_tool::custom_attr] //~ ERROR attribute `custom_tool::custom_attr` is ambiguous
 struct Y;
