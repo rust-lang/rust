@@ -1,0 +1,29 @@
+error[E0277]: `Rc<i32>` cannot be sent between threads safely
+  --> $DIR/closure-send-bound-issue-16473.rs:14:14
+   |
+LL |       register(move |x| {
+   |       -------- ^-------
+   |       |        |
+   |  _____|________within this `{closure@$DIR/closure-send-bound-issue-16473.rs:14:14: 14:22}`
+   | |     |
+   | |     required by a bound introduced by this call
+LL | |         let _ = &capture;
+LL | |         x.reverse_bits()
+LL | |     });
+   | |_____^ `Rc<i32>` cannot be sent between threads safely
+   |
+   = help: within `{closure@$DIR/closure-send-bound-issue-16473.rs:14:14: 14:22}`, the trait `Send` is not implemented for `Rc<i32>`
+note: required because `capture` is used within this closure
+  --> $DIR/closure-send-bound-issue-16473.rs:15:18
+   |
+LL |         let _ = &capture;
+   |                  ^^^^^^^
+note: required by a bound in `register`
+  --> $DIR/closure-send-bound-issue-16473.rs:10:31
+   |
+LL | fn register(_: impl Handler + Send) {}
+   |                               ^^^^ required by this bound in `register`
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0277`.

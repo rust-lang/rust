@@ -1,0 +1,167 @@
+error[E0275]: overflow evaluating the requirement `T: I`
+  --> $DIR/closure-blanket-recursion-limit-issue-16473.rs:16:9
+   |
+LL | impl<T: B> A for T {}
+   |         ^
+   |
+   = help: consider increasing the recursion limit by adding a `#![recursion_limit = "16"]` attribute to your crate (`closure_blanket_recursion_limit_issue_16473`)
+note: required for `T` to implement `H`
+  --> $DIR/closure-blanket-recursion-limit-issue-16473.rs:23:12
+   |
+LL | impl<T: I> H for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+note: required for `T` to implement `G`
+  --> $DIR/closure-blanket-recursion-limit-issue-16473.rs:22:12
+   |
+LL | impl<T: H> G for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+note: required for `T` to implement `F`
+  --> $DIR/closure-blanket-recursion-limit-issue-16473.rs:21:12
+   |
+LL | impl<T: G> F for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+note: required for `T` to implement `E`
+  --> $DIR/closure-blanket-recursion-limit-issue-16473.rs:20:12
+   |
+LL | impl<T: F> E for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+note: required for `T` to implement `D`
+  --> $DIR/closure-blanket-recursion-limit-issue-16473.rs:19:12
+   |
+LL | impl<T: E> D for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+note: required for `T` to implement `C`
+  --> $DIR/closure-blanket-recursion-limit-issue-16473.rs:18:12
+   |
+LL | impl<T: D> C for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+note: required for `T` to implement `B`
+  --> $DIR/closure-blanket-recursion-limit-issue-16473.rs:17:12
+   |
+LL | impl<T: C> B for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+
+error[E0275]: overflow evaluating the requirement `T: I`
+  --> $DIR/closure-blanket-recursion-limit-issue-16473.rs:17:9
+   |
+LL | impl<T: C> B for T {}
+   |         ^
+   |
+   = help: consider increasing the recursion limit by adding a `#![recursion_limit = "16"]` attribute to your crate (`closure_blanket_recursion_limit_issue_16473`)
+note: required for `T` to implement `H`
+  --> $DIR/closure-blanket-recursion-limit-issue-16473.rs:23:12
+   |
+LL | impl<T: I> H for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+note: required for `T` to implement `G`
+  --> $DIR/closure-blanket-recursion-limit-issue-16473.rs:22:12
+   |
+LL | impl<T: H> G for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+note: required for `T` to implement `F`
+  --> $DIR/closure-blanket-recursion-limit-issue-16473.rs:21:12
+   |
+LL | impl<T: G> F for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+note: required for `T` to implement `E`
+  --> $DIR/closure-blanket-recursion-limit-issue-16473.rs:20:12
+   |
+LL | impl<T: F> E for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+note: required for `T` to implement `D`
+  --> $DIR/closure-blanket-recursion-limit-issue-16473.rs:19:12
+   |
+LL | impl<T: E> D for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+note: required for `T` to implement `C`
+  --> $DIR/closure-blanket-recursion-limit-issue-16473.rs:18:12
+   |
+LL | impl<T: D> C for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+
+error[E0275]: overflow evaluating the requirement `impl A: H`
+  --> $DIR/closure-blanket-recursion-limit-issue-16473.rs:26:21
+   |
+LL | fn register(_: impl A) {}
+   |                     ^
+   |
+   = help: consider increasing the recursion limit by adding a `#![recursion_limit = "16"]` attribute to your crate (`closure_blanket_recursion_limit_issue_16473`)
+note: required for `impl A` to implement `G`
+  --> $DIR/closure-blanket-recursion-limit-issue-16473.rs:22:12
+   |
+LL | impl<T: H> G for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+note: required for `impl A` to implement `F`
+  --> $DIR/closure-blanket-recursion-limit-issue-16473.rs:21:12
+   |
+LL | impl<T: G> F for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+note: required for `impl A` to implement `E`
+  --> $DIR/closure-blanket-recursion-limit-issue-16473.rs:20:12
+   |
+LL | impl<T: F> E for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+note: required for `impl A` to implement `D`
+  --> $DIR/closure-blanket-recursion-limit-issue-16473.rs:19:12
+   |
+LL | impl<T: E> D for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+note: required for `impl A` to implement `C`
+  --> $DIR/closure-blanket-recursion-limit-issue-16473.rs:18:12
+   |
+LL | impl<T: D> C for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+note: required for `impl A` to implement `B`
+  --> $DIR/closure-blanket-recursion-limit-issue-16473.rs:17:12
+   |
+LL | impl<T: C> B for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+note: required for `impl A` to implement `A`
+  --> $DIR/closure-blanket-recursion-limit-issue-16473.rs:16:12
+   |
+LL | impl<T: B> A for T {}
+   |         -  ^     ^
+   |         |
+   |         unsatisfied trait bound introduced here
+
+error: aborting due to 3 previous errors
+
+For more information about this error, try `rustc --explain E0275`.

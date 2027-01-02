@@ -1,0 +1,47 @@
+error[E0277]: the trait bound `{closure@$DIR/closure-conflicting-outputs-issue-16473.rs:15:14: 15:17}: Handler` is not satisfied
+  --> $DIR/closure-conflicting-outputs-issue-16473.rs:15:14
+   |
+LL |     register(|_| 0);
+   |     -------- ^^^^^ unsatisfied trait bound
+   |     |
+   |     required by a bound introduced by this call
+   |
+help: the trait `Handler` is not implemented for closure `{closure@$DIR/closure-conflicting-outputs-issue-16473.rs:15:14: 15:17}`
+  --> $DIR/closure-conflicting-outputs-issue-16473.rs:15:14
+   |
+LL |     register(|_| 0);
+   |              ^^^
+note: required by a bound in `register`
+  --> $DIR/closure-conflicting-outputs-issue-16473.rs:11:21
+   |
+LL | fn register(_: impl Handler) {}
+   |                     ^^^^^^^ required by this bound in `register`
+
+error[E0277]: the trait bound `{closure@$DIR/closure-conflicting-outputs-issue-16473.rs:19:14: 19:17}: Handler` is not satisfied
+  --> $DIR/closure-conflicting-outputs-issue-16473.rs:19:14
+   |
+LL |       register(|x| {
+   |  _____--------_^
+   | |     |
+   | |     required by a bound introduced by this call
+LL | |
+LL | |
+LL | |         n += 1;
+LL | |         x.reverse_bits() as u16
+LL | |     });
+   | |_____^ unsatisfied trait bound
+   |
+help: the trait `Handler` is not implemented for closure `{closure@$DIR/closure-conflicting-outputs-issue-16473.rs:19:14: 19:17}`
+  --> $DIR/closure-conflicting-outputs-issue-16473.rs:19:14
+   |
+LL |     register(|x| {
+   |              ^^^
+note: required by a bound in `register`
+  --> $DIR/closure-conflicting-outputs-issue-16473.rs:11:21
+   |
+LL | fn register(_: impl Handler) {}
+   |                     ^^^^^^^ required by this bound in `register`
+
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0277`.

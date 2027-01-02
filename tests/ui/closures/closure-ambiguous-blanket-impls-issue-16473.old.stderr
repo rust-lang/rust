@@ -1,0 +1,25 @@
+error[E0282]: type annotations needed
+  --> $DIR/closure-ambiguous-blanket-impls-issue-16473.rs:22:11
+   |
+LL |     both(|x| x.reverse_bits());
+   |           ^  - type must be known at this point
+   |
+help: consider giving this closure parameter an explicit type
+   |
+LL |     both(|x: /* Type */| x.reverse_bits());
+   |            ++++++++++++
+
+error[E0282]: type annotations needed
+  --> $DIR/closure-ambiguous-blanket-impls-issue-16473.rs:26:15
+   |
+LL |     register(|x| x.reverse_bits());
+   |               ^  - type must be known at this point
+   |
+help: consider giving this closure parameter an explicit type
+   |
+LL |     register(|x: /* Type */| x.reverse_bits());
+   |                ++++++++++++
+
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0282`.
