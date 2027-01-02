@@ -395,7 +395,7 @@ LL |     fn cow_good_ret_ty<'a>(input: &'a Cow<'a, str>) -> &str {
    |                                    |      the lifetime is named here
    |                                    the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
    = note: `-D mismatched-lifetime-syntaxes` implied by `-D warnings`
    = help: to override `-D warnings` add `#[allow(mismatched_lifetime_syntaxes)]`
 help: consistently use `'a`

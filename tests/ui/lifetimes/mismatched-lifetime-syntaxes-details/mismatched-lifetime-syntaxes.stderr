@@ -6,7 +6,7 @@ LL | fn explicit_bound_ref_to_implicit_ref<'a>(v: &'a u8) -> &u8 {
    |                                               |
    |                                               the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 note: the lint level is defined here
   --> $DIR/mismatched-lifetime-syntaxes.rs:1:9
    |
@@ -25,7 +25,7 @@ LL | fn explicit_bound_ref_to_explicit_anonymous_ref<'a>(v: &'a u8) -> &'_ u8 {
    |                                                         |
    |                                                         the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'a`
    |
 LL - fn explicit_bound_ref_to_explicit_anonymous_ref<'a>(v: &'a u8) -> &'_ u8 {
@@ -40,7 +40,7 @@ LL | fn implicit_path_to_explicit_anonymous_path(v: ContainsLifetime) -> Contain
    |                                                |
    |                                                the lifetime is hidden here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'_`
    |
 LL | fn implicit_path_to_explicit_anonymous_path(v: ContainsLifetime<'_>) -> ContainsLifetime<'_> {
@@ -54,7 +54,7 @@ LL | fn explicit_anonymous_path_to_implicit_path(v: ContainsLifetime<'_>) -> Con
    |                                                                 |
    |                                                                 the lifetime is elided here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'_`
    |
 LL | fn explicit_anonymous_path_to_implicit_path(v: ContainsLifetime<'_>) -> ContainsLifetime<'_> {
@@ -68,7 +68,7 @@ LL | fn explicit_bound_path_to_implicit_path<'a>(v: ContainsLifetime<'a>) -> Con
    |                                                                 |
    |                                                                 the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'a`
    |
 LL | fn explicit_bound_path_to_implicit_path<'a>(v: ContainsLifetime<'a>) -> ContainsLifetime<'a> {
@@ -82,7 +82,7 @@ LL |     v: ContainsLifetime<'a>,
 LL | ) -> ContainsLifetime<'_> {
    |                       ^^ the same lifetime is elided here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'a`
    |
 LL - ) -> ContainsLifetime<'_> {
@@ -97,7 +97,7 @@ LL | fn implicit_ref_to_implicit_path(v: &u8) -> ContainsLifetime {
    |                                     |
    |                                     the lifetime is elided here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: use `'_` for type paths
    |
 LL | fn implicit_ref_to_implicit_path(v: &u8) -> ContainsLifetime<'_> {
@@ -111,7 +111,7 @@ LL | fn explicit_anonymous_ref_to_implicit_path(v: &'_ u8) -> ContainsLifetime {
    |                                                |
    |                                                the lifetime is elided here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: use `'_` for type paths
    |
 LL | fn explicit_anonymous_ref_to_implicit_path(v: &'_ u8) -> ContainsLifetime<'_> {
@@ -125,7 +125,7 @@ LL | fn explicit_bound_ref_to_implicit_path<'a>(v: &'a u8) -> ContainsLifetime {
    |                                                |
    |                                                the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'a`
    |
 LL | fn explicit_bound_ref_to_implicit_path<'a>(v: &'a u8) -> ContainsLifetime<'a> {
@@ -139,7 +139,7 @@ LL | fn explicit_bound_ref_to_explicit_anonymous_path<'a>(v: &'a u8) -> Contains
    |                                                          |
    |                                                          the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'a`
    |
 LL - fn explicit_bound_ref_to_explicit_anonymous_path<'a>(v: &'a u8) -> ContainsLifetime<'_> {
@@ -154,7 +154,7 @@ LL | fn implicit_path_to_implicit_ref(v: ContainsLifetime) -> &u8 {
    |                                     |
    |                                     the lifetime is hidden here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: use `'_` for type paths
    |
 LL | fn implicit_path_to_implicit_ref(v: ContainsLifetime<'_>) -> &u8 {
@@ -168,7 +168,7 @@ LL | fn implicit_path_to_explicit_anonymous_ref(v: ContainsLifetime) -> &'_ u8 {
    |                                               |
    |                                               the lifetime is hidden here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: use `'_` for type paths
    |
 LL | fn implicit_path_to_explicit_anonymous_ref(v: ContainsLifetime<'_>) -> &'_ u8 {
@@ -182,7 +182,7 @@ LL | fn explicit_bound_path_to_implicit_ref<'a>(v: ContainsLifetime<'a>) -> &u8 
    |                                                                |
    |                                                                the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'a`
    |
 LL | fn explicit_bound_path_to_implicit_ref<'a>(v: ContainsLifetime<'a>) -> &'a u8 {
@@ -196,7 +196,7 @@ LL | fn explicit_bound_path_to_explicit_anonymous_ref<'a>(v: ContainsLifetime<'a
    |                                                                          |
    |                                                                          the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'a`
    |
 LL - fn explicit_bound_path_to_explicit_anonymous_ref<'a>(v: ContainsLifetime<'a>) -> &'_ u8 {
@@ -211,7 +211,7 @@ LL |     fn method_explicit_bound_ref_to_implicit_ref<'a>(&'a self) -> &u8 {
    |                                                       |
    |                                                       the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'a`
    |
 LL |     fn method_explicit_bound_ref_to_implicit_ref<'a>(&'a self) -> &'a u8 {
@@ -225,7 +225,7 @@ LL |     fn method_explicit_bound_ref_to_explicit_anonymous_ref<'a>(&'a self) ->
    |                                                                 |
    |                                                                 the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'a`
    |
 LL -     fn method_explicit_bound_ref_to_explicit_anonymous_ref<'a>(&'a self) -> &'_ u8 {
@@ -240,7 +240,7 @@ LL |     fn method_explicit_anonymous_ref_to_implicit_path(&'_ self) -> Contains
    |                                                        |
    |                                                        the lifetime is elided here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: use `'_` for type paths
    |
 LL |     fn method_explicit_anonymous_ref_to_implicit_path(&'_ self) -> ContainsLifetime<'_> {
@@ -254,7 +254,7 @@ LL |     fn method_explicit_bound_ref_to_implicit_path<'a>(&'a self) -> Contains
    |                                                        |
    |                                                        the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'a`
    |
 LL |     fn method_explicit_bound_ref_to_implicit_path<'a>(&'a self) -> ContainsLifetime<'a> {
@@ -268,7 +268,7 @@ LL |     fn method_explicit_bound_ref_to_explicit_anonymous_path<'a>(&'a self) -
    |                                                                  |
    |                                                                  the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'a`
    |
 LL -     fn method_explicit_bound_ref_to_explicit_anonymous_path<'a>(&'a self) -> ContainsLifetime<'_> {
@@ -283,7 +283,7 @@ LL |     fn static_ref_to_implicit_ref(v: &'static u8) -> &u8 {
    |                                       |
    |                                       the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'static`
    |
 LL |     fn static_ref_to_implicit_ref(v: &'static u8) -> &'static u8 {
@@ -297,7 +297,7 @@ LL |     fn static_ref_to_explicit_anonymous_ref(v: &'static u8) -> &'_ u8 {
    |                                                 |
    |                                                 the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'static`
    |
 LL -     fn static_ref_to_explicit_anonymous_ref(v: &'static u8) -> &'_ u8 {
@@ -312,7 +312,7 @@ LL |     fn static_ref_to_implicit_path(v: &'static u8) -> ContainsLifetime {
    |                                        |
    |                                        the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'static`
    |
 LL |     fn static_ref_to_implicit_path(v: &'static u8) -> ContainsLifetime<'static> {
@@ -326,7 +326,7 @@ LL |     fn static_ref_to_explicit_anonymous_path(v: &'static u8) -> ContainsLif
    |                                                  |
    |                                                  the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'static`
    |
 LL -     fn static_ref_to_explicit_anonymous_path(v: &'static u8) -> ContainsLifetime<'_> {
@@ -341,7 +341,7 @@ LL |         fn static_ref_to_implicit_ref(&'static self) -> &u8 {
    |                                        |
    |                                        the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'static`
    |
 LL |         fn static_ref_to_implicit_ref(&'static self) -> &'static u8 {
@@ -355,7 +355,7 @@ LL |         fn static_ref_to_explicit_anonymous_ref(&'static self) -> &'_ u8 {
    |                                                  |
    |                                                  the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'static`
    |
 LL -         fn static_ref_to_explicit_anonymous_ref(&'static self) -> &'_ u8 {
@@ -370,7 +370,7 @@ LL |         fn static_ref_to_implicit_path(&'static self) -> ContainsLifetime {
    |                                         |
    |                                         the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'static`
    |
 LL |         fn static_ref_to_implicit_path(&'static self) -> ContainsLifetime<'static> {
@@ -384,7 +384,7 @@ LL |         fn static_ref_to_explicit_anonymous_path(&'static self) -> Contains
    |                                                   |
    |                                                   the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'static`
    |
 LL -         fn static_ref_to_explicit_anonymous_path(&'static self) -> ContainsLifetime<'_> {
@@ -399,7 +399,7 @@ LL |     fn explicit_bound_ref_to_impl_trait_bound<'a>(v: &'a u8) -> impl FnOnce
    |                                                       |
    |                                                       the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'a`
    |
 LL -     fn explicit_bound_ref_to_impl_trait_bound<'a>(v: &'a u8) -> impl FnOnce() + '_ {
@@ -412,7 +412,7 @@ error: eliding a lifetime that's named elsewhere is confusing
 LL |     fn explicit_bound_ref_to_impl_trait_precise_capture<'a>(v: &'a u8) -> impl FnOnce() + use<'_> {
    |                                                                 -- the lifetime is named here ^^ the same lifetime is elided here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'a`
    |
 LL -     fn explicit_bound_ref_to_impl_trait_precise_capture<'a>(v: &'a u8) -> impl FnOnce() + use<'_> {
@@ -427,7 +427,7 @@ LL |     fn explicit_bound_path_to_impl_trait_bound<'a>(v: ContainsLifetime<'a>)
    |                                                                        |
    |                                                                        the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'a`
    |
 LL -     fn explicit_bound_path_to_impl_trait_bound<'a>(v: ContainsLifetime<'a>) -> impl FnOnce() + '_ {
@@ -442,7 +442,7 @@ LL |         v: ContainsLifetime<'a>,
 LL |     ) -> impl FnOnce() + use<'_> {
    |                              ^^ the same lifetime is elided here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'a`
    |
 LL -     ) -> impl FnOnce() + use<'_> {
@@ -455,7 +455,7 @@ error: eliding a lifetime that's named elsewhere is confusing
 LL |     fn explicit_bound_ref_to_dyn_trait_bound<'a>(v: &'a u8) -> Box<dyn Iterator<Item = &u8> + '_> {
    |                                                      -- the lifetime is named here     ^^^ the same lifetime is elided here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'a`
    |
 LL |     fn explicit_bound_ref_to_dyn_trait_bound<'a>(v: &'a u8) -> Box<dyn Iterator<Item = &'a u8> + '_> {
@@ -469,7 +469,7 @@ LL |         v: ContainsLifetime<'a>,
 LL |     ) -> Box<dyn Iterator<Item = ContainsLifetime> + '_> {
    |                                  ^^^^^^^^^^^^^^^^ the same lifetime is hidden here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'a`
    |
 LL |     ) -> Box<dyn Iterator<Item = ContainsLifetime<'a>> + '_> {
@@ -484,7 +484,7 @@ LL |     fn multiple_inputs<'a>(v: (&'a u8, &'a u8)) -> &u8 {
    |                                 |       the lifetime is named here
    |                                 the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'a`
    |
 LL |     fn multiple_inputs<'a>(v: (&'a u8, &'a u8)) -> &'a u8 {
@@ -499,7 +499,7 @@ LL |     fn multiple_outputs<'a>(v: &'a u8) -> (&u8, &u8) {
    |                                 |          the same lifetime is elided here
    |                                 the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'a`
    |
 LL |     fn multiple_outputs<'a>(v: &'a u8) -> (&'a u8, &'a u8) {
@@ -514,7 +514,7 @@ LL |     fn all_three_categories<'a>(v: ContainsLifetime<'a>) -> (&u8, ContainsL
    |                                                     |        the same lifetime is elided here
    |                                                     the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'a`
    |
 LL |     fn all_three_categories<'a>(v: ContainsLifetime<'a>) -> (&'a u8, ContainsLifetime<'a>) {
@@ -530,7 +530,7 @@ LL |     fn explicit_bound_output<'a>(v: &'a u8) -> (&u8, &'a u8, ContainsLifeti
    |                                      |          the same lifetime is elided here
    |                                      the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'a`
    |
 LL |     fn explicit_bound_output<'a>(v: &'a u8) -> (&'a u8, &'a u8, ContainsLifetime<'a>) {
@@ -544,7 +544,7 @@ LL |         fn implicit_ref_to_implicit_path(v: &u8) -> ContainsLifetime;
    |                                             |
    |                                             the lifetime is elided here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: use `'_` for type paths
    |
 LL |         fn implicit_ref_to_implicit_path(v: &u8) -> ContainsLifetime<'_>;
@@ -558,7 +558,7 @@ LL |         fn method_implicit_ref_to_implicit_path(&self) -> ContainsLifetime;
    |                                                 |
    |                                                 the lifetime is elided here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: use `'_` for type paths
    |
 LL |         fn method_implicit_ref_to_implicit_path(&self) -> ContainsLifetime<'_>;
@@ -572,7 +572,7 @@ LL |         fn implicit_ref_to_implicit_path(v: &u8) -> ContainsLifetime {
    |                                             |
    |                                             the lifetime is elided here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: use `'_` for type paths
    |
 LL |         fn implicit_ref_to_implicit_path(v: &u8) -> ContainsLifetime<'_> {
@@ -586,7 +586,7 @@ LL |         fn method_implicit_ref_to_implicit_path(&self) -> ContainsLifetime 
    |                                                 |
    |                                                 the lifetime is elided here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: use `'_` for type paths
    |
 LL |         fn method_implicit_ref_to_implicit_path(&self) -> ContainsLifetime<'_> {
@@ -600,7 +600,7 @@ LL |         fn implicit_ref_to_implicit_path(v: &u8) -> ContainsLifetime;
    |                                             |
    |                                             the lifetime is elided here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: use `'_` for type paths
    |
 LL |         fn implicit_ref_to_implicit_path(v: &u8) -> ContainsLifetime<'_>;

@@ -6,7 +6,7 @@ LL |     async fn foo<'b>(self: &'b Foo<'a>) -> &() { self.0 }
    |                             |
    |                             the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
    = note: `#[warn(mismatched_lifetime_syntaxes)]` on by default
 help: consistently use `'b`
    |
@@ -21,7 +21,7 @@ LL |     async fn bar<'a>(self: &Alias, arg: &'a ()) -> &() { arg }
    |                                          |
    |                                          the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'a`
    |
 LL |     async fn bar<'a>(self: &Alias, arg: &'a ()) -> &'a () { arg }
