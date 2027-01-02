@@ -139,6 +139,21 @@ fn s390x_linux() {
 }
 
 #[test]
+#[cfg(all(any(target_arch = "sparc", target_arch = "sparc64"), target_os = "linux"))]
+fn sparc_linux() {
+    use std::arch::is_sparc_feature_detected;
+    // tidy-alphabetical-start
+    println!("fmaf: {}", is_sparc_feature_detected!("fmaf"));
+    println!("fsmuld: {}", is_sparc_feature_detected!("fsmuld"));
+    println!("v8plus: {}", is_sparc_feature_detected!("v8plus"));
+    println!("v9: {}", is_sparc_feature_detected!("v9"));
+    println!("vis2: {}", is_sparc_feature_detected!("vis2"));
+    println!("vis3: {}", is_sparc_feature_detected!("vis3"));
+    println!("vis: {}", is_sparc_feature_detected!("vis"));
+    // tidy-alphabetical-end
+}
+
+#[test]
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 fn x86_all() {
     use std::arch::is_x86_feature_detected;
