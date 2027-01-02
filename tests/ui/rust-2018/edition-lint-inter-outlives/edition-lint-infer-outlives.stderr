@@ -19,6 +19,13 @@ LL | |     where T: 'a,
    | |________________^ help: remove this bound
 
 error: outlives requirements can be inferred
+  --> $DIR/edition-lint-infer-outlives.rs:815:5
+   |
+LL | /     T: 'a, // this comment should also be trimmed on rustfix.
+LL | |     T: Copy,
+   | |____^ help: remove this bound
+
+error: outlives requirements can be inferred
   --> $DIR/edition-lint-infer-outlives.rs:26:31
    |
 LL |     struct TeeOutlivesAy<'a, T: 'a> {
@@ -930,5 +937,5 @@ error: outlives requirements can be inferred
 LL |     union BeeWhereOutlivesAyTeeWhereDebug<'a, 'b, T> where 'b: 'a, T: Debug {
    |                                                            ^^^^^^^^ help: remove this bound
 
-error: aborting due to 154 previous errors
+error: aborting due to 155 previous errors
 

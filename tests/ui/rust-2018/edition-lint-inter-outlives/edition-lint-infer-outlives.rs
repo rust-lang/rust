@@ -808,4 +808,14 @@ struct InferredWhereBoundWithInlineBound<'a, T>
     data: &'a T,
 }
 
+// Only `T: 'a` should be removed, even with an inline bound on `T`.
+struct InlineBoundAndWherePredicates<'a, T: Clone>
+where
+    //~v ERROR outlives requirements can be inferred
+    T: 'a, // this comment should also be trimmed on rustfix.
+    T: Copy,
+{
+    tee: &'a T,
+}
+
 fn main() {}
