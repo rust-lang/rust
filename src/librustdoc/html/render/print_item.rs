@@ -343,6 +343,8 @@ fn item_module(cx: &Context<'_>, item: &clean::Item, items: &[clean::Item]) -> i
         types.sort_unstable_by(|a, b| reorder(*a).cmp(&reorder(*b)));
 
         for type_ in types {
+            let mut deprecateds = String::new();
+            let mut experimentals = String::new();
             let my_section = item_ty_to_section(type_);
             let tag = if my_section == super::ItemSection::Reexports {
                 REEXPORTS_TABLE_OPEN
@@ -486,10 +488,44 @@ fn item_module(cx: &Context<'_>, item: &clean::Item, items: &[clean::Item]) -> i
                             title1 = myitem.type_(),
                             title2 = full_path(cx, myitem),
                         )?;
+
+                        if myitem.is_deprecated(tcx) {
+                            write!(deprecateds, r#"<a href="{href}">{name}</a>, "#,
+                                name = EscapeBodyTextWithWbr(item_name.as_str()),
+                                href = print_item_path(myitem),
+                            )?;
+                        }
+                        if crate::clean::utils::stability_is_unstable(myitem.stability(tcx)) {
+                            write!(experimentals, r#"<a href="{href}">{name}</a>, "#,
+                                name = EscapeBodyTextWithWbr(item_name.as_str()),
+                                href = print_item_path(myitem),
+                            )?;
+                        }
                     }
                 }
             }
             w.write_str(ITEM_TABLE_CLOSE)?;
+
+            // Show deprecated and experimental items in footnote.
+            if deprecateds.len() > 0 || experimentals.len() > 0 {
+                write!(w, "<p></p>")?;
+                if deprecateds.len() > 0 {
+                    // removes the last space+comma chars
+                    assert!(deprecateds.ends_with(' '));
+                    deprecateds.pop();
+                    assert!(deprecateds.ends_with(','));
+                    deprecateds.pop();
+                    write!(w, "<p>PS There's also a list of <em>deprecated</em> {type_}s: {deprecateds}.</p>")?;
+                }
+                if experimentals.len() > 0 {
+                    // removes the last space+comma chars
+                    assert!(experimentals.ends_with(' '));
+                    experimentals.pop();
+                    assert!(experimentals.ends_with(','));
+                    experimentals.pop();
+                    write!(w, "<p>PS There's also a list of <em>experimental</em> {type_}s: {experimentals}.</p>")?;
+                }
+            }
         }
 
         Ok(())
