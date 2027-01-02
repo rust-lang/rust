@@ -1,6 +1,7 @@
 use std::fmt::Debug;
 use std::ops::Deref;
 
+use itertools::Either;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_hir as hir;
 use rustc_hir::def_id::DefId;
@@ -397,18 +398,25 @@ impl<'a, 'tcx> ConfirmContext<'a, 'tcx> {
         // yield an object-type (e.g., `&Object` or `Box<Object>`
         // etc).
 
-        let mut autoderef = self.fcx.autoderef(self.span, self_ty);
+        let fcx = self.fcx;
+        let span = self.span;
+        let autoderef = fcx.autoderef(span, self_ty);
 
         // We don't need to gate this behind arbitrary self types
         // per se, but it does make things a bit more gated.
-        if self.tcx.features().arbitrary_self_types()
-            || self.tcx.features().arbitrary_self_types_pointers()
-        {
-            autoderef = autoderef.use_receiver_trait();
-        }
+        let features = self.tcx.features();
+        let follow_receiver_chain =
+            features.arbitrary_self_types() || features.arbitrary_self_types_pointers();
 
         autoderef
             .include_raw_pointers()
+            .flat_map(|(ty, derefs)| {
+                if follow_receiver_chain {
+                    Either::Left(fcx.autoderef(span, ty).follow_receiver_chain())
+                } else {
+                    Either::Right([(ty, derefs)].into_iter())
+                }
+            })
             .find_map(|(ty, _)| match ty.kind() {
                 ty::Dynamic(data, ..) => Some(closure(
                     self,

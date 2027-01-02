@@ -90,6 +90,8 @@
 // Library features:
 // tidy-alphabetical-start
 #![feature(allocator_ext)]
+#![feature(arbitrary_self_types)]
+#![feature(arbitrary_self_types_pointers)]
 #![feature(array_into_iter_constructors)]
 #![feature(ascii_char)]
 #![feature(ascii_char_variants)]

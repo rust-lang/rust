@@ -3,6 +3,7 @@ use std::cmp::max;
 use std::ops::Deref;
 use std::{assert_matches, debug_assert_matches};
 
+use itertools::Itertools;
 use rustc_attr_ir::find_attr;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_data_structures::fx::FxHashSet;
@@ -67,7 +68,10 @@ pub struct ProbeContext<'a, 'tcx> {
     orig_steps_var_values: &'a OriginalQueryValues<'tcx>,
     steps: &'tcx [CandidateStep<'tcx>],
 
-    pub inherent_candidates: Vec<Candidate<'tcx>>,
+    /// Inherent candidates grouped into one list, or one list per
+    /// `reachable_via_deref` step when `arbitrary_self_types` or
+    /// `arbitrary_self_types_pointers` is enabled.
+    pub inherent_candidates: SmallVec<[SmallVec<[Candidate<'tcx>; 1]>; 1]>,
     pub extension_candidates: Vec<Candidate<'tcx>>,
     impl_dups: FxHashSet<DefId>,
 
@@ -384,15 +388,27 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             scope_expr_id,
             scope,
             |probe_cx| {
-                Ok(probe_cx
-                    .inherent_candidates
-                    .into_iter()
-                    .chain(probe_cx.extension_candidates)
-                    .collect())
+                let inherent_candidates = probe_cx.inherent_candidates;
+                let extension_candidates = probe_cx.extension_candidates;
+                if inherent_candidates.len() <= 1 {
+                    Ok(inherent_candidates
+                        .into_iter()
+                        .flatten()
+                        .chain(extension_candidates)
+                        .collect())
+                } else {
+                    Ok(inherent_candidates
+                        .into_iter()
+                        .flatten()
+                        .unique_by(|c| c.item.def_id)
+                        .chain(extension_candidates)
+                        .collect())
+                }
             },
         )
     }
 
+    #[instrument(level = "debug", skip(self, op))]
     pub(crate) fn probe_op<OP, R>(
         &'a self,
         span: Span,
@@ -452,6 +468,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         ),
                         self_ty_is_opaque: false,
                         autoderefs: 0,
+                        receiver_depth: 0,
                         from_unsafe_deref: false,
                         unsize: false,
                         reachable_via_deref: true,
@@ -662,12 +679,16 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
     }
 }
 
+fn arbitrary_self_types_enabled(tcx: TyCtxt<'_>) -> bool {
+    let features = tcx.features();
+    features.arbitrary_self_types() || features.arbitrary_self_types_pointers()
+}
+
+#[instrument(level = "debug", skip(tcx))]
 pub(crate) fn method_autoderef_steps<'tcx>(
     tcx: TyCtxt<'tcx>,
     goal: CanonicalMethodAutoderefStepsGoal<'tcx>,
 ) -> MethodAutoderefStepsResult<'tcx> {
-    debug!("method_autoderef_steps({:?})", goal);
-
     let (ref infcx, goal, inference_vars) = tcx.infer_ctxt().build_with_canonical(DUMMY_SP, &goal);
     let ParamEnvAnd {
         param_env,
@@ -705,80 +726,59 @@ pub(crate) fn method_autoderef_steps<'tcx>(
     };
 
     // If arbitrary self types is not enabled, we follow the chain of
-    // `Deref<Target=T>`. If arbitrary self types is enabled, we instead
-    // follow the chain of `Receiver<Target=T>`, but we also record whether
-    // such types are reachable by following the (potentially shorter)
-    // chain of `Deref<Target=T>`. We will use the first list when finding
-    // potentially relevant function implementations (e.g. relevant impl blocks)
-    // but the second list when determining types that the receiver may be
-    // converted to, in order to find out which of those methods might actually
-    // be callable.
+    // `Deref` only.
+    // If arbitrary self types is enabled, we additionally
+    // follow the chain of `Receiver`.
+    // When the feature is enabled, we will use the first list when
+    // finding applicable method receiving value `self`,
+    // from which a second list chasing `Receiver` traits is followed
+    // when determining the type of `Self` and the `impl` block with
+    // such `Self` type.
     let mut autoderef_via_deref =
         Autoderef::new(infcx, param_env, hir::def_id::CRATE_DEF_ID, DUMMY_SP, self_ty)
             .include_raw_pointers()
             .silence_errors();
 
     let mut reached_raw_pointer = false;
-    let arbitrary_self_types_enabled =
-        tcx.features().arbitrary_self_types() || tcx.features().arbitrary_self_types_pointers();
-    let (mut steps, reached_recursion_limit): (Vec<_>, bool) = if arbitrary_self_types_enabled {
-        let reachable_via_deref =
-            autoderef_via_deref.by_ref().map(|_| true).chain(std::iter::repeat(false));
-
-        let mut autoderef_via_receiver =
-            Autoderef::new(infcx, param_env, hir::def_id::CRATE_DEF_ID, DUMMY_SP, self_ty)
-                .include_raw_pointers()
-                .use_receiver_trait()
-                .silence_errors();
-        let steps = autoderef_via_receiver
-            .by_ref()
-            .zip(reachable_via_deref)
-            .map(|((ty, d), reachable_via_deref)| {
-                let step = CandidateStep {
-                    self_ty: infcx.make_query_response_ignoring_pending_obligations(
-                        inference_vars,
-                        ty,
-                        prev_opaque_entries,
-                    ),
-                    self_ty_is_opaque: self_ty_is_opaque(ty),
-                    autoderefs: d,
-                    from_unsafe_deref: reached_raw_pointer,
-                    unsize: false,
-                    reachable_via_deref,
-                };
-                if ty.is_raw_ptr() {
-                    // all the subsequent steps will be from_unsafe_deref
-                    reached_raw_pointer = true;
-                }
-                step
-            })
-            .collect();
-        (steps, autoderef_via_receiver.reached_recursion_limit())
-    } else {
-        let steps = autoderef_via_deref
-            .by_ref()
-            .map(|(ty, d)| {
-                let step = CandidateStep {
-                    self_ty: infcx.make_query_response_ignoring_pending_obligations(
-                        inference_vars,
-                        ty,
-                        prev_opaque_entries,
-                    ),
-                    self_ty_is_opaque: self_ty_is_opaque(ty),
-                    autoderefs: d,
-                    from_unsafe_deref: reached_raw_pointer,
-                    unsize: false,
-                    reachable_via_deref: true,
-                };
-                if ty.is_raw_ptr() {
-                    // all the subsequent steps will be from_unsafe_deref
-                    reached_raw_pointer = true;
-                }
-                step
-            })
-            .collect();
-        (steps, autoderef_via_deref.reached_recursion_limit())
+    let arbitrary_self_types_pointers = tcx.features().arbitrary_self_types_pointers();
+    let arbitrary_self_types_enabled = arbitrary_self_types_enabled(tcx);
+    let make_candidate_step = |ty, autoderefs, receiver_depth, from_unsafe_deref| CandidateStep {
+        self_ty: infcx.make_query_response_ignoring_pending_obligations(
+            inference_vars,
+            ty,
+            prev_opaque_entries,
+        ),
+        self_ty_is_opaque: self_ty_is_opaque(ty),
+        autoderefs,
+        receiver_depth,
+        from_unsafe_deref,
+        unsize: false,
+        reachable_via_deref: receiver_depth == 0,
     };
+    let mut steps = SmallVec::<[CandidateStep<'tcx>; 4]>::new();
+    let mut reached_recursion_limit = false;
+    for (ty, autoderefs) in &mut autoderef_via_deref {
+        steps.push(make_candidate_step(ty, autoderefs, 0, reached_raw_pointer));
+        if arbitrary_self_types_enabled {
+            let mut recv_chain =
+                Autoderef::new(infcx, param_env, hir::def_id::CRATE_DEF_ID, DUMMY_SP, ty)
+                    .follow_receiver_chain()
+                    .silence_errors();
+            if arbitrary_self_types_pointers {
+                recv_chain = recv_chain.include_raw_pointers();
+            }
+            steps.extend(recv_chain.by_ref().skip(1).map(|(recv_ty, receiver_depth)| {
+                make_candidate_step(recv_ty, autoderefs, receiver_depth, reached_raw_pointer)
+            }));
+            debug!(?steps, "finished walking receiver chain");
+            reached_recursion_limit |= recv_chain.reached_recursion_limit();
+        }
+        if ty.is_raw_ptr() {
+            // all the subsequent steps will be from_unsafe_deref
+            reached_raw_pointer = true;
+        }
+    }
+    reached_recursion_limit |= autoderef_via_deref.reached_recursion_limit();
     let final_ty = autoderef_via_deref.final_ty();
     let opt_bad_ty = match final_ty.kind() {
         ty::Infer(ty::TyVar(_)) if !self_ty_is_opaque(final_ty) => Some(MethodAutoderefBadTy {
@@ -807,6 +807,7 @@ pub(crate) fn method_autoderef_steps<'tcx>(
                 ),
                 self_ty_is_opaque: false,
                 autoderefs,
+                receiver_depth: 0,
                 // this could be from an unsafe deref if we had
                 // a *mut/const [T; N]
                 from_unsafe_deref: reached_raw_pointer,
@@ -851,7 +852,7 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
             mode,
             method_name,
             return_type,
-            inherent_candidates: Vec::new(),
+            inherent_candidates: SmallVec::new(),
             extension_candidates: Vec::new(),
             impl_dups: FxHashSet::default(),
             orig_steps_var_values,
@@ -891,6 +892,9 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
     ///////////////////////////////////////////////////////////////////////////
     // CANDIDATE ASSEMBLY
 
+    /// This method takes the candidate and pushes it to the appropriate candidate list
+    /// depending on whether it is an inherent candidate or an extension candidate, if it is visible.
+    /// If the candidate is not visible, it pushes it to `private_candidates`.
     fn push_candidate(&mut self, candidate: Candidate<'tcx>, is_inherent: bool) {
         let is_accessible = if let Some(name) = self.method_name {
             let item = candidate.item;
@@ -902,18 +906,29 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
         };
         if is_accessible {
             if is_inherent {
-                self.inherent_candidates.push(candidate);
+                self.inherent_candidates.last_mut().unwrap().push(candidate);
             } else {
                 self.extension_candidates.push(candidate);
             }
-        } else {
+        } else if !matches!(candidate.kind, InherentImplCandidate { .. })
+            || !self.private_candidates.iter().any(|c| c.item.def_id == candidate.item.def_id)
+        {
             self.private_candidates.push(candidate);
         }
     }
 
+    #[instrument(level = "debug", skip(self))]
     fn assemble_inherent_candidates(&mut self) {
-        for step in self.steps.iter() {
-            self.assemble_probe(&step.self_ty, step.autoderefs);
+        let isolate_receiver_chain = arbitrary_self_types_enabled(self.tcx);
+        if !isolate_receiver_chain {
+            self.inherent_candidates.push(SmallVec::new());
+        }
+        for step in self.steps {
+            if isolate_receiver_chain && step.reachable_via_deref {
+                self.inherent_candidates.push(SmallVec::new());
+                self.impl_dups.clear();
+            }
+            self.assemble_probe(&step.self_ty, step.receiver_depth);
         }
     }
 
@@ -1164,7 +1179,6 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
         }
     }
 
-    #[instrument(level = "debug", skip(self))]
     fn assemble_extension_candidates_for_trait(
         &mut self,
         import_ids: &'tcx [LocalDefId],
@@ -1236,6 +1250,7 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
         let mut names: Vec<_> = self
             .inherent_candidates
             .iter()
+            .flatten()
             .chain(&self.extension_candidates)
             .filter(|candidate| candidate_filter(&candidate.item))
             .filter(|candidate| {
@@ -1330,6 +1345,7 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
         }))
     }
 
+    #[instrument(level = "debug", skip_all)]
     fn pick_core(
         &self,
         unsatisfied_predicates: &mut UnsatisfiedPredicates<'tcx>,
@@ -1357,6 +1373,7 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
         })
     }
 
+    #[instrument(level = "debug", skip(self))]
     fn pick_all_method<'b>(
         &self,
         pick_diag_hints: &mut PickDiagHints<'b, 'tcx>,
@@ -1368,13 +1385,14 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
             // so we want to follow the `Deref` chain not the `Receiver` chain. Filter out
             // steps which can only be reached by following the (longer) `Receiver` chain.
             .filter(|step| step.reachable_via_deref)
-            .filter(|step| {
-                debug!("pick_all_method: step={:?}", step);
+            .enumerate()
+            .filter(|(_, step)| {
+                debug!(?step, ?step.from_unsafe_deref);
                 // skip types that are from a type error or that would require dereferencing
                 // a raw pointer
                 !step.self_ty.value.references_error() && !step.from_unsafe_deref
             })
-            .find_map(|step| {
+            .find_map(|(deref_depth, step)| {
                 let InferOk { value: self_ty, obligations: instantiate_self_ty_obligations } = self
                     .probe_instantiate_query_response(
                         self.span,
@@ -1388,34 +1406,38 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
                 let by_value_pick = self.pick_by_value_method(
                     step,
                     self_ty,
+                    deref_depth,
                     &instantiate_self_ty_obligations,
                     pick_diag_hints,
                 );
 
                 // Check for shadowing of a by-reference method by a by-value method (see comments on check_for_shadowing)
                 if let Some(by_value_pick) = by_value_pick {
-                    if let Ok(by_value_pick) = by_value_pick.as_ref() {
-                        if by_value_pick.kind == PickKind::InherentImplPick {
-                            for mutbl in [hir::Mutability::Not, hir::Mutability::Mut] {
-                                if let Err(e) = self.check_for_shadowed_autorefd_method(
-                                    by_value_pick,
-                                    step,
-                                    self_ty,
-                                    &instantiate_self_ty_obligations,
-                                    mutbl,
-                                    track_unstable_candidates,
-                                ) {
-                                    return Some(Err(e));
-                                }
+                    if let Ok(by_value_pick) = &by_value_pick
+                        && matches!(by_value_pick.kind, PickKind::InherentImplPick)
+                    {
+                        for mutbl in [hir::Mutability::Not, hir::Mutability::Mut] {
+                            if let Err(e) = self.check_for_shadowed_autorefd_method(
+                                by_value_pick,
+                                step,
+                                self_ty,
+                                deref_depth,
+                                &instantiate_self_ty_obligations,
+                                mutbl,
+                                track_unstable_candidates,
+                            ) {
+                                return Some(Err(e));
                             }
                         }
                     }
+
                     return Some(by_value_pick);
                 }
 
                 let autoref_pick = self.pick_autorefd_method(
                     step,
                     self_ty,
+                    deref_depth,
                     &instantiate_self_ty_obligations,
                     hir::Mutability::Not,
                     pick_diag_hints,
@@ -1423,21 +1445,23 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
                 );
                 // Check for shadowing of a by-mut-ref method by a by-reference method (see comments on check_for_shadowing)
                 if let Some(autoref_pick) = autoref_pick {
-                    if let Ok(autoref_pick) = autoref_pick.as_ref() {
+                    if let Ok(autoref_pick) = &autoref_pick
+                        && matches!(autoref_pick.kind, PickKind::InherentImplPick)
+                    {
                         // Check we're not shadowing others
-                        if autoref_pick.kind == PickKind::InherentImplPick {
-                            if let Err(e) = self.check_for_shadowed_autorefd_method(
-                                autoref_pick,
-                                step,
-                                self_ty,
-                                &instantiate_self_ty_obligations,
-                                hir::Mutability::Mut,
-                                track_unstable_candidates,
-                            ) {
-                                return Some(Err(e));
-                            }
+                        if let Err(e) = self.check_for_shadowed_autorefd_method(
+                            autoref_pick,
+                            step,
+                            self_ty,
+                            deref_depth,
+                            &instantiate_self_ty_obligations,
+                            hir::Mutability::Mut,
+                            track_unstable_candidates,
+                        ) {
+                            return Some(Err(e));
                         }
                     }
+
                     return Some(autoref_pick);
                 }
 
@@ -1467,6 +1491,7 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
                 self.pick_autorefd_method(
                     step,
                     self_ty,
+                    deref_depth,
                     &instantiate_self_ty_obligations,
                     hir::Mutability::Mut,
                     pick_diag_hints,
@@ -1476,6 +1501,7 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
                     self.pick_const_ptr_method(
                         step,
                         self_ty,
+                        deref_depth,
                         &instantiate_self_ty_obligations,
                         pick_diag_hints,
                     )
@@ -1484,6 +1510,7 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
                     self.pick_reborrow_pin_method(
                         step,
                         self_ty,
+                        deref_depth,
                         &instantiate_self_ty_obligations,
                         pick_diag_hints,
                     )
@@ -1492,25 +1519,33 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
     }
 
     /// Check for cases where arbitrary self types allows shadowing
-    /// of methods that might be a compatibility break. Specifically,
-    /// we have something like:
+    /// of methods that might be a compatibility break.
+    ///
+    /// As an example, first we examine this code.
     /// ```ignore (illustrative)
     /// struct A;
     /// impl A {
-    ///   fn foo(self: &NonNull<A>) {}
-    ///      // note this is by reference
+    ///     fn foo(self: &NonNull<A>) {
+    ///          //      ^ note that the receiver is a reference
+    ///     }
     /// }
     /// ```
-    /// then we've come along and added this method to `NonNull`:
+    /// Then we've come along and added this method to `NonNull`:
     /// ```ignore (illustrative)
-    ///   fn foo(self)  // note this is by value
+    /// impl A {
+    ///     fn foo(self: A)  // note this is by value
+    /// }
     /// ```
-    /// Report an error in this case.
+    /// Here we report an error on the ground of shadowing `foo` in this case.
+    /// Shadowing happens when an inherent method candidate appears deeper in
+    /// the Receiver sub-chain that is rooted from the same `self` value.
+    #[instrument(level = "debug", skip(self))]
     fn check_for_shadowed_autorefd_method(
         &self,
         possible_shadower: &Pick<'tcx>,
         step: &CandidateStep<'tcx>,
         self_ty: Ty<'tcx>,
+        deref_depth: usize,
         instantiate_self_ty_obligations: &[PredicateObligation<'tcx>],
         mutbl: hir::Mutability,
         track_unstable_candidates: bool,
@@ -1529,19 +1564,20 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
         // unstable_candidates in order to reflect the behavior of the
         // main search.
         let mut pick_diag_hints = PickDiagHints {
-            unstable_candidates: if track_unstable_candidates { Some(Vec::new()) } else { None },
-            unsatisfied_predicates: &mut Vec::new(),
+            unstable_candidates: track_unstable_candidates.then(Vec::new),
+            unsatisfied_predicates: &mut vec![],
         };
         // Set criteria for how we find methods possibly shadowed by 'possible_shadower'
         let pick_constraints = PickConstraintsForShadowed {
             // It's the same `self` type...
             autoderefs: possible_shadower.autoderefs,
             // ... but the method was found in an impl block determined
-            // by searching further along the Receiver chain than the other,
+            // by searching further along the Receiver sub-chain than the other,
             // showing that it's a smart pointer type causing the problem...
             receiver_steps: possible_shadower.receiver_steps,
             // ... and they don't end up pointing to the same item in the
-            // first place (could happen with things like blanket impls for T)
+            // first place.
+            // This could happen with things like blanket impls for T.
             def_id: possible_shadower.item.def_id,
         };
         // A note on the autoderefs above. Within pick_by_value_method, an extra
@@ -1561,13 +1597,16 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
         // ```
         // then we've come along and added this method to `NonNull`:
         // ```
-        //   fn foo(&self)  // note this is by single reference
+        // impl<T> NonNull<T> {
+        //   ..
+        //   fn foo(&self) { .. } // note this is by single reference
+        // }
         // ```
         // and the call is:
         // ```
-        // let bar = NonNull<Foo>;
-        // let bar = &foo;
-        // bar.foo();
+        // let a: NonNull<A> = ..;
+        // let ref_a = &a;
+        // ref_a.foo();
         // ```
         // In these circumstances, the logic is wrong, and we wouldn't spot
         // the shadowing, because the autoderef-based maths wouldn't line up.
@@ -1576,6 +1615,7 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
         let potentially_shadowed_pick = self.pick_autorefd_method(
             step,
             self_ty,
+            deref_depth,
             instantiate_self_ty_obligations,
             mutbl,
             &mut pick_diag_hints,
@@ -1583,7 +1623,7 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
         );
         // Look for actual pairs of shadower/shadowed which are
         // the sort of shadowing case we want to avoid. Specifically...
-        if let Some(Ok(possible_shadowed)) = potentially_shadowed_pick.as_ref() {
+        if let Some(Ok(possible_shadowed)) = &potentially_shadowed_pick {
             let sources = [possible_shadower, possible_shadowed]
                 .into_iter()
                 .map(|p| self.candidate_source_from_pick(p))
@@ -1603,6 +1643,7 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
         &self,
         step: &CandidateStep<'tcx>,
         self_ty: Ty<'tcx>,
+        deref_depth: usize,
         instantiate_self_ty_obligations: &[PredicateObligation<'tcx>],
         pick_diag_hints: &mut PickDiagHints<'_, 'tcx>,
     ) -> Option<PickResult<'tcx>> {
@@ -1610,7 +1651,14 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
             return None;
         }
 
-        self.pick_method(self_ty, instantiate_self_ty_obligations, pick_diag_hints, None).map(|r| {
+        self.pick_method(
+            self_ty,
+            deref_depth,
+            instantiate_self_ty_obligations,
+            pick_diag_hints,
+            None,
+        )
+        .map(|r| {
             r.map(|mut pick| {
                 pick.autoderefs = step.autoderefs;
 
@@ -1647,6 +1695,7 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
         &self,
         step: &CandidateStep<'tcx>,
         self_ty: Ty<'tcx>,
+        deref_depth: usize,
         instantiate_self_ty_obligations: &[PredicateObligation<'tcx>],
         mutbl: hir::Mutability,
         pick_diag_hints: &mut PickDiagHints<'_, 'tcx>,
@@ -1666,6 +1715,7 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
         let autoref_ty = Ty::new_ref(tcx, region, self_ty, mutbl);
         self.pick_method(
             autoref_ty,
+            deref_depth,
             instantiate_self_ty_obligations,
             pick_diag_hints,
             pick_constraints,
@@ -1686,6 +1736,7 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
         &self,
         step: &CandidateStep<'tcx>,
         self_ty: Ty<'tcx>,
+        deref_depth: usize,
         instantiate_self_ty_obligations: &[PredicateObligation<'tcx>],
         pick_diag_hints: &mut PickDiagHints<'_, 'tcx>,
     ) -> Option<PickResult<'tcx>> {
@@ -1708,25 +1759,32 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
 
         let region = self.tcx.lifetimes.re_erased;
         let autopin_ty = Ty::new_pinned_ref(self.tcx, region, inner_ty, hir::Mutability::Not);
-        self.pick_method(autopin_ty, instantiate_self_ty_obligations, pick_diag_hints, None).map(
-            |r| {
-                r.map(|mut pick| {
-                    pick.autoderefs = step.autoderefs;
-                    pick.autoref_or_ptr_adjustment =
-                        Some(AutorefOrPtrAdjustment::ReborrowPin(hir::Mutability::Not));
-                    pick
-                })
-            },
+        self.pick_method(
+            autopin_ty,
+            deref_depth,
+            instantiate_self_ty_obligations,
+            pick_diag_hints,
+            None,
         )
+        .map(|r| {
+            r.map(|mut pick| {
+                pick.autoderefs = step.autoderefs;
+                pick.autoref_or_ptr_adjustment =
+                    Some(AutorefOrPtrAdjustment::ReborrowPin(hir::Mutability::Not));
+                pick
+            })
+        })
     }
 
     /// If `self_ty` is `*mut T` then this picks `*const T` methods. The reason why we have a
     /// special case for this is because going from `*mut T` to `*const T` with autoderefs and
     /// autorefs would require dereferencing the pointer, which is not safe.
+    #[instrument(level = "debug", skip(self, pick_diag_hints))]
     fn pick_const_ptr_method(
         &self,
         step: &CandidateStep<'tcx>,
         self_ty: Ty<'tcx>,
+        deref_depth: usize,
         instantiate_self_ty_obligations: &[PredicateObligation<'tcx>],
         pick_diag_hints: &mut PickDiagHints<'_, 'tcx>,
     ) -> Option<PickResult<'tcx>> {
@@ -1740,28 +1798,41 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
         };
 
         let const_ptr_ty = Ty::new_imm_ptr(self.tcx, ty);
-        self.pick_method(const_ptr_ty, instantiate_self_ty_obligations, pick_diag_hints, None).map(
-            |r| {
-                r.map(|mut pick| {
-                    pick.autoderefs = step.autoderefs;
-                    pick.autoref_or_ptr_adjustment = Some(AutorefOrPtrAdjustment::ToConstPtr);
-                    pick
-                })
-            },
+        self.pick_method(
+            const_ptr_ty,
+            deref_depth,
+            instantiate_self_ty_obligations,
+            pick_diag_hints,
+            None,
         )
+        .map(|r| {
+            r.map(|mut pick| {
+                pick.autoderefs = step.autoderefs;
+                pick.autoref_or_ptr_adjustment = Some(AutorefOrPtrAdjustment::ToConstPtr);
+                pick
+            })
+        })
     }
 
+    #[instrument(level = "debug", skip_all, fields(?self_ty))]
     fn pick_method(
         &self,
         self_ty: Ty<'tcx>,
+        deref_depth: usize,
         instantiate_self_ty_obligations: &[PredicateObligation<'tcx>],
         pick_diag_hints: &mut PickDiagHints<'_, 'tcx>,
         pick_constraints: Option<&PickConstraintsForShadowed>,
     ) -> Option<PickResult<'tcx>> {
         debug!("pick_method(self_ty={})", self.ty_to_string(self_ty));
 
+        let inherent_candidates = self
+            .inherent_candidates
+            .get(deref_depth)
+            .or_else(|| self.inherent_candidates.first())
+            .map_or(&[][..], SmallVec::as_slice);
+
         for (kind, candidates) in
-            [("inherent", &self.inherent_candidates), ("extension", &self.extension_candidates)]
+            [("inherent", inherent_candidates), ("extension", self.extension_candidates.as_slice())]
         {
             debug!("searching {} candidates", kind);
             let res = self.consider_candidates(
@@ -1776,8 +1847,8 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
             }
         }
 
-        if self.private_candidate.get().is_none() {
-            if let Some(Ok(pick)) = self.consider_candidates(
+        if self.private_candidate.get().is_none()
+            && let Some(Ok(pick)) = self.consider_candidates(
                 self_ty,
                 instantiate_self_ty_obligations,
                 &self.private_candidates,
@@ -1786,13 +1857,14 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
                     unsatisfied_predicates: &mut vec![],
                 },
                 None,
-            ) {
-                self.private_candidate.set(Some((pick.item.as_def_kind(), pick.item.def_id)));
-            }
+            )
+        {
+            self.private_candidate.set(Some((pick.item.as_def_kind(), pick.item.def_id)));
         }
         None
     }
 
+    #[instrument(level = "debug", skip_all, ret)]
     fn consider_candidates(
         &self,
         self_ty: Ty<'tcx>,
@@ -1804,9 +1876,9 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
         let mut applicable_candidates: Vec<_> = candidates
             .iter()
             .filter(|candidate| {
-                pick_constraints
-                    .map(|pick_constraints| pick_constraints.candidate_may_shadow(&candidate))
-                    .unwrap_or(true)
+                pick_constraints.map_or(true, |pick_constraints| {
+                    pick_constraints.candidate_may_shadow(candidate)
+                })
             })
             .map(|probe| {
                 (
@@ -1819,7 +1891,7 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
                     ),
                 )
             })
-            .filter(|&(_, status)| status != ProbeResult::NoMatch)
+            .filter(|&(_, status)| !matches!(status, ProbeResult::NoMatch))
             .collect();
 
         debug!("applicable_candidates: {:?}", applicable_candidates);
