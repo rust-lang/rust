@@ -10,3 +10,7 @@ mod implementation;
 pub fn main() {
     implementation::run();
 }
+
+//@ reference: expr.as.numeric.float-as-int
+//@ reference: expr.as.numeric.float-narrowing
+//@ reference: expr.as.numeric.float-widening

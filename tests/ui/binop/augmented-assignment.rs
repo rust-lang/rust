@@ -1,5 +1,4 @@
 //@ run-pass
-//@ reference: expr.arith-logic.behavior
 
 #![allow(unused_imports)]
 #![deny(unused_assignments)]
@@ -171,3 +170,6 @@ impl<'a> AddAssign<i32> for View<'a> {
         }
     }
 }
+
+//@ reference: expr.arith-logic.behavior
+//@ reference: expr.compound-assign.trait

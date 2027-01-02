@@ -28,3 +28,5 @@ pub fn main() {
     assert_eq!(x, foo::large);
     assert!(x != foo::small);
 }
+
+//@ reference: expr.cmp.behavior

@@ -5,3 +5,5 @@ fn f(p: *mut u8) {
 
 fn main() {
 }
+
+//@ reference: expr.deref.safety

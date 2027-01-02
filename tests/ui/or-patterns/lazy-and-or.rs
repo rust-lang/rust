@@ -23,3 +23,5 @@ fn main() {
         assert!(false, "This branch should not be reached");
     }
 }
+
+//@ reference: expr.bool-logic.conditional-evaluation

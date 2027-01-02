@@ -19,3 +19,6 @@ pub fn main() {
     let mut y = x as *const _;
     y = core::ptr::null_mut();
 }
+
+//@ reference: expr.as.bool-char-as-int
+//@ reference: expr.as.u8-as-char

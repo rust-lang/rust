@@ -30,3 +30,5 @@ fn main() {}
 
 fn use_mut<T>(_: &mut T) { }
 fn use_imm<T>(_: &T) { }
+
+//@ reference: expr.negate.results

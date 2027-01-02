@@ -31,3 +31,5 @@ fn foo<T: ?Sized>() {
     let s = 0 as *const T;
     //~^ ERROR cannot cast `usize` to a pointer that may be wide
 }
+
+//@ reference: expr.as.pointer.behavior

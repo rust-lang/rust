@@ -41,3 +41,5 @@ fn assign3<'a>(x: &'a mut Rc<isize>) {
 }
 
 pub fn main() {}
+
+//@ reference: expr.deref.traits

@@ -59,3 +59,6 @@ fn unprincipled_wrap<'a: 'b, 'b>(x: *mut (dyn Send + 'a)) -> *mut Wrapper<dyn Sy
 }
 
 fn main() {}
+
+//@ reference: expr.as.pointer.unsized.compound
+//@ reference: expr.as.pointer.unsized.trait

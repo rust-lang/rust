@@ -101,3 +101,5 @@ fn test_right_shift() {
     tests!(i64, u64, 63, i64::MIN,
            0x4000_0000_0000_0000_u64, 0x8000_0000_0000_0000_u64);
 }
+
+//@ reference: expr.operator.int-overflow.shift

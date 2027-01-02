@@ -19,3 +19,5 @@ const _: *const Wrapper<dyn Send> = OBJECT as _;
 //~^ ERROR casting `*const (dyn Trait + Send + 'static)` as `*const Wrapper<dyn Send>` is invalid
 
 fn main() {}
+
+//@ reference: expr.as.pointer.unsized.trait

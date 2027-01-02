@@ -51,3 +51,5 @@ fn comp11() {
 }
 
 fn main() {}
+
+//@ reference: expr.cmp.paren-chaining

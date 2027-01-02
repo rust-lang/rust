@@ -37,3 +37,6 @@ pub fn main() {
     test_assign();
     test_assign_op();
 }
+
+//@ reference: expr.assign.result
+//@ reference: expr.compound-assign.result

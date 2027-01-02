@@ -20,3 +20,5 @@ fn try_trait_generic<T: Try>() -> T {
 
     loop {}
 }
+
+//@ reference: expr.try.intro

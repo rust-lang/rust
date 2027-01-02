@@ -5,3 +5,5 @@ fn main() {
     //~^ ERROR invalid left-hand side of assignment
     //~| ERROR invalid left-hand side of assignment
 }
+
+//@ reference: expr.assign.assignee

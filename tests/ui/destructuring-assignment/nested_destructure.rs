@@ -16,3 +16,6 @@ fn main() {
     // unnested underscore: just discard
     _ = 1;
 }
+
+//@ reference: expr.assign.destructure.assignee
+//@ reference: expr.assign.destructure.discard-value

@@ -42,3 +42,6 @@ fn main() {
     check(|| bb(i32::MAX) >> bb(32), i32::MAX, "shr");
     check(|| bb(i32::MAX).pow(bb(2)), 1, "pow");
 }
+
+//@ reference: expr.operator.int-overflow.intro
+//@ reference: expr.operator.int-overflow.unary-neg

@@ -36,4 +36,5 @@ fn check_pat() {
 
 pub fn main() {}
 
+//@ reference: expr.borrow.and-and-syntax
 //@ reference: patterns.ref.ref-ref

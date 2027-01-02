@@ -7,3 +7,5 @@ fn main() {
     ---x; //~ WARN use of a double negation
     let _y = --(-x); //~ WARN use of a double negation
 }
+
+//@ reference: expr.negate.syntax

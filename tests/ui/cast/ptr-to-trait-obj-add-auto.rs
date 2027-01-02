@@ -18,3 +18,5 @@ fn add_multiple_auto<'a>(x: *mut dyn Trait<'a>) -> *mut (dyn Trait<'a> + Send + 
 }
 
 fn main() {}
+
+//@ reference: expr.as.pointer.unsized.trait

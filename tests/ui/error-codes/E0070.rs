@@ -10,3 +10,5 @@ fn some_function() {
 
 fn main() {
 }
+
+//@ reference: expr.assign.assignee

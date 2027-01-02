@@ -9,3 +9,5 @@ fn main() {
     assert!(c_p == m_p);
     unsafe { assert!(*c_p == *i_r ); }
 }
+
+//@ reference: expr.borrow.raw.result

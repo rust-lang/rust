@@ -14,3 +14,5 @@ fn main() {
     //~^ ERROR functional record updates are not allowed in destructuring assignments
     Struct { a, .. }; //~ ERROR base expression required after `..`
 }
+
+//@ reference: expr.assign.destructure.assignee

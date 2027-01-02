@@ -193,3 +193,6 @@ impl From<ParseIntError> for Error {
         Error::Parse(e)
     }
 }
+
+//@ reference: expr.try.restricted-types
+//@ reference: expr.try.syntax

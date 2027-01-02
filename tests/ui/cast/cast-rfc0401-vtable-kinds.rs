@@ -26,3 +26,6 @@ fn main() {
     let z : &BarS<[u32]> = unsafe{&*bar_ref};
     assert_eq!(&z.0, &[0,1,2]);
 }
+
+//@ reference: expr.as.pointer.unsized.compound
+//@ reference: expr.as.pointer.unsized.slice

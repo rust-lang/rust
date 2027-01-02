@@ -12,3 +12,6 @@ fn cast(ptr: *const dyn Sub) -> *const Wrapper<dyn Super> {
 }
 
 fn main() {}
+
+//@ reference: expr.as.pointer.unsized.compound
+//@ reference: expr.as.pointer.unsized.trait

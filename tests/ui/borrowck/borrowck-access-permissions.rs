@@ -59,3 +59,5 @@ fn main() {
         let _y = &mut *foo_ref.f; //~ ERROR [E0596]
     }
 }
+
+//@ reference: expr.operator.borrow.mut
