@@ -1,8 +1,8 @@
-error: unresolved link to `ref`
+error: unresolved link to `ref1`
   --> $DIR/reference-link-reports-error-once.rs:13:10
    |
-LL | /// [a]: ref
-   |          ^^^ no item named `ref` in scope
+LL | /// [a]: ref1
+   |          ^^^^ no item named `ref1` in scope
    |
    = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
 note: the lint level is defined here
@@ -19,23 +19,23 @@ LL | /// [b]: ref2
    |
    = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
 
-error: unresolved link to `ref`
+error: unresolved link to `ref1`
   --> $DIR/reference-link-reports-error-once.rs:7:62
    |
-LL | /// Other links to the same target should still emit error: [ref]
-   |                                                              ^^^ no item named `ref` in scope
+LL | /// Other links to the same target should still emit error: [ref1]
+   |                                                              ^^^^ no item named `ref1` in scope
    |
    = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
-   = help: if you intended to link to external documentation, add a link reference definition: `[ref]: https://...`
+   = help: if you intended to link to external documentation, add a link reference definition: `[ref1]: https://...`
 
-error: unresolved link to `ref`
+error: unresolved link to `ref1`
   --> $DIR/reference-link-reports-error-once.rs:8:16
    |
-LL | /// Duplicate [ref]
-   |                ^^^ no item named `ref` in scope
+LL | /// Duplicate [ref1]
+   |                ^^^^ no item named `ref1` in scope
    |
    = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
-   = help: if you intended to link to external documentation, add a link reference definition: `[ref]: https://...`
+   = help: if you intended to link to external documentation, add a link reference definition: `[ref1]: https://...`
 
 error: unresolved link to `ref2`
   --> $DIR/reference-link-reports-error-once.rs:10:60
@@ -55,14 +55,14 @@ LL | /// Duplicate [ref2]
    = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
    = help: if you intended to link to external documentation, add a link reference definition: `[ref2]: https://...`
 
-error: unresolved link to `ref`
+error: unresolved link to `ref1`
   --> $DIR/reference-link-reports-error-once.rs:18:6
    |
-LL | /// [ref][]
-   |      ^^^ no item named `ref` in scope
+LL | /// [ref1][]
+   |      ^^^^ no item named `ref1` in scope
    |
    = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
-   = help: if you intended to link to external documentation, add a link reference definition: `[ref]: https://...`
+   = help: if you intended to link to external documentation, add a link reference definition: `[ref1]: https://...`
 
 error: aborting due to 7 previous errors
 

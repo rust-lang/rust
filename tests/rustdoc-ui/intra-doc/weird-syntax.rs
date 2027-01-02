@@ -65,7 +65,9 @@ pub struct XLinkToCloneWithStartSpace;
 /// [x][struct@Clone ] //~ERROR link
 pub struct XLinkToCloneWithEndSpace;
 
-/// [x][Clone\(\)] //~ERROR link
+/// [x][Clone\(\)]
+//~^ ERROR failed to parse
+//~| ERROR unresolved link
 pub struct XLinkToCloneWithEscapedParens;
 
 /// [x][`Clone`] not URL-shaped enough
@@ -141,7 +143,6 @@ pub struct LinkToCloneWithEscapedParensInReference;
 /// [cln]: struct\@Clone
 //~^ ERROR link
 pub struct LinkToCloneWithEscapedAtsInReference;
-
 
 /// This link reference definition isn't used, but since it is still parsed,
 /// it should still produce a warning.

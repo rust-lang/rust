@@ -29,7 +29,8 @@ pub fn foo() {}
 /// Empty.
 ///
 /// Another anchor error: [hello#people#!].
-//~^ ERROR `hello#people#!` contains multiple anchors
+//~^ ERROR failed to parse
+//~| ERROR unresolved link
 pub fn bar() {}
 
 /// Empty?

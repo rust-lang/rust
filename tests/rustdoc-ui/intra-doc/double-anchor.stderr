@@ -1,12 +1,20 @@
-warning: `with#anchor#error` contains multiple anchors
-  --> $DIR/double-anchor.rs:5:18
+warning: failed to parse intra-doc path
+  --> $DIR/double-anchor.rs:4:18
    |
 LL | /// docs [label][with#anchor#error]
-   |                  ^^^^^^^^^^^------
-   |                             |
-   |                             invalid anchor
+   |                  ^^^^^^^^^^^^^^^^^ expected one of <eof>, `(`, `::`, or `<`, found `#`
    |
+   = note: attempting to resolve the link anyway, but this will be phased out in future versions
    = note: `#[warn(rustdoc::broken_intra_doc_links)]` on by default
 
-warning: 1 warning emitted
+warning: unresolved link to `with#anchor`
+  --> $DIR/double-anchor.rs:4:18
+   |
+LL | /// docs [label][with#anchor#error]
+   |                  ^^^^^^^^^^^^^^^^^ no item named `with#anchor` in scope
+   |
+   = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
+   = help: if you intended to link to external documentation, add a link reference definition: `[with#anchor#error]: https://...`
+
+warning: 2 warnings emitted
 

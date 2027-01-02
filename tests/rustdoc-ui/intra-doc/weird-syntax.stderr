@@ -123,6 +123,17 @@ LL - /// [x][struct@Clone ]
 LL + /// [x][trait@Clone ]
    |
 
+error: failed to parse intra-doc path
+  --> $DIR/weird-syntax.rs:68:9
+   |
+LL | /// [x][Clone\(\)]
+   |         ^^^^^^^^^
+   |         |
+   |         unknown start of token: \
+   |         unknown start of token: \
+   |
+   = note: attempting to resolve the link anyway, but this will be phased out in future versions
+
 error: unresolved link to `Clone\(\)`
   --> $DIR/weird-syntax.rs:68:9
    |
@@ -132,7 +143,7 @@ LL | /// [x][Clone\(\)]
    = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
 
 error: unresolved link to `Clone`
-  --> $DIR/weird-syntax.rs:74:9
+  --> $DIR/weird-syntax.rs:76:9
    |
 LL | /// [x][Clone()]
    |         ^^^^^^^ this link resolves to the trait `Clone`, which is not a function
@@ -144,7 +155,7 @@ LL + /// [x][trait@Clone]
    |
 
 error: unresolved link to `Clone`
-  --> $DIR/weird-syntax.rs:77:9
+  --> $DIR/weird-syntax.rs:79:9
    |
 LL | /// [x][Clone  ()]
    |         ^^^^^^^^^ this link resolves to the trait `Clone`, which is not a function
@@ -156,7 +167,7 @@ LL + /// [x][trait@Clone  ]
    |
 
 error: unresolved link to `x`
-  --> $DIR/weird-syntax.rs:80:6
+  --> $DIR/weird-syntax.rs:82:6
    |
 LL | /// [x][Clone  []
    |      ^ no item named `x` in scope
@@ -165,7 +176,7 @@ LL | /// [x][Clone  []
    = help: if you intended to link to external documentation, add a link reference definition: `[x]: https://...`
 
 error: incompatible link kind for `Clone`
-  --> $DIR/weird-syntax.rs:91:10
+  --> $DIR/weird-syntax.rs:93:10
    |
 LL | /// [w]( struct@Clone)
    |          ^^^^^^^^^^^^ this link resolved to a trait, which is not a struct
@@ -177,7 +188,7 @@ LL + /// [w]( trait@Clone)
    |
 
 error: incompatible link kind for `Clone`
-  --> $DIR/weird-syntax.rs:94:9
+  --> $DIR/weird-syntax.rs:96:9
    |
 LL | /// [w](struct@Clone )
    |         ^^^^^^^^^^^^ this link resolved to a trait, which is not a struct
@@ -189,7 +200,7 @@ LL + /// [w](trait@Clone )
    |
 
 error: unresolved link to `Clone`
-  --> $DIR/weird-syntax.rs:97:9
+  --> $DIR/weird-syntax.rs:99:9
    |
 LL | /// [w](Clone\(\))
    |         ^^^^^^^^^ this link resolves to the trait `Clone`, which is not a function
@@ -201,7 +212,7 @@ LL + /// [w](trait@Clone)
    |
 
 error: unresolved link to `Clone`
-  --> $DIR/weird-syntax.rs:103:9
+  --> $DIR/weird-syntax.rs:105:9
    |
 LL | /// [w](Clone())
    |         ^^^^^^^ this link resolves to the trait `Clone`, which is not a function
@@ -213,7 +224,7 @@ LL + /// [w](trait@Clone)
    |
 
 error: unresolved link to `w`
-  --> $DIR/weird-syntax.rs:109:6
+  --> $DIR/weird-syntax.rs:111:6
    |
 LL | /// [w](Clone  ()
    |      ^ no item named `w` in scope
@@ -222,7 +233,7 @@ LL | /// [w](Clone  ()
    = help: if you intended to link to external documentation, add a link reference definition: `[w]: https://...`
 
 error: unresolved link to `w`
-  --> $DIR/weird-syntax.rs:112:6
+  --> $DIR/weird-syntax.rs:114:6
    |
 LL | /// [w](Clone  \()
    |      ^ no item named `w` in scope
@@ -231,7 +242,7 @@ LL | /// [w](Clone  \()
    = help: if you intended to link to external documentation, add a link reference definition: `[w]: https://...`
 
 error: unresolved link to `w`
-  --> $DIR/weird-syntax.rs:115:6
+  --> $DIR/weird-syntax.rs:117:6
    |
 LL | /// [w](Clone  \))
    |      ^ no item named `w` in scope
@@ -240,7 +251,7 @@ LL | /// [w](Clone  \))
    = help: if you intended to link to external documentation, add a link reference definition: `[w]: https://...`
 
 error: unresolved link to `cln`
-  --> $DIR/weird-syntax.rs:120:10
+  --> $DIR/weird-syntax.rs:122:10
    |
 LL | /// The [cln][] link here is going to be unresolved, because `Clone()` gets
    |          ^^^ no item named `cln` in scope
@@ -249,7 +260,7 @@ LL | /// The [cln][] link here is going to be unresolved, because `Clone()` gets
    = help: if you intended to link to external documentation, add a link reference definition: `[cln]: https://...`
 
 error: unresolved link to `cln`
-  --> $DIR/weird-syntax.rs:123:6
+  --> $DIR/weird-syntax.rs:125:6
    |
 LL | /// [cln]: Clone()
    |      ^^^ no item named `cln` in scope
@@ -258,7 +269,7 @@ LL | /// [cln]: Clone()
    = help: if you intended to link to external documentation, add a link reference definition: `[cln]: https://...`
 
 error: incompatible link kind for `Clone`
-  --> $DIR/weird-syntax.rs:129:12
+  --> $DIR/weird-syntax.rs:131:12
    |
 LL | /// [cln]: struct@Clone
    |            ^^^^^^^^^^^^ this link resolved to a trait, which is not a struct
@@ -270,7 +281,7 @@ LL + /// [cln]: trait@Clone
    |
 
 error: unresolved link to `Clone`
-  --> $DIR/weird-syntax.rs:135:12
+  --> $DIR/weird-syntax.rs:137:12
    |
 LL | /// [cln]: Clone\(\)
    |            ^^^^^^^^^ this link resolves to the trait `Clone`, which is not a function
@@ -282,7 +293,7 @@ LL + /// [cln]: trait@Clone
    |
 
 error: incompatible link kind for `Clone`
-  --> $DIR/weird-syntax.rs:141:12
+  --> $DIR/weird-syntax.rs:143:12
    |
 LL | /// [cln]: struct\@Clone
    |            ^^^^^^^^^^^^^ this link resolved to a trait, which is not a struct
@@ -294,7 +305,7 @@ LL + /// [cln]: trait@struct
    |
 
 error: incompatible link kind for `Clone`
-  --> $DIR/weird-syntax.rs:149:12
+  --> $DIR/weird-syntax.rs:150:12
    |
 LL | /// [cln]: struct\@Clone
    |            ^^^^^^^^^^^^^ this link resolved to a trait, which is not a struct
@@ -306,12 +317,12 @@ LL + /// [cln]: trait@struct
    |
 
 error: unresolved link to `the`
-  --> $DIR/weird-syntax.rs:155:56
+  --> $DIR/weird-syntax.rs:156:56
    |
 LL | /// - [`SDL_PROP_WINDOW_CREATE_COCOA_WINDOW_POINTER`]: the
    |                                                        ^^^ no item named `the` in scope
    |
    = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
 
-error: aborting due to 28 previous errors
+error: aborting due to 29 previous errors
 

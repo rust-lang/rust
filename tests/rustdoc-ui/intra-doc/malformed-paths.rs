@@ -3,15 +3,18 @@
 
 // This is a regression test for <https://github.com/rust-lang/rust/issues/140026>.
 //! [`Type::`]
-//~^ ERROR
+//~^ ERROR failed to parse
 
 // This is a regression test for <https://github.com/rust-lang/rust/issues/147981>.
 //! [`struct@Type@field`]
-//~^ ERROR
+//~^ ERROR failed to parse
+//~| ERROR unresolved link
 
 //! [Type&content]
-//~^ ERROR
+//~^ ERROR failed to parse
+//~| ERROR unresolved link
 //! [`Type::field%extra`]
-//~^ ERROR
+//~^ ERROR failed to parse
+//~| ERROR unresolved link
 
 pub struct Type { pub field: () }

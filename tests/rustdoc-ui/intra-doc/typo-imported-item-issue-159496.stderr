@@ -41,18 +41,14 @@ LL - /// Creates a [type@Hashmap].
 LL + /// Creates a [type@HashMap].
    |
 
-error: unresolved link to `Hashmap`
+error: unresolved link to `Hashmap<Hashmap>`
   --> $DIR/typo-imported-item-issue-159496.rs:21:17
    |
 LL | /// Creates a [`Hashmap<Hashmap>`].
-   |                 ^^^^^^^^^^^^^^^^ no item named `Hashmap` in scope
+   |                 ^^^^^^^^^^^^^^^^ no item named `Hashmap<Hashmap>` in scope
    |
    = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
-help: there's a similarly named item `HashMap`
-   |
-LL - /// Creates a [`Hashmap<Hashmap>`].
-LL + /// Creates a [`HashMap<Hashmap>`].
-   |
+   = help: if you intended to link to external documentation, add a link reference definition: `[`Hashmap<Hashmap>`]: https://...`
 
 error: unresolved link to `Hashmap`
   --> $DIR/auxiliary/typo-imported-item-issue-159496.md:1:12

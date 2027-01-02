@@ -1,0 +1,78 @@
+error: failed to parse intra-doc path
+  --> $DIR/unescaped-keyword.rs:10:17
+   |
+LL |     /// [name]: mod
+   |                 ^^^ expected identifier, found keyword `mod`
+   |
+   = help: consider escaping the keyword with `r#` syntax, like `r#mod#`
+   = help: the extra `#` is needed at the very end of the link if there is no URL fragment
+   = note: attempting to resolve the link anyway, but this will be phased out in future versions
+note: the lint level is defined here
+  --> $DIR/unescaped-keyword.rs:2:9
+   |
+LL | #![deny(warnings)]
+   |         ^^^^^^^^
+   = note: `#[deny(rustdoc::broken_intra_doc_links)]` implied by `#[deny(warnings)]`
+
+error: failed to parse intra-doc path
+  --> $DIR/unescaped-keyword.rs:8:25
+   |
+LL |     /// See [name] for [mod], [other name] for [crate::internal::mod]
+   |                         ^^^ expected identifier, found keyword `mod`
+   |
+   = help: consider escaping the keyword with `r#` syntax, like `r#mod#`
+   = help: the extra `#` is needed at the very end of the link if there is no URL fragment
+   = note: attempting to resolve the link anyway, but this will be phased out in future versions
+
+error: failed to parse intra-doc path
+  --> $DIR/unescaped-keyword.rs:11:23
+   |
+LL |     /// [other name]: crate::internal::mod
+   |                       ^^^^^^^^^^^^^^^^^^^^ expected identifier, found keyword `mod`
+   |
+   = help: consider escaping the keyword with `r#` syntax, like `r#mod#`
+   = help: the extra `#` is needed at the very end of the link if there is no URL fragment
+   = note: attempting to resolve the link anyway, but this will be phased out in future versions
+
+error: failed to parse intra-doc path
+  --> $DIR/unescaped-keyword.rs:8:49
+   |
+LL |     /// See [name] for [mod], [other name] for [crate::internal::mod]
+   |                                                 ^^^^^^^^^^^^^^^^^^^^ expected identifier, found keyword `mod`
+   |
+   = help: consider escaping the keyword with `r#` syntax, like `r#mod#`
+   = help: the extra `#` is needed at the very end of the link if there is no URL fragment
+   = note: attempting to resolve the link anyway, but this will be phased out in future versions
+
+error: failed to parse intra-doc path
+  --> $DIR/unescaped-keyword.rs:21:13
+   |
+LL | /// [name]: internal::mod
+   |             ^^^^^^^^^^^^^ expected identifier, found keyword `mod`
+   |
+   = help: consider escaping the keyword with `r#` syntax, like `r#mod#`
+   = help: the extra `#` is needed at the very end of the link if there is no URL fragment
+   = note: attempting to resolve the link anyway, but this will be phased out in future versions
+
+error: failed to parse intra-doc path
+  --> $DIR/unescaped-keyword.rs:19:21
+   |
+LL | /// See [name] for [internal::mod].
+   |                     ^^^^^^^^^^^^^ expected identifier, found keyword `mod`
+   |
+   = help: consider escaping the keyword with `r#` syntax, like `r#mod#`
+   = help: the extra `#` is needed at the very end of the link if there is no URL fragment
+   = note: attempting to resolve the link anyway, but this will be phased out in future versions
+
+error: unresolved link to `r`
+  --> $DIR/unescaped-keyword.rs:26:7
+   |
+LL | /// [`r#async`]
+   |       ^^^^^^^ no item named `r` in scope
+   |
+   = help: to escape a keyword using `r#` syntax, the link must also end with a URL fragment or `#`
+   = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
+   = help: if you intended to link to external documentation, add a link reference definition: `[`r#async`]: https://...`
+
+error: aborting due to 7 previous errors
+

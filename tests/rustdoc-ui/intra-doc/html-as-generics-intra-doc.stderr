@@ -1,46 +1,34 @@
-error: unresolved link to `NonExistentStruct`
+error: unresolved link to `NonExistentStruct<i32>`
   --> $DIR/html-as-generics-intra-doc.rs:13:17
    |
 LL | /// This [test][NonExistentStruct<i32>] thing!
-   |                 ^^^^^^^^^^^^^^^^^^^^^^ no item named `NonExistentStruct` in scope
+   |                 ^^^^^^^^^^^^^^^^^^^^^^ no item named `NonExistentStruct<i32>` in scope
    |
    = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
+   = help: if you intended to link to external documentation, add a link reference definition: `[NonExistentStruct<i32>]: https://...`
 note: the lint level is defined here
   --> $DIR/html-as-generics-intra-doc.rs:2:9
    |
 LL | #![deny(rustdoc::broken_intra_doc_links)]
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-help: there's a similarly named item `ExistentStruct`
-   |
-LL - /// This [test][NonExistentStruct<i32>] thing!
-LL + /// This [test][ExistentStruct<i32>] thing!
-   |
 
-error: unresolved link to `NonExistentStruct2`
+error: unresolved link to `NonExistentStruct2<i32>`
   --> $DIR/html-as-generics-intra-doc.rs:17:11
    |
 LL | /// This [NonExistentStruct2<i32>] thing!
-   |           ^^^^^^^^^^^^^^^^^^^^^^^ no item named `NonExistentStruct2` in scope
+   |           ^^^^^^^^^^^^^^^^^^^^^^^ no item named `NonExistentStruct2<i32>` in scope
    |
    = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
-help: there's a similarly named item `ExistentStruct`
-   |
-LL - /// This [NonExistentStruct2<i32>] thing!
-LL + /// This [ExistentStruct<i32>] thing!
-   |
+   = help: if you intended to link to external documentation, add a link reference definition: `[NonExistentStruct2<i32>]: https://...`
 
-error: unresolved link to `NonExistentStruct3`
+error: unresolved link to `NonExistentStruct3<i32>`
   --> $DIR/html-as-generics-intra-doc.rs:22:11
    |
 LL | /// This [NonExistentStruct3<i32>][] thing!
-   |           ^^^^^^^^^^^^^^^^^^^^^^^ no item named `NonExistentStruct3` in scope
+   |           ^^^^^^^^^^^^^^^^^^^^^^^ no item named `NonExistentStruct3<i32>` in scope
    |
    = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
-help: there's a similarly named item `ExistentStruct`
-   |
-LL - /// This [NonExistentStruct3<i32>][] thing!
-LL + /// This [ExistentStruct<i32>][] thing!
-   |
+   = help: if you intended to link to external documentation, add a link reference definition: `[NonExistentStruct3<i32>]: https://...`
 
 error: unclosed HTML tag `i32`
   --> $DIR/html-as-generics-intra-doc.rs:9:25

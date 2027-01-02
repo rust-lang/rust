@@ -13,8 +13,8 @@ use rustc_data_structures::fx::{FxHashMap, FxHashSet};
 use rustc_data_structures::unord::UnordSet;
 use rustc_errors::codes::*;
 use rustc_errors::{
-    Applicability, Diag, ErrorGuaranteed, MultiSpan, StringPart, Sublevel, msg, pluralize,
-    struct_span_code_err,
+    Applicability, Diag, ErrorGuaranteed, MultiSpan, StringPart, Sublevel, format_diag_message,
+    msg, pluralize, struct_span_code_err,
 };
 use rustc_hir::def_id::{DefId, LOCAL_CRATE, LocalDefId};
 use rustc_hir::intravisit::Visitor;
@@ -2475,8 +2475,8 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
 
                     if let [child, ..] = &err.children[..]
                         && child.level == Sublevel::Help
-                        && let Some(line) = child.messages.get(0)
-                        && let Some(line) = line.0.as_str()
+                        && let Some((line, _)) = child.messages.get(0)
+                        && let line = format_diag_message(line, &err.args)
                         && line.starts_with("the trait")
                         && line.contains("is not implemented for")
                     {

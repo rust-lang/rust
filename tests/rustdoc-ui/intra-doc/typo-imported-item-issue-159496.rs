@@ -19,7 +19,7 @@ pub fn qualified() {}
 pub fn disambiguated() {}
 
 /// Creates a [`Hashmap<Hashmap>`].
-//~^ ERROR unresolved link to `Hashmap`
+//~^ ERROR unresolved link to `Hashmap<Hashmap>`
 pub fn generic() {}
 
 #[doc = include_str!("auxiliary/typo-imported-item-issue-159496.md")]

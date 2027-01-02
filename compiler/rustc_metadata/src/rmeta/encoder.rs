@@ -620,6 +620,7 @@ impl<'tcx> EncodeContext<'tcx> {
                 FileName::Anon(_)
                 | FileName::MacroExpansion(_)
                 | FileName::ProcMacroSourceCode(_)
+                | FileName::IntraDocLink(_)
                 | FileName::CliCrateAttr(None, _)
                 | FileName::Custom(_)
                 | FileName::CfgSpec(_)

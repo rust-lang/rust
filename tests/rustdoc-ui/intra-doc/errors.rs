@@ -8,11 +8,11 @@
 //~^ ERROR unresolved link
 //~| NOTE no item named `path` in scope
 
-/// [path::to::nonexistent::macro!]
+/// [path::to::nonexistent::macro_!]
 //~^ ERROR unresolved link
 //~| NOTE no item named `path` in scope
 
-/// [type@path::to::nonexistent::type]
+/// [type@path::to::nonexistent::type_]
 //~^ ERROR unresolved link
 //~| NOTE no item named `path` in scope
 

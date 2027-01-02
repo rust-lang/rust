@@ -1,158 +1,239 @@
-error: unresolved link to `Vec<`
-  --> $DIR/malformed-generics.rs:3:6
+error: failed to parse intra-doc path
+  --> $DIR/malformed-generics.rs:3:7
    |
-LL | //! [Vec<]
-   |      ^^^^ unbalanced angle brackets
+LL | //! [`Vec<`]
+   |       ^^^^ expected one of `>`, a const expression, lifetime, or type, found `<eof>`
    |
+   = note: attempting to resolve the link anyway, but this will be phased out in future versions
 note: the lint level is defined here
   --> $DIR/malformed-generics.rs:1:9
    |
 LL | #![deny(rustdoc::broken_intra_doc_links)]
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-error: unresolved link to `Vec<Box<T`
-  --> $DIR/malformed-generics.rs:4:6
+error: unresolved link to `Vec<`
+  --> $DIR/malformed-generics.rs:3:7
    |
-LL | //! [Vec<Box<T]
-   |      ^^^^^^^^^ unbalanced angle brackets
+LL | //! [`Vec<`]
+   |       ^^^^ no item named `Vec<` in scope
+   |
+   = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
+   = help: if you intended to link to external documentation, add a link reference definition: `[`Vec<`]: https://...`
+
+error: failed to parse intra-doc path
+  --> $DIR/malformed-generics.rs:6:7
+   |
+LL | //! [`Vec<Box<T`]
+   |       ^^^^^^^^^ expected one of `!`, `(`, `+`, `,`, `::`, `<`, or `>`, found `<eof>`
+   |
+   = note: attempting to resolve the link anyway, but this will be phased out in future versions
+
+error: unresolved link to `Vec<Box<T`
+  --> $DIR/malformed-generics.rs:6:7
+   |
+LL | //! [`Vec<Box<T`]
+   |       ^^^^^^^^^ no item named `Vec<Box<T` in scope
+   |
+   = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
+   = help: if you intended to link to external documentation, add a link reference definition: `[`Vec<Box<T`]: https://...`
+
+error: failed to parse intra-doc path
+  --> $DIR/malformed-generics.rs:9:7
+   |
+LL | //! [`Vec<Box<T>`]
+   |       ^^^^^^^^^^ expected one of `!`, `+`, `,`, `::`, or `>`, found `<eof>`
+   |
+   = note: attempting to resolve the link anyway, but this will be phased out in future versions
 
 error: unresolved link to `Vec<Box<T>`
-  --> $DIR/malformed-generics.rs:5:6
+  --> $DIR/malformed-generics.rs:9:7
    |
-LL | //! [Vec<Box<T>]
-   |      ^^^^^^^^^^ unbalanced angle brackets
+LL | //! [`Vec<Box<T>`]
+   |       ^^^^^^^^^^ no item named `Vec<Box<T>` in scope
+   |
+   = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
+   = help: if you intended to link to external documentation, add a link reference definition: `[`Vec<Box<T>`]: https://...`
+
+error: failed to parse intra-doc path
+  --> $DIR/malformed-generics.rs:12:7
+   |
+LL | //! [`Vec<Box<T>>>`]
+   |       ^^^^^^^^^^^^ expected one of <eof> or `::`, found `>`
+   |
+   = note: attempting to resolve the link anyway, but this will be phased out in future versions
 
 error: unresolved link to `Vec<Box<T>>>`
-  --> $DIR/malformed-generics.rs:7:6
+  --> $DIR/malformed-generics.rs:12:7
    |
-LL | //! [Vec<Box<T>>>]
-   |      ^^^^^^^^^^^^ unbalanced angle brackets
+LL | //! [`Vec<Box<T>>>`]
+   |       ^^^^^^^^^^^^ no item named `Vec<Box<T>>>` in scope
+   |
+   = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
+   = help: if you intended to link to external documentation, add a link reference definition: `[`Vec<Box<T>>>`]: https://...`
+
+error: failed to parse intra-doc path
+  --> $DIR/malformed-generics.rs:15:7
+   |
+LL | //! [`Vec<T>>>`]
+   |       ^^^^^^^^ expected one of <eof> or `::`, found `>`
+   |
+   = note: attempting to resolve the link anyway, but this will be phased out in future versions
 
 error: unresolved link to `Vec<T>>>`
-  --> $DIR/malformed-generics.rs:9:6
+  --> $DIR/malformed-generics.rs:15:7
    |
-LL | //! [Vec<T>>>]
-   |      ^^^^^^^^ unbalanced angle brackets
+LL | //! [`Vec<T>>>`]
+   |       ^^^^^^^^ no item named `Vec<T>>>` in scope
+   |
+   = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
+   = help: if you intended to link to external documentation, add a link reference definition: `[`Vec<T>>>`]: https://...`
+
+error: failed to parse intra-doc path
+  --> $DIR/malformed-generics.rs:18:7
+   |
+LL | //! [`<Vec`]
+   |       ^^^^ expected identifier, found `<`
+   |
+   = note: attempting to resolve the link anyway, but this will be phased out in future versions
 
 error: unresolved link to `<Vec`
-  --> $DIR/malformed-generics.rs:11:6
+  --> $DIR/malformed-generics.rs:18:7
    |
-LL | //! [<Vec]
-   |      ^^^^ unbalanced angle brackets
+LL | //! [`<Vec`]
+   |       ^^^^ no item named `<Vec` in scope
+   |
+   = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
+   = help: if you intended to link to external documentation, add a link reference definition: `[`<Vec`]: https://...`
+
+error: failed to parse intra-doc path
+  --> $DIR/malformed-generics.rs:21:7
+   |
+LL | //! [`Vec::<`]
+   |       ^^^^^^ expected one of `>`, a const expression, lifetime, or type, found `<eof>`
+   |
+   = note: attempting to resolve the link anyway, but this will be phased out in future versions
 
 error: unresolved link to `Vec::<`
-  --> $DIR/malformed-generics.rs:12:6
+  --> $DIR/malformed-generics.rs:21:7
    |
-LL | //! [Vec::<]
-   |      ^^^^^^ unbalanced angle brackets
+LL | //! [`Vec::<`]
+   |       ^^^^^^ the struct `Vec` has no field or associated item named `<`
+
+error: failed to parse intra-doc path
+  --> $DIR/malformed-generics.rs:24:7
+   |
+LL | //! [`<T>`]
+   |       ^^^ expected identifier, found `<`
+   |
+   = note: attempting to resolve the link anyway, but this will be phased out in future versions
 
 error: unresolved link to `<T>`
-  --> $DIR/malformed-generics.rs:13:6
+  --> $DIR/malformed-generics.rs:24:7
    |
-LL | //! [<T>]
-   |      ^^^ missing type for generic parameters
+LL | //! [`<T>`]
+   |       ^^^ no item named `<T>` in scope
+   |
+   = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
+   = help: if you intended to link to external documentation, add a link reference definition: `[`<T>`]: https://...`
+
+error: failed to parse intra-doc path
+  --> $DIR/malformed-generics.rs:27:7
+   |
+LL | //! [`<invalid syntax>`]
+   |       ^^^^^^^^^^^^^^^^ expected identifier, found `<`
+   |
+   = note: attempting to resolve the link anyway, but this will be phased out in future versions
 
 error: unresolved link to `<invalid syntax>`
-  --> $DIR/malformed-generics.rs:15:6
+  --> $DIR/malformed-generics.rs:27:7
    |
-LL | //! [<invalid syntax>]
-   |      ^^^^^^^^^^^^^^^^ missing type for generic parameters
+LL | //! [`<invalid syntax>`]
+   |       ^^^^^^^^^^^^^^^^ no item named `<invalid syntax>` in scope
+   |
+   = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
+   = help: if you intended to link to external documentation, add a link reference definition: `[`<invalid syntax>`]: https://...`
 
-error: unresolved link to `Vec:<T>:new`
-  --> $DIR/malformed-generics.rs:17:6
+error: failed to parse intra-doc path
+  --> $DIR/malformed-generics.rs:30:7
    |
-LL | //! [Vec:<T>:new()]
-   |      ^^^^^^^^^^^^^ invalid path separator
+LL | //! [`Vec:<T>:new()`]
+   |       ^^^^^^^^^^^^^ invalid path separator
+
+error: failed to parse intra-doc path
+  --> $DIR/malformed-generics.rs:32:7
+   |
+LL | //! [`Vec<<T>>`]
+   |       ^^^^^^^^ expected one of `!`, `(`, `+`, `::`, `<`, `>`, or `as`, found `>>`
+   |
+   = note: attempting to resolve the link anyway, but this will be phased out in future versions
 
 error: unresolved link to `Vec<<T>>`
-  --> $DIR/malformed-generics.rs:19:6
+  --> $DIR/malformed-generics.rs:32:7
    |
-LL | //! [Vec<<T>>]
-   |      ^^^^^^^^ too many angle brackets
+LL | //! [`Vec<<T>>`]
+   |       ^^^^^^^^ no item named `Vec<<T>>` in scope
+   |
+   = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
+   = help: if you intended to link to external documentation, add a link reference definition: `[`Vec<<T>>`]: https://...`
 
-error: unresolved link to `Vec<>`
-  --> $DIR/malformed-generics.rs:21:6
+error: failed to parse intra-doc path
+  --> $DIR/malformed-generics.rs:35:7
    |
-LL | //! [Vec<>]
-   |      ^^^^^ empty angle brackets
+LL | //! [`Vec<<>>`]
+   |       ^^^^^^^ expected type, found `>>`
+   |
+   = note: attempting to resolve the link anyway, but this will be phased out in future versions
 
 error: unresolved link to `Vec<<>>`
-  --> $DIR/malformed-generics.rs:22:6
+  --> $DIR/malformed-generics.rs:35:7
    |
-LL | //! [Vec<<>>]
-   |      ^^^^^^^ too many angle brackets
+LL | //! [`Vec<<>>`]
+   |       ^^^^^^^ no item named `Vec<<>>` in scope
+   |
+   = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
+   = help: if you intended to link to external documentation, add a link reference definition: `[`Vec<<>>`]: https://...`
+
+error: failed to parse intra-doc path
+  --> $DIR/malformed-generics.rs:38:7
+   |
+LL | //! [`Box::<T>new()`]
+   |       ^^^^^^^^^^^^^ expected one of <eof> or `::`, found `new`
+   |
+   = note: attempting to resolve the link anyway, but this will be phased out in future versions
+
+error: unresolved link to `Box::<T>new`
+  --> $DIR/malformed-generics.rs:38:7
+   |
+LL | //! [`Box::<T>new()`]
+   |       ^^^^^^^^^^^^^ the struct `Box` has no function named `<T>new`
+
+error: failed to parse intra-doc path
+  --> $DIR/malformed-generics.rs:43:7
+   |
+LL | //! [`<Vec as IntoIterator>::into_iter`]
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected identifier, found `<`
+   |
+   = note: attempting to resolve the link anyway, but this will be phased out in future versions
 
 error: unresolved link to `<Vec as IntoIterator>::into_iter`
-  --> $DIR/malformed-generics.rs:25:6
+  --> $DIR/malformed-generics.rs:43:7
    |
-LL | //! [<Vec as IntoIterator>::into_iter]
-   |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ fully-qualified syntax is unsupported
+LL | //! [`<Vec as IntoIterator>::into_iter`]
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no item named `<Vec as IntoIterator>` in scope
+
+error: failed to parse intra-doc path
+  --> $DIR/malformed-generics.rs:46:7
    |
-   = note: see https://github.com/rust-lang/rust/issues/74563 for more information
+LL | //! [`<Vec<T> as IntoIterator>::iter`]
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected identifier, found `<`
+   |
+   = note: attempting to resolve the link anyway, but this will be phased out in future versions
 
 error: unresolved link to `<Vec<T> as IntoIterator>::iter`
-  --> $DIR/malformed-generics.rs:27:6
+  --> $DIR/malformed-generics.rs:46:7
    |
-LL | //! [<Vec<T> as IntoIterator>::iter]
-   |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ fully-qualified syntax is unsupported
-   |
-   = note: see https://github.com/rust-lang/rust/issues/74563 for more information
+LL | //! [`<Vec<T> as IntoIterator>::iter`]
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no item named `<Vec<T> as IntoIterator>` in scope
 
-warning: unclosed HTML tag `T`
-  --> $DIR/malformed-generics.rs:5:13
-   |
-LL | //! [Vec<Box<T>]
-   |             ^^^
-   |
-   = note: `#[warn(rustdoc::invalid_html_tags)]` on by default
-
-warning: unclosed HTML tag `T`
-  --> $DIR/malformed-generics.rs:7:13
-   |
-LL | //! [Vec<Box<T>>>]
-   |             ^^^
-
-warning: unclosed HTML tag `T`
-  --> $DIR/malformed-generics.rs:9:9
-   |
-LL | //! [Vec<T>>>]
-   |         ^^^
-
-warning: unclosed HTML tag `T`
-  --> $DIR/malformed-generics.rs:13:6
-   |
-LL | //! [<T>]
-   |      ^^^
-
-warning: unclosed HTML tag `invalid`
-  --> $DIR/malformed-generics.rs:15:6
-   |
-LL | //! [<invalid syntax>]
-   |      ^^^^^^^^
-
-warning: unclosed HTML tag `T`
-  --> $DIR/malformed-generics.rs:17:10
-   |
-LL | //! [Vec:<T>:new()]
-   |          ^^^
-
-warning: unclosed HTML tag `T`
-  --> $DIR/malformed-generics.rs:19:10
-   |
-LL | //! [Vec<<T>>]
-   |          ^^^
-
-warning: unclosed HTML tag `Vec`
-  --> $DIR/malformed-generics.rs:25:6
-   |
-LL | //! [<Vec as IntoIterator>::into_iter]
-   |      ^^^^
-
-warning: unclosed HTML tag `T`
-  --> $DIR/malformed-generics.rs:27:10
-   |
-LL | //! [<Vec<T> as IntoIterator>::iter]
-   |          ^^^
-
-error: aborting due to 15 previous errors; 9 warnings emitted
+error: aborting due to 29 previous errors
 

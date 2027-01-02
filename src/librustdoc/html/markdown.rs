@@ -1830,7 +1830,7 @@ impl MarkdownLinkRange {
 
 pub(crate) fn markdown_links<'md, R>(
     md: &'md str,
-    preprocess_link: impl Fn(MarkdownLink) -> Option<R>,
+    mut preprocess_link: impl FnMut(MarkdownLink) -> Option<R>,
 ) -> MarkdownLinks<R> {
     use itertools::Itertools;
     if md.is_empty() {

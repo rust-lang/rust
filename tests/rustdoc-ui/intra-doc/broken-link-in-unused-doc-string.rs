@@ -3,14 +3,14 @@
 //@ check-pass
 //@ edition: 2021
 
-/// [1]
-//~^ WARN unresolved link to `1`
-//~| WARN unresolved link to `1`
+/// [foo1]
+//~^ WARN unresolved link to `foo1`
+//~| WARN unresolved link to `foo1`
 pub use {std, core};
 
-/// [2]
+/// [foo2]
 pub use {};
 
-/// [3]
-//~^ WARN unresolved link to `3`
+/// [foo3]
+//~^ WARN unresolved link to `foo3`
 pub extern crate alloc;

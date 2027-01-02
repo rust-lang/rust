@@ -3,11 +3,15 @@
 
 // regression test for https://github.com/rust-lang/rust/issues/54191
 
-/// this is not a link to [`example.com`] //~ERROR unresolved link
+/// this is not a link to [`example.com`]
+//~^ ERROR failed to parse
+//~| ERROR unresolved link
 ///
 /// this link [`has spaces in it`].
 ///
-/// attempted link to method: [`Foo.bar()`] //~ERROR unresolved link
+/// attempted link to method: [`Foo.bar()`]
+//~^ ERROR failed to parse
+//~| ERROR unresolved link
 ///
 /// classic broken intra-doc link: [`Bar`] //~ERROR unresolved link
 ///

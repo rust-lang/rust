@@ -12,7 +12,7 @@
 //~| WARNING `Qux::Z`
 
        /// [Qux:Y]
-//~^ WARNING `Qux:Y`
+//~^ WARNING failed to parse
 pub struct Foo {
     pub bar: usize,
 }

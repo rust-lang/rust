@@ -36,11 +36,6 @@
 //@ has foo/index.html '//a[@href="{{channel}}/core/any/struct.TypeId.html#method.of"]' 'TypeId::of::<String>()'
 //@ has foo/index.html '//a[@href="{{channel}}/alloc/vec/struct.Vec.html#method.len"]' 'Vec::<std::error::Error>::len'
 
-//! We unofficially and implicitly support things that aren't valid in the actual Rust syntax, like
-//! [`Box::<T>new()`]. We may not support them in the future!
-//!
-//@ has foo/index.html '//a[@href="{{channel}}/alloc/boxed/struct.Box.html#method.new"]' 'Box::<T>new()'
-
 //! These will be resolved as regular links:
 //! - [`this is <invalid syntax> first`](https://www.rust-lang.org)
 //! - [`this is <invalid syntax> twice`]
