@@ -196,7 +196,7 @@ where
         &mut self,
         goal: Goal<I, I::Term>,
     ) -> QueryResultOrRerunNonErased<I> {
-        match self.well_formed_goals(goal.param_env, goal.predicate) {
+        match self.well_formed_goals(goal.param_env, goal.predicate)? {
             Some(goals) => {
                 self.add_goals(GoalSource::Misc, goals)?;
                 self.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)

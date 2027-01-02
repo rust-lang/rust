@@ -1,5 +1,9 @@
 //@ compile-flags: --crate-type=lib
 //@ only-aarch64
+//@ revisions: old next
+//@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
+//@[next] compile-flags: -Znext-solver
 
 #![allow(incomplete_features, internal_features)]
 #![feature(
@@ -45,6 +49,7 @@ fn foo() {
         let a = svdup_n_s32(42);
         run(move || {
 //~^ ERROR: scalable vectors cannot be tuple fields
+//[next]~| ERROR: scalable vectors cannot be tuple fields
             svxar_n_s32::<2>(a, a);
         });
     }

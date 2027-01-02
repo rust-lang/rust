@@ -1,5 +1,5 @@
 error: scalable vectors cannot be tuple fields
-  --> $DIR/closure-capture.rs:46:9
+  --> $DIR/closure-capture.rs:50:9
    |
 LL |         run(move || {
    |         ^^^

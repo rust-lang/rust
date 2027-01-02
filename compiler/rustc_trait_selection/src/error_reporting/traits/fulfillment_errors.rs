@@ -56,7 +56,7 @@ use crate::traits::query::evaluate_obligation::InferCtxtExt as _;
 use crate::traits::{
     MismatchedProjectionTypes, NormalizeExt, Obligation, ObligationCause, ObligationCauseCode,
     ObligationCtxt, PredicateObligation, SelectionContext, SelectionError, elaborate,
-    specialization_graph,
+    specialization_graph, wf,
 };
 
 impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
@@ -778,6 +778,19 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                         let ty = self.deeply_resolve_ignoring_regions(ty);
                         if self.next_trait_solver() {
                             if let Err(guar) = ty.error_reported() {
+                                return guar;
+                            }
+
+                            // the type itself may be ill-formed, this reports it
+                            if let Err(wf::IllFormed { reported: Some(guar) }) =
+                                wf::unnormalized_obligations(
+                                    self.infcx,
+                                    obligation.param_env,
+                                    ty,
+                                    span,
+                                    obligation.cause.body_def_id,
+                                )
+                            {
                                 return guar;
                             }
 

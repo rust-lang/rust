@@ -50,6 +50,8 @@ where
                 self.out.extend(
                     self.ecx
                         .well_formed_goals(self.param_env, t.into())
+                        .ok()
+                        .flatten()
                         .unwrap_or(vec![Goal::new(
                             self.ecx.cx(),
                             self.param_env,
@@ -63,6 +65,8 @@ where
                 self.out.extend(
                     self.ecx
                         .well_formed_goals(self.param_env, c.into())
+                        .ok()
+                        .flatten()
                         .unwrap_or(vec![Goal::new(
                             self.ecx.cx(),
                             self.param_env,

@@ -370,15 +370,18 @@ impl<'tcx> rustc_next_trait_solver::delegate::SolverDelegate for SolverDelegate<
         &self,
         param_env: ty::ParamEnv<'tcx>,
         term: ty::Term<'tcx>,
-    ) -> Option<Vec<Goal<'tcx, ty::Predicate<'tcx>>>> {
-        crate::traits::wf::unnormalized_obligations(
+    ) -> Result<Option<Vec<Goal<'tcx, ty::Predicate<'tcx>>>>, NoSolution> {
+        let obligations = crate::traits::wf::unnormalized_obligations(
             &self.0,
             param_env,
             term,
             DUMMY_SP,
             CRATE_DEF_ID,
         )
-        .map(|obligations| obligations.into_iter().map(|obligation| obligation.as_goal()).collect())
+        .map_err(|_| NoSolution)?;
+        Ok(obligations.map(|obligations| {
+            obligations.into_iter().map(|obligation| obligation.as_goal()).collect()
+        }))
     }
 
     fn make_deduplicated_region_constraints(

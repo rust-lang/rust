@@ -77,7 +77,7 @@ pub trait SolverDelegate: Deref<Target = Self::Infcx> + Sized {
         &self,
         param_env: <Self::Interner as Interner>::ParamEnv,
         term: <Self::Interner as Interner>::Term,
-    ) -> Option<Vec<Goal<Self::Interner, Predicate<Self::Interner>>>>;
+    ) -> Result<Option<Vec<Goal<Self::Interner, Predicate<Self::Interner>>>>, NoSolution>;
 
     fn make_deduplicated_region_constraints(
         &self,
