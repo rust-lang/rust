@@ -135,6 +135,7 @@ pub mod ui_tests;
 pub mod unit_tests;
 pub mod unknown_revision;
 pub mod unstable_book;
+pub mod unused_auxiliary;
 pub mod walk;
 pub mod x_version;
 
