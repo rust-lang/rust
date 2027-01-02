@@ -144,7 +144,7 @@
 
 use core::alloc::Allocator;
 use core::iter::{FusedIterator, InPlaceIterable, SourceIter, TrustedFused, TrustedLen};
-use core::mem::{self, ManuallyDrop, swap};
+use core::mem::{self, ManuallyDrop, SizedTypeProperties, swap};
 use core::num::NonZero;
 use core::ops::{Deref, DerefMut};
 use core::{fmt, ptr};
@@ -840,6 +840,10 @@ impl<T: Ord, A: Allocator> BinaryHeap<T, A> {
     ///
     /// The caller must guarantee that `pos < end <= self.len()`.
     unsafe fn sift_down_range(&mut self, pos: usize, end: usize) -> usize {
+        if T::IS_ZST {
+            return pos;
+        }
+
         // SAFETY: The caller guarantees that pos < end <= self.len().
         let mut hole = unsafe { Hole::new(&mut self.data, pos) };
         let mut child = 2 * hole.pos() + 1;
@@ -849,10 +853,10 @@ impl<T: Ord, A: Allocator> BinaryHeap<T, A> {
             // compare with the greater of the two children
             // SAFETY: child < end - 1 < self.len() and
             //  child + 1 < end <= self.len(), so they're valid indexes.
+            //  Because T is not a ZST, self.len() <= isize::MAX as usize,
+            //  so 2 * hole.pos() + 1 and 2 * hole.pos() + 2 cannot overflow.
             //  child == 2 * hole.pos() + 1 != hole.pos() and
             //  child + 1 == 2 * hole.pos() + 2 != hole.pos().
-            // FIXME: 2 * hole.pos() + 1 or 2 * hole.pos() + 2 could overflow
-            //  if T is a ZST
             child += unsafe { hole.get(child) <= hole.get(child + 1) } as usize;
 
             // if we are already in order, stop.
@@ -898,6 +902,10 @@ impl<T: Ord, A: Allocator> BinaryHeap<T, A> {
     ///
     /// The caller must guarantee that `pos < self.len()`.
     unsafe fn sift_down_to_bottom(&mut self, mut pos: usize) {
+        if T::IS_ZST {
+            return;
+        }
+
         let end = self.len();
         let start = pos;
 
@@ -909,10 +917,10 @@ impl<T: Ord, A: Allocator> BinaryHeap<T, A> {
         while child <= end.saturating_sub(2) {
             // SAFETY: child < end - 1 < self.len() and
             //  child + 1 < end <= self.len(), so they're valid indexes.
+            //  Because T is not a ZST, self.len() <= isize::MAX as usize,
+            //  so 2 * hole.pos() + 1 and 2 * hole.pos() + 2 cannot overflow.
             //  child == 2 * hole.pos() + 1 != hole.pos() and
             //  child + 1 == 2 * hole.pos() + 2 != hole.pos().
-            // FIXME: 2 * hole.pos() + 1 or 2 * hole.pos() + 2 could overflow
-            //  if T is a ZST
             child += unsafe { hole.get(child) <= hole.get(child + 1) } as usize;
 
             // SAFETY: Same as above
@@ -935,6 +943,10 @@ impl<T: Ord, A: Allocator> BinaryHeap<T, A> {
 
     /// Rebuild assuming data[0..start] is still a proper heap.
     fn rebuild_tail(&mut self, start: usize) {
+        if T::IS_ZST {
+            return;
+        }
+
         if start == self.len() {
             return;
         }

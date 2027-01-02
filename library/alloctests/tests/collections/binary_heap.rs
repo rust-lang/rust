@@ -656,3 +656,25 @@ fn test_append_keeps_allocators() {
     assert!(b.is_empty());
     assert_eq!(a.len(), 4);
 }
+
+#[test]
+fn test_zst_large() {
+    let mut heap = BinaryHeap::new();
+    heap.extend(vec![(); usize::MAX]);
+    assert_eq!(heap.len(), usize::MAX);
+    assert_eq!(heap.pop(), Some(()));
+    assert_eq!(heap.len(), usize::MAX - 1);
+
+    let mut heap = BinaryHeap::new();
+    heap.extend(vec![(); (isize::MAX as usize) + 1]);
+    heap.push(());
+    assert_eq!(heap.len(), (isize::MAX as usize) + 2);
+    assert_eq!(heap.pop(), Some(()));
+    assert_eq!(heap.len(), (isize::MAX as usize) + 1);
+
+    let mut other = BinaryHeap::new();
+    other.extend(vec![(); isize::MAX as usize]);
+    heap.append(&mut other);
+    assert_eq!(heap.len(), usize::MAX);
+    assert!(other.is_empty());
+}
