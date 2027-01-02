@@ -415,7 +415,9 @@ impl<I: Interner> TypeFoldable<I> for Predicate<I> {
         folder.try_fold_predicate(self)
     }
 
-    fn fold_with<F: TypeFolder<I>>(self, folder: &mut F) -> Self {
+    // FIXME(fmease): Questionable.
+    // Manually implementing this for perf reasons.
+    fn fold_with<F: crate::TypeFolder<I>>(self, folder: &mut F) -> Self {
         folder.fold_predicate(self)
     }
 }
@@ -442,6 +444,7 @@ impl<I: Interner> TypeSuperFoldable<I> for Predicate<I> {
         if new == self.kind() { Ok(self) } else { Ok(Self::new(folder.cx(), new)) }
     }
 
+    // Manually implementing this for perf reasons.
     fn super_fold_with<F: TypeFolder<I>>(self, folder: &mut F) -> Self {
         // See comment in `Predicate::try_super_fold_with`.
         let new = self.kind().fold_with(folder);
@@ -480,7 +483,9 @@ impl<I: Interner> TypeFoldable<I> for Clause<I> {
         folder.try_fold_predicate(self)
     }
 
-    fn fold_with<F: TypeFolder<I>>(self, folder: &mut F) -> Self {
+    // FIXME(fmease): Questionable.
+    // Manually implementing this for perf reasons.
+    fn fold_with<F: crate::TypeFolder<I>>(self, folder: &mut F) -> Self {
         folder.fold_predicate(self)
     }
 }
@@ -499,6 +504,7 @@ impl<I: Interner> TypeSuperFoldable<I> for Clause<I> {
         self.as_predicate().try_super_fold_with(folder).map(Predicate::expect_clause)
     }
 
+    // Manually implementing this for perf reasons.
     fn super_fold_with<F: TypeFolder<I>>(self, folder: &mut F) -> Self {
         self.as_predicate().super_fold_with(folder).expect_clause()
     }
