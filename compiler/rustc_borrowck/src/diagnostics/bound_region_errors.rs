@@ -1,19 +1,23 @@
 use std::fmt;
+use std::ops::ControlFlow;
 use std::rc::Rc;
 
-use rustc_errors::Diag;
-use rustc_hir::def_id::LocalDefId;
+use rustc_data_structures::fx::FxHashSet;
+use rustc_errors::{Diag, DiagCtxtHandle};
+use rustc_hir::def_id::{DefId, LocalDefId};
 use rustc_infer::infer::region_constraints::{
     Constraint, ConstraintKind, LegacyRegionConstraintData, RegionConstraintData,
 };
 use rustc_infer::infer::{
-    InferCtxt, RegionResolutionError, RegionVariableOrigin, SubregionOrigin, TyCtxtInferExt as _,
+    DefineOpaqueTypes, InferCtxt, RegionResolutionError, RegionVariableOrigin, SubregionOrigin,
+    TyCtxtInferExt as _, TypeTrace,
 };
-use rustc_infer::traits::ObligationCause;
 use rustc_infer::traits::query::{
     CanonicalTypeOpAscribeUserTypeGoal, CanonicalTypeOpNormalizeGoal,
     CanonicalTypeOpProvePredicateGoal,
 };
+use rustc_infer::traits::solve::{CandidateSource, Goal};
+use rustc_infer::traits::{ObligationCause, ObligationCauseCode};
 use rustc_middle::ty::error::TypeError;
 use rustc_middle::ty::{
     self, RePlaceholder, Region, RegionVid, Ty, TyCtxt, TypeFoldable, UniverseIndex,
@@ -21,6 +25,9 @@ use rustc_middle::ty::{
 use rustc_span::Span;
 use rustc_trait_selection::error_reporting::InferCtxtErrorExt;
 use rustc_trait_selection::error_reporting::infer::nice_region_error::NiceRegionError;
+use rustc_trait_selection::solve::inspect::{
+    InferCtxtProofTreeExt, InspectGoal, ProbeKind, ProofTreeVisitor,
+};
 use rustc_trait_selection::traits::ObligationCtxt;
 use rustc_trait_selection::traits::query::type_op::ascribe_user_type::type_op_ascribe_user_type_with_span;
 use rustc_trait_selection::traits::query::type_op::prove_predicate::type_op_prove_predicate_with_cause;
@@ -189,6 +196,131 @@ pub(crate) trait TypeOpInfo<'tcx> {
     }
 }
 
+/// The next solver does not remember that a region constraint comes from matching an impl,
+/// so `try_extract_error_from_fulfill_cx` cannot explain the error. This searches the proof
+/// tree for the goal which mentions the placeholder and matches its impl again.
+struct ImplMismatchFinder<'diag, 'tcx> {
+    dcx: DiagCtxtHandle<'diag>,
+    generic_param_scope: LocalDefId,
+    cause: ObligationCause<'tcx>,
+    placeholder_region: ty::Region<'tcx>,
+    error_region: Option<ty::Region<'tcx>>,
+    /// Large futures can contain the same type many times, only look at each goal once.
+    visited: FxHashSet<Goal<'tcx, ty::Predicate<'tcx>>>,
+}
+
+impl<'diag, 'tcx> ProofTreeVisitor<'tcx> for ImplMismatchFinder<'diag, 'tcx> {
+    type Result = ControlFlow<Diag<'diag>>;
+
+    fn span(&self) -> Span {
+        self.cause.span
+    }
+
+    fn visit_goal(&mut self, goal: &InspectGoal<'_, 'tcx>) -> Self::Result {
+        if !self.visited.insert(goal.goal()) {
+            return ControlFlow::Continue(());
+        }
+
+        let infcx = goal.infcx();
+        if let Some(trait_clause) = goal.goal().predicate.as_trait_clause()
+            && let Some(trait_clause) = trait_clause.no_bound_vars()
+            && let Some(placeholder) = self.find_placeholder(infcx.tcx, trait_clause.trait_ref)
+            && let Some(candidate) = goal.unique_applicable_candidate()
+            && let ProbeKind::TraitCandidate { source: CandidateSource::Impl(impl_def_id), .. } =
+                candidate.kind()
+            && let Some(diag) = infcx.probe(|_| {
+                self.report_impl_mismatch(
+                    infcx,
+                    goal.goal().param_env,
+                    trait_clause.trait_ref,
+                    impl_def_id,
+                    placeholder,
+                )
+            })
+        {
+            return ControlFlow::Break(diag);
+        }
+
+        for candidate in goal.candidates() {
+            candidate.visit_nested_in_probe(self)?;
+        }
+
+        ControlFlow::Continue(())
+    }
+}
+
+impl<'diag, 'tcx> ImplMismatchFinder<'diag, 'tcx> {
+    /// The placeholder in the proof tree can be in a different universe than the one
+    /// borrowck gave us, so only compare the bound variable.
+    fn find_placeholder(
+        &self,
+        tcx: TyCtxt<'tcx>,
+        trait_ref: ty::TraitRef<'tcx>,
+    ) -> Option<ty::Region<'tcx>> {
+        let RePlaceholder(expected) = self.placeholder_region.kind() else {
+            return None;
+        };
+        let mut result = None;
+        tcx.any_free_region_meets(&trait_ref, |region| match region.kind() {
+            RePlaceholder(found) if found.bound == expected.bound => {
+                result = Some(region);
+                true
+            }
+            _ => false,
+        });
+        result
+    }
+
+    fn report_impl_mismatch(
+        &self,
+        infcx: &InferCtxt<'tcx>,
+        param_env: ty::ParamEnv<'tcx>,
+        goal_trait_ref: ty::TraitRef<'tcx>,
+        impl_def_id: DefId,
+        placeholder_region: ty::Region<'tcx>,
+    ) -> Option<Diag<'diag>> {
+        let cause = ObligationCause::new(
+            self.cause.span,
+            self.cause.body_def_id,
+            ObligationCauseCode::MatchImpl(self.cause.clone(), impl_def_id),
+        );
+        let impl_args = infcx.fresh_args_for_item(cause.span, impl_def_id);
+        let impl_trait_ref =
+            infcx.tcx.impl_trait_ref(impl_def_id).instantiate(infcx.tcx, impl_args).skip_norm_wip();
+
+        let num_constraints = infcx.with_region_constraints(|r| match r {
+            RegionConstraintData::Legacy(legacy_data) => Some(legacy_data.constraints.len()),
+            // FIXME(-Zassumptions-on-binders): handle solver data.
+            RegionConstraintData::Solver(_solver_data) => None,
+        })?;
+        // We only want the region constraints, the nested goals are part of the proof tree.
+        let _ = infcx
+            .eq_raw(&cause, param_env, DefineOpaqueTypes::No, goal_trait_ref, impl_trait_ref)
+            .ok()?;
+
+        let mut region_constraints = infcx.with_region_constraints(|r| r.unwrap_legacy().clone());
+        region_constraints.constraints.drain(..num_constraints);
+        for (_, origin) in &mut region_constraints.constraints {
+            *origin = SubregionOrigin::Subtype(Box::new(TypeTrace::trait_refs(
+                &cause,
+                goal_trait_ref,
+                impl_trait_ref,
+            )));
+        }
+
+        try_extract_error_from_region_constraints(
+            infcx,
+            self.generic_param_scope,
+            placeholder_region,
+            self.error_region,
+            &region_constraints,
+            |vid| infcx.region_var_origin(vid),
+            |vid| infcx.universe_of_region(ty::Region::new_var(infcx.tcx, vid)),
+        )
+        .map(|diag| diag.with_dcx(self.dcx))
+    }
+}
+
 struct PredicateQuery<'tcx> {
     canonical_query: CanonicalTypeOpProvePredicateGoal<'tcx>,
     base_universe: ty::UniverseIndex,
@@ -218,15 +350,30 @@ impl<'tcx> TypeOpInfo<'tcx> for PredicateQuery<'tcx> {
         let (infcx, key, _) =
             mbcx.infcx.tcx.infer_ctxt().build_with_canonical(cause.span, &self.canonical_query);
         let ocx = ObligationCtxt::new(&infcx);
-        type_op_prove_predicate_with_cause(&ocx, key, cause);
-        let diag = try_extract_error_from_fulfill_cx(
+        type_op_prove_predicate_with_cause(&ocx, key, cause.clone());
+        if let Some(diag) = try_extract_error_from_fulfill_cx(
             &ocx,
             mbcx.mir_def_id(),
             placeholder_region,
             error_region,
-        )?
-        .with_dcx(mbcx.dcx());
-        Some(diag)
+        ) {
+            return Some(diag.with_dcx(mbcx.dcx()));
+        }
+
+        if !infcx.next_trait_solver() {
+            return None;
+        }
+
+        let goal = Goal::new(infcx.tcx, key.param_env, key.value.predicate);
+        let mut finder = ImplMismatchFinder {
+            dcx: mbcx.dcx(),
+            generic_param_scope: mbcx.mir_def_id(),
+            cause,
+            placeholder_region,
+            error_region,
+            visited: Default::default(),
+        };
+        infcx.visit_proof_tree(goal, &mut finder).break_value()
     }
 }
 

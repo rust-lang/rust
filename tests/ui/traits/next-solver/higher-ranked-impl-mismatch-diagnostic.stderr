@@ -1,0 +1,54 @@
+error: implementation of `Send` is not general enough
+  --> $DIR/higher-ranked-impl-mismatch-diagnostic.rs:60:5
+   |
+LL |     is_send(outer());
+   |     ^^^^^^^^^^^^^^^^
+   |
+note: `Send` would have to be implemented for the type `&'0 u32`, for any lifetime `'0`...
+  --> $DIR/higher-ranked-impl-mismatch-diagnostic.rs:56:15
+   |
+LL | fn is_send<T: Send>(_: T) {}
+   |               ^^^^ required by this bound in `is_send`
+   = note: ...but `Send` is actually implemented for the type `&'1 u32`, for some specific lifetime `'1`
+
+error: implementation of `Foo` is not general enough
+  --> $DIR/higher-ranked-impl-mismatch-diagnostic.rs:62:5
+   |
+LL |     is_foo(outer());
+   |     ^^^^^^^^^^^^^^^
+   |
+note: `Foo` would have to be implemented for the type `&'0 u32`, for any lifetime `'0`...
+  --> $DIR/higher-ranked-impl-mismatch-diagnostic.rs:57:14
+   |
+LL | fn is_foo<T: Foo>(_: T) {}
+   |              ^^^ required by this bound in `is_foo`
+   = note: ...but `Foo` is actually implemented for the type `&'1 u32`, for some specific lifetime `'1`
+
+error: implementation of `Send` is not general enough
+  --> $DIR/higher-ranked-impl-mismatch-diagnostic.rs:64:5
+   |
+LL |     is_send(two_refs());
+   |     ^^^^^^^^^^^^^^^^^^^
+   |
+note: `Send` would have to be implemented for the type `&'0 u32`, for any lifetime `'0`...
+  --> $DIR/higher-ranked-impl-mismatch-diagnostic.rs:56:15
+   |
+LL | fn is_send<T: Send>(_: T) {}
+   |               ^^^^ required by this bound in `is_send`
+   = note: ...but `Send` is actually implemented for the type `&'1 u32`, for some specific lifetime `'1`
+
+error: implementation of `Static` is not general enough
+  --> $DIR/higher-ranked-impl-mismatch-diagnostic.rs:66:5
+   |
+LL |     is_send(nested_impl());
+   |     ^^^^^^^^^^^^^^^^^^^^^^
+   |
+note: `&'0 u32` must implement `Static`, for any lifetime `'0`...
+  --> $DIR/higher-ranked-impl-mismatch-diagnostic.rs:56:15
+   |
+LL | fn is_send<T: Send>(_: T) {}
+   |               ^^^^ required by this bound in `is_send`
+   = note: ...but `Static` is actually implemented for the type `&'static u32`
+
+error: aborting due to 4 previous errors
+
