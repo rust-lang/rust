@@ -4,8 +4,8 @@
 mod tests;
 
 cfg_select! {
-    target_os = "vxworks" => {
-        // VxWorks does not have pread/pwrite.
+    any(target_os = "vxworks", target_os = "qurt") => {
+        // VxWorks and Qurt do not have pread/pwrite.
         // See <https://github.com/rust-lang/libc/issues/5328>.
     }
     any(
@@ -91,6 +91,7 @@ pub(crate) const fn max_iov() -> usize {
     target_os = "openbsd",
     target_os = "horizon",
     target_os = "vita",
+    target_os = "qurt",
     target_vendor = "apple",
     target_os = "cygwin",
 )))]
@@ -118,6 +119,7 @@ impl FileDesc {
     #[cfg(not(any(
         target_os = "espidf",
         target_os = "horizon",
+        target_os = "qurt",
         target_os = "vita",
         target_os = "nuttx"
     )))]
@@ -135,6 +137,7 @@ impl FileDesc {
     #[cfg(any(
         target_os = "espidf",
         target_os = "horizon",
+        target_os = "qurt",
         target_os = "vita",
         target_os = "nuttx"
     ))]
@@ -147,6 +150,7 @@ impl FileDesc {
         cfg!(not(any(
             target_os = "espidf",
             target_os = "horizon",
+            target_os = "qurt",
             target_os = "vita",
             target_os = "nuttx",
             target_os = "wasi",
@@ -159,7 +163,7 @@ impl FileDesc {
         (&mut me).read_to_end(buf)
     }
 
-    #[cfg(not(target_os = "vxworks"))]
+    #[cfg(not(any(target_os = "qurt", target_os = "vxworks")))]
     pub fn read_at(&self, buf: &mut [u8], offset: u64) -> io::Result<usize> {
         cvt(unsafe {
             pread64(
@@ -172,7 +176,7 @@ impl FileDesc {
         .map(|n| n as usize)
     }
 
-    #[cfg(target_os = "vxworks")]
+    #[cfg(any(target_os = "qurt", target_os = "vxworks"))]
     pub fn read_at(&self, _buf: &mut [u8], _offset: u64) -> io::Result<usize> {
         Err(io::Error::UNSUPPORTED_PLATFORM)
     }
@@ -194,7 +198,7 @@ impl FileDesc {
         Ok(())
     }
 
-    #[cfg(not(target_os = "vxworks"))]
+    #[cfg(not(any(target_os = "qurt", target_os = "vxworks")))]
     pub fn read_buf_at(&self, mut cursor: BorrowedCursor<'_, u8>, offset: u64) -> io::Result<()> {
         // SAFETY: `cursor.as_mut()` starts with `cursor.capacity()` writable bytes
         let ret = cvt(unsafe {
@@ -213,7 +217,7 @@ impl FileDesc {
         Ok(())
     }
 
-    #[cfg(target_os = "vxworks")]
+    #[cfg(any(target_os = "qurt", target_os = "vxworks"))]
     pub fn read_buf_at(&self, _cursor: BorrowedCursor<'_, u8>, _offset: u64) -> io::Result<()> {
         Err(io::Error::UNSUPPORTED_PLATFORM)
     }
@@ -369,6 +373,7 @@ impl FileDesc {
     #[cfg(not(any(
         target_os = "espidf",
         target_os = "horizon",
+        target_os = "qurt",
         target_os = "vita",
         target_os = "nuttx"
     )))]
@@ -386,6 +391,7 @@ impl FileDesc {
     #[cfg(any(
         target_os = "espidf",
         target_os = "horizon",
+        target_os = "qurt",
         target_os = "vita",
         target_os = "nuttx"
     ))]
@@ -398,6 +404,7 @@ impl FileDesc {
         cfg!(not(any(
             target_os = "espidf",
             target_os = "horizon",
+            target_os = "qurt",
             target_os = "vita",
             target_os = "nuttx",
             target_os = "wasi",
@@ -405,7 +412,7 @@ impl FileDesc {
         )))
     }
 
-    #[cfg(not(target_os = "vxworks"))]
+    #[cfg(not(any(target_os = "qurt", target_os = "vxworks")))]
     pub fn write_at(&self, buf: &[u8], offset: u64) -> io::Result<usize> {
         unsafe {
             cvt(pwrite64(
@@ -418,7 +425,7 @@ impl FileDesc {
         }
     }
 
-    #[cfg(target_os = "vxworks")]
+    #[cfg(any(target_os = "qurt", target_os = "vxworks"))]
     pub fn write_at(&self, _buf: &[u8], _offset: u64) -> io::Result<usize> {
         Err(io::Error::UNSUPPORTED_PLATFORM)
     }
@@ -590,8 +597,13 @@ impl FileDesc {
                 }
                 Ok(())
             },
-            any(target_os = "espidf", target_os = "horizon", target_os = "vita") => {
-                // FD_CLOEXEC is not supported in ESP-IDF, Horizon OS and Vita but there's no need to,
+            any(
+                target_os = "espidf",
+                target_os = "horizon",
+                target_os = "vita",
+                target_os = "qurt"
+            ) => {
+                // FD_CLOEXEC is not supported in ESP-IDF, Horizon OS, Vita, and QuRT but there's no need to,
                 // because none of them supports spawning processes.
                 Ok(())
             }
