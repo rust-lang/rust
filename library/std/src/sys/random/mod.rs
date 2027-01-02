@@ -61,6 +61,10 @@ cfg_select! {
         mod sgx;
         pub use sgx::fill_bytes;
     }
+    target_os = "qtee" => {
+        mod qtee;
+        pub use qtee::fill_bytes;
+    }
     target_os = "solid_asp3" => {
         mod solid;
         pub use solid::fill_bytes;

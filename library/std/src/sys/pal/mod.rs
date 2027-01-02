@@ -60,6 +60,10 @@ cfg_select! {
         mod zkvm;
         pub use self::zkvm::*;
     }
+    target_os = "qtee" => {
+        mod qtee;
+        pub use self::qtee::*;
+    }
     _ => {
         mod unsupported;
         pub use self::unsupported::*;
