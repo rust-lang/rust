@@ -7,7 +7,7 @@
 //!
 //! See <https://github.com/rust-lang/rust/pull/111626>.
 
-use std::fs::File;
+use std::fs::{File, OpenOptions};
 
 use run_make_support::{diff, run_in_tmpdir, rustc};
 
@@ -22,7 +22,7 @@ fn run_diff(name: &str, file_args: &[&str]) {
 // Test that emitting binary formats to a terminal gives the correct error
 fn run_terminal_err_diff(name: &str) {
     #[cfg(not(windows))]
-    let terminal = File::create("/dev/ptmx").unwrap();
+    let terminal = OpenOptions::new().write(true).create(true).open("/dev/ptmx").unwrap();
     // FIXME: If this test fails and the compiler does print to the console,
     // then this will produce a lot of output.
     // We should spawn a new console instead to print stdout.
