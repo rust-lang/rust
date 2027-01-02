@@ -271,12 +271,9 @@ impl<T> [T] {
     ///
     /// # Current implementation
     ///
-    /// The current implementation is based on [instruction-parallel-network sort][ipnsort] by Lukas
-    /// Bergdoll, which combines the fast average case of randomized quicksort with the fast worst
-    /// case of heapsort, while achieving linear time on fully sorted and reversed inputs. And
-    /// *O*(*k* \* log(*n*)) where *k* is the number of distinct elements in the input. It leverages
-    /// superscalar out-of-order execution capabilities commonly found in CPUs, to efficiently
-    /// perform the operation.
+    /// The current implementation is based on [ipnsort] by Lukas Bergdoll and Orson Peters, which
+    /// combines the fast average case of quicksort with a guaranteed *O*(*n* \* log(*n*)) worst
+    /// case, achieving linear time on fully sorted and reversed inputs.
     ///
     /// In the worst case, the algorithm allocates temporary storage in a `Vec<(K, usize)>` the
     /// length of the slice.

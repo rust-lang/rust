@@ -11,7 +11,7 @@ use crate::mem::{self, SizedTypeProperties};
 #[cfg(not(feature = "optimize_for_size"))]
 use crate::slice::sort::shared::pivot::choose_pivot;
 use crate::slice::sort::shared::smallsort::insertion_sort_shift_left;
-use crate::slice::sort::unstable::quicksort::partition;
+use crate::slice::sort::unstable::partition::partition;
 
 /// Reorders the slice such that the element at `index` is at its final sorted position.
 pub(crate) fn partition_at_index<T, F>(
