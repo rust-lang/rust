@@ -1186,32 +1186,15 @@ pub(super) fn crate_hash(tcx: TyCtxt<'_>, _: LocalCrate) -> Svh {
         return legacy_crate_hash(tcx);
     }
 
-    // If metadata is being encoded, the crate hash has already been computed as part of the
-    // metadata encoding.
-    if tcx.needs_metadata() {
-        *tcx.untracked()
-            .local_crate_hash
-            .get()
-            .expect("crate_hash(LOCAL_CRATE) called before metadata encoding")
-    } else {
-        // When metadata isn't encoded, use an HIR based approximation. Encoding metadata for a
-        // dylib/binary is expensive and fragile. These fields are enough to identify the session.
-        let hir_body_hash = compute_hir_hash(tcx);
-
-        let upstream_crates = upstream_crates(tcx);
-
-        let crate_hash: Fingerprint = tcx.with_stable_hashing_context(|mut hcx| {
-            let mut stable_hasher = StableHasher::new();
-            hir_body_hash.stable_hash(&mut hcx, &mut stable_hasher);
-            upstream_crates.stable_hash(&mut hcx, &mut stable_hasher);
-            tcx.sess.opts.dep_tracking_hash(true).stable_hash(&mut hcx, &mut stable_hasher);
-            tcx.stable_crate_id(LOCAL_CRATE).stable_hash(&mut hcx, &mut stable_hasher);
-
-            stable_hasher.finish()
-        });
-
-        Svh::new(crate_hash)
+    // The crate hash is computed as part of metadata encoding. A session that doesn't encode
+    // metadata has no downstream crates to hand an SVH to, so nothing should ask for one.
+    if !tcx.needs_metadata() {
+        bug!("crate_hash(LOCAL_CRATE) requested in a session that doesn't encode metadata");
     }
+    *tcx.untracked()
+        .local_crate_hash
+        .get()
+        .expect("crate_hash(LOCAL_CRATE) called before metadata encoding")
 }
 
 /// Only reached when `-Z metadata-crate-hash=no` reverts to the pre-metadata-hashing behavior.

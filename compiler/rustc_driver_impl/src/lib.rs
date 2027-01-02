@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fmt::Write as _;
 use std::fs::{self, File};
+use std::hash::Hash;
 use std::io::{self, IsTerminal, Read, Write};
 use std::panic::{self, PanicHookInfo};
 use std::path::{Path, PathBuf};
@@ -29,9 +30,11 @@ use std::{env, str};
 use rustc_ast as ast;
 use rustc_codegen_ssa::traits::CodegenBackend;
 use rustc_codegen_ssa::{CodegenError, CompiledModules};
+use rustc_data_structures::fingerprint::Fingerprint;
 use rustc_data_structures::profiling::{
     TimePassesFormat, get_resident_set_size, print_time_passes_entry,
 };
+use rustc_data_structures::stable_hash::StableHasher;
 pub use rustc_errors::catch_fatal_errors;
 use rustc_errors::emitter::stderr_destination;
 use rustc_errors::{ColorConfig, DiagCtxt, DiagCtxtHandle, ErrCode, PResult, markdown};
@@ -355,10 +358,25 @@ pub fn compiler_entrypoint(at_args: &[String], callbacks: &mut (dyn Callbacks + 
     })
 }
 
-fn dump_feature_usage_metrics(tcx: TyCtxt<'_>, metrics_dir: &Path) {
-    let hash = tcx.crate_hash(LOCAL_CRATE);
+/// Writes the `-Z metrics-dir` unstable feature usage dump for the local crate. Also used by
+/// rustdoc.
+pub fn dump_feature_usage_metrics(tcx: TyCtxt<'_>, metrics_dir: &Path) {
     let crate_name = tcx.crate_name(LOCAL_CRATE);
-    let metrics_file_name = format!("unstable_feature_usage_metrics-{crate_name}-{hash}.json");
+    let stable_crate_id = tcx.stable_crate_id(LOCAL_CRATE).as_u64();
+    let mut cfgs: Vec<(&str, Option<&str>)> = tcx
+        .sess
+        .config
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_ref().map(|v| v.as_str())))
+        .collect();
+    cfgs.sort_unstable();
+    let mut hasher = StableHasher::new();
+    tcx.sess.opts.dep_tracking_hash(true).as_u64().hash(&mut hasher);
+    cfgs.hash(&mut hasher);
+    let config_hash = hasher.finish::<Fingerprint>().to_smaller_hash().as_u64();
+    let metrics_file_name = format!(
+        "unstable_feature_usage_metrics-{crate_name}-{stable_crate_id:016x}{config_hash:016x}.json"
+    );
     let metrics_path = metrics_dir.join(metrics_file_name);
     if let Err(error) = tcx.features().dump_feature_usage_metrics(metrics_path) {
         // FIXME(yaahc): once metrics can be enabled by default we will want "failure to emit
