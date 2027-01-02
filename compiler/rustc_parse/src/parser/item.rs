@@ -8,7 +8,7 @@ use rustc_ast::token::{self, Case, Delimiter, MetaVarKind, TokenKind};
 use rustc_ast::tokenstream::{DelimSpan, TokenStream, TokenTree};
 use rustc_ast_pretty::pprust;
 use rustc_errors::codes::*;
-use rustc_errors::{Applicability, PResult, StashKey, msg, struct_span_code_err};
+use rustc_errors::{Applicability, Diag, PResult, StashKey, msg, struct_span_code_err};
 use rustc_span::edit_distance::edit_distance;
 use rustc_span::edition::Edition;
 use rustc_span::{DUMMY_SP, Ident, Span, Symbol, kw, sym};
@@ -459,18 +459,22 @@ impl<'a> Parser<'a> {
     }
 
     fn is_reuse_item(&mut self) -> Option<ReuseKind> {
-        if !self.token.is_keyword(kw::Reuse) {
-            return None;
+        let Some((Ident { name: kw::Reuse, .. }, kind)) = self.token.ident() else { return None };
+        let forced = match kind {
+            IdentKind::Raw => return None,
+            IdentKind::ForcedKeyword => true,
+            IdentKind::Normal => false,
+        };
+        if self.check_impl_frontmatter(1) {
+            return Some(ReuseKind::Impl);
         }
-
-        // no: `reuse ::path` for compatibility reasons with macro invocations
-        if self.look_ahead(1, |t| t.is_path_start() && *t != token::PathSep) {
-            Some(ReuseKind::Path)
-        } else if self.check_impl_frontmatter(1) {
-            Some(ReuseKind::Impl)
-        } else {
-            None
+        // no: `reuse ::path` for compatibility reasons with macro invocations in item contexts or
+        // any expression that starts with a path in statement contexts.
+        // FIXME(#148238): Allowing `<` and `<<` in the set of heralds is problematic.
+        if forced || self.look_ahead(1, |t| t.is_path_start() && *t != token::PathSep) {
+            return Some(ReuseKind::Path);
         }
+        None
     }
 
     /// Are we sure this could not possibly be a macro invocation?
@@ -579,16 +583,15 @@ impl<'a> Parser<'a> {
 
     /// Parses an item macro, e.g., `item!();`.
     fn parse_item_macro(&mut self, vis: &Visibility) -> PResult<'a, MacCall> {
-        let path = self.parse_path(PathStyle::Mod)?; // `foo::bar`
-        self.expect(exp!(Bang))?; // `!`
+        let path = self.parse_path(PathStyle::Mod)?;
+        self.expect(exp!(Bang)).map_err(|err| self.suggest_forcing_reuse(&path, err))?;
+        // `( .. )` or `[ .. ]` (followed by `;`), or `{ .. }`.
         match self.parse_delim_args() {
-            // `( .. )` or `[ .. ]` (followed by `;`), or `{ .. }`.
             Ok(args) => {
                 self.eat_semi_for_macro_if_needed(&args, Some(&path));
                 self.complain_if_pub_macro(vis, false);
                 Ok(MacCall { path, args })
             }
-
             Err(mut err) => {
                 // Maybe the user misspelled `macro_rules` (issue #91227)
                 if self.token.is_ident()
@@ -605,6 +608,24 @@ impl<'a> Parser<'a> {
                 Err(err)
             }
         }
+    }
+
+    fn suggest_forcing_reuse(&self, path: &Path, mut err: Diag<'a>) -> Diag<'a> {
+        if let [segment, _, ..] = path.segments.as_slice()
+            && let kw::Reuse = segment.ident.name
+            && segment.ident.span.edition().at_least_rust_2021()
+            && let Ok(snippet) = self.psess.source_map().span_to_snippet(segment.ident.span)
+            && !snippet.starts_with("r#")
+        {
+            err.span_suggestion_verbose(
+                segment.ident.span.shrink_to_lo(),
+                "if you meant to write a delegation item, force `reuse` to be a keyword \
+                (needs `#![feature(forced_keywords)]`)",
+                "k#",
+                Applicability::MaybeIncorrect,
+            );
+        }
+        err
     }
 
     /// Recover if we parsed attributes and expected an item but there was none.
