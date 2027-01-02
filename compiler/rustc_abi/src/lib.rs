@@ -1192,6 +1192,7 @@ impl fmt::Display for AlignFromBytesError {
 
 impl Align {
     pub const ONE: Align = Align { pow2: 0 };
+    pub const TWO: Align = Align { pow2: 1 };
     pub const FOUR: Align = Align { pow2: 2 };
     pub const EIGHT: Align = Align { pow2: 3 };
     pub const SIXTEEN: Align = Align { pow2: 4 };

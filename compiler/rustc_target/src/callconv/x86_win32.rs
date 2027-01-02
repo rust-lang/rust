@@ -78,11 +78,9 @@ where
             return;
         }
 
-        let align_4 = Align::from_bytes(4).unwrap();
-
         if arg.layout.is_adt()
             && let Some(max_repr_align) = arg.layout.max_repr_align
-            && max_repr_align > align_4
+            && max_repr_align > Align::FOUR
         {
             // MSVC has special rules for overaligned arguments: https://reviews.llvm.org/D72114.
             // Summarized here:
@@ -99,7 +97,7 @@ where
         } else if arg.layout.is_aggregate() {
             // Alignment of the `byval` argument.
             // The rules can be found in `X86_32ABIInfo::getTypeStackAlignInBytes` in Clang's `TargetInfo.cpp`.
-            let byval_align = align_4;
+            let byval_align = Align::FOUR;
             arg.pass_by_stack_offset(Some(byval_align));
         } else if self.opts.flavor == Flavor::Vectorcall
             && let BackendRepr::Scalar(scalar) = arg.layout.backend_repr
