@@ -1086,6 +1086,11 @@ impl OutputFilenames {
         }
     }
 
+    /// Directory used for temporary codegen and linker objects.
+    pub fn temps_directory(&self) -> &Path {
+        self.temps_directory.as_deref().unwrap_or(&self.out_directory)
+    }
+
     /// Gets the path where a compilation artifact of the given type for the
     /// given codegen unit should be placed on disk. If codegen_unit_name is
     /// None, a path distinct from those of any codegen unit will be generated.
@@ -1126,13 +1131,11 @@ impl OutputFilenames {
             extension.push_str(ext);
         }
 
-        let temps_directory = self.temps_directory.as_ref().unwrap_or(&self.out_directory);
-        maybe_strip_file_name(self.with_directory_and_extension(temps_directory, &extension))
+        maybe_strip_file_name(self.with_directory_and_extension(self.temps_directory(), &extension))
     }
 
     pub fn temp_path_for_diagnostic(&self, ext: &str) -> PathBuf {
-        let temps_directory = self.temps_directory.as_ref().unwrap_or(&self.out_directory);
-        self.with_directory_and_extension(temps_directory, &ext)
+        self.with_directory_and_extension(self.temps_directory(), &ext)
     }
 
     pub fn with_extension(&self, extension: &str) -> PathBuf {

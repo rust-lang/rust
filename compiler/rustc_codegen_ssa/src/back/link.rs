@@ -1,4 +1,5 @@
 mod raw_dylib;
+mod synthetic;
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;
@@ -1253,9 +1254,8 @@ fn link_natively(
         should_archive.then(|| tmpdir.join(out_filename.file_name().unwrap()).with_extension("so"));
     let temp_filename = archive_member.as_deref().unwrap_or(out_filename);
 
-    // Follow the same naming convention as regular codegen objects.
-    let metadata_object = outputs.temp_path_for_cgu(OutputType::Object, "rustc_link_metadata");
-    let symbols_object = outputs.temp_path_for_cgu(OutputType::Object, "rustc_link_symbols");
+    let (metadata_object, symbols_object) =
+        synthetic::object_paths(outputs, out_filename, compiled_modules, crate_info);
 
     // Clean up the generated linker inputs even if linking fails.
     let _cleanup = rustc_data_structures::defer(|| {
