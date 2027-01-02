@@ -1233,7 +1233,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                                 after_keyword.is_empty() || after_keyword == "mut"
                             });
 
-                        if is_simple_binding {
+                        if is_simple_binding && sp.can_be_used_for_suggestions() {
                             (
                                 Some(match requires_type {
                                     ConstantRequiresType::Usize => {
