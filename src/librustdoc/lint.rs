@@ -220,6 +220,15 @@ declare_rustdoc_lint! {
     "detects unescaped pipe in table rows in doc comments"
 }
 
+declare_rustdoc_lint! {
+    /// <https://talk.commonmark.org/t/code-fences-in-list-items/9143>
+    ///
+    /// [rustdoc book]: ../../../rustdoc/lints.html#suspicious_lazy_fenced_code_block
+    SUSPICIOUS_LAZY_FENCED_CODE_BLOCK,
+    Deny,
+    "unclosed fenced code block looks like attempted lazy continuation"
+}
+
 pub(crate) static RUSTDOC_LINTS: Lazy<Vec<&'static Lint>> = Lazy::new(|| {
     vec![
         BROKEN_INTRA_DOC_LINKS,
@@ -236,6 +245,7 @@ pub(crate) static RUSTDOC_LINTS: Lazy<Vec<&'static Lint>> = Lazy::new(|| {
         BROKEN_FOOTNOTE,
         UNUSED_FOOTNOTE_DEFINITION,
         INVALID_MARKDOWN_TABLE,
+        SUSPICIOUS_LAZY_FENCED_CODE_BLOCK,
     ]
 });
 

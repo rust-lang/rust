@@ -393,6 +393,7 @@ impl OnceState {
     /// INIT.call_once_force(|state| {
     ///     assert!(!state.is_poisoned());
     /// });
+    /// ```
     #[stable(feature = "once_poison", since = "1.51.0")]
     #[inline]
     pub fn is_poisoned(&self) -> bool {

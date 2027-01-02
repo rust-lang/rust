@@ -280,7 +280,7 @@ pub impl(self) trait CommandExt {
     ///         .raw_arg(&format!("\"{cmd_args}\""))
     ///         .output()
     /// }
-    /// ````
+    /// ```
     #[stable(feature = "windows_process_extensions_raw_arg", since = "1.62.0")]
     fn raw_arg<S: AsRef<OsStr>>(&mut self, text_to_append_as_is: S) -> &mut process::Command;
 
