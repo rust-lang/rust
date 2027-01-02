@@ -1,0 +1,59 @@
+error[E0015]: cannot call non-const method `<std::ops::Range<i32> as Iterator>::nth` in constants
+  --> $DIR/const-for-range-non-const-methods.rs:4:20
+   |
+LL |     let _ = (0..5).nth(2);
+   |                    ^^^^^^
+   |
+   = note: calls in constants are limited to constant functions, tuple structs and tuple variants
+
+error[E0015]: cannot call non-const method `<std::ops::Range<i32> as Iterator>::advance_by` in constants
+  --> $DIR/const-for-range-non-const-methods.rs:6:20
+   |
+LL |     let _ = (0..5).advance_by(2);
+   |                    ^^^^^^^^^^^^^
+   |
+   = note: calls in constants are limited to constant functions, tuple structs and tuple variants
+
+error[E0015]: cannot call non-const method `<std::ops::Range<i32> as DoubleEndedIterator>::nth_back` in constants
+  --> $DIR/const-for-range-non-const-methods.rs:8:20
+   |
+LL |     let _ = (0..5).nth_back(2);
+   |                    ^^^^^^^^^^^
+   |
+   = note: calls in constants are limited to constant functions, tuple structs and tuple variants
+
+error[E0015]: cannot call non-const method `<std::ops::Range<i32> as DoubleEndedIterator>::advance_back_by` in constants
+  --> $DIR/const-for-range-non-const-methods.rs:10:20
+   |
+LL |     let _ = (0..5).advance_back_by(2);
+   |                    ^^^^^^^^^^^^^^^^^^
+   |
+   = note: calls in constants are limited to constant functions, tuple structs and tuple variants
+
+error[E0015]: cannot call non-const method `<std::ops::RangeInclusive<i32> as Iterator>::nth` in constants
+  --> $DIR/const-for-range-non-const-methods.rs:12:21
+   |
+LL |     let _ = (0..=5).nth(2);
+   |                     ^^^^^^
+   |
+   = note: calls in constants are limited to constant functions, tuple structs and tuple variants
+
+error[E0015]: cannot call non-const method `<std::ops::RangeInclusive<i32> as DoubleEndedIterator>::nth_back` in constants
+  --> $DIR/const-for-range-non-const-methods.rs:14:21
+   |
+LL |     let _ = (0..=5).nth_back(2);
+   |                     ^^^^^^^^^^^
+   |
+   = note: calls in constants are limited to constant functions, tuple structs and tuple variants
+
+error[E0015]: cannot call non-const method `<std::ops::RangeFrom<i32> as Iterator>::nth` in constants
+  --> $DIR/const-for-range-non-const-methods.rs:16:19
+   |
+LL |     let _ = (0..).nth(2);
+   |                   ^^^^^^
+   |
+   = note: calls in constants are limited to constant functions, tuple structs and tuple variants
+
+error: aborting due to 7 previous errors
+
+For more information about this error, try `rustc --explain E0015`.
