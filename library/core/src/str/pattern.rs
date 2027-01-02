@@ -1022,6 +1022,11 @@ unsafe impl<'b> Pattern for &'b str {
 
     #[inline]
     fn into_searcher(self, haystack: &str) -> StrSearcher<'_, 'b> {
+        if crate::intrinsics::is_val_statically_known(self.len())
+            && let &[b] = self.as_bytes()
+        {
+            return StrSearcher::byte(haystack, self, b);
+        }
         StrSearcher::new(haystack, self)
     }
 
@@ -1143,6 +1148,15 @@ struct ByteNeedle {
 }
 
 impl<'a, 'b> StrSearcher<'a, 'b> {
+    #[inline]
+    fn byte(haystack: &'a str, needle: &'b str, b: u8) -> StrSearcher<'a, 'b> {
+        StrSearcher {
+            haystack,
+            needle,
+            searcher: StrSearcherImpl::Byte(ByteNeedle { b, position: 0, end: haystack.len() }),
+        }
+    }
+
     fn new(haystack: &'a str, needle: &'b str) -> StrSearcher<'a, 'b> {
         if needle.is_empty() {
             StrSearcher {
@@ -1157,11 +1171,7 @@ impl<'a, 'b> StrSearcher<'a, 'b> {
                 }),
             }
         } else if let &[b] = needle.as_bytes() {
-            StrSearcher {
-                haystack,
-                needle,
-                searcher: StrSearcherImpl::Byte(ByteNeedle { b, position: 0, end: haystack.len() }),
-            }
+            StrSearcher::byte(haystack, needle, b)
         } else {
             StrSearcher {
                 haystack,
@@ -1192,16 +1202,14 @@ unsafe impl<'a, 'b> Searcher<'a> for StrSearcher<'a, 'b> {
                 let is_match = searcher.is_match_fw;
                 searcher.is_match_fw = !searcher.is_match_fw;
                 let pos = searcher.position;
-                match self.haystack[pos..].chars().next() {
-                    _ if is_match => SearchStep::Match(pos, pos),
-                    None => {
-                        searcher.is_finished = true;
-                        SearchStep::Done
-                    }
-                    Some(ch) => {
-                        searcher.position += ch.len_utf8();
-                        SearchStep::Reject(pos, searcher.position)
-                    }
+                if is_match {
+                    SearchStep::Match(pos, pos)
+                } else if pos == self.haystack.len() {
+                    searcher.is_finished = true;
+                    SearchStep::Done
+                } else {
+                    searcher.position = self.haystack.ceil_char_boundary(pos + 1);
+                    SearchStep::Reject(pos, searcher.position)
                 }
             }
             StrSearcherImpl::Byte(ref mut searcher) => {
@@ -1308,16 +1316,14 @@ unsafe impl<'a, 'b> ReverseSearcher<'a> for StrSearcher<'a, 'b> {
                 let is_match = searcher.is_match_bw;
                 searcher.is_match_bw = !searcher.is_match_bw;
                 let end = searcher.end;
-                match self.haystack[..end].chars().next_back() {
-                    _ if is_match => SearchStep::Match(end, end),
-                    None => {
-                        searcher.is_finished = true;
-                        SearchStep::Done
-                    }
-                    Some(ch) => {
-                        searcher.end -= ch.len_utf8();
-                        SearchStep::Reject(searcher.end, end)
-                    }
+                if is_match {
+                    SearchStep::Match(end, end)
+                } else if end == 0 {
+                    searcher.is_finished = true;
+                    SearchStep::Done
+                } else {
+                    searcher.end = self.haystack.floor_char_boundary(end - 1);
+                    SearchStep::Reject(searcher.end, end)
                 }
             }
             StrSearcherImpl::Byte(ref mut searcher) => {

@@ -214,6 +214,7 @@ macro_rules! floating {
 
             #[stable(feature = "rust1", since = "1.0.0")]
             impl Display for $ty {
+                #[inline]
                 fn fmt(&self, fmt: &mut Formatter<'_>) -> Result {
                     float_to_decimal_display(fmt, self)
                 }

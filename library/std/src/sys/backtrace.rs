@@ -24,9 +24,26 @@ pub(crate) fn lock<'a>() -> BacktraceLock<'a> {
     BacktraceLock(LOCK.lock().unwrap_or_else(PoisonError::into_inner))
 }
 
+pub(crate) trait PanicOutput {
+    fn write_fmt(&mut self, args: fmt::Arguments<'_>) -> io::Result<()>;
+    fn write_all(&mut self, bytes: &[u8]) -> io::Result<()>;
+}
+
+impl<T: Write> PanicOutput for T {
+    #[inline]
+    fn write_fmt(&mut self, args: fmt::Arguments<'_>) -> io::Result<()> {
+        Write::write_fmt(self, args)
+    }
+
+    #[inline]
+    fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
+        Write::write_all(self, bytes)
+    }
+}
+
 impl BacktraceLock<'_> {
     /// Prints the current backtrace.
-    pub(crate) fn print(&mut self, w: &mut dyn Write, format: PrintFmt) -> io::Result<()> {
+    pub(crate) fn print(&mut self, w: &mut dyn PanicOutput, format: PrintFmt) -> io::Result<()> {
         // There are issues currently linking libbacktrace into tests, and in
         // general during std's own unit tests we're not testing this path. In
         // test mode immediately return here to optimize away any references to the
@@ -89,11 +106,20 @@ unsafe fn _print_fmt(fmt: &mut fmt::Formatter<'_>, print_fmt: PrintFmt) -> fmt::
                     // for now. Print until we see `__rust_begin_short_backtrace`.
                     if print_fmt == PrintFmt::Short {
                         if let Some(sym) = symbol.name().and_then(|s| s.as_str()) {
-                            if sym.contains("__rust_end_short_backtrace") {
+                            if sym
+                                .as_bytes()
+                                .array_windows()
+                                .any(|w| w == b"__rust_end_short_backtrace")
+                            {
                                 print = true;
                                 return;
                             }
-                            if print && sym.contains("__rust_begin_short_backtrace") {
+                            if print
+                                && sym
+                                    .as_bytes()
+                                    .array_windows()
+                                    .any(|w| w == b"__rust_begin_short_backtrace")
+                            {
                                 print = false;
                                 return;
                             }
