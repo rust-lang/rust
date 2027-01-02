@@ -19,9 +19,44 @@ LL |     fn foo(&self) {}
 help: disambiguate the method for candidate #1
    |
 LL -     x.foo();
-LL +     T::foo(&x);
+LL +     T::foo(x);
    |
 
-error: aborting due to 1 previous error
+error[E0034]: multiple applicable items in scope
+  --> $DIR/call-ambig-trait-object-method.rs:35:7
+   |
+LL |     x.bar();
+   |       ^^^ multiple `bar` found
+   |
+note: candidate #1 is defined in an impl of the trait `A` for the type `&u8`
+  --> $DIR/call-ambig-trait-object-method.rs:23:5
+   |
+LL | trait A {
+LL |     fn bar(&self) {}
+   |     ^^^^^^^^^^^^^ the associated item is provided by the trait here
+...
+LL | impl A for &u8 {}
+   | -------------- the trait is implemented for the type here
+note: candidate #2 is defined in an impl of the trait `B` for the type `&u8`
+  --> $DIR/call-ambig-trait-object-method.rs:27:5
+   |
+LL | trait B {
+LL |     fn bar(&self) {}
+   |     ^^^^^^^^^^^^^ the associated item is provided by the trait here
+...
+LL | impl B for &u8 {}
+   | -------------- the trait is implemented for the type here
+help: disambiguate the method for candidate #1
+   |
+LL -     x.bar();
+LL +     A::bar(x);
+   |
+help: disambiguate the method for candidate #2
+   |
+LL -     x.bar();
+LL +     B::bar(x);
+   |
+
+error: aborting due to 2 previous errors
 
 For more information about this error, try `rustc --explain E0034`.

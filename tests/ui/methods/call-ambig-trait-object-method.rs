@@ -16,5 +16,21 @@ impl T for i32 {
 
 fn main() {
     let x: &dyn T = &0i32;
-    x.foo(); //~ ERROR multiple applicable items in scope [E0034]
+    x.foo(); //~ ERROR: multiple applicable items in scope [E0034]
+}
+
+trait A {
+    fn bar(&self) {}
+}
+
+trait B {
+    fn bar(&self) {}
+}
+
+impl A for &u8 {}
+impl B for &u8 {}
+
+fn z() {
+    let x: &u8 = &0;
+    x.bar(); //~ ERROR: multiple applicable items in scope
 }
