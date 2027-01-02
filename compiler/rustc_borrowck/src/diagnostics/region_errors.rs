@@ -1416,28 +1416,29 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
         let typeck_results = tcx.typeck(self.mir_def_id());
 
         // We don't use `ty.peel_refs()` to get the number of `*`s needed to get the root type.
-        let liberated_sig = tcx.liberate_late_bound_regions(closure_def_id.to_def_id(), args.sig());
-        let mut peeled_ty = liberated_sig.output();
+        // Keep the binder here, the bounds on the method can be higher-ranked.
         let mut count = 0;
-        while let ty::Ref(_, ref_ty, _) = peeled_ty.kind() {
-            peeled_ty = ref_ty;
-            count += 1;
-        }
-        if !self.infcx.type_is_copy_modulo_regions(self.infcx.param_env, peeled_ty) {
+        let peeled_sig = args.sig().map_bound(|sig| {
+            let mut output = sig.output();
+            while let ty::Ref(_, ref_ty, _) = output.kind() {
+                output = ref_ty;
+                count += 1;
+            }
+            tcx.mk_fn_sig(
+                sig.inputs().iter().copied(),
+                output,
+                sig.fn_sig_kind.set_safety(hir::Safety::Safe),
+            )
+        });
+        let liberated_ty =
+            tcx.liberate_late_bound_regions(closure_def_id.to_def_id(), peeled_sig.output());
+        if !self.infcx.type_is_copy_modulo_regions(self.infcx.param_env, liberated_ty) {
             return;
         }
 
         // Build a new closure where the return type is an owned value, instead of a ref.
         // The new closure is safe, but otherwise has the same ABI, splat, and c-variadic.
-        let fn_sig_kind = liberated_sig.fn_sig_kind.set_safety(hir::Safety::Safe);
-        let closure_sig_as_fn_ptr_ty = Ty::new_fn_ptr(
-            tcx,
-            ty::Binder::dummy(tcx.mk_fn_sig(
-                liberated_sig.inputs().iter().copied(),
-                peeled_ty,
-                fn_sig_kind,
-            )),
-        );
+        let closure_sig_as_fn_ptr_ty = Ty::new_fn_ptr(tcx, peeled_sig);
         let closure_ty = Ty::new_closure(
             tcx,
             closure_def_id.to_def_id(),
