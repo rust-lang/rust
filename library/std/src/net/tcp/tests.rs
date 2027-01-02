@@ -870,7 +870,6 @@ fn keepalive() {
 #[test]
 #[cfg_attr(
     any(
-        skip_unsupported_miri_tests,
         target_os = "haiku",
         target_os = "hermit",
         target_os = "motor",

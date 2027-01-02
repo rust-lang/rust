@@ -1,5 +1,4 @@
 #[test]
-#[cfg(not(skip_unsupported_miri_tests))] // socket flag not supported by Miri
 fn quickack() {
     use crate::net::tests::LOCALHOST_IP4;
     use crate::net::{TcpListener, TcpStream};
@@ -28,7 +27,7 @@ fn quickack() {
 }
 
 #[test]
-#[cfg(target_os = "linux")]
+#[cfg(target_os = "linux")] // not supported on Android / Cygwin
 #[cfg(not(skip_unsupported_miri_tests))] // socket flag not supported by Miri
 fn defer_accept() {
     use crate::net::tests::LOCALHOST_IP4;
