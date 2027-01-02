@@ -47,8 +47,8 @@ pub(crate) fn target() -> Target {
             description: Some("PowerPC64 (big endian) Sony PlayStation 3 (PS3)".into()),
             tier: Some(3),
             host_tools: Some(false),
-            std: Some(false),
-            standard_library_support: StdSupport::from_crate(StdCrate::Alloc),
+            std: Some(true),
+            standard_library_support: StdSupport::from_crate(StdCrate::Std),
         },
 
         // We declare pointers to be 64-bit as the PPU _is_ a 64-bit core.

@@ -31,6 +31,10 @@ cfg_select! {
         mod itron;
         pub use itron::Condvar;
     }
+    target_os = "ps3" => {
+        mod ps3;
+        pub use ps3::Condvar;
+    }
     target_os = "xous" => {
         mod xous;
         pub use xous::Condvar;
