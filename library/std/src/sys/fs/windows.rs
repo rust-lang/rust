@@ -1635,15 +1635,33 @@ fn get_path(f: impl AsRawHandle) -> io::Result<PathBuf> {
     // then it's likely it failed to resolve the path's drive.
     // In that case, use the fallback method to resolve it.
     let invalid_function = Some(c::ERROR_INVALID_FUNCTION as i32);
-    match get_path_canonical(h) {
+    // If getting the canonical path fails with ERROR_FILE_NOT_FOUND
+    // then it's possible it exists but has no DOS path.
+    // Try again by getting the volume path (i.e. \\?\VOLUME{01A2933A-AC33-7872-85C8-6A021390FFE4}\path).
+    let not_found = Some(c::ERROR_FILE_NOT_FOUND as i32);
+    match get_path_canonical(h, c::VOLUME_NAME_DOS) {
         Err(e) if e.raw_os_error() == invalid_function => get_path_fallback(h).ok_or(e),
+        Err(e) if e.raw_os_error() == not_found => get_path_canonical(h, c::VOLUME_NAME_GUID),
         result => result,
     }
+    .or_else(|_| {
+        // If all else fails then fallback to getting the NT path and prefixing `\\?\GLOBALROOT`.
+        // GLOBALROOT is a symlink that points to the root of the NT namespace, allowing us
+        // to access paths that aren't exposed in any other way.
+        //
+        // This is sometimes necessary when third party drivers do not correctly interface
+        // with the mount manager.
+        get_path_canonical(h, c::VOLUME_NAME_NT).map(|nt_path| {
+            let mut win32_path: OsString = r"\\?\GLOBALROOT".into();
+            win32_path.push(nt_path);
+            win32_path.into()
+        })
+    })
 }
 
-fn get_path_canonical(handle: c::HANDLE) -> io::Result<PathBuf> {
+fn get_path_canonical(handle: c::HANDLE, flags: u32) -> io::Result<PathBuf> {
     fill_utf16_buf(
-        |buf, sz| unsafe { c::GetFinalPathNameByHandleW(handle, buf, sz, c::VOLUME_NAME_DOS) },
+        |buf, sz| unsafe { c::GetFinalPathNameByHandleW(handle, buf, sz, flags) },
         |buf| PathBuf::from(OsString::from_wide(buf)),
     )
 }

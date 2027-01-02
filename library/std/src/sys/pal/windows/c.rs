@@ -134,6 +134,7 @@ pub const MOVEFILE_REPLACE_EXISTING: u32 = cu(windows_sys::MOVEFILE_REPLACE_EXIS
 
 // dwFlags -- GetFinalPathNameByHandle
 pub const VOLUME_NAME_DOS: u32 = cu(windows_sys::VOLUME_NAME_DOS);
+pub const VOLUME_NAME_GUID: u32 = cu(windows_sys::VOLUME_NAME_GUID);
 pub const VOLUME_NAME_NT: u32 = cu(windows_sys::VOLUME_NAME_NT);
 
 // dwFlags -- FormatMessageW

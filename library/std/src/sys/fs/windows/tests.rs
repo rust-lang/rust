@@ -17,7 +17,8 @@ fn canonicalize_fallback() {
         return;
     }
     let f = File::create(fname).unwrap();
-    let canonical = get_path_canonical(f.as_raw_handle()).unwrap();
+    const VOLUME_NAME_DOS: u32 = 0;
+    let canonical = get_path_canonical(f.as_raw_handle(), VOLUME_NAME_DOS).unwrap();
     let fallback = get_path_fallback(f.as_raw_handle()).unwrap();
     assert_eq!(canonical, fallback);
 }
