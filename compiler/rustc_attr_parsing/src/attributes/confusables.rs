@@ -6,7 +6,6 @@ use crate::diagnostics::EmptyConfusables;
 #[derive(Default)]
 pub(crate) struct ConfusablesParser {
     confusables: ThinVec<Symbol>,
-    first_span: Option<Span>,
 }
 
 impl AttributeParser for ConfusablesParser {
@@ -28,8 +27,6 @@ impl AttributeParser for ConfusablesParser {
 
                 this.confusables.push(lit);
             }
-
-            this.first_span.get_or_insert(cx.attr_span);
         },
     )];
     const ALLOWED_TARGETS: AllowedTargets<'_> =
