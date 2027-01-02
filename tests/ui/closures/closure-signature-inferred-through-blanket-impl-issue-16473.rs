@@ -1,16 +1,16 @@
+//@ check-pass
 //@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
 //@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
-//@[old] failure-status: 101
-//@[old] dont-check-compiler-stderr
 //@[old] known-bug: #124440
-
-// A variant of `old-solver-only-leak-check-on-ambig.rs` which
-// also relies on us failing to infer the closure signature.
 //
-// We don't recur into the `?expectation: Foo` bound to get the
-// nested higher-ranked `FnMut` bound.
+// The signature of the closure is inferred from the blanket impl of `Foo`
+// (`impl<F: FnMut(&())> Foo for F`), so the bound `Bar<F>: Foo` is satisfied
+// and no trait-bound error is emitted.
+//
+// Previously, the closure signature could not be deduced, which left the
+// obligation ambiguous and caused the leak-check to report an error.
 #![allow(warnings)]
 
 trait Foo {}
@@ -31,5 +31,4 @@ where
 
 fn main() {
     assert_foo(|_| ());
-    //[next]~^ ERROR: the trait bound
 }

@@ -365,8 +365,8 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         }
     }
 
-    /// Try the pending obligations first. A callable bound on a blanket impl
-    /// may still provide a signature when selection stalls on an unknown `Self`.
+    /// Prefer callable bounds on the expected type. A blanket impl can
+    /// supply a signature when the bounds provide no signature or closure kind.
     fn deduce_closure_signature_from_ty_var(
         &self,
         vid: ty::TyVid,
@@ -377,45 +377,66 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         let expected = Ty::new_var(self.tcx, self.root_var(vid));
         let obligations = self.obligations_for_self_ty(vid, UseSubtyping::No);
 
-        // Even with an explicit referent type, the expected signature can
-        // tie the lifetime of a returned reference to an input lifetime.
+        let mut candidate = ClosureTraitBound::None;
+        let infer_from_impl =
+            matches!(closure_kind, hir::ClosureKind::Closure) && Self::needs_closure_hint(decl);
+
+        // Collect the original bounds before elaboration adds supertraits.
+        let clauses = obligations.into_iter().filter_map(|obl| {
+            let span = obl.cause.span;
+            if let Some(bound) = obl.predicate.as_trait_clause() {
+                if infer_from_impl && !matches!(candidate, ClosureTraitBound::Ambiguous) {
+                    self.record_blanket_bound(&mut candidate, expected, bound, span);
+                }
+                // Skip elaboration when neither the trait nor its supertraits
+                // can provide a callable signature or closure kind.
+                if !self.needs_closure_elaboration(bound.skip_binder().def_id()) {
+                    return None;
+                }
+            } else {
+                // A projection may already constrain the signature independently.
+                candidate = ClosureTraitBound::Ambiguous;
+            }
+            Some((obl.predicate.as_clause()?, span))
+        });
+
+        let result = self.deduce_closure_signature_from_predicates(expected, closure_kind, clauses);
+        if matches!(result, (None, None))
+            && let ClosureTraitBound::Unique(bound, span) = candidate
+            && let Some(id) = Self::blanket_trait_id(bound)
+        {
+            // Fulfillment checks the original obligations. Capture analysis determines the kind.
+            return (self.blanket_closure_hint(id, span, closure_def_id, decl.inputs.len()), None);
+        }
+        result
+    }
+
+    fn needs_closure_elaboration(&self, id: DefId) -> bool {
+        let tcx = self.tcx;
+        // Sizedness bounds carry no callable information. Keep other lang items
+        // and external traits on the general path.
+        match tcx.as_lang_item(id) {
+            Some(LangItem::Sized | LangItem::MetaSized) => return false,
+            Some(_) => return true,
+            None if !id.is_local() => return true,
+            None => {}
+        }
+        tcx.explicit_super_clauses_of(id).skip_binder().iter().any(|(clause, _)| {
+            !clause
+                .as_trait_clause()
+                .is_some_and(|b| tcx.is_sizedness_trait(b.skip_binder().def_id()))
+        })
+    }
+
+    fn needs_closure_hint(decl: &hir::FnDecl<'_>) -> bool {
+        // An omitted return type is enough, regardless of the input annotations.
+        let hir::FnRetTy::Return(output) = decl.output else { return true };
         let needs_inference = |ty: &hir::Ty<'_>| match ty.kind {
             hir::TyKind::Infer(()) => true,
             hir::TyKind::Ref(lt, ..) => lt.is_anonymous(),
             _ => false,
         };
-        // The expected signature is checked against any explicit annotations later.
-        let can_infer_signature = matches!(closure_kind, hir::ClosureKind::Closure)
-            && (decl.inputs.iter().any(needs_inference)
-                || match decl.output {
-                    hir::FnRetTy::DefaultReturn(_) => true,
-                    hir::FnRetTy::Return(ty) => needs_inference(ty),
-                });
-        let mut trait_bound = ClosureTraitBound::None;
-
-        // Track the original bounds before elaboration adds supertraits and removes duplicates.
-        let clauses = obligations.into_iter().filter_map(|obl| {
-            let span = obl.cause.span;
-            if can_infer_signature && !matches!(trait_bound, ClosureTraitBound::Ambiguous) {
-                // A projection may already constrain the signature independently.
-                if let Some(bound) = obl.predicate.as_trait_clause() {
-                    self.record_blanket_bound(&mut trait_bound, expected, bound, span);
-                } else {
-                    trait_bound = ClosureTraitBound::Ambiguous;
-                }
-            }
-            Some((obl.predicate.as_clause()?, span))
-        });
-        let result = self.deduce_closure_signature_from_predicates(expected, closure_kind, clauses);
-        if matches!(result, (None, None))
-            && let ClosureTraitBound::Unique(bound, span) = trait_bound
-            && let Some(id) = Self::blanket_trait_id(bound)
-        {
-            // Fulfillment checks the original obligations, while capture analysis
-            // determines the closure kind.
-            return (self.blanket_closure_hint(id, span, closure_def_id, decl.inputs.len()), None);
-        }
-        result
+        needs_inference(output) || decl.inputs.iter().any(needs_inference)
     }
 
     /// Keep a unique positive bound on Self. Repeated bounds can have different spans.
