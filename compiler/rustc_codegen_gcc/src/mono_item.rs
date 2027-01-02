@@ -168,6 +168,10 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
             symbol_name,
         );
 
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "this function has a single block, so it does not need a builder"
+        )]
         let block = alias_fn_decl.new_block("start");
         let nb_params = alias_fn_decl.get_param_count();
         let mut args = Vec::with_capacity(nb_params);

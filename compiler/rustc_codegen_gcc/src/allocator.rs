@@ -116,6 +116,10 @@ fn create_wrapper_function(
         // FIXME(antoyo): emit unwind tables.
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "this function has a single block, so it does not need a builder"
+    )]
     let block = func.new_block("entry");
 
     if let Some(to_name) = to_name {

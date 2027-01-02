@@ -100,6 +100,9 @@ pub struct CodegenCx<'gcc, 'tcx> {
     /// field types, so without this two equal byte runs would yield two distinct anonymous structs.
     pub byte_array_types: RefCell<FxHashMap<usize, Type<'gcc>>>,
 
+    /// The integer constants and the operations on them, which GCC folds.
+    pub integer_constants: RefCell<FxHashSet<RValue<'gcc>>>,
+
     /// Cache of the return types of the pairs returned in two registers, keyed by the types of the
     /// two scalars.
     pub two_register_pair_types: RefCell<FxHashMap<(Type<'gcc>, Type<'gcc>), Type<'gcc>>>,
@@ -333,6 +336,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
             tcx,
             struct_types: Default::default(),
             byte_array_types: Default::default(),
+            integer_constants: Default::default(),
             two_register_pair_types: Default::default(),
             two_register_pair_type_set: Default::default(),
             local_gen_sym_counter: Cell::new(0),
@@ -385,14 +389,18 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         // `_Unwind_Resume` stubs of `no_std` programs.
         let pointer_type =
             self.context.new_function_pointer_type(None, self.type_void(), &[void_pointer], false);
-        self.context.new_cast(None, function.get_address(None), pointer_type)
+        self.new_cast(None, function.get_address(None), pointer_type)
     }
 
     /// Create a block requested by `rustc_codegen_ssa`, through `append_block` and
-    /// `append_sibling_block`; cg_gcc's own helper blocks use `Function::new_block` directly.
+    /// `append_sibling_block`; the blocks of `Builder::if_then` and the like do not come from here.
     /// Debug builds remember these blocks: `finish_landing_pads` walks the control flow from them
     /// to check that no normal edge reaches a landing pad, wherever in cg_gcc the edge was made.
     pub fn new_codegen_block(&self, function: Function<'gcc>, name: &str) -> Block<'gcc> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "`rustc_codegen_ssa` switches to the blocks that it requests"
+        )]
         let block = function.new_block(name);
         #[cfg(all(feature = "master", debug_assertions))]
         self.codegen_blocks.borrow_mut().push(block);
@@ -476,7 +484,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         expected_type: Type<'gcc>,
     ) -> RValue<'gcc> {
         if value.get_type() != expected_type {
-            self.context.new_bitcast(None, value, expected_type)
+            self.new_bitcast(None, value, expected_type)
         } else {
             value
         }

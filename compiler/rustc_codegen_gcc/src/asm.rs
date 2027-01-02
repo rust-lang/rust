@@ -371,7 +371,7 @@ impl<'a, 'gcc, 'tcx> AsmBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tcx> {
                         // FIXME: We should remove this when switching to "untyped" pointers
                         let value = value.immediate();
                         let value = if value.get_type() != ty {
-                            self.context.new_cast(None, value, ty)
+                            self.new_cast(None, value, ty)
                         } else {
                             value
                         };
@@ -634,6 +634,10 @@ impl<'a, 'gcc, 'tcx> AsmBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tcx> {
             None => vec![self.llbb()],
         };
         for block in successors {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the outputs must be stored in every block that the asm can jump to"
+            )]
             self.switch_to_block(block);
             for op in &outputs {
                 if let Some(place) = op.out_place {

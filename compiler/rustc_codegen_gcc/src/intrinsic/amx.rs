@@ -160,7 +160,7 @@ pub(super) fn codegen_tile_intrinsic<'a, 'gcc, 'tcx>(
             // Match the base pointer width: LLVM passes stride as i64 even on x32 (32-bit
             // pointers), and gas rejects mixed-width SIB operands like [edi+rsi*1].
             Operand::Stride => {
-                builder.context.new_cast(builder.location, argument.immediate(), builder.usize_type)
+                builder.new_cast(builder.location, argument.immediate(), builder.usize_type)
             }
         })
         .collect();
@@ -188,6 +188,6 @@ pub(super) fn codegen_tile_intrinsic<'a, 'gcc, 'tcx>(
     Some(match result {
         Some(result) => result.to_rvalue(),
         // Dummy return value for void intrinsics, matching Builder::call.
-        None => builder.context.new_rvalue_zero(builder.isize_type),
+        None => builder.new_rvalue_zero(builder.isize_type),
     })
 }
