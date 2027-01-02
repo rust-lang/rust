@@ -23,6 +23,7 @@ mod trait_goals;
 use derive_where::derive_where;
 use rustc_type_ir::inherent::*;
 use rustc_type_ir::lang_items::SolverTraitLangItem;
+use rustc_type_ir::outlives::decompose_type_outlives;
 use rustc_type_ir::predicates::Predicate;
 pub use rustc_type_ir::solve::*;
 use rustc_type_ir::transmute::Condition;
@@ -119,7 +120,19 @@ where
                 ));
                 self.register_solver_region_constraint(constraint, VisibleForLeakCheck::No);
             } else {
-                self.register_ty_outlives(ty, lt);
+                // We eagerly decompose `ty: 'lt`. Otherwise nested goals keep returning constraints
+                // such as `(&'!a (), &'!a ()): '!a` even though all of their components trivially
+                // hold. The number of these constraints can grow exponentially, see #165867.
+                for component in decompose_type_outlives(self.cx(), ty) {
+                    match component.kind() {
+                        // The leak check has never considered type outlives.
+                        ty::GenericArgKind::Lifetime(r) => {
+                            self.register_region_outlives(r, lt, VisibleForLeakCheck::No)
+                        }
+                        ty::GenericArgKind::Type(ty) => self.register_ty_outlives(ty, lt),
+                        ty::GenericArgKind::Const(_) => unreachable!(),
+                    }
+                }
             }
 
             self.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)

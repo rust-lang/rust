@@ -1,0 +1,63 @@
+error[E0478]: lifetime bound not satisfied
+  --> $DIR/multiple-region-components.rs:12:25
+   |
+LL |     type Item<'a, 'b> = (&'a u8, Vec<&'b u8>);
+   |                         ^^^^^^^^^^^^^^^^^^^^^
+   |
+note: lifetime parameter instantiated with the lifetime `'a` as defined here
+  --> $DIR/multiple-region-components.rs:12:15
+   |
+LL |     type Item<'a, 'b> = (&'a u8, Vec<&'b u8>);
+   |               ^^
+   = note: but lifetime parameter must outlive the static lifetime
+
+error[E0478]: lifetime bound not satisfied
+  --> $DIR/multiple-region-components.rs:12:25
+   |
+LL |     type Item<'a, 'b> = (&'a u8, Vec<&'b u8>);
+   |                         ^^^^^^^^^^^^^^^^^^^^^
+   |
+note: lifetime parameter instantiated with the lifetime `'b` as defined here
+  --> $DIR/multiple-region-components.rs:12:19
+   |
+LL |     type Item<'a, 'b> = (&'a u8, Vec<&'b u8>);
+   |                   ^^
+   = note: but lifetime parameter must outlive the static lifetime
+
+error[E0478]: lifetime bound not satisfied
+  --> $DIR/multiple-region-components.rs:24:22
+   |
+LL |     type Assoc<'x> = ();
+   |                      ^^
+   |
+note: lifetime parameter instantiated with the lifetime `'p` as defined here
+  --> $DIR/multiple-region-components.rs:23:6
+   |
+LL | impl<'p, 'q> Gat for (&'p (), &'q ()) {
+   |      ^^
+note: but lifetime parameter must outlive the lifetime `'x` as defined here
+  --> $DIR/multiple-region-components.rs:24:16
+   |
+LL |     type Assoc<'x> = ();
+   |                ^^
+
+error[E0478]: lifetime bound not satisfied
+  --> $DIR/multiple-region-components.rs:24:22
+   |
+LL |     type Assoc<'x> = ();
+   |                      ^^
+   |
+note: lifetime parameter instantiated with the lifetime `'q` as defined here
+  --> $DIR/multiple-region-components.rs:23:10
+   |
+LL | impl<'p, 'q> Gat for (&'p (), &'q ()) {
+   |          ^^
+note: but lifetime parameter must outlive the lifetime `'x` as defined here
+  --> $DIR/multiple-region-components.rs:24:16
+   |
+LL |     type Assoc<'x> = ();
+   |                ^^
+
+error: aborting due to 4 previous errors
+
+For more information about this error, try `rustc --explain E0478`.

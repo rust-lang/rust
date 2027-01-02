@@ -64,6 +64,50 @@ pub fn push_outlives_components<I: Interner>(
     ty.visit_with(&mut OutlivesCollector { cx, out, visited: Default::default() });
 }
 
+/// Returns everything that must outlive `'r` for `ty: 'r` to hold. This is either a region
+/// or a type which cannot be decomposed any further, i.e. a param, placeholder, or alias.
+///
+/// Unlike [push_outlives_components] this also flattens [Component::EscapingAlias]. Because of
+/// this it must only be used to prove `ty: 'r` and never to compute implied bounds.
+///
+/// Note that `ty` must be a **fully resolved type**.
+pub fn decompose_type_outlives<I: Interner>(cx: I, ty: I::Ty) -> SmallVec<[I::GenericArg; 4]> {
+    fn flatten<I: Interner>(
+        cx: I,
+        components: &[Component<I>],
+        out: &mut SmallVec<[I::GenericArg; 4]>,
+    ) {
+        for component in components {
+            match component {
+                Component::Region(r) => out.push((*r).into()),
+                Component::Param(p) => out.push(I::Ty::new_param(cx, *p).into()),
+                Component::Placeholder(p) => out.push(I::Ty::new_placeholder(cx, *p).into()),
+                Component::Alias(is_rigid, alias) => {
+                    out.push(I::Ty::new_alias(cx, *is_rigid, *alias).into())
+                }
+                Component::EscapingAlias(components) => flatten(cx, components, out),
+                Component::UnresolvedInferenceVariable(infer) => {
+                    panic!(
+                        "unexpected inference variable when decomposing type outlives: {infer:?}"
+                    )
+                }
+            }
+        }
+    }
+
+    // Avoid walking types which don't have any components, e.g. deeply nested ADTs without
+    // generic parameters or regions.
+    if ty.is_global() && !ty.has_free_regions() && !ty.has_aliases() {
+        return smallvec![];
+    }
+
+    let mut components = smallvec![];
+    push_outlives_components(cx, ty, &mut components);
+    let mut out = smallvec![];
+    flatten(cx, &components, &mut out);
+    out
+}
+
 struct OutlivesCollector<'a, I: Interner> {
     cx: I,
     out: &'a mut SmallVec<[Component<I>; 4]>,
