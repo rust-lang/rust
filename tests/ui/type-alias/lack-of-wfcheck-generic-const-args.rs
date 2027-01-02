@@ -1,5 +1,7 @@
 // Demonstrate that gca_const_items changes the behavior for dyn trait aliases
 // with non-type associated consts: the associated const must be specified.
+// FIXME(gca_const_items): This means `gca_const_items` can't be stabilized (in any currently stable
+//     edition) without breaking stable code unless this gets addressed somehow.
 
 //@ revisions: no_gca gca
 //@ compile-flags: -Znext-solver=globally
