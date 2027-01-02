@@ -796,7 +796,7 @@ fn provide_cstore_hooks(providers: &mut Providers) {
     providers.hooks.import_source_files = |tcx, cnum| {
         let cstore = CStore::from_tcx(tcx);
         let cdata = cstore.get_crate_data(cnum);
-        for file_index in 0..cdata.root.source_map.size() {
+        for file_index in 0..cdata.unhashed.source_map.size() {
             cdata.imported_source_file(tcx, file_index as u32);
         }
     };
