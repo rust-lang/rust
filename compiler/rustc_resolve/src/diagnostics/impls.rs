@@ -1214,8 +1214,15 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                     .source_map()
                     .span_extend_to_prev_str(ident.span, current, true, false);
 
-                let (with, with_label, without) = match sp {
-                    Some(sp) if !self.tcx.sess.source_map().is_multiline(sp) => {
+                let label =
+                    Some(diagnostics::AttemptToUseNonConstantValueInConstantLabelWithSuggestion {
+                        span,
+                    });
+                let (with, with_label, without) = match (suggestion, sp) {
+                    (None, _) => (None, label, None),
+                    (Some(suggestion), Some(sp))
+                        if !self.tcx.sess.source_map().is_multiline(sp) =>
+                    {
                         let sp = sp
                             .with_lo(BytePos(sp.lo().0 - (current.len() as u32)))
                             .until(ident.span);
@@ -1233,7 +1240,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                                 after_keyword.is_empty() || after_keyword == "mut"
                             });
 
-                        if is_simple_binding && sp.can_be_used_for_suggestions() {
+                        if is_simple_binding {
                             (
                                 Some(match requires_type {
                                     ConstantRequiresType::Usize => {
@@ -1253,18 +1260,14 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                                         }
                                     }
                                 }),
-                                Some(diagnostics::AttemptToUseNonConstantValueInConstantLabelWithSuggestion { span }),
+                                label,
                                 None,
                             )
                         } else {
-                            (
-                                None,
-                                Some(diagnostics::AttemptToUseNonConstantValueInConstantLabelWithSuggestion { span }),
-                                None,
-                            )
+                            (None, label, None)
                         }
                     }
-                    _ => (
+                    (Some(suggestion), _) => (
                         None,
                         None,
                         Some(

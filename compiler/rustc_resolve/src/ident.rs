@@ -2,6 +2,7 @@ use std::ops::ControlFlow;
 
 use Determinacy::*;
 use Namespace::*;
+use itertools::Itertools as _;
 use rustc_ast::{self as ast, NodeId};
 use rustc_errors::ErrorGuaranteed;
 use rustc_hir::def::{DefKind, MacroKinds, Namespace, NonMacroAttrKind, PerNS};
@@ -1556,6 +1557,15 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                         RibKind::ConstantItem(_, item, requires_type) => {
                             // Still doesn't deal with upvars
                             if let Some(span) = finalize {
+                                // One edit can fix repeated expansions of the same declaration.
+                                // An anonymous constant still needs a constant after the edit.
+                                let mut declarations =
+                                    ribs.iter().filter_map(|rib| match rib.kind {
+                                        RibKind::ConstantItem(_, item, _) => {
+                                            Some(item.map(|(id, kind)| (id.span.lo_hi(), kind)))
+                                        }
+                                        _ => None,
+                                    });
                                 let (span, resolution_error) = match item {
                                     None if rib_ident.name == kw::SelfLower => {
                                         (span, LowercaseSelf)
@@ -1579,7 +1589,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                                             rib_ident.span,
                                             AttemptToUseNonConstantValueInConstant {
                                                 ident: original_rib_ident_def,
-                                                suggestion: "const",
+                                                suggestion: Some("const"),
                                                 current: "let",
                                                 type_span,
                                                 requires_type,
@@ -1590,7 +1600,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                                         span,
                                         AttemptToUseNonConstantValueInConstant {
                                             ident,
-                                            suggestion: "let",
+                                            suggestion: declarations.all_equal().then_some("let"),
                                             current: kind.as_str(),
                                             type_span: None,
                                             requires_type,
