@@ -32,14 +32,14 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         ptr: RValue<'gcc>,
         size: Size,
     ) -> RValue<'gcc> {
-        let zero = self.context.new_rvalue_zero(self.type_ix(size.bits()));
+        let zero = self.new_rvalue_zero(self.type_ix(size.bits()));
         let value = self.sync_compare_and_swap(ptr, zero, zero, size.bytes());
-        self.context.new_cast(self.location, value, typ)
+        self.new_cast(self.location, value, typ)
     }
 
     pub fn sync_atomic_store(&mut self, value: RValue<'gcc>, ptr: RValue<'gcc>, size: Size) {
         self.sync_compare_and_swap_loop(ptr, value.get_type(), size, |builder, current| {
-            builder.context.new_cast(builder.location, value, current.get_type())
+            builder.new_cast(builder.location, value, current.get_type())
         });
     }
 
@@ -55,16 +55,14 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         let expected = self.new_temp(func, self.location, cmp.get_type());
         self.llbb().add_assignment(self.location, expected, cmp);
         let previous = self.sync_compare_and_swap(dst, expected.to_rvalue(), src, size);
-        let previous = self.context.new_cast(self.location, previous, cmp.get_type());
-        let success = self.new_temp(func, self.location, self.bool_type);
-        let comparison = self.context.new_comparison(
+        let previous = self.new_cast(self.location, previous, cmp.get_type());
+        let success = self.new_comparison(
             self.location,
             ComparisonOp::Equals,
             previous,
             expected.to_rvalue(),
         );
-        self.llbb().add_assignment(self.location, success, comparison);
-        (previous, success.to_rvalue())
+        (previous, success)
     }
 
     pub fn sync_atomic_rmw(
@@ -83,27 +81,22 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             AtomicRmwBinOp::AtomicXor => "xor",
             AtomicRmwBinOp::AtomicXchg => {
                 return self.sync_compare_and_swap_loop(dst, src_type, size, |builder, current| {
-                    builder.context.new_cast(builder.location, src, current.get_type())
+                    builder.new_cast(builder.location, src, current.get_type())
                 });
             }
             // `__sync_fetch_and_nand` emits a note that crashes libgccjit's diagnostic printer.
             AtomicRmwBinOp::AtomicNand => {
                 return self.sync_compare_and_swap_loop(dst, src_type, size, |builder, current| {
                     let int_type = current.get_type();
-                    let src = builder.context.new_cast(builder.location, src, int_type);
-                    let and = builder.context.new_binary_op(
+                    let src = builder.new_cast(builder.location, src, int_type);
+                    let and = builder.new_binary_op(
                         builder.location,
                         BinaryOp::BitwiseAnd,
                         int_type,
                         current,
                         src,
                     );
-                    builder.context.new_unary_op(
-                        builder.location,
-                        UnaryOp::BitwiseNegate,
-                        int_type,
-                        and,
-                    )
+                    builder.new_unary_op(builder.location, UnaryOp::BitwiseNegate, int_type, and)
                 });
             }
             AtomicRmwBinOp::AtomicMax => {
@@ -150,11 +143,11 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             size.bytes()
         ));
         let pointer_type = fetch_and_op.get_param(0).to_rvalue().get_type();
-        let dst = self.context.new_cast(self.location, dst, pointer_type);
+        let dst = self.new_cast(self.location, dst, pointer_type);
         let int_type = fetch_and_op.get_param(1).to_rvalue().get_type();
-        let src = self.context.new_cast(self.location, src, int_type);
-        let result = self.context.new_call(self.location, fetch_and_op, &[dst, src]);
-        self.context.new_cast(self.location, result, src_type)
+        let src = self.new_cast(self.location, src, int_type);
+        let call = self.context.new_call(self.location, fetch_and_op, &[dst, src]);
+        self.new_cast(self.location, self.assign_to_var(call), src_type)
     }
 
     /// Min/max: keeps the current value if `current keep_current_operator src` holds, with both
@@ -168,13 +161,13 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         keep_current_operator: ComparisonOp,
     ) -> RValue<'gcc> {
         self.sync_compare_and_swap_loop(dst, src.get_type(), size, |builder, current| {
-            let keep_current = builder.context.new_comparison(
+            let keep_current = builder.new_comparison(
                 builder.location,
                 keep_current_operator,
-                builder.context.new_cast(builder.location, current, comparison_type),
-                builder.context.new_cast(builder.location, src, comparison_type),
+                builder.new_cast(builder.location, current, comparison_type),
+                builder.new_cast(builder.location, src, comparison_type),
             );
-            let src = builder.context.new_cast(builder.location, src, current.get_type());
+            let src = builder.new_cast(builder.location, src, current.get_type());
             builder.select(keep_current, current, src)
         })
     }
@@ -190,10 +183,10 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         let compare_and_swap =
             self.context.get_builtin_function(format!("__sync_val_compare_and_swap_{}", size));
         let pointer_type = compare_and_swap.get_param(0).to_rvalue().get_type();
-        let dst = self.context.new_cast(self.location, dst, pointer_type);
+        let dst = self.new_cast(self.location, dst, pointer_type);
         let int_type = compare_and_swap.get_param(1).to_rvalue().get_type();
-        let expected = self.context.new_cast(self.location, expected, int_type);
-        let desired = self.context.new_cast(self.location, desired, int_type);
+        let expected = self.new_cast(self.location, expected, int_type);
+        let desired = self.new_cast(self.location, desired, int_type);
         // A temporary keeps the call from being evaluated again wherever the result is used.
         let previous = self.new_temp(self.current_func(), self.location, int_type);
         let call =
@@ -215,33 +208,23 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         let current = self.new_temp(func, self.location, int_type);
         // Start from 0 instead of loading first: if `dst` holds something else, the first swap
         // fails and returns the actual value, which the next iteration uses.
-        self.llbb().add_assignment(self.location, current, self.context.new_rvalue_zero(int_type));
+        self.llbb().add_assignment(self.location, current, self.new_rvalue_zero(int_type));
 
-        let loop_block = func.new_block("sync_compare_and_swap_loop");
-        let after_block = func.new_block("after_sync_compare_and_swap_loop");
-        self.llbb().end_with_jump(self.location, loop_block);
-        self.switch_to_block(loop_block);
+        self.do_while(|builder| {
+            let desired = new_value(builder, current.to_rvalue());
+            let previous =
+                builder.sync_compare_and_swap(dst, current.to_rvalue(), desired, size.bytes());
+            let previous = builder.new_cast(builder.location, previous, int_type);
+            let failed = builder.new_comparison(
+                builder.location,
+                ComparisonOp::NotEquals,
+                previous,
+                current.to_rvalue(),
+            );
+            builder.assign(current, previous);
+            failed
+        });
 
-        let desired = new_value(self, current.to_rvalue());
-        let previous = self.sync_compare_and_swap(dst, current.to_rvalue(), desired, size.bytes());
-        let previous = self.context.new_cast(self.location, previous, int_type);
-        let swapped = self.new_temp(func, self.location, self.bool_type);
-        let comparison = self.context.new_comparison(
-            self.location,
-            ComparisonOp::Equals,
-            previous,
-            current.to_rvalue(),
-        );
-        self.llbb().add_assignment(self.location, swapped, comparison);
-        self.llbb().add_assignment(self.location, current, previous);
-        self.llbb().end_with_conditional(
-            self.location,
-            swapped.to_rvalue(),
-            after_block,
-            loop_block,
-        );
-        self.switch_to_block(after_block);
-
-        self.context.new_cast(self.location, current.to_rvalue(), typ)
+        self.new_cast(self.location, current.to_rvalue(), typ)
     }
 }

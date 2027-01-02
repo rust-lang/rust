@@ -217,6 +217,17 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         _global.add_attribute(VarAttribute::Used);
     }
 
+    /// Marks static definitions as used, ignores static declarations.
+    pub fn add_used_static(&self, def_id: DefId) {
+        // GCC warns when applying the `used` attribute to static declarations, so skip them.
+        let defined_in_current_codegen_unit =
+            self.codegen_unit.items().contains_key(&MonoItem::Static(def_id));
+
+        if defined_in_current_codegen_unit {
+            self.mark_compiler_used_global(self.get_static(def_id));
+        }
+    }
+
     /// Ensure this function is not elided by the compiler even if it appears unused.
     pub fn mark_compiler_used_function(&self, _function: Function<'gcc>) {
         #[cfg(feature = "master")]

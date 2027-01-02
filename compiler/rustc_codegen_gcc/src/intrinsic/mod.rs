@@ -6,7 +6,9 @@ mod simd;
 #[cfg(feature = "master")]
 use std::iter;
 
-use gccjit::{CType, ComparisonOp, Function, FunctionType, RValue, ToRValue, Type, UnaryOp};
+use gccjit::{
+    BinaryOp, CType, ComparisonOp, Function, FunctionType, RValue, ToRValue, Type, UnaryOp,
+};
 use rustc_abi::{BackendRepr, HasDataLayout};
 use rustc_codegen_ssa::base::wants_msvc_seh;
 use rustc_codegen_ssa::common::IntPredicate;
@@ -115,9 +117,9 @@ fn f16_builtin<'gcc, 'tcx>(
 
     let func = cx.context.get_builtin_function(builtin_name);
     let args: Vec<_> =
-        args.iter().map(|arg| cx.context.new_cast(None, arg.immediate(), f32_type)).collect();
+        args.iter().map(|arg| cx.new_cast(None, arg.immediate(), f32_type)).collect();
     let result = cx.context.new_call(None, func, &args);
-    cx.context.new_cast(None, result, cx.type_f16())
+    cx.new_cast(None, result, cx.type_f16())
 }
 
 impl<'a, 'gcc, 'tcx> IntrinsicCallBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tcx> {
@@ -325,11 +327,10 @@ impl<'a, 'gcc, 'tcx> IntrinsicCallBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tc
                     // `f16` can't go through `f16_builtin` due to the integer argument.
                     (sym::powi, F16) => {
                         let func = self.cx.context.get_builtin_function("__builtin_powif");
-                        let arg0 =
-                            self.cx.context.new_cast(None, args[0].immediate(), self.cx.type_f32());
+                        let arg0 = self.new_cast(None, args[0].immediate(), self.cx.type_f32());
                         let args = [arg0, args[1].immediate()];
                         let result = self.cx.context.new_call(None, func, &args);
-                        break 'float_op self.cx.context.new_cast(None, result, self.cx.type_f16());
+                        break 'float_op self.new_cast(None, result, self.cx.type_f16());
                     }
 
                     (sym::floor, F32) => self.context.get_builtin_function("floorf"),
@@ -421,7 +422,7 @@ impl<'a, 'gcc, 'tcx> IntrinsicCallBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tc
                     let void_ptr_type = self.context.new_type::<*const ()>();
                     let a_ptr = self.bitcast(a, void_ptr_type);
                     let b_ptr = self.bitcast(b, void_ptr_type);
-                    let n = self.context.new_cast(
+                    let n = self.new_cast(
                         None,
                         self.const_usize(layout.size().bytes()),
                         self.sizet_type,
@@ -438,7 +439,7 @@ impl<'a, 'gcc, 'tcx> IntrinsicCallBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tc
                 // MIR values can carry an integer type different from C size_t
                 // (for example, a signed integer loaded from an aggregate).
                 // Match memcmp's parameter type, as in raw_eq above.
-                let n = self.context.new_cast(None, args[2].immediate(), self.sizet_type);
+                let n = self.new_cast(None, args[2].immediate(), self.sizet_type);
 
                 let void_ptr_type = self.context.new_type::<*const ()>();
                 let a_ptr = self.bitcast(a, void_ptr_type);
@@ -599,6 +600,7 @@ impl<'a, 'gcc, 'tcx> IntrinsicCallBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tc
         self.block.add_eval(self.location, self.context.new_call(self.location, func, &[]));
     }
 
+    #[expect(clippy::disallowed_methods, reason = "`if_then` would add a jump after `unreachable`")]
     fn assume(&mut self, value: Self::Value) {
         // libgccjit currently has no direct equivalent of LLVM's `llvm.assume`,
         // so use the idiom `if (!cond) __builtin_unreachable()`.
@@ -642,11 +644,11 @@ impl<'a, 'gcc, 'tcx> IntrinsicCallBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tc
         let func = self.context.get_builtin_function("__builtin_va_start");
 
         let va_list_type = self.context.new_c_type(CType::VaList);
-        let va_list = self.context.new_cast(self.location, va_list, va_list_type.make_pointer());
+        let va_list = self.new_cast(self.location, va_list, va_list_type.make_pointer());
 
         // Pre-C23 requires that the last "normal" argument was passed to va_start.
         // Just pass 0, this appears to be handled correctly.
-        let last_normal_arg = self.context.new_rvalue_from_int(self.int_type, 0);
+        let last_normal_arg = self.new_rvalue_from_int(self.int_type, 0);
 
         let call = self.context.new_call(self.location, func, &[va_list, last_normal_arg]);
         self.block.add_eval(self.location, call);
@@ -833,26 +835,25 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         let value =
             if result_type.is_signed(self.cx) { self.gcc_int_cast(value, typ) } else { value };
 
-        let context = &self.cx.context;
         let result = match width {
             8 | 16 | 32 | 64 => {
                 let mask = ((1u128 << width) - 1) as u64;
                 let (m0, m1, m2) = if width > 16 {
                     (
-                        context.new_rvalue_from_long(typ, (0x5555555555555555u64 & mask) as i64),
-                        context.new_rvalue_from_long(typ, (0x3333333333333333u64 & mask) as i64),
-                        context.new_rvalue_from_long(typ, (0x0f0f0f0f0f0f0f0fu64 & mask) as i64),
+                        self.new_rvalue_from_long(typ, (0x5555555555555555u64 & mask) as i64),
+                        self.new_rvalue_from_long(typ, (0x3333333333333333u64 & mask) as i64),
+                        self.new_rvalue_from_long(typ, (0x0f0f0f0f0f0f0f0fu64 & mask) as i64),
                     )
                 } else {
                     (
-                        context.new_rvalue_from_int(typ, (0x5555u64 & mask) as i32),
-                        context.new_rvalue_from_int(typ, (0x3333u64 & mask) as i32),
-                        context.new_rvalue_from_int(typ, (0x0f0fu64 & mask) as i32),
+                        self.new_rvalue_from_int(typ, (0x5555u64 & mask) as i32),
+                        self.new_rvalue_from_int(typ, (0x3333u64 & mask) as i32),
+                        self.new_rvalue_from_int(typ, (0x0f0fu64 & mask) as i32),
                     )
                 };
-                let one = context.new_rvalue_from_int(typ, 1);
-                let two = context.new_rvalue_from_int(typ, 2);
-                let four = context.new_rvalue_from_int(typ, 4);
+                let one = self.new_rvalue_from_int(typ, 1);
+                let two = self.new_rvalue_from_int(typ, 2);
+                let four = self.new_rvalue_from_int(typ, 4);
 
                 // First step.
                 let left = self.lshr(value, one);
@@ -904,34 +905,23 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
     fn count_zeroes(&mut self, width: u64, arg: RValue<'gcc>, count_leading: bool) -> RValue<'gcc> {
         // if arg is 0, early return 0, else call count_leading_zeroes_nonzero or count_trailing_zeroes_nonzero
         let func = self.current_func();
-        let then_block = func.new_block("then");
-        let else_block = func.new_block("else");
-        let after_block = func.new_block("after");
 
         let result = self.new_temp(func, None, self.u32_type);
         let zero = self.cx.gcc_zero(arg.get_type());
         let cond = self.gcc_icmp(IntPredicate::IntEQ, arg, zero);
-        self.llbb().end_with_conditional(None, cond, then_block, else_block);
-
         let zero_result = self.cx.gcc_uint(self.u32_type, width);
-        then_block.add_assignment(None, result, zero_result);
-        then_block.end_with_jump(None, after_block);
-
-        // NOTE: since jumps were added in a place count_xxxxing_zeroes_nonzero() does not expect,
-        // the current block in the state need to be updated.
-        self.switch_to_block(else_block);
-
-        let zeros = if count_leading {
-            self.count_leading_zeroes_nonzero(width, arg)
-        } else {
-            self.count_trailing_zeroes_nonzero(width, arg)
-        };
-        self.llbb().add_assignment(None, result, zeros);
-        self.llbb().end_with_jump(None, after_block);
-
-        // NOTE: since jumps were added in a place rustc does not
-        // expect, the current block in the state need to be updated.
-        self.switch_to_block(after_block);
+        self.if_then_else(
+            cond,
+            |builder| builder.assign(result, zero_result),
+            |builder| {
+                let zeros = if count_leading {
+                    builder.count_leading_zeroes_nonzero(width, arg)
+                } else {
+                    builder.count_trailing_zeroes_nonzero(width, arg)
+                };
+                builder.assign(result, zeros);
+            },
+        );
 
         result.to_rvalue()
     }
@@ -951,13 +941,13 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             expected_type: gccjit::Type<'gcc>,
         ) -> RValue<'gcc> {
             let arg = if arg_type != expected_type {
-                builder.context.new_cast(builder.location, arg, expected_type)
+                builder.new_cast(builder.location, arg, expected_type)
             } else {
                 arg
             };
             let builtin = builder.context.get_builtin_function(builtin);
             let res = builder.context.new_call(builder.location, builtin, &[arg]);
-            builder.context.new_cast(builder.location, res, builder.u32_type)
+            builder.new_cast(builder.location, res, builder.u32_type)
         }
 
         // FIXME(antoyo): use width?
@@ -991,10 +981,6 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
 
             let result = self.new_temp(self.current_func(), None, result_type);
 
-            let cz_then_block = self.current_func().new_block("cz_then");
-            let cz_else_block = self.current_func().new_block("cz_else");
-            let cz_after_block = self.current_func().new_block("cz_after");
-
             let low = self.gcc_int_cast(arg, self.u64_type);
             let sixty_four = self.const_uint(arg_type, 64);
             let shift = self.lshr(arg, sixty_four);
@@ -1007,50 +993,59 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             };
 
             let zero_64 = self.const_uint(self.u64_type, 0);
-            let cond = self.gcc_icmp(IntPredicate::IntNE, second, zero_64);
-            self.llbb().end_with_conditional(self.location, cond, cz_then_block, cz_else_block);
-            self.switch_to_block(cz_then_block);
-
-            let result_128 =
-                self.gcc_int_cast(self.context.new_call(None, builtin, &[second]), result_type);
-
-            cz_then_block.add_assignment(self.location, result, result_128);
-            cz_then_block.end_with_jump(self.location, cz_after_block);
-
-            self.switch_to_block(cz_else_block);
-            let count_more_zeroes =
-                self.gcc_int_cast(self.context.new_call(None, builtin, &[first]), result_type);
-            let sixty_four_result_type = self.const_uint(result_type, 64);
-            let count_result_type = self.add(count_more_zeroes, sixty_four_result_type);
-            cz_else_block.add_assignment(self.location, result, count_result_type);
-            cz_else_block.end_with_jump(self.location, cz_after_block);
-            self.switch_to_block(cz_after_block);
+            let cond = self.new_comparison(self.location, ComparisonOp::NotEquals, second, zero_64);
+            self.if_then_else(
+                cond,
+                |builder| {
+                    let count = builder.context.new_call(None, builtin, &[second]);
+                    let count = builder.gcc_int_cast(count, result_type);
+                    builder.assign(result, count);
+                },
+                |builder| {
+                    let count = builder.context.new_call(None, builtin, &[first]);
+                    let count = builder.gcc_int_cast(count, result_type);
+                    let sixty_four = builder.const_uint(result_type, 64);
+                    let count = builder.new_binary_op(
+                        builder.location,
+                        BinaryOp::Plus,
+                        result_type,
+                        count,
+                        sixty_four,
+                    );
+                    builder.assign(result, count);
+                },
+            );
             result.to_rvalue()
         } else {
             let byte_diff = self.ulonglong_type.get_size() as i64 - arg_type.get_size() as i64;
-            let diff = self.context.new_rvalue_from_long(self.int_type, byte_diff * 8);
-            let ull_arg = self.context.new_cast(self.location, arg, self.ulonglong_type);
+            let diff = self.new_rvalue_from_long(self.int_type, byte_diff * 8);
+            let ull_arg = self.new_cast(self.location, arg, self.ulonglong_type);
 
             let res = if count_leading {
                 let count_leading_zeroes = self.context.get_builtin_function("__builtin_clzll");
-                self.context.new_call(self.location, count_leading_zeroes, &[ull_arg]) - diff
+                let count = self.context.new_call(self.location, count_leading_zeroes, &[ull_arg]);
+                self.new_binary_op(self.location, BinaryOp::Minus, self.int_type, count, diff)
             } else {
                 let count_trailing_zeroes = self.context.get_builtin_function("__builtin_ctzll");
-                let mask = self.context.new_rvalue_from_long(arg_type, -1); // To get the value with all bits set.
-                let masked = mask
-                    & self.context.new_unary_op(
-                        self.location,
-                        UnaryOp::BitwiseNegate,
-                        arg_type,
-                        arg,
-                    );
-                let cond =
-                    self.context.new_comparison(self.location, ComparisonOp::Equals, masked, mask);
-                let diff = diff * self.context.new_cast(self.location, cond, self.int_type);
+                let mask = self.new_rvalue_from_long(arg_type, -1); // To get the value with all bits set.
+                let inverted =
+                    self.new_unary_op(self.location, UnaryOp::BitwiseNegate, arg_type, arg);
+                let masked = self.new_binary_op(
+                    self.location,
+                    BinaryOp::BitwiseAnd,
+                    arg_type,
+                    mask,
+                    inverted,
+                );
+                let cond = self.new_comparison(self.location, ComparisonOp::Equals, masked, mask);
+                let is_zero = self.new_cast(self.location, cond, self.int_type);
+                let diff =
+                    self.new_binary_op(self.location, BinaryOp::Mult, self.int_type, diff, is_zero);
 
-                self.context.new_call(self.location, count_trailing_zeroes, &[ull_arg]) - diff
+                let count = self.context.new_call(self.location, count_trailing_zeroes, &[ull_arg]);
+                self.new_binary_op(self.location, BinaryOp::Minus, self.int_type, count, diff)
             };
-            self.context.new_cast(self.location, res, result_type)
+            self.new_cast(self.location, res, result_type)
         }
     }
 
@@ -1090,7 +1085,7 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
             let high = self.pop_count(high);
             let low = self.gcc_int_cast(value, self.cx.ulonglong_type);
             let low = self.pop_count(low);
-            let res = high + low;
+            let res = self.new_binary_op(self.location, BinaryOp::Plus, result_type, high, low);
             return self.gcc_int_cast(res, result_type);
         }
 
@@ -1098,40 +1093,53 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         // for (int counter = 0; value != 0; counter++) {
         //     value &= value - 1;
         // }
-        let func = self.current_func();
-        let loop_head = func.new_block("head");
-        let loop_body = func.new_block("body");
-        let loop_tail = func.new_block("tail");
-
         let counter_type = self.int_type;
         let counter = self.new_temp(self.current_func(), None, counter_type);
         let val = self.new_temp(self.current_func(), None, value_type);
         let zero = self.gcc_zero(counter_type);
         self.llbb().add_assignment(self.location, counter, zero);
         self.llbb().add_assignment(self.location, val, value);
-        self.br(loop_head);
+        self.while_loop(
+            |builder| {
+                let zero = builder.gcc_zero(value_type);
+                builder.new_comparison(
+                    builder.location,
+                    ComparisonOp::NotEquals,
+                    val.to_rvalue(),
+                    zero,
+                )
+            },
+            |builder| {
+                // val &= val - 1;
+                let one = builder.gcc_int(value_type, 1);
+                let sub = builder.new_binary_op(
+                    builder.location,
+                    BinaryOp::Minus,
+                    value_type,
+                    val.to_rvalue(),
+                    one,
+                );
+                let op = builder.new_binary_op(
+                    builder.location,
+                    BinaryOp::BitwiseAnd,
+                    value_type,
+                    val.to_rvalue(),
+                    sub,
+                );
+                builder.assign(val, op);
 
-        // check if value isn't zero
-        self.switch_to_block(loop_head);
-        let zero = self.gcc_zero(value_type);
-        let cond = self.gcc_icmp(IntPredicate::IntNE, val.to_rvalue(), zero);
-        self.cond_br(cond, loop_body, loop_tail);
-
-        // val &= val - 1;
-        self.switch_to_block(loop_body);
-        let one = self.gcc_int(value_type, 1);
-        let sub = self.gcc_sub(val.to_rvalue(), one);
-        let op = self.gcc_and(val.to_rvalue(), sub);
-        loop_body.add_assignment(self.location, val, op);
-
-        // counter += 1
-        let one = self.gcc_int(counter_type, 1);
-        let op = self.gcc_add(counter.to_rvalue(), one);
-        loop_body.add_assignment(self.location, counter, op);
-        self.br(loop_head);
-
-        // end of loop
-        self.switch_to_block(loop_tail);
+                // counter += 1
+                let one = builder.gcc_int(counter_type, 1);
+                let op = builder.new_binary_op(
+                    builder.location,
+                    BinaryOp::Plus,
+                    counter_type,
+                    counter.to_rvalue(),
+                    one,
+                );
+                builder.assign(counter, op);
+            },
+        );
         self.gcc_int_cast(counter.to_rvalue(), result_type)
     }
 
@@ -1195,30 +1203,20 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                 overflow
             };
 
-            let then_block = func.new_block("then");
-            let after_block = func.new_block("after");
-
             // Return `result_type`'s maximum or minimum value on overflow
-            // NOTE: convert the type to unsigned to have an unsigned shift.
-            let unsigned_type = result_type.to_unsigned(self.cx);
-            let shifted = self.gcc_lshr(
-                self.gcc_int_cast(lhs, unsigned_type),
-                self.gcc_int(unsigned_type, width as i64 - 1),
-            );
-            let uint_max = self.gcc_not(self.gcc_int(unsigned_type, 0));
-            let int_max = self.gcc_lshr(uint_max, self.gcc_int(unsigned_type, 1));
-            then_block.add_assignment(
-                self.location,
-                res,
-                self.gcc_int_cast(self.gcc_add(shifted, int_max), result_type),
-            );
-            then_block.end_with_jump(self.location, after_block);
-
-            self.llbb().end_with_conditional(self.location, overflow, then_block, after_block);
-
-            // NOTE: since jumps were added in a place rustc does not
-            // expect, the current block in the state need to be updated.
-            self.switch_to_block(after_block);
+            self.if_then(overflow, |builder| {
+                // NOTE: convert the type to unsigned to have an unsigned shift.
+                let unsigned_type = result_type.to_unsigned(builder.cx);
+                let shifted = builder.gcc_lshr(
+                    builder.gcc_int_cast(lhs, unsigned_type),
+                    builder.gcc_int(unsigned_type, width as i64 - 1),
+                );
+                let uint_max = builder.gcc_not(builder.gcc_int(unsigned_type, 0));
+                let int_max = builder.gcc_lshr(uint_max, builder.gcc_int(unsigned_type, 1));
+                let saturated =
+                    builder.gcc_int_cast(builder.gcc_add(shifted, int_max), result_type);
+                builder.assign(res, saturated);
+            });
 
             res.to_rvalue()
         } else {
@@ -1259,30 +1257,20 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
                 overflow
             };
 
-            let then_block = func.new_block("then");
-            let after_block = func.new_block("after");
-
             // Return `result_type`'s maximum or minimum value on overflow
-            // NOTE: convert the type to unsigned to have an unsigned shift.
-            let unsigned_type = result_type.to_unsigned(self.cx);
-            let shifted = self.gcc_lshr(
-                self.gcc_int_cast(lhs, unsigned_type),
-                self.gcc_int(unsigned_type, width as i64 - 1),
-            );
-            let uint_max = self.gcc_not(self.gcc_int(unsigned_type, 0));
-            let int_max = self.gcc_lshr(uint_max, self.gcc_int(unsigned_type, 1));
-            then_block.add_assignment(
-                self.location,
-                res,
-                self.gcc_int_cast(self.gcc_add(shifted, int_max), result_type),
-            );
-            then_block.end_with_jump(self.location, after_block);
-
-            self.llbb().end_with_conditional(self.location, overflow, then_block, after_block);
-
-            // NOTE: since jumps were added in a place rustc does not
-            // expect, the current block in the state need to be updated.
-            self.switch_to_block(after_block);
+            self.if_then(overflow, |builder| {
+                // NOTE: convert the type to unsigned to have an unsigned shift.
+                let unsigned_type = result_type.to_unsigned(builder.cx);
+                let shifted = builder.gcc_lshr(
+                    builder.gcc_int_cast(lhs, unsigned_type),
+                    builder.gcc_int(unsigned_type, width as i64 - 1),
+                );
+                let uint_max = builder.gcc_not(builder.gcc_int(unsigned_type, 0));
+                let int_max = builder.gcc_lshr(uint_max, builder.gcc_int(unsigned_type, 1));
+                let saturated =
+                    builder.gcc_int_cast(builder.gcc_add(shifted, int_max), result_type);
+                builder.assign(res, saturated);
+            });
 
             res.to_rvalue()
         } else {
@@ -1340,6 +1328,10 @@ fn codegen_gnu_try<'gcc, 'tcx>(
     dest: PlaceRef<'tcx, RValue<'gcc>>,
 ) {
     let cx: &CodegenCx<'gcc, '_> = bx.cx;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the blocks are the destinations of `invoke`, not the branches of a condition"
+    )]
     let func = get_rust_try_fn(cx, &mut |mut bx| {
         // Codegens the shims described above:
         //

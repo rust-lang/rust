@@ -371,7 +371,7 @@ impl<'a, 'gcc, 'tcx> AsmBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tcx> {
                         // FIXME: We should remove this when switching to "untyped" pointers
                         let value = value.immediate();
                         let value = if value.get_type() != ty {
-                            self.context.new_cast(None, value, ty)
+                            self.new_cast(None, value, ty)
                         } else {
                             value
                         };
@@ -535,6 +535,7 @@ impl<'a, 'gcc, 'tcx> AsmBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tcx> {
                         }
 
                         InlineAsmOperandRef::SymThreadLocalStatic { def_id } => {
+                            self.add_used_static(def_id);
                             // FIXME(@Amanieu): Additional mangling is needed on
                             // some targets to add a leading underscore (Mach-O).
                             let instance = Instance::mono(self.tcx, def_id);
@@ -633,6 +634,10 @@ impl<'a, 'gcc, 'tcx> AsmBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tcx> {
             None => vec![self.llbb()],
         };
         for block in successors {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the outputs must be stored in every block that the asm can jump to"
+            )]
             self.switch_to_block(block);
             for op in &outputs {
                 if let Some(place) = op.out_place {
@@ -1007,21 +1012,23 @@ impl<'gcc, 'tcx> AsmCodegenMethods<'tcx> for CodegenCx<'gcc, 'tcx> {
                                 Scalar::Ptr(ptr, _) => {
                                     let (prov, offset) = ptr.prov_and_relative_offset();
                                     let global_alloc = self.tcx.global_alloc(prov.alloc_id());
+
+                                    // FIXME(@Amanieu): Additional mangling is needed on some
+                                    // targets to add a leading underscore (Mach-O) or byte
+                                    // count suffixes (x86 Windows).
                                     let symbol_name = match global_alloc {
                                         GlobalAlloc::Function { instance } => {
                                             let function = get_fn(self, instance);
                                             self.mark_compiler_used_function(function);
-                                            // FIXME(@Amanieu): Additional mangling is needed on
-                                            // some targets to add a leading underscore (Mach-O)
-                                            // or byte count suffixes (x86 Windows).
                                             self.symbol_name(instance)
+                                        }
+                                        GlobalAlloc::Static(def_id) => {
+                                            self.add_used_static(def_id);
+                                            self.symbol_name(Instance::mono(self.tcx, def_id))
                                         }
                                         _ => {
                                             let (_, syms) =
                                                 self.alloc_to_backend(global_alloc, true).unwrap();
-                                            // FIXME(antoyo): set the global variable as used.
-                                            // FIXME(@Amanieu): Additional mangling is needed on
-                                            // some targets to add a leading underscore (Mach-O).
                                             syms.unwrap()
                                         }
                                     };
@@ -1036,7 +1043,7 @@ impl<'gcc, 'tcx> AsmCodegenMethods<'tcx> for CodegenCx<'gcc, 'tcx> {
                             }
                         }
                         GlobalAsmOperandRef::SymThreadLocalStatic { def_id } => {
-                            // FIXME(antoyo): set the global variable as used.
+                            self.add_used_static(def_id);
                             // FIXME(@Amanieu): Additional mangling is needed on
                             // some targets to add a leading underscore (Mach-O).
                             let instance = Instance::mono(self.tcx, def_id);

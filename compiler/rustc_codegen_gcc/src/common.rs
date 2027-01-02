@@ -1,4 +1,4 @@
-use gccjit::{GlobalKind, LValue, RValue, ToRValue, Type};
+use gccjit::{BinaryOp, GlobalKind, LValue, RValue, ToRValue, Type};
 use rustc_abi::Primitive::Pointer;
 use rustc_abi::{self as abi, HasDataLayout};
 use rustc_codegen_ssa::traits::{
@@ -17,7 +17,7 @@ use crate::type_of::LayoutGccExt;
 
 impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
     pub fn const_ptrcast(&self, val: RValue<'gcc>, ty: Type<'gcc>) -> RValue<'gcc> {
-        self.context.new_cast(None, val, ty)
+        self.new_cast(None, val, ty)
     }
 
     pub fn const_bytes(&self, bytes: &[u8]) -> RValue<'gcc> {
@@ -110,6 +110,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
             let global = self.declare_global_with_linkage(&name, typ, GlobalKind::Internal);
 
             global.global_set_initializer_rvalue(init);
+            self.mark_compiler_used_global(global);
             return Ok((global.get_address(None), Some(SymbolName::new(self.tcx, &name).name)));
         }
 
@@ -162,10 +163,8 @@ pub fn bytes_in_context<'gcc, 'tcx>(cx: &CodegenCx<'gcc, 'tcx>, bytes: &[u8]) ->
     #[cfg(not(feature = "master"))]
     {
         let byte_type = cx.type_u8();
-        let elements: Vec<_> = bytes
-            .iter()
-            .map(|&byte| cx.context.new_rvalue_from_int(byte_type, byte as i32))
-            .collect();
+        let elements: Vec<_> =
+            bytes.iter().map(|&byte| cx.new_rvalue_from_int(byte_type, byte as i32)).collect();
         cx.context.new_array_constructor(None, typ, &elements)
     }
 }
@@ -299,7 +298,7 @@ impl<'gcc, 'tcx> ConstCodegenMethods for CodegenCx<'gcc, 'tcx> {
                     // is non-const, but expects a constant, do a normal cast instead of a bitcast.
                     // FIXME(antoyo): fix bitcast to work in constant contexts.
                     // FIXME(antoyo): perhaps only use bitcast for pointers?
-                    self.context.new_cast(None, value, ty)
+                    self.new_cast(None, value, ty)
                 } else {
                     // FIXME(bjorn3): assert size is correct
                     self.const_bitcast(value, ty)
@@ -315,21 +314,31 @@ impl<'gcc, 'tcx> ConstCodegenMethods for CodegenCx<'gcc, 'tcx> {
                         let val = base_addr.wrapping_add(offset.bytes());
                         let val = self.const_usize(self.tcx.truncate_to_target_usize(val));
                         return if matches!(layout.primitive(), Pointer(_)) {
-                            self.context.new_cast(None, val, ty)
+                            self.new_cast(None, val, ty)
                         } else {
                             self.const_bitcast(val, ty)
                         };
                     }
                 };
                 let ptr_type = base_addr.get_type();
-                let base_addr = self.context.new_cast(None, base_addr, self.usize_type);
-                let offset =
-                    self.context.new_rvalue_from_long(self.usize_type, offset.bytes() as i64);
-                let ptr = self.context.new_cast(None, base_addr + offset, ptr_type);
+                let base_addr = self.new_cast(None, base_addr, self.usize_type);
+                let offset = self.new_rvalue_from_long(self.usize_type, offset.bytes() as i64);
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "constants are created outside of any block, so nothing can be stored"
+                )]
+                let address = self.context.new_binary_op(
+                    None,
+                    BinaryOp::Plus,
+                    self.usize_type,
+                    base_addr,
+                    offset,
+                );
+                let ptr = self.new_cast(None, address, ptr_type);
                 if !matches!(layout.primitive(), Pointer(_)) {
                     self.const_bitcast(ptr.dereference(None).to_rvalue(), ty)
                 } else {
-                    self.context.new_cast(None, ptr, ty)
+                    self.new_cast(None, ptr, ty)
                 }
             }
         }
