@@ -1393,7 +1393,7 @@ message = "Some changes occurred to the CTFE / Miri interpreter"
 cc = ["@rust-lang/miri"]
 
 [mentions."compiler/rustc_trait_selection/src/error_reporting/infer/need_type_info.rs"]
-message = "Some changes occurred in need_type_info.rs"
+message = "Some changes occurred in `need_type_info.rs`"
 cc = ["@lcnr"]
 
 [mentions."compiler/rustc_middle/src/ty/relate.rs"]
@@ -1442,7 +1442,7 @@ cc = ["@rust-lang/initiative-trait-system-refactor"]
 
 [mentions."compiler/rustc_trait_selection/src/traits/engine.rs"]
 message = """
-Some changes occurred in engine.rs, potentially modifying the public API \
+Some changes occurred in `engine.rs`, potentially modifying the public API \
 of `ObligationCtxt`.
 """
 cc = ["@lcnr"]
@@ -1453,7 +1453,7 @@ cc = ["@fmease"]
 
 [mentions."compiler/rustc_parse"]
 message = """
-The parser was modified, potentially altering the grammar of (stable) Rust
+The parser was modified, potentially altering the grammar of (stable) Rust,
 which would be a breaking change.
 """
 cc = ["@fmease"]
@@ -1514,7 +1514,7 @@ cc = ["@Amanieu", "@folkertdev", "@sayantn"]
 [mentions."library/core/src/intrinsics/simd/mod.rs"]
 message = """
 Some changes occurred to the platform-builtins intrinsics. Make sure the
-LLVM backend as well as portable-simd gets adapted for the changes.
+LLVM backend as well as `portable-simd` gets adapted for the changes.
 """
 cc = ["@antoyo", "@GuillaumeGomez", "@bjorn3", "@calebzulawski", "@programmerjake"]
 
@@ -1665,7 +1665,7 @@ message = "`rustc_macros::diagnostics` was changed"
 cc = ["@TaKO8Ki", "@JonathanBrouwer"]
 
 [mentions."compiler/rustc_public"]
-message = "This PR changes rustc_public"
+message = "This PR changes `rustc_public`"
 cc = ["@oli-obk", "@celinval", "@ouz-a", "@makai410"]
 
 [mentions."compiler/rustc_target/src/spec/targets"]
