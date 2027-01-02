@@ -389,9 +389,53 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         unreachable!()
     }
 
+    fn ident_cache_key(
+        &self,
+        orig_ident: Ident,
+        scope_set: ScopeSet<'ra>,
+        parent_scope: &ParentScope<'ra>,
+        finalize: Option<Finalize>,
+        ignore_decl: Option<Decl<'ra>>,
+        ignore_import: Option<Import<'ra>>,
+    ) -> Option<crate::IdentCacheKey<'ra>> {
+        let is_macro_ns = matches!(scope_set, ScopeSet::All(MacroNS) | ScopeSet::Macro(_));
+        let is_multi_scope = matches!(scope_set, ScopeSet::All(_) | ScopeSet::Macro(_));
+        if !is_multi_scope
+            || ignore_decl.is_some()
+            || ignore_import.is_some()
+            || finalize.is_some_and(|f| f.import.is_some() || !f.report_private)
+            || (is_macro_ns && !parent_scope.derives.is_empty())
+        {
+            return None;
+        }
+        let needs_macro_scope =
+            is_macro_ns || matches!(finalize, Some(Finalize { stage: Stage::Early, .. }));
+        let (expansion, macro_rules) = if needs_macro_scope {
+            (parent_scope.expansion, parent_scope.macro_rules as *const _ as usize)
+        } else {
+            (LocalExpnId::ROOT, 0)
+        };
+        Some(crate::IdentCacheKey {
+            name: orig_ident.name,
+            ctxt: orig_ident.span.ctxt(),
+            scope_set,
+            module: parent_scope.module,
+            expansion,
+            macro_rules,
+        })
+    }
+
+    fn buffered_lint_count(&self) -> usize {
+        if self.lint_buffer.map.is_empty() {
+            0
+        } else {
+            self.lint_buffer.map.values().map(Vec::len).sum()
+        }
+    }
+
     /// Resolve an identifier in the specified set of scopes.
     pub(crate) fn resolve_ident_in_scope_set<'r>(
-        self: CmResolver<'r, 'ra, 'tcx>,
+        mut self: CmResolver<'r, 'ra, 'tcx>,
         orig_ident: Ident,
         scope_set: ScopeSet<'ra>,
         parent_scope: &ParentScope<'ra>,
@@ -399,7 +443,53 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         ignore_decl: Option<Decl<'ra>>,
         ignore_import: Option<Import<'ra>>,
     ) -> Result<Decl<'ra>, Determinacy> {
-        self.resolve_ident_in_scope_set_inner(
+        let cache_key = if self.ident_resolution_cache.borrow().is_some() {
+            let key = self.ident_cache_key(
+                orig_ident,
+                scope_set,
+                parent_scope,
+                finalize,
+                ignore_decl,
+                ignore_import,
+            );
+            if let Some(key) = key
+                && let Some(entry) = self
+                    .ident_resolution_cache
+                    .borrow()
+                    .as_ref()
+                    .and_then(|cache| cache.get(&key))
+                    .copied()
+            {
+                let hit = match finalize {
+                    None => true,
+                    Some(Finalize { stage: Stage::Early, used, .. }) => {
+                        entry.early_checked && entry.recorded_used >= Some(used)
+                    }
+                    Some(Finalize { stage: Stage::Late, used, .. }) => {
+                        entry.late_checked && entry.recorded_used >= Some(used)
+                    }
+                };
+                if hit {
+                    return entry.res;
+                }
+            }
+            key
+        } else {
+            None
+        };
+
+        let (prev_ambig, prev_priv, prev_lints, prev_errs) = if cache_key.is_some() {
+            (
+                self.ambiguity_errors.len(),
+                self.privacy_errors.len(),
+                self.buffered_lint_count(),
+                self.tcx.dcx().err_count(),
+            )
+        } else {
+            (0, 0, 0, 0)
+        };
+
+        let res = self.reborrow().resolve_ident_in_scope_set_inner(
             IdentKey::new(orig_ident),
             orig_ident.span,
             scope_set,
@@ -407,7 +497,44 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             finalize,
             ignore_decl,
             ignore_import,
-        )
+        );
+
+        if let Some(key) = cache_key {
+            let clean = self.ambiguity_errors.len() == prev_ambig
+                && self.privacy_errors.len() == prev_priv
+                && self.buffered_lint_count() == prev_lints
+                && self.tcx.dcx().err_count() == prev_errs
+                && (res.is_ok()
+                    || finalize.is_none()
+                    || matches!(res, Err(Determinacy::Determined)));
+            if clean {
+                let (early_checked, late_checked, recorded_used) = match finalize {
+                    None => (false, false, None),
+                    Some(Finalize { stage: Stage::Early, used, .. }) => (true, false, Some(used)),
+                    Some(Finalize { stage: Stage::Late, used, .. }) => (false, true, Some(used)),
+                };
+                if let Some(cache) = self.ident_resolution_cache.borrow_mut().as_mut() {
+                    cache
+                        .entry(key)
+                        .and_modify(|e| {
+                            e.res = res;
+                            e.early_checked |= early_checked;
+                            e.late_checked |= late_checked;
+                            if e.recorded_used < recorded_used {
+                                e.recorded_used = recorded_used;
+                            }
+                        })
+                        .or_insert(crate::IdentCacheEntry {
+                            res,
+                            early_checked,
+                            late_checked,
+                            recorded_used,
+                        });
+                }
+            }
+        }
+
+        res
     }
 
     fn resolve_ident_in_scope_set_inner<'r>(
