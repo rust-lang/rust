@@ -3381,6 +3381,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                         .kind()
                     && let Some(def_id) = alias.kind.try_to_projection()
                     && let hir::def::DefKind::AssocTy = self.tcx.def_kind(def_id)
+                    && self.tcx.generics_of(def_id).own_params.is_empty()
                     && let assoc_parent = self.tcx.parent((*local_def_id).into())
                     && let hir::def::DefKind::Impl { of_trait: true } =
                         self.tcx.def_kind(assoc_parent)
