@@ -1,4 +1,5 @@
 //@check-pass
+#![warn(invalid_doc_attributes)]
 
 #[doc(html_favicon_url = "example.org")]
 //~^ WARN this attribute can only be applied at the crate level

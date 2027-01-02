@@ -1,14 +1,18 @@
 warning: this attribute can only be applied at the crate level
-  --> $DIR/doc-crate-level.rs:3:1
+  --> $DIR/doc-crate-level.rs:4:1
    |
 LL | #[doc(html_favicon_url = "example.org")]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
    = note: read <https://doc.rust-lang.org/nightly/rustdoc/the-doc-attribute.html#at-the-crate-level> for more information
-   = note: `#[warn(invalid_doc_attributes)]` on by default
+note: the lint level is defined here
+  --> $DIR/doc-crate-level.rs:2:9
+   |
+LL | #![warn(invalid_doc_attributes)]
+   |         ^^^^^^^^^^^^^^^^^^^^^^
 
 warning: this attribute can only be applied at the crate level
-  --> $DIR/doc-crate-level.rs:5:1
+  --> $DIR/doc-crate-level.rs:6:1
    |
 LL | #[doc(html_logo_url = "example.org")]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -16,7 +20,7 @@ LL | #[doc(html_logo_url = "example.org")]
    = note: read <https://doc.rust-lang.org/nightly/rustdoc/the-doc-attribute.html#at-the-crate-level> for more information
 
 warning: this attribute can only be applied at the crate level
-  --> $DIR/doc-crate-level.rs:7:1
+  --> $DIR/doc-crate-level.rs:8:1
    |
 LL | #[doc(html_playground_url = "example.org")]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -24,7 +28,7 @@ LL | #[doc(html_playground_url = "example.org")]
    = note: read <https://doc.rust-lang.org/nightly/rustdoc/the-doc-attribute.html#at-the-crate-level> for more information
 
 warning: this attribute can only be applied at the crate level
-  --> $DIR/doc-crate-level.rs:9:1
+  --> $DIR/doc-crate-level.rs:10:1
    |
 LL | #[doc(issue_tracker_base_url = "example.org")]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -32,7 +36,7 @@ LL | #[doc(issue_tracker_base_url = "example.org")]
    = note: read <https://doc.rust-lang.org/nightly/rustdoc/the-doc-attribute.html#at-the-crate-level> for more information
 
 warning: this attribute can only be applied at the crate level
-  --> $DIR/doc-crate-level.rs:11:1
+  --> $DIR/doc-crate-level.rs:12:1
    |
 LL | #[doc(html_root_url = "example.org")]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -40,7 +44,7 @@ LL | #[doc(html_root_url = "example.org")]
    = note: read <https://doc.rust-lang.org/nightly/rustdoc/the-doc-attribute.html#at-the-crate-level> for more information
 
 warning: this attribute can only be applied at the crate level
-  --> $DIR/doc-crate-level.rs:13:1
+  --> $DIR/doc-crate-level.rs:14:1
    |
 LL | #[doc(html_no_source)]
    | ^^^^^^^^^^^^^^^^^^^^^^
@@ -48,7 +52,7 @@ LL | #[doc(html_no_source)]
    = note: read <https://doc.rust-lang.org/nightly/rustdoc/the-doc-attribute.html#at-the-crate-level> for more information
 
 warning: this attribute can only be applied at the crate level
-  --> $DIR/doc-crate-level.rs:15:1
+  --> $DIR/doc-crate-level.rs:16:1
    |
 LL | #[doc(test(no_crate_inject))]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

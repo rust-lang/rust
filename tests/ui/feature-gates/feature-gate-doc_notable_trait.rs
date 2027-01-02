@@ -1,3 +1,5 @@
+#![warn(invalid_doc_attributes)]
+
 #[doc(notable_trait)] //~ ERROR the `doc(notable_trait)` attribute is experimental
 trait SomeTrait {}
 

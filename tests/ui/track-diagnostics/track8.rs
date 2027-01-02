@@ -2,6 +2,7 @@
 //@ forbid-output:interface
 //@ dont-require-annotations: NOTE
 #![warn(unreachable_cfg_select_predicates)]
+#![warn(invalid_doc_attributes)]
 
 // Normalize the emitted location so this doesn't need
 // updating everytime someone adds or removes a line.
