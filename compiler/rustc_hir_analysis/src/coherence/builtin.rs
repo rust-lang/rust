@@ -485,7 +485,7 @@ pub(crate) fn reborrow_info<'tcx>(
     assert!(!source.has_escaping_bound_vars());
 
     let (def, args) = match source.kind() {
-        ty::Adt(def, args) if def.is_struct() || def.is_enum() => (def, args),
+        ty::Adt(def, args) => (def, args),
         _ => {
             // Note: reusing error here as it takes trait_name as argument.
             return Err(tcx

@@ -1,22 +1,15 @@
-error[E0802]: `derive(Reborrow)` is only supported for structs or enums, not unions
-  --> $DIR/derive_unsupported_items.rs:21:10
-   |
-LL | #[derive(Reborrow)]
-   |          ^^^^^^^^
-
-error[E0802]: `derive(CoerceShared)` is only supported for structs or enums, not unions
-  --> $DIR/derive_unsupported_items.rs:26:10
-   |
-LL | #[derive(CoerceShared)]
-   |          ^^^^^^^^^^^^
-
 error[E0377]: the trait `CoerceShared` may only be implemented for a coercion between structures
   --> $DIR/derive_unsupported_items.rs:12:10
    |
 LL | #[derive(CoerceShared)]
    |          ^^^^^^^^^^^^
 
-error: aborting due to 3 previous errors
+error[E0377]: the trait `CoerceShared` may only be implemented for a coercion between structures
+  --> $DIR/derive_unsupported_items.rs:21:20
+   |
+LL | #[derive(Reborrow, CoerceShared)]
+   |                    ^^^^^^^^^^^^
 
-Some errors have detailed explanations: E0377, E0802.
-For more information about an error, try `rustc --explain E0377`.
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0377`.
