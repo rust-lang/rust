@@ -221,7 +221,7 @@ fn recurse_build<'tcx>(
         | ExprKind::ThreadLocalRef(_) => {
             error(GenericConstantTooComplexSub::OperationNotSupported(node.span))?
         }
-        ExprKind::Reborrow { .. } => {
+        ExprKind::CoerceShared { .. } => {
             unimplemented!();
         }
         ExprKind::ViewProjection { .. } => {
@@ -325,7 +325,7 @@ impl<'a, 'tcx> IsThirPolymorphic<'a, 'tcx> {
             | thir::ExprKind::ThreadLocalRef(_)
             | thir::ExprKind::Yield { .. }
             | thir::ExprKind::ViewProjection { .. } => false,
-            thir::ExprKind::Reborrow { .. } => {
+            thir::ExprKind::CoerceShared { .. } => {
                 unimplemented!();
             }
         }
