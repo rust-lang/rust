@@ -567,6 +567,21 @@ macro_rules! nonzero_range {
     };
 }
 
+macro_rules! nonzero_new_range {
+    (NonZero<$type:ident>($($left:literal)?..$($right:literal)?)) => {
+        ::core::range::Range::from(nonzero_range!(NonZero<$type>($($left)?..$($right)?)))
+    };
+    (NonZero<$type:ident>($($left:literal)?..MAX)) => {
+        ::core::range::Range::from(nonzero_range!(NonZero<$type>($($left)?..MAX)))
+    };
+    (NonZero<$type:ident>($($left:literal)?..=$right:literal)) => {
+        ::core::range::RangeInclusive::from(nonzero_range!(NonZero<$type>($($left)?..=$right)))
+    };
+    (NonZero<$type:ident>($($left:literal)?..=MAX)) => {
+        ::core::range::RangeInclusive::from(nonzero_range!(NonZero<$type>($($left)?..=MAX)))
+    };
+}
+
 #[test]
 fn test_nonzero_range() {
     assert_eq!(
@@ -674,4 +689,60 @@ fn test_nonzero_range() {
         nonzero_range!(NonZero<usize>(1..=MAX)).step_by(1).size_hint(),
         (usize::MAX, Some(usize::MAX))
     );
+}
+
+#[test]
+fn test_new_range_nonzero_len() {
+    macro_rules! test {
+        ($($t:ident),*) => {$(
+            assert_eq!(nonzero_new_range!(NonZero<$t>(1..10)).into_iter().len(), 9);
+            assert_eq!(nonzero_new_range!(NonZero<$t>(9..10)).into_iter().len(), 1);
+            assert_eq!(nonzero_new_range!(NonZero<$t>(10..10)).into_iter().len(), 0);
+            assert_eq!(nonzero_new_range!(NonZero<$t>(11..10)).into_iter().len(), 0);
+            assert_eq!(nonzero_new_range!(NonZero<$t>(100..10)).into_iter().len(), 0);
+
+            let mut it = nonzero_new_range!(NonZero<$t>(1..10)).into_iter();
+            it.next();
+            assert_eq!(it.len(), 8);
+            it.next_back();
+            assert_eq!(it.len(), 7);
+
+            let mut full = nonzero_new_range!(NonZero<$t>(1..MAX)).into_iter();
+            assert_eq!(full.len(), usize::from(<$t>::MAX) - 1);
+            full.next_back();
+            assert_eq!(full.len(), usize::from(<$t>::MAX) - 2);
+        )*};
+    }
+
+    test!(usize, u8, u16);
+}
+
+#[test]
+fn test_new_range_inclusive_nonzero_len() {
+    macro_rules! test {
+        ($($t:ident),*) => {$(
+            assert_eq!(nonzero_new_range!(NonZero<$t>(1..=10)).into_iter().len(), 10);
+            assert_eq!(nonzero_new_range!(NonZero<$t>(9..=10)).into_iter().len(), 2);
+            assert_eq!(nonzero_new_range!(NonZero<$t>(10..=10)).into_iter().len(), 1);
+            assert_eq!(nonzero_new_range!(NonZero<$t>(11..=10)).into_iter().len(), 0);
+            assert_eq!(nonzero_new_range!(NonZero<$t>(100..=10)).into_iter().len(), 0);
+
+            let mut it = nonzero_new_range!(NonZero<$t>(1..=10)).into_iter();
+            it.next();
+            assert_eq!(it.len(), 9);
+            it.next_back();
+            assert_eq!(it.len(), 8);
+
+            let mut it = nonzero_new_range!(NonZero<$t>(10..=10)).into_iter();
+            it.next();
+            assert_eq!(it.len(), 0);
+
+            let mut full = nonzero_new_range!(NonZero<$t>(1..=MAX)).into_iter();
+            assert_eq!(full.len(), usize::from(<$t>::MAX));
+            full.next_back();
+            assert_eq!(full.len(), usize::from(<$t>::MAX) - 1);
+        )*};
+    }
+
+    test!(usize, u8, u16);
 }

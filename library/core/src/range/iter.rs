@@ -297,28 +297,43 @@ impl<A: Step> IntoIterator for RangeInclusive<A> {
 //   For integer types in `RangeInclusive<_>`
 //   this is the case for types *strictly narrower* than `usize`
 //   since e.g. `(0..=u64::MAX).len()` would be `u64::MAX + 1`.
+// * `NonZero` integer types start at 1, so the longest `RangeInclusive<NonZero<_>>`,
+//   `1..=uN::MAX`, has `uN::MAX` elements. For these the limit is types
+//   narrower than or as wide as `usize`, the same as for `Range<_>`.
 macro_rules! range_exact_iter_impl {
-    ($($t:ty)*) => ($(
-        #[stable(feature = "new_range_api", since = "1.96.0")]
+    (#[$stab:meta] $($t:ty)*) => ($(
+        #[$stab]
         impl ExactSizeIterator for RangeIter<$t> { }
     )*)
 }
 
 macro_rules! range_incl_exact_iter_impl {
-    ($($t:ty)*) => ($(
-        #[stable(feature = "new_range_inclusive_api", since = "1.95.0")]
+    (#[$stab:meta] $($t:ty)*) => ($(
+        #[$stab]
         impl ExactSizeIterator for RangeInclusiveIter<$t> { }
     )*)
 }
 
 range_exact_iter_impl! {
+    #[stable(feature = "new_range_api", since = "1.96.0")]
     usize u8 u16
     isize i8 i16
 }
 
+range_exact_iter_impl! {
+    #[stable(feature = "new_range_nonzero_exact_size", since = "CURRENT_RUSTC_VERSION")]
+    NonZero<usize> NonZero<u8> NonZero<u16>
+}
+
 range_incl_exact_iter_impl! {
+    #[stable(feature = "new_range_inclusive_api", since = "1.95.0")]
     u8
     i8
+}
+
+range_incl_exact_iter_impl! {
+    #[stable(feature = "new_range_nonzero_exact_size", since = "CURRENT_RUSTC_VERSION")]
+    NonZero<usize> NonZero<u8> NonZero<u16>
 }
 
 /// By-value [`RangeFrom`] iterator.
