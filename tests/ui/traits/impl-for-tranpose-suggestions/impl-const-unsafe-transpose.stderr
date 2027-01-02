@@ -1,0 +1,21 @@
+error: an `fn` pointer type cannot be `const`
+  --> $DIR/impl-const-unsafe-transpose.rs:4:6
+   |
+LL | impl const unsafe Add for Foo { fn add(self) {} }
+   |      ^^^^^ `const` because of this
+   |
+   = note: allowed qualifiers are: `unsafe` and `extern`
+help: remove the `const` qualifier
+   |
+LL - impl const unsafe Add for Foo { fn add(self) {} }
+LL + impl unsafe Add for Foo { fn add(self) {} }
+   |
+
+error: expected one of `extern` or `fn`, found `Add`
+  --> $DIR/impl-const-unsafe-transpose.rs:4:19
+   |
+LL | impl const unsafe Add for Foo { fn add(self) {} }
+   |                   ^^^ expected one of `extern` or `fn`
+
+error: aborting due to 2 previous errors
+

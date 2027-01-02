@@ -1,0 +1,14 @@
+error: expected a trait, found type
+  --> $DIR/impl-const-transpose.rs:4:1
+   |
+LL | impl const Add for Foo { fn add(self) {} }
+   | ^^^^
+   |
+help: move `const` before the `impl<...>`
+   |
+LL - impl const Add for Foo { fn add(self) {} }
+LL + const impl Add for Foo { fn add(self) {} }
+   |
+
+error: aborting due to 1 previous error
+

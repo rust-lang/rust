@@ -2376,9 +2376,24 @@ pub(crate) struct MissingForInTraitImpl {
 
 #[derive(Diagnostic)]
 #[diag("expected a trait, found type")]
-pub(crate) struct ExpectedTraitInTraitImplFoundType {
+pub(crate) struct ExpectedTraitInTraitImplFoundType<'a> {
     #[primary_span]
     pub span: Span,
+    #[subdiagnostic]
+    pub sugg: Option<TransposeImplModifier<'a>>,
+}
+
+#[derive(Subdiagnostic)]
+#[multipart_suggestion(
+    "move `{$modifier}` before the `impl<...>`",
+    applicability = "machine-applicable"
+)]
+pub(crate) struct TransposeImplModifier<'a> {
+    #[suggestion_part(code = "")]
+    pub removal_span: Span,
+    #[suggestion_part(code = "{modifier} ")]
+    pub insertion_span: Span,
+    pub modifier: &'a str,
 }
 
 #[derive(Diagnostic)]

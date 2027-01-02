@@ -1,0 +1,8 @@
+error: expected type, found keyword `unsafe`
+  --> $DIR/impl-unsafe-transpose-generic.rs:4:9
+   |
+LL | impl<T> unsafe Add for Vec<T> { fn add(self) {} }
+   |         ^^^^^^ expected type
+
+error: aborting due to 1 previous error
+
