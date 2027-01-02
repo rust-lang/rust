@@ -8,8 +8,8 @@ use rustc_span::{Span, bug};
 use tracing::{debug, instrument, warn};
 
 use super::{PredicateEmittingRelation, Relate, RelateResult, TypeRelation};
+use crate::infer::const_variable::ConstVariableValue;
 use crate::infer::type_variable::TypeVariableValue;
-use crate::infer::unify_key::ConstVariableValue;
 use crate::infer::{InferCtxt, RegionVariableOrigin, relate};
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -107,9 +107,7 @@ impl<'tcx> InferCtxt<'tcx> {
     ) -> RelateResult<'tcx, ()> {
         // FIXME(generic_const_exprs): Occurs check failures for alias consts
         // and generic expressions are not yet handled correctly.
-        debug_assert!(
-            self.inner.borrow_mut().const_unification_table().probe_value(target_vid).is_unknown()
-        );
+        debug_assert!(self.inner.borrow_mut().const_variables().probe(target_vid).is_unknown());
 
         self.instantiate_var(
             relation,
@@ -258,17 +256,14 @@ impl<'tcx> InferCtxt<'tcx> {
             }
             (TermVid::Const(l), ty::TermKind::Const(r)) => {
                 if let Some(r) = r.ct_vid() {
-                    self.inner.borrow_mut().const_unification_table().union(l, r)
+                    self.inner.borrow_mut().const_variables().equate(l, r)
                 } else {
                     debug_assert!(
                         self.try_resolve_const_var(l)
                             .unwrap_err()
                             .can_name(ty::max_universe(self, r))
                     );
-                    self.inner
-                        .borrow_mut()
-                        .const_unification_table()
-                        .union_value(l, ConstVariableValue::Known { value: r })
+                    self.inner.borrow_mut().const_variables().instantiate(l, r)
                 }
             }
             _ => bug!("mismatched term kinds in generalize: {l:?}, {r:?}"),
@@ -291,7 +286,7 @@ impl<'tcx> InferCtxt<'tcx> {
             }
             TermVid::Const(ct_vid) => (
                 self.try_resolve_const_var(ct_vid).unwrap_err(),
-                TermVid::Const(self.inner.borrow_mut().const_unification_table().find(ct_vid).vid),
+                TermVid::Const(self.inner.borrow_mut().const_variables().root_var(ct_vid)),
             ),
         };
 
@@ -665,30 +660,25 @@ impl<'tcx> TypeRelation<TyCtxt<'tcx>> for Generalizer<'_, 'tcx> {
                 // If root const vids are equal, then `root_vid` and
                 // `vid` are related and we'd be inferring an infinitely
                 // deep const.
-                if TermVid::Const(
-                    self.infcx.inner.borrow_mut().const_unification_table().find(vid).vid,
-                ) == self.root_vid
+                if TermVid::Const(self.infcx.inner.borrow_mut().const_variables().root_var(vid))
+                    == self.root_vid
                 {
                     return Err(self.cyclic_term_error());
                 }
 
                 let mut inner = self.infcx.inner.borrow_mut();
-                let variable_table = &mut inner.const_unification_table();
-                match variable_table.probe_value(vid) {
+                let variable_table = &mut inner.const_variables();
+                match variable_table.probe(vid) {
                     ConstVariableValue::Known { value: u } => {
                         drop(inner);
                         self.relate(u, u)
                     }
-                    ConstVariableValue::Unknown { origin, universe } => {
+                    ConstVariableValue::Unknown { universe } => {
                         if self.for_universe.can_name(universe) {
                             Ok(c)
                         } else {
-                            let new_var_id = variable_table
-                                .new_key(ConstVariableValue::Unknown {
-                                    origin,
-                                    universe: self.for_universe,
-                                })
-                                .vid;
+                            let origin = variable_table.var_origin(vid);
+                            let new_var_id = variable_table.new_var(self.for_universe, origin);
 
                             // See the comment for type inference variables
                             // for more details.
@@ -696,7 +686,7 @@ impl<'tcx> TypeRelation<TyCtxt<'tcx>> for Generalizer<'_, 'tcx> {
                                 && !self.infcx.typing_mode_raw().is_coherence()
                                 && self.in_alias
                             {
-                                variable_table.union(vid, new_var_id);
+                                variable_table.equate(vid, new_var_id);
                             }
                             Ok(ty::Const::new_var(tcx, new_var_id))
                         }

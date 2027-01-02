@@ -136,14 +136,13 @@ impl<'a, 'tcx> TypeFolder<TyCtxt<'tcx>> for TypeFreshener<'a, 'tcx> {
         match ct.kind() {
             ty::ConstKind::Infer(ty::InferConst::Var(v)) => {
                 let mut inner = self.infcx.inner.borrow_mut();
-                match inner.const_unification_table().probe_value(v).known() {
+                match inner.const_variables().probe(v).known() {
                     Some(const_) => {
                         drop(inner);
                         const_.fold_with(self)
                     }
                     None => {
-                        let input =
-                            ty::InferConst::Var(inner.const_unification_table().find(v).vid);
+                        let input = ty::InferConst::Var(inner.const_variables().root_var(v));
                         self.freshen_const(input, ty::InferConst::Fresh)
                     }
                 }
