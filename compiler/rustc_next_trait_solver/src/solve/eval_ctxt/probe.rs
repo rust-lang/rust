@@ -68,7 +68,7 @@ where
     pub(in crate::solve) fn enter_inner(
         self,
         f: impl FnOnce(&mut EvalCtxt<'_, D>) -> Result<T, NoSolutionOrRerunNonErased>,
-        propagated_nested_goals: Vec<(GoalSource, Goal<I, Predicate<I>>, Option<GoalStalledOn>)>,
+        propagated_nested_goals: Vec<(GoalSource, Goal<I, Predicate<I>>, Option<GoalStalledOn<I>>)>,
     ) -> Result<T, NoSolutionOrRerunNonErased> {
         let ProbeCtxt { ecx: outer, probe_kind, _result } = self;
 
@@ -87,7 +87,7 @@ where
             origin_span: outer.origin_span,
             tainted: outer.tainted,
             inspect: outer.inspect.take_and_enter_probe(),
-            opaque_accesses: AccessedOpaques::default(),
+            opaque_accesses: AccessedOpaques::No,
         };
         let r = nested.delegate.probe(|| {
             let r = f(&mut nested);
@@ -95,7 +95,12 @@ where
             r
         });
 
-        outer.opaque_accesses.update(nested.opaque_accesses)?;
+        match nested.opaque_accesses {
+            AccessedOpaques::Yes { reason, rerun } => {
+                outer.opaque_accesses.update(reason, rerun)?;
+            }
+            AccessedOpaques::No => {}
+        }
 
         // Unwrap is unreachable, we would have returned on the line above.
         let r = r.map_err_to_rerun().unwrap();

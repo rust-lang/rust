@@ -112,6 +112,10 @@ impl<'tcx> OpaqueTypeStorage<'tcx> {
         opaque_types.iter().map(|(k, v)| (*k, *v)).chain(duplicate_entries.iter().copied())
     }
 
+    pub fn any_opaque_has_infer_as_hidden(&self) -> bool {
+        self.opaque_types.values().any(|hidden| hidden.ty.is_ty_var())
+    }
+
     #[inline]
     pub(crate) fn with_log<'a>(
         &'a mut self,
