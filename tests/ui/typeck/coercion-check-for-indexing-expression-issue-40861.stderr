@@ -3,8 +3,6 @@ error[E0608]: cannot index into a value of type `()`
    |
 LL |     ()[f(&[1.0])];
    |       ^^^^^^^^^^^
-   |
-   = help: tuples are indexed with a dot and a literal index: `tuple.0`, `tuple.1`, etc.
 
 error: aborting due to 1 previous error
 

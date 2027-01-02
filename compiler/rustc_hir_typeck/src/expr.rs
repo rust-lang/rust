@@ -2899,7 +2899,9 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         "cannot index into a value of type `{base_t}`",
                     );
                     // Try to give some advice about indexing tuples.
-                    if let ty::Tuple(types) = base_t.kind() {
+                    if let ty::Tuple(types) = base_t.kind()
+                        && !types.is_empty()
+                    {
                         // If index is an unsuffixed integer, show the fixed expression:
                         if let ExprKind::Lit(lit) = idx.kind
                             && let ast::LitKind::Int(i, ast::LitIntType::Unsuffixed) = lit.node
@@ -2932,6 +2934,17 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                             Applicability::MaybeIncorrect,
                         );
                     }
+
+                    // For `let x = v.sort(); x[0]`, look at the call that gave `x` its value.
+                    let mut base_expr = base;
+                    if let ExprKind::Path(QPath::Resolved(None, path)) = base.kind
+                        && let Res::Local(binding) = path.res
+                        && let hir::Node::LetStmt(hir::LetStmt { init: Some(init), .. }) =
+                            self.tcx.parent_hir_node(binding)
+                    {
+                        base_expr = init;
+                    }
+                    self.note_internal_mutation_in_method(&mut err, base_expr, None, base_t);
 
                     let guar = err.emit_err();
                     Ty::new_error(self.tcx, guar)
