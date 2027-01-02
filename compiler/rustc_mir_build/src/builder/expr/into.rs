@@ -527,7 +527,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
                 let place = unpack!(block = this.as_place(block, expr));
                 let ty = place.ty(&this.local_decls, this.tcx).ty;
 
-                if this.tcx.type_is_copy_modulo_regions(this.infcx.typing_env(this.param_env), ty) {
+                if this.infcx.type_is_copy_modulo_regions(this.param_env, ty) {
                     this.cfg.push_assign(
                         block,
                         source_info,
