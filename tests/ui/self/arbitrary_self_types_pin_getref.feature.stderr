@@ -10,7 +10,8 @@ note: candidate #1 is defined in an impl for the type `A`
 LL | impl A {
 LL |     fn get_ref(self: &Pin<&A>) {}  // note &Pin
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
-   = note: candidate #2 is defined in an impl for the type `Pin<&'a T>`
+note: candidate #2 is defined in an impl for the type `Pin<&'a T>`
+  --> $SRC_DIR/core/src/pin.rs:LL:COL
 
 error: aborting due to 1 previous error
 

@@ -7,11 +7,13 @@ LL |     let _: Wrapper<_>::Foo = ();
 note: candidate #1 is defined in an impl for the type `Wrapper<i32>`
   --> $DIR/ambiguity.rs:7:5
    |
+LL | impl Wrapper<i32> {
 LL |     type Foo = i32;
    |     ^^^^^^^^
 note: candidate #2 is defined in an impl for the type `Wrapper<()>`
   --> $DIR/ambiguity.rs:11:5
    |
+LL | impl Wrapper<()> {
 LL |     type Foo = ();
    |     ^^^^^^^^
 

@@ -1,3 +1,4 @@
+use rustc_attr_ir::find_attr;
 use rustc_data_structures::fx::{FxIndexMap, FxIndexSet};
 use rustc_data_structures::sorted_map::SortedMap;
 use rustc_data_structures::thin_vec::ThinVec;
@@ -863,10 +864,17 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
     fn note_ambiguous_inherent_assoc_item(
         &self,
         err: &mut Diag<'_>,
-        candidates: Vec<DefId>,
+        mut candidates: Vec<DefId>,
         span: Span,
     ) {
         let tcx = self.tcx();
+        candidates.sort_by_key(|c| {
+            let span = tcx.def_span(*c);
+            (
+                tcx.sess.source_map().lookup_source_file_idx(span.lo()),
+                tcx.sess.source_map().lookup_byte_offset(span.lo()).pos,
+            )
+        });
 
         // Dynamic limit to avoid hiding just one candidate, which is silly.
         let limit = if candidates.len() == 5 { 5 } else { 4 };
@@ -874,28 +882,29 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
         for (index, &item) in candidates.iter().take(limit).enumerate() {
             let impl_ = tcx.parent(item);
 
-            let note_span = if item.is_local() {
-                Some(tcx.def_span(item))
-            } else if impl_.is_local() {
-                Some(tcx.def_span(impl_))
-            } else {
-                None
-            };
+            let mut note_span: MultiSpan = tcx.def_span(item).into();
+            note_span.push_span_context(tcx.def_span(impl_));
 
-            let title = if candidates.len() > 1 {
-                format!("candidate #{}", index + 1)
+            let unstable = match tcx.lookup_stability(item) {
+                Some(attr) if attr.level.is_unstable() => {
+                    if let Some(span) = find_attr!(tcx, item, Stability { span, .. } => *span)
+                        .or(find_attr!(tcx, impl_, Stability { span, .. } => *span))
+                    {
+                        note_span.push_span_label(span, "item is marked as `unstable` here");
+                    }
+                    "unstable "
+                }
+                _ => "",
+            };
+            let title = if let [_] = &candidates[..] {
+                format!("the {unstable}candidate")
             } else {
-                "the candidate".into()
+                format!("{unstable}candidate #{}", index + 1)
             };
 
             let impl_ty = tcx.at(span).type_of(impl_).instantiate_identity().skip_norm_wip();
             let note = format!("{title} is defined in an impl for the type `{impl_ty}`");
-
-            if let Some(span) = note_span {
-                err.span_note(span, note);
-            } else {
-                err.note(note);
-            }
+            err.span_note(note_span, note);
         }
         if candidates.len() > limit {
             err.note(format!("and {} others", candidates.len() - limit));
