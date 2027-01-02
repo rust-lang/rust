@@ -255,3 +255,8 @@ call-function: ("check-alias", {
     "hover_path_color": "#000",
     "hover_background": "#ccc",
 })
+
+call-function: ("perform-search", {"query": "<em>rustdocaliasxss</em>"})
+
+assert-text: (".result-name .path .alias > b", "<em>RustDocAliasXss</em>")
+assert-count: (".result-name .path .alias > b > em", 0)
