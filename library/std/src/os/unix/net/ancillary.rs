@@ -103,28 +103,42 @@ fn add_to_ancillary_data<T>(
     #[cfg(target_os = "freebsd")]
     let cmsg_size = Some(unsafe { libc::SOCKCRED2SIZE(1) });
 
-    let source_len = if let Some(source_len) = cmsg_size {
-        if let Ok(source_len) = u32::try_from(source_len) {
-            source_len
-        } else {
-            return false;
-        }
-    } else {
+    let Some(source_len) = cmsg_size else {
         return false;
     };
+    // We memcpy from `source` later. Even for a zero-length copy, copying from a dangling pointer
+    // is technically UB.
+    if source_len == 0 {
+        return false;
+    }
 
     unsafe {
-        let additional_space = libc::CMSG_SPACE(source_len) as usize;
+        // FIXME(libc#3240): The `libc::CMSG_*` arithmetic functions take and return `c_uint`,
+        // which can overflow. Inline them here for now using `usize`.
+        const fn CMSG_ALIGN(len: usize) -> usize {
+            (len + size_of::<usize>() - 1) & !(size_of::<usize>() - 1)
+        }
 
-        let new_length = if let Some(new_length) = additional_space.checked_add(*length) {
-            new_length
-        } else {
+        const fn CMSG_LEN(length: usize) -> usize {
+            CMSG_ALIGN(size_of::<libc::cmsghdr>()) + length
+        }
+
+        const fn CMSG_SPACE(length: usize) -> usize {
+            CMSG_ALIGN(length) + CMSG_ALIGN(size_of::<libc::cmsghdr>())
+        }
+
+        let additional_space = CMSG_SPACE(source_len);
+
+        let Some(new_length) = additional_space.checked_add(*length) else {
             return false;
         };
 
         if new_length > buffer.len() {
             return false;
         }
+        let Ok(controllen) = new_length.try_into() else {
+            return false;
+        };
 
         buffer[*length..new_length].fill(0);
 
@@ -132,7 +146,7 @@ fn add_to_ancillary_data<T>(
 
         let mut msg: libc::msghdr = zeroed();
         msg.msg_control = buffer.as_mut_ptr().cast();
-        msg.msg_controllen = *length as _;
+        msg.msg_controllen = controllen;
 
         let mut cmsg = libc::CMSG_FIRSTHDR(&msg);
         let mut previous_cmsg = cmsg;
@@ -154,11 +168,14 @@ fn add_to_ancillary_data<T>(
 
         (*previous_cmsg).cmsg_level = cmsg_level;
         (*previous_cmsg).cmsg_type = cmsg_type;
-        (*previous_cmsg).cmsg_len = libc::CMSG_LEN(source_len) as _;
+        let Ok(cmsg_len) = CMSG_LEN(source_len).try_into() else {
+            return false;
+        };
+        (*previous_cmsg).cmsg_len = cmsg_len;
 
         let data = libc::CMSG_DATA(previous_cmsg).cast();
 
-        libc::memcpy(data, source.as_ptr().cast(), source_len as usize);
+        libc::memcpy(data, source.as_ptr().cast(), source_len);
     }
     true
 }
