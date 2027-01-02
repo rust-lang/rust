@@ -1,0 +1,30 @@
+- // MIR for `match_to_call` before ContractEquivBlocks
++ // MIR for `match_to_call` after ContractEquivBlocks
+  
+  fn match_to_call(_1: u8) -> u8 {
+      debug x => _1;
+      let mut _0: u8;
+      let mut _2: std::result::Result<(), ()>;
+      scope 1 {
+      }
+  
+      bb0: {
+          StorageLive(_2);
+          switchInt(copy _1) -> [0: bb2, otherwise: bb1];
+      }
+  
+      bb1: {
+          _2 = returns_result() -> [return: bb3, unwind continue];
+      }
+  
+      bb2: {
+          _2 = returns_result() -> [return: bb3, unwind continue];
+      }
+  
+      bb3: {
+          StorageDead(_2);
+          _0 = const 0_u8;
+          return;
+      }
+  }
+  
