@@ -11,6 +11,7 @@ use rustc_hir_analysis::hir_ty_lowering::HirTyLowerer;
 use rustc_infer::infer::{BoundRegionConversionTime, DefineOpaqueTypes, InferOk, InferResult};
 use rustc_infer::traits::{ObligationCauseCode, PredicateObligations};
 use rustc_macros::{TypeFoldable, TypeVisitable};
+use rustc_middle::ty::fast_reject::{SimplifiedType, TreatParams, simplify_type};
 use rustc_middle::ty::{
     self, CallerBoundsIterator, ClosureKind, FnSigKind, GenericArgs, Ty, TyCtxt,
     TypeSuperVisitable, TypeVisitable, TypeVisitableExt, TypeVisitor, Unnormalized,
@@ -383,12 +384,13 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             hir::TyKind::Ref(lt, ..) => lt.is_anonymous(),
             _ => false,
         };
+        // The expected signature is checked against any explicit annotations later.
         let can_infer_signature = matches!(closure_kind, hir::ClosureKind::Closure)
-            && decl.inputs.iter().all(needs_inference)
-            && match decl.output {
-                hir::FnRetTy::DefaultReturn(_) => true,
-                hir::FnRetTy::Return(ty) => needs_inference(ty),
-            };
+            && (decl.inputs.iter().any(needs_inference)
+                || match decl.output {
+                    hir::FnRetTy::DefaultReturn(_) => true,
+                    hir::FnRetTy::Return(ty) => needs_inference(ty),
+                });
         let mut trait_bound = ClosureTraitBound::None;
 
         // Track the original bounds before elaboration adds supertraits and removes duplicates.
@@ -465,6 +467,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         let tcx = self.tcx;
         // Each intermediate impl passes only `Self` to the next trait,
         // so the trait ID uniquely identifies each step.
+        let key = SimplifiedType::Closure(closure_def_id.to_def_id());
         let max_depth = tcx.recursion_limit().0;
         let mut visited = SmallVec::<[_; 8]>::new();
         loop {
@@ -479,15 +482,19 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             if def.has_auto_impl || def.is_coinductive {
                 return None;
             }
-            // Ignore caller bounds on rigid type parameters. Other bounds
-            // may still apply to the closure.
+            // Reject unrelated caller bounds, but keep projections that could
+            // normalize to the closure type.
             if !self.param_env.is_empty()
                 && self
                     .param_env
                     .caller_bounds()
                     .trait_clauses(tcx)
                     .for_trait(id)
-                    .validate_self_ty(|self_ty| !matches!(self_ty.kind(), ty::Param(_)))
+                    .validate_self_ty(|self_ty| {
+                        !matches!(self_ty.kind(), ty::Param(_))
+                            && simplify_type(tcx, self_ty, TreatParams::InstantiateWithInfer)
+                                .is_none_or(|ty| ty == key)
+                    })
                     .iter()
                     .next()
                     .is_some()
@@ -496,7 +503,6 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             }
             // Non-blanket impls for other types cannot match this closure.
             let impls = tcx.trait_impls_of(id);
-            let key = ty::fast_reject::SimplifiedType::Closure(closure_def_id.to_def_id());
             if impls.non_blanket_impls().contains_key(&key) {
                 return None;
             }

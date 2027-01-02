@@ -11,7 +11,16 @@ impl Handler for Other {}
 
 fn register(_: impl Handler) {}
 
+// A bound on a different concrete type cannot apply to the closure.
+fn with_caller_bound()
+where
+    Other: Handler,
+{
+    register(|x| x.reverse_bits());
+}
+
 fn main() {
+    with_caller_bound();
     register(Other);
     register(|x| x.reverse_bits());
 }
