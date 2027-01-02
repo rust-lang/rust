@@ -67,6 +67,7 @@
 //! in case precise captures (edition 2021 closure capture rules) caused the inner coroutine
 //! to split one field capture into two.
 
+use either::Either;
 use rustc_abi::{FieldIdx, VariantIdx};
 use rustc_data_structures::steal::Steal;
 use rustc_hir as hir;
@@ -78,7 +79,7 @@ use rustc_middle::mir::visit::MutVisitor;
 use rustc_middle::mir::{self, MirDumper};
 use rustc_middle::ty::data_structures::IndexMap;
 use rustc_middle::ty::{self, InstanceKind, Ty, TyCtxt, TypeVisitableExt};
-use rustc_span::bug;
+use rustc_span::{Symbol, bug};
 
 /// How to remap an upvar field in the by-ref coroutine structure
 /// to a field in the by-move coroutine structure.
@@ -269,6 +270,37 @@ pub(crate) fn coroutine_by_move_body_def_id<'tcx>(
     body_def.mir_built(tcx.arena.alloc(Steal::new(by_move_body)));
 
     body_def.def_id().to_def_id()
+}
+
+/// Returns the debuginfo names for the upvars of a coroutine body.
+///
+/// For a [`DefKind::SyntheticCoroutineBody`] created for a coroutine-closure's by-move body,
+/// the first upvars are the coroutine-closure's inputs as captured by `coroutine_def_id`,
+/// followed by the parent coroutine-closure's upvars.
+pub(super) fn upvar_debuginfo_names<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    coroutine_def_id: DefId,
+    body_def_id: DefId,
+) -> impl Iterator<Item = Symbol> + 'tcx {
+    let child_names = tcx.closure_saved_names_of_captured_variables(coroutine_def_id);
+    if tcx.def_kind(body_def_id) != DefKind::SyntheticCoroutineBody {
+        return Either::Right(child_names.iter().copied());
+    }
+    let parent_def_id = tcx.parent(coroutine_def_id);
+    let ty::CoroutineClosure(_, parent_args) =
+        tcx.type_of(parent_def_id).instantiate_identity().skip_norm_wip().kind()
+    else {
+        bug!("coroutine's parent was not a coroutine-closure");
+    };
+    let num_args = parent_args
+        .as_coroutine_closure()
+        .coroutine_closure_sig()
+        .skip_binder()
+        .tupled_inputs_ty
+        .tuple_fields()
+        .len();
+    let parent_names = tcx.closure_saved_names_of_captured_variables(parent_def_id);
+    Either::Left(child_names.iter().take(num_args).chain(parent_names).copied())
 }
 
 struct MakeByMoveBody<'tcx> {
