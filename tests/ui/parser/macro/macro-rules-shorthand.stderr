@@ -1,0 +1,24 @@
+error: `macro_rules!` does not support single-matcher shorthand
+  --> $DIR/macro-rules-shorthand.rs:4:23
+   |
+LL | macro_rules! count_tts($($t:tt)*) { 0 }
+   |                       ^^^^^^^^^^^
+   |
+help: write the macro rule inside braces
+   |
+LL | macro_rules! count_tts { ($($t:tt)*) => { 0 } }
+   |                        +             ++       +
+
+error: `macro_rules!` does not support single-matcher shorthand
+  --> $DIR/macro-rules-shorthand.rs:9:22
+   |
+LL |     macro_rules! pair($key:ident => $value:expr) { (stringify!($key), $value) }
+   |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: write the macro rule inside braces
+   |
+LL |     macro_rules! pair { ($key:ident => $value:expr) => { (stringify!($key), $value) } }
+   |                       +                             ++                                +
+
+error: aborting due to 2 previous errors
+

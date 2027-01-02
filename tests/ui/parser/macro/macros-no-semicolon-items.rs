@@ -11,5 +11,13 @@ bar!( //~ ERROR semicolon
     blah
 )
 
+macro_rules! item_then_block {
+    ($item:item $block:block) => {};
+}
+
+item_then_block! { macro_rules! nested() {} } //~ ERROR semicolon
+
 fn main() {
+    macro_rules! baz(() => {}) //~ ERROR semicolon
+    { baz!(); }
 }

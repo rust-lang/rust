@@ -2607,18 +2607,7 @@ impl<'a> Parser<'a> {
         let body = if self.check(exp!(OpenBrace)) {
             self.parse_delim_args()? // `MacBody`
         } else if self.check(exp!(OpenParen)) {
-            let params = self.parse_token_tree(); // `MacParams`
-            let pspan = params.span();
-            if !self.check(exp!(OpenBrace)) {
-                self.unexpected()?;
-            }
-            let body = self.parse_token_tree(); // `MacBody`
-            // Convert `MacParams MacBody` into `{ MacParams => MacBody }`.
-            let bspan = body.span();
-            let arrow = TokenTree::token_alone(token::FatArrow, pspan.between(bspan)); // `=>`
-            let tokens = TokenStream::new(vec![params, arrow, body]);
-            let dspan = DelimSpan::from_pair(pspan.shrink_to_lo(), bspan.shrink_to_hi());
-            Box::new(DelimArgs { dspan, delim: Delimiter::Brace, tokens })
+            self.parse_single_macro_rule(false)?
         } else {
             self.unexpected_any()?
         };
@@ -2628,6 +2617,66 @@ impl<'a> Parser<'a> {
             ident,
             ast::MacroDef { body, macro_rules: false, eii_declaration: None },
         ))
+    }
+
+    fn parse_single_macro_rule(&mut self, macro_rules: bool) -> PResult<'a, Box<DelimArgs>> {
+        let params = self.parse_token_tree(); // `MacParams`
+        let pspan = params.span();
+        if !self.check(exp!(OpenBrace)) {
+            self.unexpected()?;
+        }
+        let body = self.parse_token_tree(); // `MacBody`
+        let bspan = body.span();
+
+        if macro_rules {
+            let mut err = self
+                .dcx()
+                .struct_span_err(pspan, "`macro_rules!` does not support single-matcher shorthand");
+            if !pspan.from_expansion() && !bspan.from_expansion() {
+                err.multipart_suggestion(
+                    "write the macro rule inside braces",
+                    vec![
+                        (pspan.shrink_to_lo(), " { ".into()),
+                        (pspan.shrink_to_hi(), " =>".into()),
+                        (bspan.shrink_to_hi(), " }".into()),
+                    ],
+                    Applicability::MaybeIncorrect,
+                );
+            }
+            err.emit();
+        }
+
+        // Convert `MacParams MacBody` into `{ MacParams => MacBody }`.
+        let arrow = TokenTree::token_alone(token::FatArrow, pspan.between(bspan)); // `=>`
+        let tokens = TokenStream::new(vec![params, arrow, body]);
+        let dspan = DelimSpan::from_pair(pspan.shrink_to_lo(), bspan.shrink_to_hi());
+        Ok(Box::new(DelimArgs { dspan, delim: Delimiter::Brace, tokens }))
+    }
+
+    /// Detects the incorrect `macro_rules! name(matcher) { body }` syntax
+    /// without scanning the entire token stream.
+    fn is_macro_rules_shorthand(&self, bang_span: Span) -> bool {
+        if self.token != token::OpenParen || !self.may_recover() || bang_span.from_expansion() {
+            return false;
+        }
+        let Some(TokenTree::Delimited(_, _, Delimiter::Brace, _)) =
+            self.token_cursor.look_ahead_past_close_delim()
+        else {
+            return false;
+        };
+
+        // A complete parenthesized rule may just be missing a semicolon before a block.
+        let mut lhs = 1;
+        if self.is_keyword_ahead(lhs, &[kw::Unsafe]) {
+            lhs += 1;
+        }
+        if self.is_keyword_ahead(lhs, &[sym::attr, sym::derive]) {
+            lhs += 2; // Skip `attr(...)` or `derive()`.
+        }
+        let at = |offset| self.token_cursor.look_ahead(lhs + offset);
+        !(matches!(at(0), Some(TokenTree::Delimited(..)))
+            && matches!(at(1), Some(TokenTree::Token(t, _)) if *t == token::FatArrow)
+            && matches!(at(2), Some(TokenTree::Delimited(..))))
     }
 
     /// Is this a possibly malformed start of a `macro_rules! foo` item definition?
@@ -2662,6 +2711,8 @@ impl<'a> Parser<'a> {
         if has_bang {
             self.expect(exp!(Bang))?; // `!`
         }
+        // The matcher and body may both be forwarded from a macro call.
+        let bang_span = self.prev_token.span;
         let ident = self.parse_ident()?;
 
         if self.eat(exp!(Bang)) {
@@ -2670,7 +2721,11 @@ impl<'a> Parser<'a> {
             self.dcx().emit_err(diagnostics::MacroNameRemoveBang { span });
         }
 
-        let body = self.parse_delim_args()?;
+        let body = if self.is_macro_rules_shorthand(bang_span) {
+            self.parse_single_macro_rule(true)?
+        } else {
+            self.parse_delim_args()?
+        };
         self.eat_semi_for_macro_if_needed(&body, None);
         self.complain_if_pub_macro(vis, true);
 
