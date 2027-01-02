@@ -4,6 +4,7 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use rustc_attr_ir::{AttributeKind, EncodeCrossCrate, find_attr};
@@ -34,13 +35,10 @@ use rustc_session::config::mitigation_coverage::DeniedPartialMitigation;
 use rustc_session::config::{OptLevel, TargetModifier};
 use rustc_session::output::OutputType;
 use rustc_span::def_id::CRATE_MOD_ID;
-use rustc_span::hygiene::{
-    HygieneEncodeContext, HygieneEncoder, HygieneRemapper, HygieneRemappingResults,
-    LocalExpnIdRemapper, SyntaxContextRemapper,
-};
+use rustc_span::hygiene::{HygieneEncodeContext, HygieneEncoder};
 use rustc_span::{
-    ByteSymbol, ExternalSource, FileName, LocalExpnId, SourceFile, SpanData, SpanEncoder,
-    StableSourceFileId, Symbol, SyntaxContext, bug, span_bug, sym,
+    ByteSymbol, ExternalSource, FileName, SourceFile, SpanData, SpanEncoder, StableSourceFileId,
+    Symbol, SyntaxContext, bug, span_bug, sym,
 };
 use rustc_structures::CrateType;
 use tempfile::TempDir;
@@ -94,8 +92,6 @@ pub(super) struct EncodeContext<'tcx> {
     // Used for both `Symbol`s and `ByteSymbol`s.
     symbol_index_table: FxHashMap<u32, usize>,
     pub(super) local_defs_remapping: LocalDefsRemapping,
-    syntax_context_remapping: HygieneRemappingResults<SyntaxContext, RemappedSyntaxContext>,
-    local_expn_id_remapping: HygieneRemappingResults<LocalExpnId, RemappedLocalExpnIndex>,
 }
 
 /// If the current crate is a proc-macro, returns early with `LazyArray::default()`.
@@ -195,25 +191,21 @@ impl<'tcx> SpanEncoder for EncodeContext<'tcx> {
     }
 
     fn encode_syntax_context(&mut self, syntax_context: SyntaxContext) {
-        self.hygiene_ctxt.enqueue_syntax_context_for_encoding(syntax_context);
-        self.emit_u32(self.syntax_context_remapping.map_id(syntax_context).as_u32());
+        let index = self.hygiene_ctxt.enqueue_syntax_context_for_encoding(syntax_context);
+        self.emit_u32(index.as_u32());
     }
 
     fn encode_expn_id(&mut self, expn_id: ExpnId) {
-        if let Some(local) = expn_id.as_local() {
+        let raw_expn_index = if let Some(local) = expn_id.as_local() {
             // We will only write details for local expansions. Non-local expansions will fetch
             // data from the corresponding crate's metadata.
             // FIXME(#43047) FIXME(#74731) We may eventually want to avoid relying on external
             // metadata from proc-macro crates.
-            self.hygiene_ctxt.schedule_expn_data_for_encoding(local);
-        }
-        expn_id.krate.encode(self);
-
-        let raw_expn_index = match expn_id.as_local() {
-            Some(local_expn) => self.local_expn_id_remapping.map_id(local_expn).as_u32(),
-            None => expn_id.local_id.as_u32(),
+            self.hygiene_ctxt.schedule_expn_data_for_encoding(local).as_u32()
+        } else {
+            expn_id.local_id.as_u32()
         };
-
+        expn_id.krate.encode(self);
         raw_expn_index.encode(self);
     }
 
@@ -484,12 +476,12 @@ impl<'tcx> EncodeContext<'tcx> {
         self.emit_usize(distance);
     }
 
-    pub(super) fn lazy<T: ParameterizedOverTcx, B: Borrow<T::Value<'tcx>>>(
+    pub(super) fn lazy<'a, T: ParameterizedOverTcx, B: Borrow<T::Value<'a>>>(
         &mut self,
         value: B,
     ) -> LazyValue<T>
     where
-        T::Value<'tcx>: Encodable<EncodeContext<'tcx>>,
+        T::Value<'a>: Encodable<EncodeContext<'tcx>>,
     {
         let pos = NonZero::new(self.position()).unwrap();
 
@@ -566,7 +558,7 @@ impl<'tcx> EncodeContext<'tcx> {
                 self.table_writer().def_path_hashes(def_id, def_path_hash.local_hash().as_u64());
             }
         } else {
-            for def_id in self.local_defs_remapping.iter_sorted_local_ids() {
+            for def_id in Rc::clone(&self.local_defs_remapping.sorted_ids).iter().copied() {
                 let def_key = defs.def_key(def_id);
                 let hash = defs.def_path_hash(def_id).local_hash().as_u64();
 
@@ -577,7 +569,18 @@ impl<'tcx> EncodeContext<'tcx> {
     }
 
     fn encode_def_path_hash_map(&mut self) -> LazyValue<DefPathHashMapRef<'static>> {
-        self.lazy(DefPathHashMapRef::BorrowedFromTcx(self.tcx.def_path_hash_to_def_index_map()))
+        use odht::HashTableOwned;
+        let len = self.tcx.def_path_hash_to_def_id_map().len();
+        // 87 is from HashTableOwned::default
+        let mut map = HashTableOwned::with_capacity(len, 87);
+        let defs = self.tcx.definitions_untracked();
+        for i in self.local_defs_remapping.sorted_ids.iter().copied() {
+            map.insert(
+                &defs.def_path_hash(i).local_hash(),
+                &self.local_defs_remapping.map_index(i.local_def_index),
+            );
+        }
+        self.lazy(DefPathHashMapRef::BorrowedFromTcx(&map))
     }
 
     fn encode_source_map(
@@ -658,14 +661,6 @@ impl<'tcx> EncodeContext<'tcx> {
         // We set it here as we need it only for metadata encoding,
         // while `with_encode_metadata_header` is used in some other places too.
         self.local_defs_remapping = LocalDefsRemapping::new(tcx);
-
-        (self.syntax_context_remapping, self.local_expn_id_remapping) = tcx
-            .with_stable_hashing_context(|mut ctx| {
-                (
-                    SyntaxContextRemapper::with(|mut r| r.remapping_results(&mut ctx)),
-                    LocalExpnIdRemapper::with(|mut r| r.remapping_results(&mut ctx)),
-                )
-            });
 
         let mut stats: Vec<(&'static str, usize)> = Vec::with_capacity(32);
 
@@ -1512,7 +1507,7 @@ impl<'tcx> EncodeContext<'tcx> {
         }
 
         let tcx = self.tcx;
-        for local_id in self.local_defs_remapping.iter_sorted_local_ids() {
+        for local_id in Rc::clone(&self.local_defs_remapping.sorted_ids).iter().copied() {
             let def_id = local_id.to_def_id();
             let def_kind = tcx.def_kind(local_id);
             self.table_writer().def_kind(local_id, def_kind);
@@ -2111,12 +2106,9 @@ impl<'tcx> EncodeContext<'tcx> {
         HygieneEncodeContext::encode(
             self,
             |this, ctxt, ctxt_data| {
-                let ctxt = this.syntax_context_remapping.map_id(ctxt);
                 syntax_contexts.set_some(ctxt, this.lazy(ctxt_data));
             },
-            |this, expn_id, expn_data, hash| {
-                let expn_index = this.local_expn_id_remapping.map_id(expn_id);
-
+            |this, expn_index, expn_data, hash| {
                 expn_data_table.set_some(expn_index, this.lazy(expn_data));
                 expn_hash_table.set_some(expn_index, this.lazy(hash));
             },
@@ -2828,8 +2820,6 @@ fn with_encode_metadata_header(
         hygiene_ctxt: Default::default(),
         symbol_index_table: Default::default(),
         local_defs_remapping: Default::default(),
-        syntax_context_remapping: Default::default(),
-        local_expn_id_remapping: Default::default(),
     };
 
     // Encode the rustc version string in a predictable location.
