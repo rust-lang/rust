@@ -702,6 +702,8 @@ declare_features! (
     (unstable, offset_of_slice, "1.81.0", Some(126151)),
     /// Allows specifying nop padding on functions for dynamic patching.
     (unstable, patchable_function_entry, "1.81.0", Some(123115)),
+    /// Allows to write pattern types as a language syntax
+    (incomplete, pattern_types_syntax, "CURRENT_RUSTC_VERSION", Some(123646)),
     /// Experimental features that make `Pin` more ergonomic.
     (incomplete, pin_ergonomics, "1.83.0", Some(130494)),
     /// Allows postfix match `expr.match { ... }`
