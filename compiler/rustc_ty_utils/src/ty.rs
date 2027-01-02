@@ -81,6 +81,9 @@ fn sizedness_constraint_for_ty<'tcx>(
 }
 
 fn defaultness(tcx: TyCtxt<'_>, def_id: LocalDefId) -> hir::Defaultness {
+    if tcx.fake_derive(def_id).is_some() {
+        return hir::Defaultness::Final;
+    }
     match tcx.hir_node_by_def_id(def_id) {
         hir::Node::Item(hir::Item {
             kind:
@@ -295,6 +298,9 @@ fn param_env_normalized_for_post_analysis(tcx: TyCtxt<'_>, def_id: DefId) -> ty:
 
 /// Check if a function is async.
 fn asyncness(tcx: TyCtxt<'_>, def_id: LocalDefId) -> ty::Asyncness {
+    if tcx.fake_derive_method(def_id).is_some() {
+        return ty::Asyncness::No;
+    }
     let node = tcx.hir_node_by_def_id(def_id);
     node.fn_sig().map_or(ty::Asyncness::No, |sig| match sig.header.asyncness {
         hir::IsAsync::Async(_) => ty::Asyncness::Yes,

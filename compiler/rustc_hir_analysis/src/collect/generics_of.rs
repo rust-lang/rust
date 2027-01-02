@@ -17,6 +17,10 @@ use crate::middle::resolve_bound_vars as rbv;
 pub(super) fn generics_of(tcx: TyCtxt<'_>, def_id: LocalDefId) -> ty::Generics {
     use rustc_hir::*;
 
+    if let Some(generics) = super::fake_derives::generics_of(tcx, def_id) {
+        return generics;
+    }
+
     struct GenericParametersForbiddenHere {
         msg: &'static str,
     }

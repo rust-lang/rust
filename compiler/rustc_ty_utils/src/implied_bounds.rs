@@ -35,10 +35,16 @@ fn assumed_wf_types<'tcx>(tcx: TyCtxt<'tcx>, def_id: LocalDefId) -> &'tcx [(Ty<'
             let liberated_sig = tcx.liberate_late_bound_regions(def_id.to_def_id(), sig);
             let mut assumed_wf_types: Vec<_> =
                 tcx.assumed_wf_types(tcx.local_parent(def_id)).into();
-            assumed_wf_types.extend(itertools::zip_eq(
-                liberated_sig.inputs_and_output,
-                fn_sig_spans(tcx, def_id),
-            ));
+            if tcx.fake_derive(def_id).is_some() {
+                let span = tcx.def_span(def_id);
+                assumed_wf_types
+                    .extend(liberated_sig.inputs_and_output.iter().map(|ty| (ty, span)));
+            } else {
+                assumed_wf_types.extend(itertools::zip_eq(
+                    liberated_sig.inputs_and_output,
+                    fn_sig_spans(tcx, def_id),
+                ));
+            }
             tcx.arena.alloc_slice(&assumed_wf_types)
         }
         DefKind::Impl { of_trait } => {
@@ -51,8 +57,14 @@ fn assumed_wf_types<'tcx>(tcx: TyCtxt<'tcx>, def_id: LocalDefId) -> &'tcx [(Ty<'
                 vec![tcx.type_of(def_id).instantiate_identity().skip_norm_wip()]
             };
 
-            let mut impl_spans = impl_spans(tcx, def_id);
-            tcx.arena.alloc_from_iter(tys.into_iter().map(|ty| (ty, impl_spans.next().unwrap())))
+            if tcx.fake_derive(def_id).is_some() {
+                let span = tcx.def_span(def_id);
+                return tcx.arena.alloc_from_iter(tys.into_iter().map(|ty| (ty, span)));
+            } else {
+                let mut impl_spans = impl_spans(tcx, def_id);
+                tcx.arena
+                    .alloc_from_iter(tys.into_iter().map(|ty| (ty, impl_spans.next().unwrap())))
+            }
         }
         DefKind::AssocTy if let Some(data) = tcx.opt_rpitit_info(def_id.to_def_id()) => {
             match data {

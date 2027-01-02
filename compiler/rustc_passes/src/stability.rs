@@ -25,6 +25,7 @@ use rustc_lint_defs::builtin::{
 use rustc_middle::hir::nested_filter;
 use rustc_middle::middle::lib_features::{FeatureStability, LibFeatures};
 use rustc_middle::middle::privacy::EffectiveVisibilities;
+use rustc_middle::middle::resolve::FakeDerive;
 use rustc_middle::middle::stability::{AllowUnstable, DeprecationEntry, EvalResult};
 use rustc_middle::query::{LocalCrate, Providers};
 use rustc_middle::ty::{AssocContainer, TyCtxt};
@@ -203,6 +204,13 @@ fn lookup_default_body_stability(
 
 #[instrument(level = "debug", skip(tcx))]
 fn lookup_const_stability(tcx: TyCtxt<'_>, def_id: LocalDefId) -> Option<ConstStability> {
+    if let Some(derive) = tcx.fake_derive(def_id) {
+        return match derive {
+            FakeDerive::Method(method) => tcx.lookup_const_stability(method.impl_id),
+            FakeDerive::Impl(data) if data.is_const => tcx.lookup_const_stability(data.trait_id),
+            FakeDerive::Impl(_) => None,
+        };
+    }
     if !tcx.features().staged_api() {
         // Propagate unstability. This can happen even for non-staged-api crates in case
         // -Zforce-unstable-if-unmarked is set.

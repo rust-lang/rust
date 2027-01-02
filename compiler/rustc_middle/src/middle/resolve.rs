@@ -3,7 +3,7 @@
 
 use rustc_ast::node_id::NodeMap;
 use rustc_ast::{self as ast, NodeId};
-use rustc_attr_ir::{LanguageItems, StrippedCfgItem};
+use rustc_attr_ir::{LangItem, LanguageItems, StrippedCfgItem};
 use rustc_data_structures::fx::{FxIndexMap, FxIndexSet};
 use rustc_data_structures::steal::Steal;
 use rustc_data_structures::unord::{UnordMap, UnordSet};
@@ -13,11 +13,11 @@ use rustc_hir::def_id::{CrateNum, DefId, LocalDefId, LocalDefIdMap, LocalModId, 
 use rustc_hir::definitions::PerParentDisambiguatorState;
 use rustc_hir::{MissingLifetimeKind, TraitCandidate};
 use rustc_macros::{StableHash, TyDecodable, TyEncodable};
-use rustc_span::{ExpnId, Ident, ParentlessSpan, Span, Symbol};
+use rustc_span::{ExpnId, Ident, ParentlessSpan, Span, Symbol, kw, sym};
 use smallvec::SmallVec;
 
 use crate::middle::privacy::EffectiveVisibilities;
-use crate::ty::Visibility;
+use crate::ty::{self, TyCtxt, Visibility};
 
 /// The result of resolving a path before lowering to HIR,
 /// with "module" segments resolved and associated item
@@ -157,6 +157,119 @@ pub struct AmbigModChild {
     pub second: ModChild,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, StableHash)]
+pub enum FakeDeriveTrait {
+    Copy,
+    Clone,
+    TrivialClone,
+    Default,
+    Debug,
+    Hash,
+    Ord,
+    PartialOrd,
+    Eq,
+    PartialEq,
+    StructuralPartialEq,
+}
+
+impl FakeDeriveTrait {
+    pub const ALL: &[FakeDeriveTrait] = &[
+        Self::Copy,
+        Self::Clone,
+        Self::TrivialClone,
+        Self::Default,
+        Self::Debug,
+        Self::Hash,
+        Self::Ord,
+        Self::PartialOrd,
+        Self::Eq,
+        Self::PartialEq,
+        Self::StructuralPartialEq,
+    ];
+
+    pub fn lang_item(self) -> LangItem {
+        match self {
+            Self::Copy => LangItem::Copy,
+            Self::Clone => LangItem::Clone,
+            Self::TrivialClone => LangItem::TrivialClone,
+            Self::Default => LangItem::Default,
+            Self::Debug => LangItem::Debug,
+            Self::Hash => LangItem::Hash,
+            Self::Ord => LangItem::Ord,
+            Self::PartialOrd => LangItem::PartialOrd,
+            Self::Eq => LangItem::Eq,
+            Self::PartialEq => LangItem::PartialEq,
+            Self::StructuralPartialEq => LangItem::StructuralPeq,
+        }
+    }
+
+    pub fn method_name(self) -> Option<Symbol> {
+        match self {
+            Self::Copy | Self::TrivialClone | Self::StructuralPartialEq | Self::Eq => None,
+            Self::Clone => Some(sym::clone),
+            Self::Default => Some(kw::Default),
+            Self::Debug => Some(sym::fmt),
+            Self::Hash => Some(sym::hash),
+            Self::Ord => Some(sym::cmp),
+            Self::PartialOrd => Some(sym::partial_cmp),
+            Self::PartialEq => Some(sym::eq),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, StableHash)]
+pub enum FakeDerive {
+    Impl(FakeDeriveImpl),
+    Method(FakeDeriveMethod),
+}
+
+#[derive(Clone, Copy, Debug, StableHash)]
+pub struct FakeDeriveImpl {
+    pub adt: LocalDefId,
+    pub trait_kind: FakeDeriveTrait,
+    pub trait_id: DefId,
+    pub method: Option<DefId>,
+    pub is_const: bool,
+    pub trivial_clone: bool,
+    pub default_variant: Option<LocalDefId>,
+}
+
+#[derive(Clone, Copy, Debug, StableHash)]
+pub struct FakeDeriveMethod {
+    pub impl_id: LocalDefId,
+    pub trait_method_id: DefId,
+    pub ord_cmp: Option<DefId>,
+    pub trait_kind: FakeDeriveTrait,
+}
+
+impl FakeDeriveMethod {
+    #[inline]
+    pub fn assoc_kind(&self) -> ty::AssocKind {
+        match self.trait_kind {
+            FakeDeriveTrait::Default => ty::AssocKind::Fn { name: kw::Default, has_self: false },
+            FakeDeriveTrait::Clone => ty::AssocKind::Fn { name: sym::clone, has_self: true },
+            FakeDeriveTrait::Debug => ty::AssocKind::Fn { name: sym::fmt, has_self: true },
+            FakeDeriveTrait::Hash => ty::AssocKind::Fn { name: sym::hash, has_self: true },
+            FakeDeriveTrait::Ord => ty::AssocKind::Fn { name: sym::cmp, has_self: true },
+            FakeDeriveTrait::PartialOrd => {
+                ty::AssocKind::Fn { name: sym::partial_cmp, has_self: true }
+            }
+            FakeDeriveTrait::PartialEq => ty::AssocKind::Fn { name: sym::eq, has_self: true },
+            FakeDeriveTrait::StructuralPartialEq
+            | FakeDeriveTrait::Eq
+            | FakeDeriveTrait::Copy
+            | FakeDeriveTrait::TrivialClone => {
+                unreachable!("trait {:?} does not have methods", self.trait_kind)
+            }
+        }
+    }
+
+    #[inline]
+    pub fn impl_data<'tcx>(&self, tcx: TyCtxt<'tcx>) -> &'tcx FakeDeriveImpl {
+        tcx.fake_derive_impl(self.impl_id).unwrap()
+    }
+}
+
 #[derive(Debug, StableHash)]
 pub struct ResolverGlobalCtxt {
     pub visibilities_for_hashing: Vec<(LocalDefId, Visibility)>,
@@ -176,6 +289,7 @@ pub struct ResolverGlobalCtxt {
     pub glob_map: FxIndexMap<LocalDefId, FxIndexSet<Symbol>>,
     pub main_def: Option<MainDefinition>,
     pub trait_impls: FxIndexMap<DefId, Vec<LocalDefId>>,
+    pub fake_derive_impls: Vec<LocalDefId>,
     /// A list of proc macro LocalDefIds, written out in the order in which
     /// they are declared in the static array generated by proc_macro_harness.
     pub proc_macros: Vec<LocalDefId>,

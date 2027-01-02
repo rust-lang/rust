@@ -1064,8 +1064,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                     for note in notes {
                         diag.note(note);
                     }
-                } else if let Some(impl_did) = impl_did.as_local()
-                    && let item = self.tcx.hir_expect_item(impl_did)
+                } else if let Some(hir::Node::Item(item)) = self.tcx.hir_get_if_local(impl_did)
                     && let hir::ItemKind::Impl(impl_) = item.kind
                     && impl_.of_trait.is_some()
                 {

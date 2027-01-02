@@ -20,6 +20,7 @@ use rustc_hir::*;
 use rustc_macros::{Decodable, Encodable, StableHash};
 use rustc_span::{ErrorGuaranteed, ExpnId, Span, bug, span_bug};
 
+use crate::middle::resolve::FakeDerive;
 use crate::query::Providers;
 use crate::ty::TyCtxt;
 
@@ -481,10 +482,18 @@ pub fn provide(providers: &mut Providers) {
     providers.hir_owner_parent_q = |tcx, owner_id| tcx.hir_owner_parent_impl(owner_id);
     providers.def_span = |tcx, def_id| tcx.hir_span(tcx.local_def_id_to_hir_id(def_id));
     providers.def_ident_span = |tcx, def_id| {
+        match tcx.fake_derive(def_id) {
+            Some(FakeDerive::Impl(_)) => return None,
+            Some(FakeDerive::Method(_)) => return Some(tcx.def_span(def_id)),
+            None => {}
+        }
         let hir_id = tcx.local_def_id_to_hir_id(def_id);
         tcx.hir_opt_ident_span(hir_id)
     };
     providers.ty_span = |tcx, def_id| {
+        if tcx.fake_derive(def_id).is_some() {
+            return tcx.def_span(def_id);
+        }
         let node = tcx.hir_node_by_def_id(def_id);
         match node.ty() {
             Some(ty) => ty.span,
@@ -492,6 +501,9 @@ pub fn provide(providers: &mut Providers) {
         }
     };
     providers.fn_arg_idents = |tcx, def_id| {
+        if let Some(method) = tcx.fake_derive_method(def_id) {
+            return tcx.fn_arg_idents(method.trait_method_id);
+        }
         let node = tcx.hir_node_by_def_id(def_id);
         if let Some(body_id) = node.body_id() {
             tcx.arena.alloc_from_iter(tcx.hir_body_param_idents(body_id))

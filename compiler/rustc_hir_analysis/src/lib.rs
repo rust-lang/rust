@@ -206,6 +206,14 @@ pub fn check_crate(tcx: TyCtxt<'_>) {
         }
     });
 
+    // This needs to be done before definitions are frozen, because this creates DefIds for the generic params:
+    for (impl_id, impl_data) in tcx.local_fake_derive_impls_data() {
+        _ = tcx.generics_of(impl_id);
+        if let Some(method_id) = impl_data.method {
+            _ = tcx.generics_of(method_id);
+        }
+    }
+
     if tcx.features().rustc_attrs() {
         tcx.sess.time("dumping_rustc_attr_data", || {
             // tidy-alphabetical-start

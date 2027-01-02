@@ -7,6 +7,7 @@
     Hash, //~ ERROR this trait cannot be derived for unions
     Default, //~ ERROR this trait cannot be derived for unions
     Debug, //~ ERROR this trait cannot be derived for unions
+    Eq, //~ ERROR this trait cannot be derived for unions
 )]
 union U {
     a: u8,

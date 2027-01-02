@@ -22,6 +22,7 @@ use rustc_lint_defs::{self as lint, Lint, StableLintExpectationId};
 use rustc_middle::middle::codegen_fn_attrs::CodegenFnAttrFlags;
 use rustc_middle::middle::dead_code::{DeadCodeLivenessSnapshot, DeadCodeLivenessSummary};
 use rustc_middle::middle::privacy::Level;
+use rustc_middle::middle::resolve::FakeDeriveTrait;
 use rustc_middle::query::Providers;
 use rustc_middle::ty::{self, AssocTag, TyCtxt};
 use rustc_span::{ExpnKind, MacroKind, Span, Symbol, bug, kw, span_bug};
@@ -170,6 +171,7 @@ struct MarkSymbolVisitor<'tcx> {
     scanned: IndexVec<LocalDefId, Option<ComesFromAllowExpect>>,
     scanned_by_trivial_site: FxHashMap<(LocalDefId, LocalDefId), Option<ComesFromAllowExpect>>,
     live_symbols: LiveSymbols,
+    adts_with_derived_reads: LocalDefIdSet,
     repr_unconditionally_treats_fields_as_live: bool,
     repr_has_repr_simd_or_scalable: bool,
     trivial_usage_sites: Vec<LocalDefId>,
@@ -805,7 +807,10 @@ impl<'tcx> Visitor<'tcx> for MarkSymbolVisitor<'tcx> {
 
     fn visit_variant_data(&mut self, def: &'tcx hir::VariantData<'tcx>) -> Self::Result {
         let tcx = self.tcx;
-        let unconditionally_treat_fields_as_live = self.repr_unconditionally_treats_fields_as_live;
+        let unconditionally_treat_fields_as_live = self.repr_unconditionally_treats_fields_as_live
+            || def.fields().first().is_some_and(|field| {
+                self.adts_with_derived_reads.contains(&field.hir_id.owner.def_id)
+            });
         let has_repr_simd_or_scalable = self.repr_has_repr_simd_or_scalable;
         let effective_visibilities = &tcx.effective_visibilities(());
         let live_fields = def.fields().iter().filter_map(|f| {
@@ -1177,7 +1182,20 @@ fn live_symbols_and_trivial_usage_sites(
     let SeedWorklists { worklist, deferred_seeds, unsolved_items } = create_and_seed_worklist(tcx);
     // Pre-allocate one entry for each `LocalDefId`.
     let scanned = IndexVec::from_elem_n(None, tcx.definitions().num_definitions());
+    let mut adts_with_derived_reads = LocalDefIdSet::default();
+    for (_, data) in tcx.local_fake_derive_impls_data() {
+        use FakeDeriveTrait::*;
+        match data.trait_kind {
+            Hash | PartialEq | PartialOrd | Ord => {
+                adts_with_derived_reads.insert(data.adt);
+            }
+            // Clone and Debug have #[rustc_trivial_field_reads] in the expansion.
+            Clone | Debug => {}
+            Copy | TrivialClone | Default | Eq | StructuralPartialEq => {}
+        }
+    }
     let mut symbol_visitor = MarkSymbolVisitor {
+        adts_with_derived_reads,
         worklist,
         tcx,
         maybe_typeck_results: None,

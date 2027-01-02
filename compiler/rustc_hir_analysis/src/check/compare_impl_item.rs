@@ -38,6 +38,10 @@ pub(super) fn compare_impl_item(
     tcx: TyCtxt<'_>,
     impl_item_def_id: LocalDefId,
 ) -> Result<(), ErrorGuaranteed> {
+    // The signature and clauses are instantiated directly from the trait method.
+    if tcx.fake_derive_method(impl_item_def_id).is_some() {
+        return Ok(());
+    }
     let impl_item = tcx.associated_item(impl_item_def_id);
     let trait_item = tcx.associated_item(impl_item.expect_trait_impl()?);
     let impl_trait_ref =
