@@ -4,7 +4,7 @@ error: unknown x86 target feature: not-a-feature
 LL |     let _ = arch::is_x86_feature_detected!("sse" && "not-a-feature");
    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
-   = note: this error originates in the macro `$crate::is_x86_feature_detected` which comes from the expansion of the macro `arch::is_x86_feature_detected` (in Nightly builds, run with -Z macro-backtrace for more info)
+   = note: this error originates in the macro `$crate::__is_x86_feature_detected` which comes from the expansion of the macro `arch::is_x86_feature_detected` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error: This macro cannot be used on the current target. You can prevent
        it from being used in other architectures by guarding it behind
@@ -101,7 +101,7 @@ LL |     let _ = arch::is_x86_feature_detected!("sse" && "avx512gfni");
    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
    = note: `#[warn(deprecated)]` on by default
-   = note: this warning originates in the macro `$crate::is_x86_feature_detected` which comes from the expansion of the macro `arch::is_x86_feature_detected` (in Nightly builds, run with -Z macro-backtrace for more info)
+   = note: this warning originates in the macro `$crate::__is_x86_feature_detected` which comes from the expansion of the macro `arch::is_x86_feature_detected` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0658]: use of unstable library feature `xop_target_feature`
   --> $DIR/is_arch_feature_detected_boolean.rs:64:13

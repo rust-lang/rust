@@ -52,7 +52,7 @@ macro_rules! __detect_feature_bool {
     (@expr $macro_name:ident, $cache:ident, [$($acc:tt)*] $lit:tt $($rest:tt)*) => {
         $crate::__detect_feature_bool!(
             @op $macro_name, $cache,
-            [$($acc)* $crate::$macro_name!(@cached $cache, $lit)]
+            [$($acc)* $crate::$macro_name!($cache, $lit)]
             $($rest)*
         )
     };
@@ -108,6 +108,8 @@ macro_rules! features {
         @CFG: $cfg:meta;
         // Name like `is_*_feature_detected`
         @MACRO_NAME: $macro_name:ident;
+        // Cached feature names like `__is_*_feature_detected`
+        @CACHED_MACRO_NAME: $cached_macro_name:ident;
         // Stability attribute
         @MACRO_STABILITY: #[$($macro_stability:tt)+]
         // Docs to be added between the default prelude and the feature table
@@ -232,9 +234,33 @@ macro_rules! features {
                             )
                         };
                     )*
+                    // Allow a trailing comma
+                    ($t:tt,) => {
+                        $crate::$macro_name!($t)
+                    };
+                    (($d($inner:tt)*)) => {
+                        $crate::__detect_feature_bool!($cached_macro_name; ($d($inner)*))
+                    };
+                    // Fallback, error for unknown target features
+                    ($t:tt) => {
+                        compile_error!(
+                            concat!("unknown ", stringify!($target), " target feature: ", $t)
+                        )
+                    };
+                    ($d($t:tt)+) => {
+                        $crate::__detect_feature_bool!($cached_macro_name; $d($t)+)
+                    };
+                }
+
+                #[macro_export]
+                #[doc(hidden)]
+                #[allow_internal_unstable(stdarch_internal, feature_detection_boolean_syntax)]
+                #[unstable(feature = "feature_detection_boolean_syntax", issue = "164651")]
+                #[cfg($cfg)]
+                macro_rules! $cached_macro_name {
                     // Internal rules for checking a single feature with a shared `LocalCache`.
                     $(
-                        (@cached $cache:ident, $feature_lit) => {
+                        ($cache:ident, $feature_lit) => {
                             $crate::detect_feature!(
                                 @cached &mut $cache;
                                 $feature,
@@ -245,19 +271,19 @@ macro_rules! features {
                         };
                     )*
                     $(
-                        (@cached $cache:ident, $bind_feature) => {
+                        ($cache:ident, $bind_feature) => {
                             {
                                 $(
                                     #[$deprecate_attr]
                                     macro_rules! deprecated_feature { {} => {}; }
                                     deprecated_feature! {};
                                 )?
-                                $crate::$macro_name!(@cached $cache, $feature_impl)
+                                $crate::$cached_macro_name!($cache, $feature_impl)
                             }
                         };
                     )*
                     $(
-                        (@cached $cache:ident, $nort_feature) => {
+                        ($cache:ident, $nort_feature) => {
                             compile_error!(
                                 concat!(
                                     stringify!($nort_feature),
@@ -266,27 +292,23 @@ macro_rules! features {
                             )
                         };
                     )*
-                    (@cached $cache:ident, $t:tt) => {
+                    ($cache:ident, $t:tt) => {
                         compile_error!(
                             concat!("unknown ", stringify!($target), " target feature: ", $t)
                         )
                     };
-                    // Allow a trailing comma
-                    ($t:tt,) => {
-                        $crate::$macro_name!($t)
-                    };
-                    (($d($inner:tt)*)) => {
-                        $crate::__detect_feature_bool!($macro_name; ($d($inner)*))
-                    };
-                    // Fallback, error for unknown target features
-                    ($t:tt) => {
-                        compile_error!(
-                            concat!("unknown ", stringify!($target), " target feature: ", $t)
-                        )
-                    };
-                    ($d($t:tt)+) => {
-                        $crate::__detect_feature_bool!($macro_name; $d($t)+)
-                    };
+                }
+
+                #[macro_export]
+                #[doc(hidden)]
+                #[allow_internal_unstable(stdarch_internal, feature_detection_boolean_syntax)]
+                #[unstable(feature = "feature_detection_boolean_syntax", issue = "164651")]
+                #[cfg(not($cfg))]
+                macro_rules! $cached_macro_name {
+                    ($cache:ident, $t:tt) => {{
+                        $crate::$macro_name!($t);
+                        false
+                    }};
                 }
 
                 // All other arches still validate the features, but also emit an error if used on the wrong
@@ -344,16 +366,12 @@ macro_rules! features {
                             )
                         };
                     )*
-                    (@cached $cache:ident, $t:tt) => {{
-                        $crate::$macro_name!($t);
-                        false
-                    }};
                     // Allow a trailing comma
                     ($t:tt,) => {
                         $crate::$macro_name!($t);
                     };
                     (($d($inner:tt)*)) => {
-                        $crate::__detect_feature_bool!($macro_name; ($d($inner)*))
+                        $crate::__detect_feature_bool!($cached_macro_name; ($d($inner)*))
                     };
                     // Fallback, error for unknown target features
                     ($t:tt) => {
@@ -362,7 +380,7 @@ macro_rules! features {
                         )
                     };
                     ($d($t:tt)+) => {
-                        $crate::__detect_feature_bool!($macro_name; $d($t)+)
+                        $crate::__detect_feature_bool!($cached_macro_name; $d($t)+)
                     };
                 }
             };

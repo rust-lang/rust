@@ -19,6 +19,7 @@ features! {
     @TARGET: x86;
     @CFG: any(target_arch = "x86", target_arch = "x86_64");
     @MACRO_NAME: is_x86_feature_detected;
+    @CACHED_MACRO_NAME: __is_x86_feature_detected;
     @MACRO_STABILITY: #[stable(feature = "simd_x86", since = "1.27.0")]
     @PRE_TABLE_DOCS:
     /// The feature names supported are the lowercase versions of the ones defined by

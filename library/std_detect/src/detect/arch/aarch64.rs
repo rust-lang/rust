@@ -4,6 +4,7 @@ features! {
     @TARGET: aarch64;
     @CFG: any(target_arch = "aarch64", target_arch = "arm64ec");
     @MACRO_NAME: is_aarch64_feature_detected;
+    @CACHED_MACRO_NAME: __is_aarch64_feature_detected;
     @MACRO_STABILITY: #[stable(feature = "simd_aarch64", since = "1.60.0")]
     @PRE_TABLE_DOCS:
     /// The feature names are mostly taken from their `FEAT_*` definitions in the [ARM Architecture
@@ -14,7 +15,6 @@ features! {
     @POST_TABLE_DOCS:
     @EXAMPLE_FEATURE: "neon";
     @SHOW_LINUX_COLUMN: false;
-
     @BIND_FEATURE_NAME: "asimd"; "neon";
     @NO_RUNTIME_DETECTION: "ras";
     @NO_RUNTIME_DETECTION: "v8.1a";
