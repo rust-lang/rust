@@ -533,6 +533,10 @@ fn execute_pipeline(
         dist.rustc_rebuild()
     };
 
+    if env.build_llvm() && env.use_bolt() {
+        dist = dist.with_llvm_bolt_ldflags();
+    }
+
     for bolt_profile in bolt_profiles {
         dist = dist.with_bolt_profile(bolt_profile);
     }

@@ -701,4 +701,9 @@ pub const CONFIG_CHANGE_HISTORY: &[ChangeInfo] = &[
         severity: ChangeSeverity::Info,
         summary: "`llvm.build-config` now also applies to LLD.",
     },
+    ChangeInfo {
+        change_id: 167262,
+        severity: ChangeSeverity::Info,
+        summary: "A new `llvm.bolt-ldflags` option has been added to pass linker flags to the LLVM build for BOLT profiling.",
+    },
 ];
