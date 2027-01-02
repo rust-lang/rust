@@ -1909,6 +1909,12 @@ impl IntoDiagArg for NumScalableVectors {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 #[cfg_attr(feature = "nightly", derive(StableHash))]
 pub enum BackendRepr {
+    /// A single scalar, typically represented in codegen as a register value (not a place).
+    ///
+    /// As such, this represents only the size and interpretation of the value.
+    /// Any *alignment* comes only from the place being loaded from or stored to.
+    /// For example, while a `u16` scalar typically has a platform alignment of 2,
+    /// a `repr(packed)` struct might have a `u16` scalar with an alignment of 1.
     Scalar(Scalar),
     /// The data contained in this type can be entirely represented by two scalars.
     /// The two scalars are listed in *memory* order, so `a` is at offset zero
