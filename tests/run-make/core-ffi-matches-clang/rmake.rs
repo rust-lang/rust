@@ -7,6 +7,8 @@ use serde_json::Value;
 // Compare the Rust target specifications against clang.
 
 const SKIPPED_TARGETS: &[&str] = &[
+    // Clang does not support Alpha.
+    "alpha-unknown-linux-gnu",
     // Clang doesn't include built-in support for the C-SKY architecture
     "csky-unknown-linux-gnuabiv2",
     // GPU target with different memory model/type system - C type sizes don't map cleanly
