@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::channel;
 use std::thread;
 use std::time::Duration;
@@ -407,82 +407,91 @@ fn nonpoison_wait_timeout_while_wake() {
 
 #[test]
 #[cfg(not(any(target_os = "emscripten", target_os = "wasi")))] // No threads.
-fn poison_wait_timeout_wake() {
+fn poison_wait_timeout_woken_before_timeout() {
     use std::sync::poison::{Condvar, Mutex};
 
-    let m = Arc::new(Mutex::new(()));
-    let c = Arc::new(Condvar::new());
+    let m = Mutex::new(false);
+    let c = Condvar::new();
+    let count = AtomicUsize::new(0);
 
-    loop {
-        let g = m.lock().unwrap();
+    thread::scope(|s| {
+        let mut g = m.lock().unwrap();
 
-        let c2 = c.clone();
-        let m2 = m.clone();
+        // Spawn a child thread that will notify the condvar while it holds the lock.
+        s.spawn(|| {
+            // Since the main thread currently holds the lock, the child thread cannot acquire the
+            // lock until the main thread calls `wait_timeout`.
+            let mut g = m.lock().unwrap();
 
-        let notified = Arc::new(AtomicBool::new(false));
-        let notified_copy = notified.clone();
-
-        let t = thread::spawn(move || {
-            let _g = m2.lock().unwrap();
+            // Wait a little bit to give the parent thread a chance to block (for testing purposes).
             thread::sleep(Duration::from_millis(1));
-            notified_copy.store(true, Ordering::Relaxed);
-            c2.notify_one();
+
+            *g = true;
+            c.notify_one();
         });
 
-        let (g, timeout_res) = c.wait_timeout(g, Duration::from_millis(u64::MAX)).unwrap();
-        assert!(!timeout_res.timed_out());
-        // spurious wakeups mean this isn't necessarily true
-        // so execute test again, if not notified
-        if !notified.load(Ordering::Relaxed) {
-            t.join().unwrap();
-            continue;
+        while !*g {
+            // We sincerely hope that we do not need to wait this long...
+            let (g2, timeout_res) = c.wait_timeout(g, Duration::from_millis(u64::MAX)).unwrap();
+
+            assert!(!timeout_res.timed_out()); // We indeed did not have to wait that long!
+
+            g = g2;
+            count.fetch_add(1, Ordering::Relaxed);
+
+            // Note that the condvar might spuriously wake up so we still need to check the
+            // condition we were waiting for actually happened, which is why we have this loop.
         }
-        drop(g);
+    });
 
-        t.join().unwrap();
-
-        break;
-    }
+    assert!(
+        count.load(Ordering::Relaxed) > 0,
+        "parent somehow did not wait for the notification from the child"
+    );
 }
 
 #[test]
 #[cfg(not(any(target_os = "emscripten", target_os = "wasi")))] // No threads.
-fn nonpoison_wait_timeout_wake() {
+fn nonpoison_wait_timeout_woken_before_timeout() {
     use std::sync::nonpoison::{Condvar, Mutex};
 
-    let m = Arc::new(Mutex::new(()));
-    let c = Arc::new(Condvar::new());
+    let m = Mutex::new(false);
+    let c = Condvar::new();
+    let count = AtomicUsize::new(0);
 
-    loop {
+    thread::scope(|s| {
         let mut g = m.lock();
 
-        let c2 = c.clone();
-        let m2 = m.clone();
+        // Spawn a child thread that will notify the condvar while it holds the lock.
+        s.spawn(|| {
+            // Since the main thread currently holds the lock, the child thread cannot acquire the
+            // lock until the main thread calls `wait_timeout`.
+            let mut g = m.lock();
 
-        let notified = Arc::new(AtomicBool::new(false));
-        let notified_copy = notified.clone();
-
-        let t = thread::spawn(move || {
-            let _g = m2.lock();
+            // Wait a little bit to give the parent thread a chance to block (for testing purposes).
             thread::sleep(Duration::from_millis(1));
-            notified_copy.store(true, Ordering::Relaxed);
-            c2.notify_one();
+
+            *g = true;
+            c.notify_one();
         });
 
-        let timeout_res = c.wait_timeout(&mut g, Duration::from_millis(u64::MAX));
-        assert!(!timeout_res.timed_out());
-        // spurious wakeups mean this isn't necessarily true
-        // so execute test again, if not notified
-        if !notified.load(Ordering::Relaxed) {
-            t.join().unwrap();
-            continue;
+        while !*g {
+            // We sincerely hope that we do not need to wait this long...
+            let timeout_res = c.wait_timeout(&mut g, Duration::from_millis(u64::MAX));
+
+            assert!(!timeout_res.timed_out()); // We indeed did not have to wait that long!
+
+            count.fetch_add(1, Ordering::Relaxed);
+
+            // Note that the condvar might spuriously wake up so we still need to check the
+            // condition we were waiting for actually happened, which is why we have this loop.
         }
-        drop(g);
+    });
 
-        t.join().unwrap();
-
-        break;
-    }
+    assert!(
+        count.load(Ordering::Relaxed) > 0,
+        "parent somehow did not wait for the notification from the child"
+    );
 }
 
 // Some platforms internally cast the timeout duration into nanoseconds.
