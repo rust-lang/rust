@@ -37,6 +37,7 @@ pub(crate) fn opts() -> TargetOptions {
     TargetOptions {
         os: Os::Uefi,
         linker_flavor: LinkerFlavor::Msvc(Lld::Yes),
+        default_uwtable: true,
         disable_redzone: true,
         exe_suffix: ".efi".into(),
         panic_strategy: PanicStrategy::Abort,
