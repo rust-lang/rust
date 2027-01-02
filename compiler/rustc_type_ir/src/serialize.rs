@@ -16,6 +16,10 @@ pub trait TyEncoder: rustc_span::SpanEncoder {
         &mut self,
     ) -> &mut rustc_data_structures::fx::FxHashMap<<Self::Interner as Interner>::Ty, usize>;
 
+    fn adt_def_shorthands(
+        &mut self,
+    ) -> &mut rustc_data_structures::fx::FxHashMap<<Self::Interner as Interner>::AdtDef, usize>;
+
     fn predicate_shorthands(
         &mut self,
     ) -> &mut rustc_data_structures::fx::FxHashMap<ty::PredicateKind<Self::Interner>, usize>;
