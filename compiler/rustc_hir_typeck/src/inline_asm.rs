@@ -263,7 +263,19 @@ impl<'a, 'tcx> InlineAsmCtxt<'a, 'tcx> {
             ty::Never if is_input => return None,
             _ if ty.references_error() => return None,
             ty::Adt(adt, args) if self.tcx().is_lang_item(adt.did(), LangItem::MaybeUninit) => {
-                args.type_at(0)
+                let inner = args.type_at(0);
+                // for MU<int> and MU<vector int>, treat them as the inner T
+                // other MU<T> should be treated as MU<T>
+                if inner.is_integral() {
+                    inner
+                } else if let ty::Adt(def, _) = inner.kind()
+                    && def.repr().simd()
+                    && inner.simd_size_and_type(self.tcx()).1.is_integral()
+                {
+                    inner
+                } else {
+                    ty
+                }
             }
             _ => ty,
         };
