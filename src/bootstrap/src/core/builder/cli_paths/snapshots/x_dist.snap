@@ -32,6 +32,9 @@ expression: dist
 [Dist] dist::PlainSourceTarballGpl
     targets: [x86_64-unknown-linux-gnu]
     - Set({rustc-src-gpl})
+[Dist] dist::PlainSourceTarballSlim
+    targets: [x86_64-unknown-linux-gnu]
+    - Set({rustc-src-slim})
 [Dist] dist::ReproducibleArtifacts
     targets: [x86_64-unknown-linux-gnu]
     - Set({reproducible-artifacts})
