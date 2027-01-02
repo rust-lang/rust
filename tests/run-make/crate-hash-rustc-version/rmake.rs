@@ -4,17 +4,7 @@
 //@ ignore-cross-compile
 //@ only-unix
 
-use run_make_support::{diff, dynamic_lib_name, is_darwin, llvm, run, run_fail, rustc};
-
-fn llvm_readobj() -> llvm::LlvmReadobj {
-    let mut cmd = llvm::llvm_readobj();
-    if is_darwin() {
-        cmd.symbols();
-    } else {
-        cmd.dynamic_table();
-    }
-    cmd
-}
+use run_make_support::{diff, dynamic_lib_name, llvm_nm, run, run_fail, rustc};
 
 fn main() {
     let flags = ["-Cprefer-dynamic", "-Csymbol-mangling-version=v0"];
@@ -23,7 +13,7 @@ fn main() {
     rustc().input("a.rs").crate_type("dylib").args(&flags).run();
 
     // Store symbols
-    let symbols_before = llvm_readobj().arg(dynamic_lib_name("a")).run().stdout_utf8();
+    let symbols_before = llvm_nm().arg(dynamic_lib_name("a")).run().stdout_utf8();
 
     // b.rs is compiled to a binary
     rustc()
@@ -44,7 +34,7 @@ fn main() {
         .run();
 
     // After compiling with a different rustc version, store symbols again.
-    let symbols_after = llvm_readobj().arg(dynamic_lib_name("a")).run().stdout_utf8();
+    let symbols_after = llvm_nm().arg(dynamic_lib_name("a")).run().stdout_utf8();
 
     // As a sanity check, test if the symbols changed:
     // If the symbols are identical, there's been an error.
