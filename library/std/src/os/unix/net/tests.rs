@@ -717,6 +717,10 @@ fn test_unix_datagram_peek_from() {
     assert_eq!(msg, &buf[..]);
 }
 
+#[repr(C)]
+#[allow(unused)]
+struct CmsghdrAligned<const N: usize>([libc::cmsghdr; 0], [u8; N]);
+
 #[cfg(any(target_os = "android", target_os = "linux"))]
 #[test]
 fn test_send_vectored_fds_unix_stream() {
@@ -725,8 +729,8 @@ fn test_send_vectored_fds_unix_stream() {
     let buf1 = [1; 8];
     let bufs_send = &[IoSlice::new(&buf1[..])][..];
 
-    let mut ancillary1_buffer = [0; 128];
-    let mut ancillary1 = SocketAncillary::new(&mut ancillary1_buffer[..]);
+    let mut ancillary1_buffer = CmsghdrAligned([], [0; 128]);
+    let mut ancillary1 = SocketAncillary::new(&mut ancillary1_buffer.1);
     assert!(ancillary1.add_fds(&[s1.as_raw_fd()][..]));
 
     let usize = or_panic!(s1.send_vectored_with_ancillary(&bufs_send, &mut ancillary1));
@@ -735,8 +739,8 @@ fn test_send_vectored_fds_unix_stream() {
     let mut buf2 = [0; 8];
     let mut bufs_recv = &mut [IoSliceMut::new(&mut buf2[..])][..];
 
-    let mut ancillary2_buffer = [0; 128];
-    let mut ancillary2 = SocketAncillary::new(&mut ancillary2_buffer[..]);
+    let mut ancillary2_buffer = CmsghdrAligned([], [0; 128]);
+    let mut ancillary2 = SocketAncillary::new(&mut ancillary2_buffer.1);
 
     let usize = or_panic!(s2.recv_vectored_with_ancillary(&mut bufs_recv, &mut ancillary2));
     assert_eq!(usize, 8);
@@ -784,8 +788,8 @@ fn test_send_vectored_with_ancillary_to_unix_datagram() {
     let buf1 = [1; 8];
     let bufs_send = &[IoSlice::new(&buf1[..])][..];
 
-    let mut ancillary1_buffer = [0; 128];
-    let mut ancillary1 = SocketAncillary::new(&mut ancillary1_buffer[..]);
+    let mut ancillary1_buffer = CmsghdrAligned([], [0; 128]);
+    let mut ancillary1 = SocketAncillary::new(&mut ancillary1_buffer.1);
     let mut cred1 = SocketCred::new();
     cred1.set_pid(getpid());
     cred1.set_uid(getuid());
@@ -799,8 +803,8 @@ fn test_send_vectored_with_ancillary_to_unix_datagram() {
     let mut buf2 = [0; 8];
     let mut bufs_recv = &mut [IoSliceMut::new(&mut buf2[..])][..];
 
-    let mut ancillary2_buffer = [0; 128];
-    let mut ancillary2 = SocketAncillary::new(&mut ancillary2_buffer[..]);
+    let mut ancillary2_buffer = CmsghdrAligned([], [0; 128]);
+    let mut ancillary2 = SocketAncillary::new(&mut ancillary2_buffer.1);
 
     let (usize, truncated, _addr) =
         or_panic!(bsock2.recv_vectored_with_ancillary_from(&mut bufs_recv, &mut ancillary2));
@@ -838,8 +842,8 @@ fn test_send_vectored_with_ancillary_unix_datagram() {
     let buf1 = [1; 8];
     let bufs_send = &[IoSlice::new(&buf1[..])][..];
 
-    let mut ancillary1_buffer = [0; 128];
-    let mut ancillary1 = SocketAncillary::new(&mut ancillary1_buffer[..]);
+    let mut ancillary1_buffer = CmsghdrAligned([], [0; 128]);
+    let mut ancillary1 = SocketAncillary::new(&mut ancillary1_buffer.1);
     assert!(ancillary1.add_fds(&[bsock1.as_raw_fd()][..]));
 
     or_panic!(bsock1.connect(&path2));
@@ -849,8 +853,8 @@ fn test_send_vectored_with_ancillary_unix_datagram() {
     let mut buf2 = [0; 8];
     let mut bufs_recv = &mut [IoSliceMut::new(&mut buf2[..])][..];
 
-    let mut ancillary2_buffer = [0; 128];
-    let mut ancillary2 = SocketAncillary::new(&mut ancillary2_buffer[..]);
+    let mut ancillary2_buffer = CmsghdrAligned([], [0; 128]);
+    let mut ancillary2 = SocketAncillary::new(&mut ancillary2_buffer.1);
 
     let (usize, truncated) =
         or_panic!(bsock2.recv_vectored_with_ancillary(&mut bufs_recv, &mut ancillary2));
