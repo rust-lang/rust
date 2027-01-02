@@ -614,6 +614,13 @@ impl<'hir> LoweringContext<'_, 'hir> {
                     let id = use_tree.id;
                     let hir_id = self.lower_node_id(id);
                     let def_id = self.curr_owner.owner.node_id_to_def_id[&id];
+                    let attrs = self.lower_attrs_with_extra(
+                        hir_id,
+                        &use_tree.attrs,
+                        use_tree.inner.span(),
+                        AstTarget::Use(&use_tree.inner),
+                        attrs,
+                    );
                     if !attrs.is_empty() {
                         self.curr_owner.attrs.insert(hir_id.local_id, attrs);
                     }

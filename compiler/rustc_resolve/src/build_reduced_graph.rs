@@ -39,8 +39,8 @@ use crate::ref_mut::CmCell;
 use crate::{
     BindingKey, Decl, DeclData, DeclKind, DelayedVisResolutionError, ExternModule,
     ExternPreludeEntry, Finalize, IdentKey, LocalModule, Module, ModuleKind, ModuleOrUniformRoot,
-    ParentScope, PathResult, Res, ResolutionTable, Resolver, Segment, Used, VisResolutionError,
-    diagnostics,
+    ParentScope, PathResult, Res, ResolutionTable, Resolver, Segment, UseTreeData, Used,
+    VisResolutionError, diagnostics,
 };
 
 impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
@@ -589,7 +589,7 @@ impl<'a, 'ra, 'tcx> DefCollector<'a, 'ra, 'tcx> {
     /// Note:
     /// - `item` is the top-level `use` item.
     /// - `use_tree` is the particular use tree within the top-level `use` item.
-    fn build_reduced_graph_for_use_tree(
+    pub(crate) fn build_reduced_graph_for_use_tree(
         &mut self,
         item: &Item,
         use_tree: &ast::UseTree,
@@ -762,6 +762,21 @@ impl<'a, 'ra, 'tcx> DefCollector<'a, 'ra, 'tcx> {
             ast::UseTreeKind::Nested { ref items, .. } => {
                 for tree in items {
                     let id = tree.id;
+                    // This tree is currently a placeholder,
+                    // we'll need to save the relevant data
+                    // in order to build it after the expansion.
+                    if tree.is_placeholder {
+                        self.r.local_use_tree_map.insert(
+                            id.placeholder_to_expn_id(),
+                            UseTreeData {
+                                item: item.clone(),
+                                prefix: prefix.clone(),
+                                vis,
+                                root_span,
+                            },
+                        );
+                        continue;
+                    }
                     let feed = self.create_def(id, None, DefKind::Use, use_tree.span());
                     self.build_reduced_graph_for_use_tree(
                         item,

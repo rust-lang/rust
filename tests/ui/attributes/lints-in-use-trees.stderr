@@ -1,0 +1,14 @@
+error: unused import: `fmt`
+  --> $DIR/lints-in-use-trees.rs:4:61
+   |
+LL | use std::{#[allow(unused_imports)]io,#[deny(unused_imports)]fmt};
+   |                                                             ^^^
+   |
+note: the lint level is defined here
+  --> $DIR/lints-in-use-trees.rs:4:45
+   |
+LL | use std::{#[allow(unused_imports)]io,#[deny(unused_imports)]fmt};
+   |                                             ^^^^^^^^^^^^^^
+
+error: aborting due to 1 previous error
+

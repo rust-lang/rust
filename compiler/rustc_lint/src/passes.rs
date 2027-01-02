@@ -168,6 +168,8 @@ macro_rules! early_lint_methods {
             fn check_mac(a: &rustc_ast::MacCall);
             fn check_where_predicate(a: &rustc_ast::WherePredicate);
             fn check_where_predicate_post(a: &rustc_ast::WherePredicate);
+            fn check_annotatable_use_tree(a:&rustc_ast::AnnotatableUseTree);
+            fn check_annotatable_use_tree_post(a:&rustc_ast::AnnotatableUseTree);
         ]);
     )
 }

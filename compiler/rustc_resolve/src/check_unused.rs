@@ -25,11 +25,11 @@
 
 use std::borrow::Cow;
 
-use rustc_ast as ast;
 use rustc_ast::visit::{self, Visitor};
+use rustc_ast::{self as ast, NodeId, UseTree};
 use rustc_data_structures::fx::{FxHashMap, FxIndexMap, FxIndexSet};
 use rustc_data_structures::unord::UnordSet;
-use rustc_errors::{DiagArgValue, Diagnostic, MultiSpan};
+use rustc_errors::{DiagArgValue, Diagnostic, LintBuffer, MultiSpan};
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::LocalDefId;
 use rustc_lint_defs::builtin::{
@@ -46,6 +46,7 @@ struct UnusedImport {
     item_span: Span,
     unused: UnordSet<ast::NodeId>,
     use_tree_def_id: LocalDefId,
+    contains_attributes: bool,
 }
 
 impl UnusedImport {
@@ -128,6 +129,7 @@ impl<'a, 'ra, 'tcx> UnusedImportCheckVisitor<'a, 'ra, 'tcx> {
             item_span,
             unused: Default::default(),
             use_tree_def_id: self.r.current_owner.def_id,
+            contains_attributes: false,
         })
     }
 
@@ -148,7 +150,7 @@ impl<'a, 'ra, 'tcx> UnusedImportCheckVisitor<'a, 'ra, 'tcx> {
         }
     }
 
-    fn check_imports_as_underscore(&mut self, items: &[ast::UseTreeAndId]) {
+    fn check_imports_as_underscore(&mut self, items: &[ast::AnnotatableUseTree]) {
         for use_tree in items {
             self.check_import_as_underscore(&use_tree.inner, use_tree.id);
         }
@@ -287,9 +289,12 @@ impl<'a, 'ra, 'tcx> Visitor<'a> for UnusedImportCheckVisitor<'a, 'ra, 'tcx> {
         visit::walk_item(self, item);
     }
 
-    fn visit_use_tree_and_id(&mut self, tree: &'a ast::UseTreeAndId) {
+    fn visit_annotatable_use_tree(&mut self, tree: &'a ast::AnnotatableUseTree) {
+        if !tree.attrs.is_empty() {
+            self.unused_import().contains_attributes = true;
+        }
         self.check_use_tree(&tree.inner, tree.id, self.r.local_def_id(tree.id));
-        visit::walk_use_tree_and_id(self, tree);
+        visit::walk_annotatable_use_tree(self, tree);
     }
 }
 
@@ -484,85 +489,20 @@ impl Resolver<'_, '_> {
         visitor.report_unused_extern_crate_items(maybe_unused_extern_crates);
 
         for unused in visitor.unused_imports.values() {
-            let (spans, remove_spans) =
-                match calc_unused_spans(unused, &unused.use_tree, unused.use_tree_id) {
-                    UnusedSpanResult::Used => continue,
-                    UnusedSpanResult::Unused { spans, remove } => (spans, vec![remove]),
-                    UnusedSpanResult::PartialUnused { spans, remove } => (spans, remove),
-                };
-
-            let ms = MultiSpan::from_spans(spans);
-
-            let mut span_snippets = ms
-                .primary_spans()
-                .iter()
-                .filter_map(|span| tcx.sess.source_map().span_to_snippet(*span).ok())
-                .map(|s| format!("`{s}`"))
-                .collect::<Vec<String>>();
-            span_snippets.sort();
-
-            let remove_whole_use = remove_spans.len() == 1 && remove_spans[0] == unused.item_span;
-            let num_to_remove = ms.primary_spans().len();
-            // Only offer rustfix suggestions for spans that point at directly editable code.
-            let can_suggest_removal =
-                remove_spans.iter().all(|span| span.can_be_used_for_suggestions());
-
-            // If we are in the `--test` mode, suppress a help that adds the `#[cfg(test)]`
-            // attribute; however, if not, suggest adding the attribute. There is no way to
-            // retrieve attributes here because we do not have a `TyCtxt` yet.
-            let test_module_span = if tcx.sess.is_test_crate() {
-                None
+            // FIXME: See `https://rust-lang.zulipchat.com/#narrow/channel/182449-
+            // t-compiler.2Fhelp/topic/finding.20for.20a.20mentor/near/652110142`
+            // This should be fixed before stabilizing the feature.
+            if unused.contains_attributes && visitor.r.tcx.features().attrs_in_use_trees() {
+                report_individuals_in_use_tree(
+                    &mut visitor.r.lint_buffer,
+                    unused,
+                    &unused.use_tree,
+                    unused.use_tree_id,
+                    visitor.r.tcx.sess,
+                );
             } else {
-                let parent_module =
-                    visitor.r.get_nearest_non_block_module(unused.use_tree_def_id.to_def_id());
-                match module_to_string(parent_module) {
-                    Some(module)
-                        if module == "test"
-                            || module == "tests"
-                            || module.starts_with("test_")
-                            || module.starts_with("tests_")
-                            || module.ends_with("_test")
-                            || module.ends_with("_tests") =>
-                    {
-                        Some(parent_module.span)
-                    }
-                    _ => None,
-                }
-            };
-
-            visitor.r.lint_buffer.dyn_buffer_lint_any(
-                UNUSED_IMPORTS,
-                unused.use_tree_id,
-                ms,
-                move |dcx, level, sess| {
-                    let sugg = can_suggest_removal.then(|| {
-                        if remove_whole_use {
-                            diagnostics::UnusedImportsSugg::RemoveWholeUse { span: remove_spans[0] }
-                        } else {
-                            diagnostics::UnusedImportsSugg::RemoveImports {
-                                remove_spans,
-                                num_to_remove,
-                            }
-                        }
-                    });
-                    let test_module_span = test_module_span.map(|span| {
-                        sess.downcast_ref::<rustc_session::Session>()
-                            .expect("expected a `Session`")
-                            .source_map()
-                            .guess_head_span(span)
-                    });
-
-                    diagnostics::UnusedImports {
-                        sugg,
-                        test_module_span,
-                        num_snippets: span_snippets.len(),
-                        span_snippets: DiagArgValue::StrListSepByAnd(
-                            span_snippets.into_iter().map(Cow::Owned).collect(),
-                        ),
-                    }
-                    .into_diag(dcx, level)
-                },
-            );
+                report_clustering(unused, visitor.r);
+            }
         }
 
         let unused_imports = visitor.unused_imports;
@@ -636,6 +576,146 @@ impl Resolver<'_, '_> {
                 return true;
             }
             false
+        }
+
+        fn report_individuals_in_use_tree(
+            lint_buffer: &mut LintBuffer,
+            unused_import: &UnusedImport,
+            use_tree: &UseTree,
+            use_tree_id: NodeId,
+            sess: &rustc_session::Session,
+        ) {
+            match use_tree.kind {
+                ast::UseTreeKind::Simple(..) | ast::UseTreeKind::Glob(_) => {
+                    if unused_import.unused.contains(&use_tree_id) {
+                        let snippet =
+                            sess.source_map().span_to_snippet(use_tree.span()).unwrap_or_default();
+                        lint_buffer.buffer_lint(
+                            UNUSED_IMPORTS,
+                            use_tree_id,
+                            use_tree.span(),
+                            diagnostics::UnusedImports {
+                                sugg: None,
+                                test_module_span: None,
+                                span_snippets: DiagArgValue::Str(Cow::from(format!("`{snippet}`"))),
+                                num_snippets: 1,
+                            },
+                        );
+                    }
+                }
+                ast::UseTreeKind::Nested { ref items, span: _ } => {
+                    if items.is_empty() {
+                        let snippet =
+                            sess.source_map().span_to_snippet(use_tree.span()).unwrap_or_default();
+                        lint_buffer.buffer_lint(
+                            UNUSED_IMPORTS,
+                            use_tree_id,
+                            use_tree.span(),
+                            diagnostics::UnusedImports {
+                                sugg: None,
+                                test_module_span: None,
+                                span_snippets: DiagArgValue::Str(Cow::from(format!("`{snippet}`"))),
+                                num_snippets: 1,
+                            },
+                        );
+                    } else {
+                        for usetree in items.iter() {
+                            report_individuals_in_use_tree(
+                                lint_buffer,
+                                unused_import,
+                                &usetree.inner,
+                                usetree.id,
+                                sess,
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        fn report_clustering(unused: &UnusedImport, resolver: &mut Resolver<'_, '_>) {
+            let tcx = resolver.tcx;
+            let (spans, remove_spans) =
+                match calc_unused_spans(unused, &unused.use_tree, unused.use_tree_id) {
+                    UnusedSpanResult::Used => {
+                        return;
+                    }
+                    UnusedSpanResult::Unused { spans, remove } => (spans, vec![remove]),
+                    UnusedSpanResult::PartialUnused { spans, remove } => (spans, remove),
+                };
+
+            let ms = MultiSpan::from_spans(spans);
+
+            let mut span_snippets = ms
+                .primary_spans()
+                .iter()
+                .filter_map(|span| tcx.sess.source_map().span_to_snippet(*span).ok())
+                .map(|s| format!("`{s}`"))
+                .collect::<Vec<String>>();
+            span_snippets.sort();
+
+            let remove_whole_use = remove_spans.len() == 1 && remove_spans[0] == unused.item_span;
+            let num_to_remove = ms.primary_spans().len();
+            // Only offer rustfix suggestions for spans that point at directly editable code.
+            let can_suggest_removal =
+                remove_spans.iter().all(|span| span.can_be_used_for_suggestions());
+
+            // If we are in the `--test` mode, suppress a help that adds the `#[cfg(test)]`
+            // attribute; however, if not, suggest adding the attribute. There is no way to
+            // retrieve attributes here because we do not have a `TyCtxt` yet.
+            let test_module_span = if tcx.sess.is_test_crate() {
+                None
+            } else {
+                let parent_module =
+                    resolver.get_nearest_non_block_module(unused.use_tree_def_id.to_def_id());
+                match module_to_string(parent_module) {
+                    Some(module)
+                        if module == "test"
+                            || module == "tests"
+                            || module.starts_with("test_")
+                            || module.starts_with("tests_")
+                            || module.ends_with("_test")
+                            || module.ends_with("_tests") =>
+                    {
+                        Some(parent_module.span)
+                    }
+                    _ => None,
+                }
+            };
+
+            resolver.lint_buffer.dyn_buffer_lint_any(
+                UNUSED_IMPORTS,
+                unused.use_tree_id,
+                ms,
+                move |dcx, level, sess| {
+                    let sugg = can_suggest_removal.then(|| {
+                        if remove_whole_use {
+                            diagnostics::UnusedImportsSugg::RemoveWholeUse { span: remove_spans[0] }
+                        } else {
+                            diagnostics::UnusedImportsSugg::RemoveImports {
+                                remove_spans,
+                                num_to_remove,
+                            }
+                        }
+                    });
+                    let test_module_span = test_module_span.map(|span| {
+                        sess.downcast_ref::<rustc_session::Session>()
+                            .expect("expected a `Session`")
+                            .source_map()
+                            .guess_head_span(span)
+                    });
+
+                    diagnostics::UnusedImports {
+                        sugg,
+                        test_module_span,
+                        num_snippets: span_snippets.len(),
+                        span_snippets: DiagArgValue::StrListSepByAnd(
+                            span_snippets.into_iter().map(Cow::Owned).collect(),
+                        ),
+                    }
+                    .into_diag(dcx, level)
+                },
+            );
         }
     }
 }

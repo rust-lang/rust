@@ -246,6 +246,17 @@ impl<'ast, 'ecx, T: EarlyLintPass> ast_visit::Visitor<'ast> for EarlyContextAndP
         lint_callback!(self, check_mac, mac);
         ast_visit::walk_mac(self, mac);
     }
+
+    fn visit_annotatable_use_tree(
+        &mut self,
+        usetree: &'ast rustc_ast::AnnotatableUseTree,
+    ) -> Self::Result {
+        self.with_lint_attrs(&usetree.attrs, |cx| {
+            lint_callback!(cx, check_annotatable_use_tree, usetree);
+            ast_visit::walk_annotatable_use_tree(cx, &usetree);
+            lint_callback!(cx, check_annotatable_use_tree_post, usetree);
+        });
+    }
 }
 
 // Combines multiple lint passes into a single pass, at runtime. Each

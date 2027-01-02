@@ -42,7 +42,7 @@ use rustc_arena::{DroplessArena, TypedArena};
 use rustc_ast::node_id::NodeMap;
 use rustc_ast::{
     self as ast, AngleBracketedArg, CRATE_NODE_ID, Crate, DUMMY_NODE_ID, Expr, ExprKind,
-    GenericArg, GenericArgs, Generics, NodeId, Path, attr,
+    GenericArg, GenericArgs, Generics, Item, NodeId, Path, attr,
 };
 use rustc_attr_ir::{LanguageItems, StrippedCfgItem, find_attr};
 use rustc_data_structures::fx::{FxHashMap, FxHashSet, FxIndexMap, FxIndexSet, default};
@@ -1612,6 +1612,15 @@ pub struct Resolver<'ra, 'tcx> {
     features: &'tcx Features,
 
     lang_items: LanguageItems,
+    /// Stores the data required to build an import. Retrieved after macro expansion.
+    local_use_tree_map:FxHashMap<LocalExpnId,UseTreeData> = default::fx_hash_map(),
+}
+
+pub struct UseTreeData {
+    item: Item,
+    prefix: Vec<Segment>,
+    vis: Visibility,
+    root_span: Span,
 }
 
 /// This provides memory for the rest of the crate. The `'ra` lifetime that is
