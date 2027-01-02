@@ -1,0 +1,100 @@
+- // MIR for `conditional_drop_single_flag` before ElaborateDrops
++ // MIR for `conditional_drop_single_flag` after ElaborateDrops
+  
+  fn conditional_drop_single_flag(_1: bool) -> () {
+      debug flag => _1;
+      let mut _0: ();
+      let mut _2: (Droppy, Droppy);
+      let mut _3: bool;
+      let mut _4: Droppy;
++     let mut _5: bool;
+      scope 1 {
+          debug pair => _2;
+      }
+  
+      bb0: {
++         _5 = const false;
+          StorageLive(_2);
+          StorageLive(_3);
+          _3 = copy _1;
+          switchInt(move _3) -> [0: bb5, otherwise: bb1];
+      }
+  
+      bb1: {
+          StorageLive(_4);
+          _4 = Droppy;
+-         drop((_2.0: Droppy)) -> [return: bb2, unwind: bb3];
++         goto -> bb2;
+      }
+  
+      bb2: {
++         _5 = const true;
+          (_2.0: Droppy) = move _4;
+-         drop(_4) -> [return: bb4, unwind: bb8];
++         goto -> bb4;
+      }
+  
+      bb3 (cleanup): {
++         _5 = const true;
+          (_2.0: Droppy) = move _4;
+-         drop(_4) -> [return: bb8, unwind terminate(cleanup)];
++         goto -> bb8;
+      }
+  
+      bb4: {
+          StorageDead(_4);
+          _0 = const ();
+          goto -> bb6;
+      }
+  
+      bb5: {
+          _0 = const ();
+          goto -> bb6;
+      }
+  
+      bb6: {
+          StorageDead(_3);
+-         drop(_2) -> [return: bb7, unwind: bb9];
++         goto -> bb13;
+      }
+  
+      bb7: {
++         _5 = const false;
+          StorageDead(_2);
+          return;
+      }
+  
+      bb8 (cleanup): {
+-         drop(_2) -> [return: bb9, unwind terminate(cleanup)];
++         goto -> bb9;
+      }
+  
+      bb9 (cleanup): {
+          resume;
++     }
++ 
++     bb10 (cleanup): {
++         goto -> bb12;
++     }
++ 
++     bb11 (cleanup): {
++         drop((_2.0: Droppy)) -> [return: bb9, unwind terminate(cleanup)];
++     }
++ 
++     bb12 (cleanup): {
++         switchInt(copy _5) -> [0: bb9, otherwise: bb11];
++     }
++ 
++     bb13: {
++         goto -> bb15;
++     }
++ 
++     bb14: {
++         drop((_2.0: Droppy)) -> [return: bb7, unwind: bb9];
++     }
++ 
++     bb15: {
++         switchInt(copy _5) -> [0: bb7, otherwise: bb14];
+      }
+  }
+  

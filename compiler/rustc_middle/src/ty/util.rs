@@ -973,6 +973,33 @@ impl<'tcx> TyCtxt<'tcx> {
             | ty::AliasTermKind::ProjectionConst { .. } => None,
         }
     }
+
+    pub fn ty_can_partial_init_locals(
+        self,
+        typing_env: ty::TypingEnv<'tcx>,
+        ty: Ty<'tcx>,
+        module: impl Into<DefId>,
+    ) -> Option<Ty<'tcx>> {
+        let module = module.into();
+        let ty =
+            self.try_normalize_erasing_regions(typing_env, Unnormalized::new_wip(ty)).unwrap_or(ty);
+        let eligible = match ty.kind() {
+            ty::Tuple(tys) => !tys.is_empty(),
+            ty::Adt(def, _)
+                if def.is_struct()
+                    && !def.has_dtor(self)
+                    && def.async_destructor(self).is_none()
+                    && def.can_project_fields(self) =>
+            {
+                let variant = def.non_enum_variant();
+                !variant.fields.is_empty()
+                    && !variant.field_list_has_applicable_non_exhaustive()
+                    && variant.fields.iter().all(|f| f.vis.is_accessible_from(module, self))
+            }
+            _ => false,
+        };
+        eligible.then_some(ty)
+    }
 }
 
 struct OpaqueTypeExpander<'tcx> {

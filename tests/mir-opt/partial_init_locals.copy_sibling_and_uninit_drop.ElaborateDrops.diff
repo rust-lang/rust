@@ -1,0 +1,80 @@
+- // MIR for `copy_sibling_and_uninit_drop` before ElaborateDrops
++ // MIR for `copy_sibling_and_uninit_drop` after ElaborateDrops
+  
+  fn copy_sibling_and_uninit_drop(_1: bool) -> () {
+      debug flag => _1;
+      let mut _0: ();
+      let mut _2: (Droppy, Droppy, u32);
+      let mut _3: Droppy;
+      let mut _4: bool;
+      scope 1 {
+          debug tuple => _2;
+      }
+  
+      bb0: {
+          StorageLive(_2);
+          StorageLive(_3);
+          _3 = Droppy;
+-         drop((_2.0: Droppy)) -> [return: bb1, unwind: bb2];
++         goto -> bb1;
+      }
+  
+      bb1: {
+          (_2.0: Droppy) = move _3;
+-         drop(_3) -> [return: bb3, unwind: bb8];
++         goto -> bb3;
+      }
+  
+      bb2 (cleanup): {
+          (_2.0: Droppy) = move _3;
+-         drop(_3) -> [return: bb8, unwind terminate(cleanup)];
++         goto -> bb8;
+      }
+  
+      bb3: {
+          StorageDead(_3);
+          StorageLive(_4);
+          _4 = copy _1;
+          switchInt(move _4) -> [0: bb5, otherwise: bb4];
+      }
+  
+      bb4: {
+          (_2.2: u32) = const 1_u32;
+          _0 = const ();
+          goto -> bb6;
+      }
+  
+      bb5: {
+          _0 = const ();
+          goto -> bb6;
+      }
+  
+      bb6: {
+          StorageDead(_4);
+-         drop(_2) -> [return: bb7, unwind: bb9];
++         goto -> bb11;
+      }
+  
+      bb7: {
+          StorageDead(_2);
+          return;
+      }
+  
+      bb8 (cleanup): {
+-         drop(_2) -> [return: bb9, unwind terminate(cleanup)];
++         goto -> bb9;
+      }
+  
+      bb9 (cleanup): {
+          resume;
++     }
++ 
++     bb10 (cleanup): {
++         drop((_2.0: Droppy)) -> [return: bb9, unwind terminate(cleanup)];
++     }
++ 
++     bb11: {
++         drop((_2.0: Droppy)) -> [return: bb7, unwind: bb9];
+      }
+  }
+  
