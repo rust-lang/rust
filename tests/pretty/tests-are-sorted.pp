@@ -85,5 +85,5 @@ extern crate test;
 #[coverage(off)]
 #[doc(hidden)]
 pub fn main() -> test::ExitCode {
-    test::test_main_env_args(&[&a_test, &m_test, &z_test])
+    test::test_main_env_args(const { &[&a_test, &m_test, &z_test] })
 }

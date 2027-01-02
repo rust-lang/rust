@@ -29,4 +29,4 @@ pub const WILL_FAIL: i32 = 4;
 #[rustc_main]
 #[coverage(off)]
 #[doc(hidden)]
-pub fn main() -> () { my_runner(&[&WILL_FAIL, &WILL_PASS]) }
+pub fn main() -> () { my_runner(const { &[&WILL_FAIL, &WILL_PASS] }) }
