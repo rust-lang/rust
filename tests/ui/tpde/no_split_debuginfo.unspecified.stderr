@@ -1,0 +1,6 @@
+warning: using -Zllvm-tpde without the parallel frontend will have little effect on compile times
+   |
+   = note: try passing --jobs-frontend=<N> to rustc
+
+warning: 1 warning emitted
+
