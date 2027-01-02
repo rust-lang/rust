@@ -53,22 +53,6 @@ pub(crate) struct MixedExportNameAndNoMangle {
 }
 
 #[derive(Diagnostic)]
-#[diag("`#[doc(alias = \"...\")]` isn't allowed on {$location}")]
-pub(crate) struct DocAliasBadLocation<'a> {
-    #[primary_span]
-    pub span: Span,
-    pub location: &'a str,
-}
-
-#[derive(Diagnostic)]
-#[diag("`#[doc(alias = \"{$attr_str}\"]` is the same as the item's name")]
-pub(crate) struct DocAliasNotAnAlias {
-    #[primary_span]
-    pub span: Span,
-    pub attr_str: Symbol,
-}
-
-#[derive(Diagnostic)]
 #[diag("`#[doc(search_unbox)]` should be used on generic structs and enums")]
 pub(crate) struct DocSearchUnboxInvalid {
     #[primary_span]
