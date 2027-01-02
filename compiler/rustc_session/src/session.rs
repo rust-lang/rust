@@ -458,6 +458,9 @@ pub struct CodegenBackendInit {
 
     /// See `Session::thin_lto_supported`.
     pub thin_lto_supported: bool = true,
+
+    /// See `Session::bpf_link_supported`.
+    pub bpf_link_supported: bool,
 }
 
 /// Represents the data associated with a compilation
@@ -552,6 +555,9 @@ pub struct Session {
 
     /// Does the codegen backend support ThinLTO?
     pub thin_lto_supported: bool,
+
+    /// Can the codegen backend link BPF bitcode into an object?
+    pub bpf_link_supported: bool,
 
     /// Global per-session counter for MIR optimization pass applications.
     ///
@@ -1063,6 +1069,11 @@ impl Session {
             }
         }
 
+        // Objects that are bitcode are optimized together when they are linked.
+        if self.target.obj_is_bitcode {
+            return config::Lto::No;
+        }
+
         // If there's only one codegen unit and LTO isn't enabled then there's
         // no need for ThinLTO so just return false.
         if self.codegen_units().as_usize() == 1 {
@@ -1510,6 +1521,7 @@ pub fn build_session(
         replaced_rustc_intrinsics,
         fallback_rustc_intrinsics,
         thin_lto_supported,
+        bpf_link_supported,
     } = codegen_backend_init;
 
     let sess = Session {
@@ -1542,6 +1554,7 @@ pub fn build_session(
         replaced_rustc_intrinsics: FxHashSet::from_iter(replaced_rustc_intrinsics),
         fallback_rustc_intrinsics: FxHashSet::from_iter(fallback_rustc_intrinsics),
         thin_lto_supported,
+        bpf_link_supported,
         mir_opt_bisect_eval_count: AtomicUsize::new(0),
         removed_rustc_main_attr: AtomicBool::new(false),
         pointer_auth_config,

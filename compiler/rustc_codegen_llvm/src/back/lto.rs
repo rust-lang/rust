@@ -27,7 +27,7 @@ use tracing::{debug, info};
 
 use crate::back::llvm_backend::ModuleRefs;
 use crate::back::write::{
-    self, CodegenDiagnosticsStage, DiagnosticHandlers, bitcode_section_name, codegen,
+    self, BPF_LIBCALLS, CodegenDiagnosticsStage, DiagnosticHandlers, bitcode_section_name, codegen,
     save_temp_bitcode,
 };
 use crate::diagnostics::{LlvmError, LtoBitcodeFromRlib};
@@ -72,6 +72,11 @@ fn prepare_lto(
         }
 
         symbols_below_threshold.extend(msan_weak_symbols.into_iter().map(|sym| sym.to_owned()));
+    }
+
+    // BPF code generation may call these after LTO, and `compiler_builtins` defines them.
+    if cgcx.target_arch == "bpf" {
+        symbols_below_threshold.extend(BPF_LIBCALLS.iter().map(|&sym| sym.to_owned()));
     }
 
     // Preserve LLVM-injected, ASAN-related symbols.
