@@ -1,4 +1,4 @@
-use rustc_ast::tokenstream::{TokenStream, TokenTree};
+use rustc_ast::tokenarena::{ArenaTokenStream, ArenaTokenTree};
 use rustc_ast::{classify, token};
 use rustc_errors::PResult;
 
@@ -8,15 +8,18 @@ use crate::parser::{AttrWrapper, ForceCollect, Parser, Restrictions, Trailing, U
 impl<'a> Parser<'a> {
     /// Parses the right-hand side of a `cfg_select!` branch,
     /// which can be either a braced block or an expression.
-    pub fn parse_cfg_select_branch_rhs(&mut self) -> PResult<'a, TokenStream> {
+    pub fn parse_cfg_select_branch_rhs(&mut self) -> PResult<'a, ArenaTokenStream> {
         if self.token == token::OpenBrace {
             // Strip the outer '{' and '}'.
             match self.parse_token_tree() {
-                TokenTree::Token(..) => unreachable!("because the current token is a '{{'"),
-                TokenTree::Delimited(.., tts) => {
+                ArenaTokenTree::Token(..) => unreachable!("because the current token is a '{{'"),
+                ArenaTokenTree::DelimitedStart(bounds, _) => {
                     // Optionally end with a comma.
                     let _ = self.eat(exp!(Comma));
-                    return Ok(tts);
+                    return Ok(ArenaTokenStream::separate_delimited_inner(
+                        bounds,
+                        &self.token_cursor.stream,
+                    ));
                 }
             }
         }
@@ -38,6 +41,6 @@ impl<'a> Parser<'a> {
         } else {
             let _ = self.eat(exp!(Comma));
         }
-        Ok(TokenStream::from_ast(&expr))
+        Ok(ArenaTokenStream::from_ast(&expr))
     }
 }

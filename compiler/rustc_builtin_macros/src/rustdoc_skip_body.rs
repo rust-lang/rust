@@ -1,8 +1,9 @@
 //! The expansion from a function when the code would not compile with rustdoc: so if `cfg(doc)`,
 //! expands to a `loop {}`.
 
-use rustc_ast::token::{self, Delimiter, IdentKind};
-use rustc_ast::tokenstream::{DelimSpacing, DelimSpan, Spacing, TokenStream, TokenTree};
+use rustc_ast::token::{self, Delimiter, IdentKind, Token};
+use rustc_ast::tokenarena::{ArenaTokenStreamBuilder, DelimitedData};
+use rustc_ast::tokenstream::{DelimSpacing, DelimSpan, Spacing};
 use rustc_ast::{
     AssocItemKind, AttrArgs, AttrItem, Attribute, DelimArgs, ExprKind, Fn, ItemKind, MetaItem,
     Safety,
@@ -46,15 +47,18 @@ pub(crate) fn expand(
 
 fn cfg_not_doc(cx: &mut ExtCtxt<'_>, sp: Span) -> Attribute {
     // `not(doc)`
-    let not_doc = TokenStream::new(vec![
-        TokenTree::token_alone(token::Ident(sym::not, IdentKind::Normal), sp),
-        TokenTree::Delimited(
-            DelimSpan::from_single(sp),
-            DelimSpacing::new(Spacing::JointHidden, Spacing::Alone),
-            Delimiter::Parenthesis,
-            TokenStream::token_alone(token::Ident(sym::doc, IdentKind::Normal), sp),
-        ),
-    ]);
+    let mut not_doc = ArenaTokenStreamBuilder::with_capacity(2);
+    not_doc.push_token_alone(Token::new(token::Ident(sym::not, IdentKind::Normal), sp));
+    let group = not_doc.start_delimited();
+    not_doc.push_token_alone(Token::new(token::Ident(sym::doc, IdentKind::Normal), sp));
+    not_doc.close_delimited(
+        group,
+        DelimitedData {
+            span: DelimSpan::from_single(sp),
+            spacing: DelimSpacing::new(Spacing::JointHidden, Spacing::Alone),
+            delimiter: Delimiter::Parenthesis,
+        },
+    );
 
     cx.attr_nested(
         AttrItem {
@@ -63,7 +67,7 @@ fn cfg_not_doc(cx: &mut ExtCtxt<'_>, sp: Span) -> Attribute {
             args: AttrArgs::Delimited(DelimArgs {
                 dspan: DelimSpan::from_single(sp),
                 delim: Delimiter::Parenthesis,
-                tokens: not_doc,
+                tokens: not_doc.finish(),
             }),
             span: sp,
         },

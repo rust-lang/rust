@@ -18,8 +18,11 @@ use rustc_span::{DUMMY_SP, Span, SpanDecoder, SpanEncoder, Symbol, sym};
 use thin_vec::ThinVec;
 
 use crate::ast::AttrStyle;
-use crate::ast_traits::HasTokens;
 use crate::token::{self, Delimiter, Token, TokenKind};
+use crate::tokenarena::{
+    AbsoluteTokenTreeIndex, ArenaTokenStream, ArenaTokenStreamBuilder, ArenaTokenTree,
+    DelimitedBounds, DelimitedData, append_flat_tokens_as_token_trees_to_arena,
+};
 use crate::{AttrVec, Attribute};
 
 #[cfg(test)]
@@ -145,6 +148,18 @@ impl LazyTokenStream {
     pub fn append_token_trees_to(&self, res: &mut Vec<TokenTree>) {
         self.0.append_token_trees_to(&mut keep_all, res);
     }
+
+    pub fn append_token_trees_to2(&self, res: &mut ArenaTokenStreamBuilder) {
+        self.0.append_token_trees_to2(&mut keep_all, res);
+    }
+
+    pub(crate) fn append_configured_token_trees_to2(
+        &self,
+        configure: &mut ConfigureFn<'_>,
+        res: &mut ArenaTokenStreamBuilder,
+    ) -> bool {
+        self.0.append_token_trees_to2(configure, res)
+    }
 }
 
 impl fmt::Debug for LazyTokenStream {
@@ -247,7 +262,7 @@ enum LazyTokenStreamInner {
 
 /// Fn type used to do (or not do) `cfg` expansion. It can modify attributes. The return value
 /// indicates if the target should be retained. Any children of discarded targets are skipped.
-type ConfigureFn<'a> = dyn FnMut(&mut AttrsTarget) -> bool + 'a;
+pub type ConfigureFn<'a> = dyn FnMut(&mut AttrsTarget) -> bool + 'a;
 
 /// A `ConfigureFn` that keeps the target, i.e. the node and its tokens.
 fn keep_all(_: &mut AttrsTarget) -> bool {
@@ -350,6 +365,103 @@ impl LazyTokenStreamInner {
             }
         }
     }
+
+    fn append_token_trees_to2(
+        &self,
+        configure: &mut ConfigureFn<'_>,
+        res: &mut ArenaTokenStreamBuilder,
+    ) -> bool {
+        match self {
+            LazyTokenStreamInner::Direct(stream) => {
+                res.push_token_stream(&stream);
+                false
+            }
+            LazyTokenStreamInner::Pending {
+                start_token,
+                cursor_snapshot,
+                num_calls,
+                break_last_token,
+                node_replacements,
+            } => {
+                // The token produced by the final call to `{,inlined_}next_and_bump` was not
+                // actually consumed by the callback. The combination of chaining the
+                // initial token and using `take` produces the desired result - we
+                // produce an empty `TokenStream` if no calls were made, and omit the
+                // final token otherwise.
+                let mut cursor_snapshot = cursor_snapshot.clone();
+                let tokens = iter::once(FlatToken::Token(*start_token))
+                    .chain(iter::repeat_with(|| FlatToken::Token(cursor_snapshot.next_and_bump())))
+                    .take(*num_calls as usize);
+                if node_replacements.is_empty() {
+                    append_flat_tokens_as_token_trees_to_arena(
+                        tokens,
+                        *break_last_token,
+                        configure,
+                        res,
+                    )
+                } else {
+                    let mut tokens: Vec<_> = tokens.collect();
+                    let mut node_replacements = node_replacements.to_vec();
+                    node_replacements.sort_by_key(|(range, _)| range.0.start);
+
+                    #[cfg(debug_assertions)]
+                    for [(node_range, tokens), (next_node_range, next_tokens)] in
+                        node_replacements.array_windows()
+                    {
+                        assert!(
+                            node_range.0.end <= next_node_range.0.start
+                                || node_range.0.end >= next_node_range.0.end,
+                            "Node ranges should be disjoint or nested: ({:?}, {:?}) ({:?}, {:?})",
+                            node_range,
+                            tokens,
+                            next_node_range,
+                            next_tokens,
+                        );
+                    }
+
+                    // Process the replace ranges, starting from the highest start
+                    // position and working our way back. If have tokens like:
+                    //
+                    // `#[cfg(FALSE)] struct Foo { #[cfg(FALSE)] field: bool }`
+                    //
+                    // Then we will generate replace ranges for both
+                    // the `#[cfg(FALSE)] field: bool` and the entire
+                    // `#[cfg(FALSE)] struct Foo { #[cfg(FALSE)] field: bool }`
+                    //
+                    // By starting processing from the replace range with the greatest
+                    // start position, we ensure that any (outer) replace range which
+                    // encloses another (inner) replace range will fully overwrite the
+                    // inner range's replacement.
+                    for (node_range, target) in node_replacements.into_iter().rev() {
+                        assert!(
+                            !node_range.0.is_empty(),
+                            "Cannot replace an empty node range: {:?}",
+                            node_range.0
+                        );
+
+                        // Replace the tokens in range with zero or one `FlatToken::AttrsTarget`s,
+                        // plus enough `FlatToken::Empty`s to fill up the rest of the range. This
+                        // keeps the total length of `tokens` constant throughout the replacement
+                        // process, allowing us to do all replacements without adjusting indices.
+                        let target_len = target.is_some() as usize;
+                        tokens.splice(
+                            (node_range.0.start as usize)..(node_range.0.end as usize),
+                            target.into_iter().map(|target| FlatToken::AttrsTarget(target)).chain(
+                                iter::repeat(FlatToken::Empty)
+                                    .take(node_range.0.len() - target_len),
+                            ),
+                        );
+                    }
+                    append_flat_tokens_as_token_trees_to_arena(
+                        tokens.into_iter(),
+                        *break_last_token,
+                        configure,
+                        res,
+                    )
+                }
+            }
+        }
+    }
 }
 
 /// A helper struct used when building a `TokenStream` from
@@ -358,7 +470,7 @@ impl LazyTokenStreamInner {
 /// is then 'parsed' to build up a `TokenStream` with nested
 /// `TokenTree::Delimited` tokens.
 #[derive(Debug, Clone)]
-enum FlatToken {
+pub enum FlatToken {
     /// A token. Holds both delimiter (e.g. '{' and '}') and non-delimiter tokens.
     Token((Token, Spacing)),
     /// Holds the `AttrsTarget` for an AST node. The `AttrsTarget` is expanded directly into the
@@ -649,13 +761,6 @@ impl TokenStream {
         TokenStream::new(vec![TokenTree::token_alone(kind, span)])
     }
 
-    pub fn from_ast(node: &(impl HasTokens + fmt::Debug)) -> TokenStream {
-        let tokens = node.tokens().unwrap_or_else(|| panic!("missing tokens for node: {:?}", node));
-        let mut tts = vec![];
-        append_attrs_and_stream_as_token_trees_to(node.attrs(), tokens, &mut keep_all, &mut tts);
-        TokenStream::new(tts)
-    }
-
     // If `vec` is not empty, try to glue `tt` onto its last token. The return
     // value indicates if gluing took place.
     fn try_glue_to_last(vec: &mut [TokenTree], tt: &TokenTree) -> bool {
@@ -882,77 +987,24 @@ impl<'t> Iterator for TokenStreamIter<'t> {
     }
 }
 
-#[derive(Clone, Debug)]
-struct TokenTreeCursor {
-    stream: TokenStream,
-    /// Points to the next token tree (or one past the end of the stream).
-    next_idx: usize,
-}
-
-impl TokenTreeCursor {
-    #[inline]
-    fn new(stream: TokenStream) -> Self {
-        TokenTreeCursor { stream, next_idx: 0 }
-    }
-
-    /// Gets the current token tree within this cursor. In a debug build it panics on a cursor that
-    /// hasn't been bumped; in a release build it will return `None`.
-    #[inline]
-    fn curr(&self) -> Option<&TokenTree> {
-        debug_assert!(self.next_idx > 0);
-        self.stream.get(self.next_idx - 1)
-    }
-
-    /// Gets the next token tree without advancing.
-    #[inline]
-    fn next(&self) -> Option<&TokenTree> {
-        self.stream.get(self.next_idx)
-    }
-
-    /// Gets the token tree `n` ahead. `look_ahead(1)` is equivalent to `next()`. `look_ahead(0)`
-    /// isn't allowed and will panic.
-    #[inline]
-    fn look_ahead(&self, n: usize) -> Option<&TokenTree> {
-        assert_ne!(n, 0);
-        self.stream.get(self.next_idx + (n - 1))
-    }
-
-    /// Move the cursor to the next token tree.
-    #[inline]
-    fn bump(&mut self) {
-        self.next_idx += 1;
-    }
-
-    /// For skipping ahead in rare circumstances.
-    #[inline]
-    fn bump_to_end(&mut self) {
-        self.next_idx = self.stream.len();
-    }
-}
-
-/// A `TokenStream` cursor that produces `Token`s. It's a bit odd that
-/// we (a) lex tokens into a nice tree structure (`TokenStream`), and then (b)
-/// use this type to emit them as a linear sequence. But a linear sequence is
-/// what the parser expects, for the most part.
+/// A `TokenArena` cursor that produces `Token`s.
 #[derive(Clone, Debug)]
 pub struct TokenCursor {
-    // Cursor for the current (innermost) token stream. The `next_idx` within the
-    // cursor can point to any token tree in the stream (or one past the end).
-    // The delimiters for this token stream are found in the current token tree
-    // in `self.stack.last()`; if that is `None` we are in the outermost token
-    // stream which never has delimiters.
-    curr: TokenTreeCursor,
-
-    // Token streams surrounding the current one. The `next_idx` within each cursor
-    // is always greater than zero and always points one past the current
-    // `TokenTree::Delimited`.
-    stack: Vec<TokenTreeCursor>,
+    pub stream: ArenaTokenStream,
+    /// Global index into the token arena.
+    index: AbsoluteTokenTreeIndex,
+    delimited_sequence_end: AbsoluteTokenTreeIndex,
+    depth: u32,
+    /// The current delimited sequence that we are inside of, if any.
+    parent: Option<DelimitedBounds>,
 }
 
 impl TokenCursor {
     #[inline]
-    pub fn new(stream: TokenStream) -> Self {
-        TokenCursor { curr: TokenTreeCursor::new(stream), stack: vec![] }
+    pub fn new(stream: ArenaTokenStream) -> Self {
+        let index = stream.range().start();
+        let end = stream.range().one_past_end();
+        TokenCursor { stream, index, delimited_sequence_end: end, depth: 0, parent: None }
     }
 
     /// Gets the next token and advances the cursor by one.
@@ -961,86 +1013,145 @@ impl TokenCursor {
     }
 
     /// An `n` of 1 is the next token tree in the current token stream; won't look outside the
-    /// current token stream. `look_ahead(0)` isn't allowed and will panic.
+    /// current delimited sequence. `look_ahead(0)` isn't allowed and will panic.
     #[inline]
-    pub fn look_ahead(&self, n: usize) -> Option<&TokenTree> {
-        self.curr.look_ahead(n)
+    pub fn look_ahead(&self, n: usize) -> Option<&ArenaTokenTree> {
+        assert_ne!(n, 0);
+        let mut index = self.index;
+        for _ in 0..n.saturating_sub(1) {
+            if index == self.delimited_sequence_end {
+                return None;
+            }
+            let elem = self.stream.get_innermost_elem_at(index);
+            match elem {
+                Some(ArenaTokenTree::Token(..)) => {
+                    index.bump_single();
+                }
+                Some(ArenaTokenTree::DelimitedStart(bounds, ..)) => {
+                    // Skip the whole delimited sequence
+                    index.bump_delimited(bounds);
+                }
+                None => {
+                    // We reached the end of the arena
+                    return None;
+                }
+            }
+        }
+        if index == self.delimited_sequence_end {
+            None
+        } else {
+            self.stream.get_innermost_elem_at(index)
+        }
     }
 
     /// Returns the first token tree (if there is one) past the close delimiter of the enclosing
     /// delimited sequence. Panics if we are not within a delimited sequence.
     #[inline]
-    pub fn look_ahead_past_close_delim(&self) -> Option<&TokenTree> {
-        self.stack.last().unwrap().next()
+    pub fn look_ahead_past_close_delim(&self) -> Option<&ArenaTokenTree> {
+        let bounds = self.parent.as_ref().unwrap();
+        self.stream.get_innermost_elem_at(bounds.index_of_next_token_tree())
     }
 
     /// Clones the `TokenTree::Delimited` that we are currently within. Panics if we are not within
     /// a delimited sequence.
     #[inline]
-    pub fn clone_enclosing_delim(&self) -> TokenTree {
-        self.stack.last().unwrap().curr().unwrap().clone()
+    pub fn clone_enclosing_delim(&self) -> ArenaTokenTree {
+        let bounds = self.parent.as_ref().unwrap();
+        ArenaTokenTree::DelimitedStart(*bounds, self.get_delimited_data(bounds))
     }
 
     /// For skipping to the end of the current sequence, in rare circumstances.
     #[inline]
     pub fn bump_to_end(&mut self) {
-        self.curr.bump_to_end()
+        if let Some(bounds) = self.parent.as_ref() {
+            self.index = bounds.index_of_next_token_tree();
+        } else {
+            self.index = self.stream.range().end();
+        }
     }
 
     /// Note: the outermost stream has depth of 0.
     #[inline]
     pub fn depth(&self) -> usize {
-        self.stack.len()
+        self.depth as usize
     }
 
     /// Returns details about the parent delimited sequence, if there is one.
     #[inline]
     pub fn parent_delim_and_span(&self) -> Option<(Delimiter, DelimSpan)> {
-        if let Some(last) = self.stack.last()
-            && let Some(TokenTree::Delimited(span, _, delim, _)) = last.curr()
-        {
-            Some((*delim, *span))
+        if let Some(bounds) = self.parent.as_ref() {
+            let data = self.get_delimited_data(bounds);
+            Some((data.delimiter, data.span))
         } else {
             None
         }
+    }
+
+    fn get_delimited_data(&self, bounds: &DelimitedBounds) -> DelimitedData {
+        let Some(ArenaTokenTree::DelimitedStart(_, data)) =
+            self.stream.get_innermost_elem_at(bounds.start())
+        else {
+            panic!("Delimited sequence not found at the provided bounds");
+        };
+        *data
     }
 
     /// This always-inlined version should only be used on hot code paths.
     #[inline(always)]
     pub fn inlined_next_and_bump(&mut self) -> (Token, Spacing) {
         loop {
+            if self.index == self.delimited_sequence_end {
+                let bounds = self.parent.take().unwrap();
+                self.depth -= 1;
+
+                // Find the previous parent
+                self.parent = self.stream.get_parent_of(bounds);
+
+                // How much is left for the now-current sequence?
+                self.delimited_sequence_end = self
+                    .parent
+                    .as_ref()
+                    .map(|bounds| bounds.index_of_next_token_tree())
+                    .unwrap_or(self.stream.range().one_past_end());
+
+                let data = self.get_delimited_data(&bounds);
+                if !data.delimiter.skip() {
+                    return (
+                        Token::new(data.delimiter.as_close_token_kind(), data.span.close),
+                        data.spacing.close,
+                    );
+                }
+                continue;
+            }
+
             // FIXME: we currently don't return `Delimiter::Invisible` open/close delims. To fix
             // #67062 we will need to, whereupon the `delim != Delimiter::Invisible` conditions
             // below can be removed.
-            if let Some(tree) = self.curr.next() {
+            if let Some(tree) = self.stream.get_innermost_elem_at(self.index) {
                 match tree {
-                    &TokenTree::Token(token, spacing) => {
+                    &ArenaTokenTree::Token(token, spacing) => {
                         debug_assert!(!token.kind.is_delim());
-                        let res = (token, spacing);
-                        self.curr.bump();
-                        return res;
+                        self.index.bump_single();
+                        return (token, spacing);
                     }
-                    &TokenTree::Delimited(sp, spacing, delim, ref tts) => {
-                        let trees = TokenTreeCursor::new(tts.clone());
-                        self.curr.bump(); // move past the `Delimited`
-                        self.stack.push(mem::replace(&mut self.curr, trees));
-                        if !delim.skip() {
-                            return (Token::new(delim.as_open_token_kind(), sp.open), spacing.open);
+                    &ArenaTokenTree::DelimitedStart(bounds, data) => {
+                        // We continue into the delimited group, so we use bump_single here
+                        self.index.bump_single();
+                        self.depth += 1;
+                        self.delimited_sequence_end = bounds.index_of_next_token_tree();
+                        self.parent = Some(bounds);
+                        if !data.delimiter.skip() {
+                            return (
+                                Token::new(data.delimiter.as_open_token_kind(), data.span.open),
+                                data.spacing.open,
+                            );
                         }
                         // No open delimiter to return; continue on to the next iteration.
                     }
-                };
-            } else if let Some(parent) = self.stack.pop() {
-                // We have exhausted this token stream. Move back to its parent token stream.
-                let Some(&TokenTree::Delimited(span, spacing, delim, _)) = parent.curr() else {
-                    panic!("parent should be Delimited")
-                };
-                self.curr = parent;
-                if !delim.skip() {
-                    return (Token::new(delim.as_close_token_kind(), span.close), spacing.close);
                 }
-                // No close delimiter to return; continue on to the next iteration.
             } else {
+                assert!(self.parent.is_none());
+
                 // We have exhausted the outermost token stream. The use of
                 // `Spacing::Alone` is arbitrary and immaterial, because the
                 // `Eof` token's spacing is never used.
@@ -1095,7 +1206,7 @@ mod size_asserts {
     use super::*;
     // tidy-alphabetical-start
     static_assert_size!(LazyTokenStream, 8);
-    static_assert_size!(LazyTokenStreamInner, 88);
+    static_assert_size!(LazyTokenStreamInner, 104);
     static_assert_size!(Option<LazyTokenStream>, 8); // must be small, used in many AST nodes
     static_assert_size!(TokenStream, 8);
     static_assert_size!(TokenTree, 32);

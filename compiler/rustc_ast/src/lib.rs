@@ -28,6 +28,7 @@ pub mod mut_visit;
 pub mod node_id;
 pub mod parser;
 pub mod token;
+pub mod tokenarena;
 pub mod tokenstream;
 pub mod visit;
 

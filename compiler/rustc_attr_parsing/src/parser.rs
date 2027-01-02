@@ -14,7 +14,7 @@ use std::fmt::{Debug, Display};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use rustc_ast::token::{self, Delimiter, MetaVarKind};
-use rustc_ast::tokenstream::TokenStream;
+use rustc_ast::tokenarena::ArenaTokenStream;
 use rustc_ast::{AttrArgs, Expr, ExprKind, MetaItemLit, Path, PathSegment, StmtKind, UnOp};
 use rustc_ast_pretty::pprust;
 use rustc_attr_ir::AttrPath;
@@ -130,7 +130,7 @@ impl ArgParser {
                 // Therefore we can substitute with a dummy value on invalid syntax.
                 if matches!(parts, [sym::rustc_dummy] | [sym::diagnostic, ..]) {
                     match MetaItemListParser::new(
-                        &args.tokens,
+                        args.tokens.clone(),
                         args.dspan.entire(),
                         psess,
                         ShouldEmit::ErrorsAndLints { recovery: Recovery::Forbidden },
@@ -161,7 +161,7 @@ impl ArgParser {
 
                 Self::List(
                     MetaItemListParser::new(
-                        &args.tokens,
+                        args.tokens.clone(),
                         args.dspan.entire(),
                         psess,
                         should_emit,
@@ -709,7 +709,7 @@ impl<'a, 'sess> MetaItemListParserContext<'a, 'sess> {
     }
 
     fn parse(
-        tokens: TokenStream,
+        stream: ArenaTokenStream,
         psess: &'sess ParseSess,
         span: Span,
         should_emit: ShouldEmit,
@@ -719,7 +719,7 @@ impl<'a, 'sess> MetaItemListParserContext<'a, 'sess> {
             ShouldEmit::ErrorsAndLints { recovery } => recovery,
             _ => Recovery::Forbidden,
         };
-        let mut parser = Parser::new(psess, tokens, None).recovery(recovery);
+        let mut parser = Parser::new(psess, stream, None).recovery(recovery);
 
         let mut this =
             MetaItemListParserContext { parser: &mut parser, should_emit, allow_expr_metavar };
@@ -745,20 +745,14 @@ pub struct MetaItemListParser {
 }
 
 impl MetaItemListParser {
-    pub(crate) fn new<'sess>(
-        tokens: &TokenStream,
+    pub(crate) fn new(
+        tokens: ArenaTokenStream,
         span: Span,
-        psess: &'sess ParseSess,
+        psess: &ParseSess,
         should_emit: ShouldEmit,
         allow_expr_metavar: AllowExprMetavar,
-    ) -> Result<Self, Diag<'sess>> {
-        MetaItemListParserContext::parse(
-            tokens.clone(),
-            psess,
-            span,
-            should_emit,
-            allow_expr_metavar,
-        )
+    ) -> Result<Self, Diag<'_>> {
+        MetaItemListParserContext::parse(tokens, psess, span, should_emit, allow_expr_metavar)
     }
 
     /// Lets you pick and choose as what you want to parse each element in the list
