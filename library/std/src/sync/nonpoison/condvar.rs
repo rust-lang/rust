@@ -120,6 +120,7 @@ impl Condvar {
     /// }
     /// ```
     #[unstable(feature = "nonpoison_condvar", issue = "134645")]
+    #[lint::should_not_be_called_on_const_items]
     pub fn wait<T>(&self, guard: &mut MutexGuard<'_, T>) {
         unsafe {
             let lock = mutex::guard_lock(guard);
@@ -171,6 +172,7 @@ impl Condvar {
     /// cvar.wait_while(&mut guard, |pending| { *pending });
     /// ```
     #[unstable(feature = "nonpoison_condvar", issue = "134645")]
+    #[lint::should_not_be_called_on_const_items]
     pub fn wait_while<T, F>(&self, guard: &mut MutexGuard<'_, T>, mut condition: F)
     where
         F: FnMut(&mut T) -> bool,
@@ -244,6 +246,7 @@ impl Condvar {
     /// }
     /// ```
     #[unstable(feature = "nonpoison_condvar", issue = "134645")]
+    #[lint::should_not_be_called_on_const_items]
     pub fn wait_timeout<T>(
         &self,
         guard: &mut MutexGuard<'_, T>,
@@ -314,6 +317,7 @@ impl Condvar {
     /// // access the locked mutex via guard
     /// ```
     #[unstable(feature = "nonpoison_condvar", issue = "134645")]
+    #[lint::should_not_be_called_on_const_items]
     pub fn wait_timeout_while<T, F>(
         &self,
         guard: &mut MutexGuard<'_, T>,
@@ -379,6 +383,7 @@ impl Condvar {
     /// }
     /// ```
     #[unstable(feature = "nonpoison_condvar", issue = "134645")]
+    #[lint::should_not_be_called_on_const_items]
     pub fn notify_one(&self) {
         self.inner.notify_one()
     }
@@ -423,6 +428,7 @@ impl Condvar {
     /// }
     /// ```
     #[unstable(feature = "nonpoison_condvar", issue = "134645")]
+    #[lint::should_not_be_called_on_const_items]
     pub fn notify_all(&self) {
         self.inner.notify_all()
     }
