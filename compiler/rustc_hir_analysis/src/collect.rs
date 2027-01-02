@@ -54,6 +54,7 @@ use ty::region_constraint::LeafRegionConstraint;
 use crate::check::wfcheck::{TestBinderBody, TestBinderExists, TestBinderForall, TestBinderItem};
 use crate::diagnostics::{self, ElidedLifetimesAreNotAllowedInDelegations};
 use crate::hir_ty_lowering::{HirTyLowerer, InherentAssocCandidate, RegionInferReason};
+use crate::impl_wf_check::lifetime_dependent_specialization;
 
 mod clauses_of;
 pub(crate) mod dump;
@@ -93,6 +94,8 @@ pub(crate) fn provide(providers: &mut Providers) {
         adt_def,
         fn_sig,
         impl_trait_header,
+        impl_may_spec_clauses: lifetime_dependent_specialization::impl_may_spec_clauses,
+        specialization_bound: lifetime_dependent_specialization::specialization_bound,
         impl_is_fully_generic_for_reflection,
         coroutine_kind,
         coroutine_for_closure,
@@ -461,6 +464,7 @@ impl<'tcx> ItemCtxt<'tcx> {
                     region_outlives.push(ty::OutlivesClause(lhs, rhs));
                 }
             }
+            hir::WherePredicateKind::MaySpec(_) => unreachable!("guards require a free function"),
         }
     }
 
@@ -1575,7 +1579,7 @@ pub fn suggest_impl_trait<'tcx>(
 
 fn impl_is_fully_generic_for_reflection(tcx: TyCtxt<'_>, def_id: LocalDefId) -> bool {
     tcx.impl_trait_header(def_id).is_fully_generic_for_reflection()
-        && tcx.explicit_clauses_of(def_id).is_fully_generic_for_reflection()
+        && tcx.clauses_of(def_id).is_fully_generic_for_reflection()
 }
 
 fn impl_trait_header(tcx: TyCtxt<'_>, def_id: LocalDefId) -> ty::ImplTraitHeader<'_> {

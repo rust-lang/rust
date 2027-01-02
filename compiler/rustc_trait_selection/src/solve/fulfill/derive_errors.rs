@@ -477,6 +477,12 @@ impl<'tcx> ProofTreeVisitor<'tcx> for BestObligation<'tcx> {
             ty::PredicateKind::Clause(ty::ClauseKind::WellFormed(term)) => {
                 return self.visit_well_formed_goal(candidate, term);
             }
+            // If we failed to prove the `MaySpec` goal, report to *original*
+            // obligation, not the child clause (because child goals that are
+            // provably false also mean that the original goal would succeed).
+            ty::PredicateKind::Clause(ty::ClauseKind::MaySpec(_)) => {
+                return ControlFlow::Break(self.obligation.clone());
+            }
             _ => ChildMode::PassThrough,
         };
 

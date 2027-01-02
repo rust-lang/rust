@@ -272,6 +272,7 @@ fn predicate_references_self<'tcx>(
         | ty::ClauseKind::TypeOutlives(..)
         | ty::ClauseKind::RegionOutlives(..)
         | ty::ClauseKind::HostEffect(..)
+        | ty::ClauseKind::MaySpec(_)
         | ty::ClauseKind::UnstableFeature(_) => None,
 
         // FIXME(generic_const_exprs): this can mention `Self`
@@ -339,6 +340,7 @@ fn generics_require_sized_self(tcx: TyCtxt<'_>, def_id: DefId) -> bool {
         | ty::ClauseKind::ConstArgHasType(_, _)
         | ty::ClauseKind::WellFormed(_)
         | ty::ClauseKind::ConstEvaluatable(_)
+        | ty::ClauseKind::MaySpec(_)
         | ty::ClauseKind::UnstableFeature(_)
         | ty::ClauseKind::HostEffect(..) => false,
         ty::ClauseKind::CompressedTrait(_) => unreachable!(),

@@ -297,7 +297,8 @@ impl HirEqInterExpr<'_, '_, '_> {
 
     fn eq_generics_predicate(&mut self, left: &[WherePredicate<'_>], right: &[WherePredicate<'_>]) -> bool {
         over(left, right, |l, r| match (l.kind, r.kind) {
-            (WherePredicateKind::BoundPredicate(l_bound), WherePredicateKind::BoundPredicate(r_bound)) => {
+            (WherePredicateKind::BoundPredicate(l_bound), WherePredicateKind::BoundPredicate(r_bound))
+            | (WherePredicateKind::MaySpec(l_bound), WherePredicateKind::MaySpec(r_bound)) => {
                 l_bound.origin == r_bound.origin
                     && self.eq_ty(l_bound.bounded_ty, r_bound.bounded_ty)
                     && self.eq_generics_param(l_bound.bound_generic_params, r_bound.bound_generic_params)

@@ -1,0 +1,63 @@
+error[E0658]: specialization is experimental
+  --> $DIR/default-items.rs:16:13
+   |
+LL | macro_rules! items {
+...
+LL |             default type Ty = ();
+   |             ^^^^^^^^^^^^^^^^^^^^^
+...
+LL | items!();
+   | -------- in this macro invocation
+   |
+   = note: see issue #31844 <https://github.com/rust-lang/rust/issues/31844> for more information
+   = help: add `#![feature(specialization)]` to the crate attributes to enable
+   = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+
+error[E0658]: specialization is experimental
+  --> $DIR/default-items.rs:17:13
+   |
+LL | macro_rules! items {
+...
+LL |             default const VALUE: () = ();
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+LL | items!();
+   | -------- in this macro invocation
+   |
+   = note: see issue #31844 <https://github.com/rust-lang/rust/issues/31844> for more information
+   = help: add `#![feature(specialization)]` to the crate attributes to enable
+   = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+
+error[E0658]: specialization is experimental
+  --> $DIR/default-items.rs:22:9
+   |
+LL | macro_rules! items {
+...
+LL |         default impl<T> Empty for T {}
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+LL | items!();
+   | -------- in this macro invocation
+   |
+   = note: see issue #31844 <https://github.com/rust-lang/rust/issues/31844> for more information
+   = help: add `#![feature(specialization)]` to the crate attributes to enable
+   = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+
+error[E0658]: specialization is experimental
+  --> $DIR/default-items.rs:26:13
+   |
+LL | macro_rules! items {
+...
+LL |             default fn f() {}
+   |             ^^^^^^^^^^^^^^^^^
+...
+LL | items!();
+   | -------- in this macro invocation
+   |
+   = note: see issue #31844 <https://github.com/rust-lang/rust/issues/31844> for more information
+   = help: add `#![feature(specialization)]` to the crate attributes to enable
+   = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+
+error: aborting due to 4 previous errors
+
+For more information about this error, try `rustc --explain E0658`.

@@ -1,0 +1,8 @@
+error: cannot specialize an upstream lifetime-dependent impl
+  --> $DIR/impl-pair-downstream.rs:30:1
+   |
+LL | impl Value for Box<Local> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: aborting due to 1 previous error
+

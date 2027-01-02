@@ -1074,7 +1074,7 @@ fn assemble_candidates_from_impls<'cx, 'tcx>(
                                         selcx.infcx.deeply_resolve_ignoring_regions(trait_ref);
                                     !poly_trait_ref.still_further_specializable()
                                 }
-                                TypingMode::Coherence => {
+                                TypingMode::Coherence(_) => {
                                     unreachable!("old solver coherence")
                                 }
                             }

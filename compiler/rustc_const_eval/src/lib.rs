@@ -32,7 +32,7 @@ fn assert_typing_mode(typing_mode: ty::TypingMode<'_>) {
             ty::TypingMode::PostAnalysis | ty::TypingMode::Codegen => {}
             // Const eval always happens in PostAnalysis or Codegen mode. See the comment in
             // `InterpCx::new` for more details.
-            ty::TypingMode::Coherence
+            ty::TypingMode::Coherence(_)
             | ty::TypingMode::Typeck { .. }
             | ty::TypingMode::Reflection
             | ty::TypingMode::PostTypeckThroughBorrowck { .. }

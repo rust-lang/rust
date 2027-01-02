@@ -1,0 +1,8 @@
+error: lifetime-dependent specialization requires the parent and child impls to be in the same crate
+  --> $DIR/impl-pair-upstream.rs:23:1
+   |
+LL | impl Value for Local { fn value(self) -> u8 { 2 } }
+   | ^^^^^^^^^^^^^^^^^^^^
+
+error: aborting due to 1 previous error
+

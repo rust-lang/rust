@@ -166,8 +166,8 @@ impl<'tcx> Children {
                     return Ok((false, false));
                 }
 
-                let le = tcx.specializes((impl_def_id, possible_sibling));
-                let ge = tcx.specializes((possible_sibling, impl_def_id));
+                let le = tcx.specializes((impl_def_id, possible_sibling)).is_specialization();
+                let ge = tcx.specializes((possible_sibling, impl_def_id)).is_specialization();
 
                 if le == ge { report_overlap_error(overlap, last_lint_mut) } else { Ok((le, ge)) }
             })?;

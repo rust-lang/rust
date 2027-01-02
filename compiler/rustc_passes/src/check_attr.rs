@@ -344,6 +344,7 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
             AttributeKind::RustcLintUntrackedQueryInformation => (),
             AttributeKind::RustcMacroTransparency(_) => (),
             AttributeKind::RustcMain => (),
+            AttributeKind::RustcMaySpec => (),
             AttributeKind::RustcMir(_) => (),
             AttributeKind::RustcNoImplicitBounds => (),
             AttributeKind::RustcNoMirInline => (),

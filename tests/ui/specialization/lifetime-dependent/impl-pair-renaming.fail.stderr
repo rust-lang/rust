@@ -1,0 +1,27 @@
+error[E0284]: type annotations needed: cannot satisfy `#[rustc_may_spec] B: Convert<A>`
+  --> $DIR/impl-pair-renaming.rs:35:10
+   |
+LL |     pair.pick()
+   |          ^^^^ cannot satisfy `#[rustc_may_spec] B: Convert<A>`
+   |
+note: required for `Pair<A, B>` to implement `Pick<A>`
+  --> $DIR/impl-pair-renaming.rs:23:24
+   |
+LL | impl<A: Convert<B>, B> Pick<A> for Pair<A, B> {
+   |                        ^^^^^^^     ^^^^^^^^^^
+...
+LL | impl<A: Convert<B>, B: Convert<A>> Pick<B> for Pair<B, A> {
+   |         ---------- unsatisfied trait bound introduced here
+
+error: lifetime may not live long enough
+  --> $DIR/impl-pair-renaming.rs:50:5
+   |
+LL | fn escape<'a>(x: &'a u8) -> &'static u8 {
+   |           -- lifetime `'a` defined here
+LL |     let pair: Pair<&'static u8, &'a u8> = Pair(&1, x);
+LL |     pair.pick()
+   |     ^^^^^^^^^^^ returning this value requires that `'a` must outlive `'static`
+
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0284`.

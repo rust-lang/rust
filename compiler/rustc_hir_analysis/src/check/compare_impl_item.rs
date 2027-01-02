@@ -1234,20 +1234,9 @@ pub(super) fn check_number_of_early_bound_regions<'tcx>(
         // FIXME: we could potentially look at the impl's bounds to not point at bounds that
         // *are* present in the impl.
         for p in trait_generics.predicates {
-            match p.kind {
-                hir::WherePredicateKind::BoundPredicate(hir::WhereBoundPredicate {
-                    bounds,
-                    ..
-                })
-                | hir::WherePredicateKind::RegionPredicate(hir::WhereRegionPredicate {
-                    bounds,
-                    ..
-                }) => {
-                    for b in *bounds {
-                        if let hir::GenericBound::Outlives(lt) = b {
-                            bounds_span.push(lt.ident.span);
-                        }
-                    }
+            for b in p.kind.bounds() {
+                if let hir::GenericBound::Outlives(lt) = b {
+                    bounds_span.push(lt.ident.span);
                 }
             }
         }
@@ -1256,20 +1245,9 @@ pub(super) fn check_number_of_early_bound_regions<'tcx>(
         {
             let mut impl_bounds = 0;
             for p in impl_generics.predicates {
-                match p.kind {
-                    hir::WherePredicateKind::BoundPredicate(hir::WhereBoundPredicate {
-                        bounds,
-                        ..
-                    })
-                    | hir::WherePredicateKind::RegionPredicate(hir::WhereRegionPredicate {
-                        bounds,
-                        ..
-                    }) => {
-                        for b in *bounds {
-                            if let hir::GenericBound::Outlives(_) = b {
-                                impl_bounds += 1;
-                            }
-                        }
+                for b in p.kind.bounds() {
+                    if let hir::GenericBound::Outlives(_) = b {
+                        impl_bounds += 1;
                     }
                 }
             }

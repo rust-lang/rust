@@ -208,6 +208,20 @@ pub fn clause_obligations<'tcx>(
         ty::ClauseKind::ConstEvaluatable(ct) => {
             wf.add_wf_preds_for_term(ct.into());
         }
+        ty::ClauseKind::MaySpec(trait_ref) => {
+            wf.add_wf_preds_for_trait_ref_args(trait_ref);
+            // Check const argument types even when the trait bound does not hold.
+            if trait_ref.args.consts().next().is_some() {
+                wf.nominal_obligations(trait_ref.def_id, trait_ref.args, |this, obligation| {
+                    if matches!(
+                        obligation.predicate.kind().skip_binder(),
+                        ty::PredicateKind::Clause(ty::ClauseKind::ConstArgHasType(..))
+                    ) {
+                        this.out.push(obligation);
+                    }
+                });
+            }
+        }
         ty::ClauseKind::UnstableFeature(_) => {}
         ty::ClauseKind::CompressedTrait(_) => unreachable!(),
     }
@@ -397,7 +411,7 @@ impl<'a, 'tcx> WfPredicates<'a, 'tcx> {
         // Negative trait predicates don't require supertraits to hold, just
         // that their args are WF.
         if trait_pred.polarity == ty::ClausePolarity::Negative {
-            self.add_wf_preds_for_negative_trait_pred(trait_ref);
+            self.add_wf_preds_for_trait_ref_args(trait_ref);
             return;
         }
 
@@ -461,9 +475,9 @@ impl<'a, 'tcx> WfPredicates<'a, 'tcx> {
         );
     }
 
-    // Compute the obligations that are required for `trait_ref` to be WF,
-    // given that it is a *negative* trait predicate.
-    fn add_wf_preds_for_negative_trait_pred(&mut self, trait_ref: ty::TraitRef<'tcx>) {
+    // Negative bounds and `MaySpec` bounds require well-formed arguments even
+    // when the trait itself does not hold.
+    fn add_wf_preds_for_trait_ref_args(&mut self, trait_ref: ty::TraitRef<'tcx>) {
         for arg in trait_ref.args {
             if let Some(term) = arg.as_term() {
                 self.add_wf_preds_for_term(term);
@@ -1352,6 +1366,7 @@ pub fn object_region_bounds<'tcx>(
                 | ty::ClauseKind::Projection(_)
                 | ty::ClauseKind::ConstArgHasType(_, _)
                 | ty::ClauseKind::WellFormed(_)
+                | ty::ClauseKind::MaySpec(_)
                 | ty::ClauseKind::UnstableFeature(_)
                 | ty::ClauseKind::ConstEvaluatable(_) => None,
                 ty::ClauseKind::CompressedTrait(_) => unreachable!(),

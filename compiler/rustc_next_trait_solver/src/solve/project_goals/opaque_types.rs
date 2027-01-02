@@ -24,7 +24,7 @@ where
         let def_id = opaque_ty.expect_opaque_ty_def_id();
 
         match self.typing_mode() {
-            TypingMode::Coherence => {
+            TypingMode::Coherence(_) => {
                 // An impossible opaque type bound is the only way this goal will fail
                 // e.g. assigning `impl Copy := NotCopy`
                 self.add_item_bounds_for_hidden_type(
@@ -99,7 +99,7 @@ where
                             let actual = self.normalize(goal.param_env, actual)?;
                             self.eq(goal.param_env, expected, actual)?;
                         }
-                        TypingMode::Coherence
+                        TypingMode::Coherence(_)
                         | TypingMode::PostBorrowck { .. }
                         | TypingMode::PostAnalysis
                         | TypingMode::Reflection
