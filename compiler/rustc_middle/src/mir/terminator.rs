@@ -175,6 +175,15 @@ impl<O> AssertKind<O> {
         matches!(self, OverflowNeg(..) | Overflow(Add | Sub | Mul | Shl | Shr, ..))
     }
 
+    /// Returns true if this an UB checking assertion controlled by -Z ub-checks.
+    pub fn is_optional_ub_check(&self) -> bool {
+        use AssertKind::*;
+        matches!(
+            self,
+            MisalignedPointerDereference { .. } | NullPointerDereference | NullReferenceConstructed
+        )
+    }
+
     /// Get the lang item that is invoked to print a static message when this assert fires.
     ///
     /// The caller is expected to handle `BoundsCheck` and `MisalignedPointerDereference` by
