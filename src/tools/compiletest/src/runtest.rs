@@ -63,7 +63,7 @@ fn get_lib_name(name: &str, aux_type: AuxType, wasm_proc_macros: bool) -> Option
         // with '--extern-meta' is the '.rlib' file
         AuxType::Lib => Some(format!("lib{name}.rlib")),
         // FIXME maybe use `rustc --print file-names` instead?
-        AuxType::ProcMacro if wasm_proc_macros => Some(format!("{name}.wasm")),
+        AuxType::ProcMacro if wasm_proc_macros => Some(format!("lib{name}.wasm")),
         AuxType::Dylib | AuxType::ProcMacro | AuxType::Lint => Some(dylib_name(name)),
     }
 }

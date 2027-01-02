@@ -455,10 +455,10 @@ fn cancel_diags_into_string(diags: Vec<Diag<'_>>, fallback_msg: &str) -> String 
 }
 
 pub(crate) struct Rustc<'a, 'b> {
-    ecx: &'a mut ExtCtxt<'b>,
-    def_site: Span,
-    call_site: Span,
-    mixed_site: Span,
+    pub(crate) ecx: &'a mut ExtCtxt<'b>,
+    pub(crate) def_site: Span,
+    pub(crate) call_site: Span,
+    pub(crate) mixed_site: Span,
     krate: CrateNum,
     rebased_spans: FxHashMap<usize, Span>,
 }
@@ -506,12 +506,23 @@ impl server::Server for Rustc<'_, '_> {
         f(symbol.as_str())
     }
 
-    fn track_env_var(&mut self, var: &str, value: Option<&str>) {
-        self.ecx
-            .sess
-            .env_depinfo
-            .borrow_mut()
-            .insert((Symbol::intern(var), value.map(Symbol::intern)));
+    fn env_var(&mut self, var: &str) -> Result<String, Option<Vec<u8>>> {
+        let mut depinfo = self.ecx.sess.env_depinfo.borrow_mut();
+        match std::env::var(var) {
+            Ok(v) => {
+                depinfo.insert((Symbol::intern(var), Some(Symbol::intern(&v))));
+                Ok(v)
+            }
+            Err(std::env::VarError::NotPresent) => {
+                depinfo.insert((Symbol::intern(var), None));
+                Err(None)
+            }
+            Err(std::env::VarError::NotUnicode(_)) => {
+                depinfo.insert((Symbol::intern(var), None));
+                // FIXME: Treat non-UTF-8 input as non-existent for the time being.
+                Err(None)
+            }
+        }
     }
 
     fn track_path(&mut self, path: &str) {

@@ -55,7 +55,9 @@ impl server::Server for SpanIdServer<'_> {
         f(symbol.as_str())
     }
 
-    fn track_env_var(&mut self, _: &str, _: Option<&str>) {}
+    fn env_var(&mut self, e: &str) -> Result<String, Option<Vec<u8>>> {
+        std::env::var(e).map_err(|_| None)
+    }
 
     fn track_path(&mut self, _: &str) {}
 

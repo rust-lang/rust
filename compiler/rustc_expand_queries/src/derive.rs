@@ -76,7 +76,7 @@ pub(crate) fn derive_macro_expansion<'tcx>(
     let _ = tcx.crate_hash(invoc_id.expn_data().macro_def_id.unwrap().krate);
 
     QueryDeriveExpandCtx::with(|ecx, client| {
-        rustc_expand::proc_macro::expand_derive_macro(invoc_id, input.clone(), ecx, client)
+        rustc_expand::proc_macro::expand_derive_macro(invoc_id, input.clone(), ecx, &client)
             .map(|ts| &*tcx.arena.alloc(ts))
     })
 }
