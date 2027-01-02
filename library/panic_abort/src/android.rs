@@ -42,10 +42,15 @@ pub(crate) fn android_set_abort_message(payload: &mut dyn PanicPayload) {
     if buf.is_null() {
         return; // allocation failure
     }
+    #[sanitize(cfi = "off")]
+    unsafe fn call_set_abort_message(func: SetAbortMessageType, buf: *const libc::c_char) {
+        unsafe { func(buf) };
+    }
+
     unsafe {
         copy_nonoverlapping(msg.as_ptr(), buf as *mut u8, msg.len());
         buf.add(msg.len()).write(0);
         let func = transmute::<usize, SetAbortMessageType>(func_addr);
-        func(buf);
+        call_set_abort_message(func, buf);
     }
 }
