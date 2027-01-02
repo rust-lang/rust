@@ -303,22 +303,24 @@ const unsafe impl<T> SliceIndex<[T]> for ops::IndexRange {
 
     #[inline]
     fn index(self, slice: &[T]) -> &[T] {
-        if self.end() <= slice.len() {
+        let slice_len = slice.len();
+        if self.end() <= slice_len {
             // SAFETY: `self` is checked to be valid and in bounds above.
             unsafe { &*get_offset_len_noubcheck(slice, self.start(), self.len()) }
         } else {
-            slice_index_fail(self.start(), self.end(), slice.len())
+            slice_index_fail(self.start(), self.end(), slice_len)
         }
     }
 
     #[inline]
     #[rustc_no_writable]
     fn index_mut(self, slice: &mut [T]) -> &mut [T] {
-        if self.end() <= slice.len() {
+        let slice_len = slice.len();
+        if self.end() <= slice_len {
             // SAFETY: `self` is checked to be valid and in bounds above.
             unsafe { &mut *get_offset_len_mut_noubcheck(slice, self.start(), self.len()) }
         } else {
-            slice_index_fail(self.start(), self.end(), slice.len())
+            slice_index_fail(self.start(), self.end(), slice_len)
         }
     }
 }
@@ -333,9 +335,10 @@ const unsafe impl<T> SliceIndex<[T]> for ops::Range<usize> {
 
     #[inline]
     fn get(self, slice: &[T]) -> Option<&[T]> {
+        let slice_len = slice.len();
         // Using checked_sub is a safe way to get `SubUnchecked` in MIR
         if let Some(new_len) = usize::checked_sub(self.end, self.start)
-            && self.end <= slice.len()
+            && self.end <= slice_len
         {
             // SAFETY: `self` is checked to be valid and in bounds above.
             unsafe { Some(&*get_offset_len_noubcheck(slice, self.start, new_len)) }
@@ -347,8 +350,9 @@ const unsafe impl<T> SliceIndex<[T]> for ops::Range<usize> {
     #[inline]
     #[rustc_no_writable]
     fn get_mut(self, slice: &mut [T]) -> Option<&mut [T]> {
+        let slice_len = slice.len();
         if let Some(new_len) = usize::checked_sub(self.end, self.start)
-            && self.end <= slice.len()
+            && self.end <= slice_len
         {
             // SAFETY: `self` is checked to be valid and in bounds above.
             unsafe { Some(&mut *get_offset_len_mut_noubcheck(slice, self.start, new_len)) }
@@ -403,28 +407,30 @@ const unsafe impl<T> SliceIndex<[T]> for ops::Range<usize> {
 
     #[inline(always)]
     fn index(self, slice: &[T]) -> &[T] {
+        let slice_len = slice.len();
         // Using checked_sub is a safe way to get `SubUnchecked` in MIR
         if let Some(new_len) = usize::checked_sub(self.end, self.start)
-            && self.end <= slice.len()
+            && self.end <= slice_len
         {
             // SAFETY: `self` is checked to be valid and in bounds above.
             unsafe { &*get_offset_len_noubcheck(slice, self.start, new_len) }
         } else {
-            slice_index_fail(self.start, self.end, slice.len())
+            slice_index_fail(self.start, self.end, slice_len)
         }
     }
 
     #[inline]
     #[rustc_no_writable]
     fn index_mut(self, slice: &mut [T]) -> &mut [T] {
+        let slice_len = slice.len();
         // Using checked_sub is a safe way to get `SubUnchecked` in MIR
         if let Some(new_len) = usize::checked_sub(self.end, self.start)
-            && self.end <= slice.len()
+            && self.end <= slice_len
         {
             // SAFETY: `self` is checked to be valid and in bounds above.
             unsafe { &mut *get_offset_len_mut_noubcheck(slice, self.start, new_len) }
         } else {
-            slice_index_fail(self.start, self.end, slice.len())
+            slice_index_fail(self.start, self.end, slice_len)
         }
     }
 }
@@ -541,12 +547,13 @@ const unsafe impl<T> SliceIndex<[T]> for ops::RangeFrom<usize> {
 
     #[inline]
     fn index(self, slice: &[T]) -> &[T] {
-        if self.start > slice.len() {
-            slice_index_fail(self.start, slice.len(), slice.len())
+        let slice_len = slice.len();
+        if self.start > slice_len {
+            slice_index_fail(self.start, slice_len, slice_len)
         }
         // SAFETY: `self` is checked to be valid and in bounds above.
         unsafe {
-            let new_len = crate::intrinsics::unchecked_sub(slice.len(), self.start);
+            let new_len = crate::intrinsics::unchecked_sub(slice_len, self.start);
             &*get_offset_len_noubcheck(slice, self.start, new_len)
         }
     }
@@ -554,12 +561,13 @@ const unsafe impl<T> SliceIndex<[T]> for ops::RangeFrom<usize> {
     #[inline]
     #[rustc_no_writable]
     fn index_mut(self, slice: &mut [T]) -> &mut [T] {
-        if self.start > slice.len() {
-            slice_index_fail(self.start, slice.len(), slice.len())
+        let slice_len = slice.len();
+        if self.start > slice_len {
+            slice_index_fail(self.start, slice_len, slice_len)
         }
         // SAFETY: `self` is checked to be valid and in bounds above.
         unsafe {
-            let new_len = crate::intrinsics::unchecked_sub(slice.len(), self.start);
+            let new_len = crate::intrinsics::unchecked_sub(slice_len, self.start);
             &mut *get_offset_len_mut_noubcheck(slice, self.start, new_len)
         }
     }
@@ -686,7 +694,7 @@ const unsafe impl<T> SliceIndex<[T]> for ops::RangeInclusive<usize> {
                 unsafe { return &*get_offset_len_noubcheck(slice, start, new_len) }
             }
         }
-        slice_index_fail(start, end, slice.len())
+        slice_index_fail(start, end, len)
     }
 
     #[inline]
@@ -702,7 +710,7 @@ const unsafe impl<T> SliceIndex<[T]> for ops::RangeInclusive<usize> {
                 unsafe { return &mut *get_offset_len_mut_noubcheck(slice, start, new_len) }
             }
         }
-        slice_index_fail(start, end, slice.len())
+        slice_index_fail(start, end, len)
     }
 }
 

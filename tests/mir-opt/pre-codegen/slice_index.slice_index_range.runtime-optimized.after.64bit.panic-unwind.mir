@@ -1,0 +1,94 @@
+// MIR for `slice_index_range` after runtime-optimized
+
+fn slice_index_range(_1: &[u32], _2: std::ops::Range<usize>) -> &[u32] {
+    debug slice => _1;
+    debug index => _2;
+    let mut _0: &[u32];
+    let mut _3: usize;
+    let mut _4: usize;
+    scope 1 (inlined #[track_caller] core::slice::index::<impl Index<std::ops::Range<usize>> for [u32]>::index) {
+        scope 2 (inlined #[track_caller] <std::ops::Range<usize> as SliceIndex<[u32]>>::index) {
+            let mut _7: usize;
+            let mut _8: bool;
+            let mut _9: bool;
+            let mut _10: *const [u32];
+            let _13: *const [u32];
+            let mut _14: usize;
+            let mut _15: bool;
+            let mut _16: !;
+            scope 3 (inlined core::num::<impl usize>::checked_sub) {
+                let mut _5: bool;
+                let mut _6: usize;
+            }
+            scope 4 (inlined core::slice::index::get_offset_len_noubcheck::<u32>) {
+                let mut _11: *const u32;
+                scope 5 {
+                    let _12: *const u32;
+                    scope 6 {
+                    }
+                }
+            }
+        }
+    }
+
+    bb0: {
+        StorageLive(_3);
+        StorageLive(_4);
+        _3 = move (_2.0: usize);
+        _4 = move (_2.1: usize);
+        StorageLive(_7);
+        StorageLive(_14);
+        StorageLive(_5);
+        _5 = Gt(copy _3, copy _4);
+        switchInt(move _5) -> [0: bb1, otherwise: bb3];
+    }
+
+    bb1: {
+        _6 = SubUnchecked(copy _4, copy _3);
+        StorageDead(_5);
+        StorageLive(_9);
+        _7 = PtrMetadata(copy _1);
+        StorageLive(_8);
+        _8 = Le(copy _7, const 2305843009213693951_usize);
+        assume(move _8);
+        StorageDead(_8);
+        _9 = Ge(copy _7, copy _4);
+        switchInt(move _9) -> [0: bb4, otherwise: bb2];
+    }
+
+    bb2: {
+        StorageLive(_13);
+        StorageLive(_10);
+        _10 = &raw const (*_1);
+        StorageLive(_11);
+        _11 = copy _10 as *const u32 (PtrToPtr);
+        StorageLive(_12);
+        _12 = Offset(copy _11, copy _3);
+        _13 = *const [u32] from (copy _12, copy _6);
+        StorageDead(_12);
+        StorageDead(_11);
+        StorageDead(_10);
+        _0 = &(*_13);
+        StorageDead(_13);
+        StorageDead(_9);
+        StorageDead(_14);
+        StorageDead(_7);
+        StorageDead(_3);
+        StorageDead(_4);
+        return;
+    }
+
+    bb3: {
+        StorageDead(_5);
+        goto -> bb4;
+    }
+
+    bb4: {
+        _14 = PtrMetadata(copy _1);
+        StorageLive(_15);
+        _15 = Le(copy _14, const 2305843009213693951_usize);
+        assume(move _15);
+        StorageDead(_15);
+        _16 = core::slice::index::slice_index_fail(move _3, move _4, move _14) -> unwind continue;
+    }
+}

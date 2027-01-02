@@ -128,24 +128,25 @@ const fn check_range(slice: &str, range: crate::range::Range<usize>) -> bool {
     let crate::range::Range { start, end } = range;
     let bytes = slice.as_bytes();
 
-    if start > end || end > slice.len() {
+    let slice_len = slice.len();
+    if start > end || end > slice_len {
         return false;
     }
 
-    if start == slice.len() {
-        // If `start == slice.len()`, then `end == slice.len()` must also be true.
+    if start == slice_len {
+        // If `start == slice_len`, then `end == slice_len` must also be true.
         return true;
     }
 
     // SAFETY:
-    // `start > end || end > slice.len()` is false, so `start <= end <= slice.len()` is true.
-    // `start == slice.len()` is false, so `start < slice.len()` is also true.
+    // `start > end || end > slice_len` is false, so `start <= end <= slice_len` is true.
+    // `start == slice_len` is false, so `start < slice_len` is also true.
     //
-    // No need to check for `end == 0`, because if `end == 0` is true then `start == slice.len()`
+    // No need to check for `end == 0`, because if `end == 0` is true then `start == slice_len`
     // would also be true, which is already handled above.
     unsafe {
         (start == 0 || bytes.as_ptr().add(start).read().is_utf8_char_boundary())
-            && (end == slice.len() || bytes.as_ptr().add(end).read().is_utf8_char_boundary())
+            && (end == slice_len || bytes.as_ptr().add(end).read().is_utf8_char_boundary())
     }
 }
 

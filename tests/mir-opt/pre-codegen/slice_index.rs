@@ -1,4 +1,5 @@
 //@ compile-flags: -O -C debuginfo=0 -Zmir-opt-level=2 -Z ub-checks=yes
+// EMIT_MIR_FOR_EACH_BIT_WIDTH
 // EMIT_MIR_FOR_EACH_PANIC_STRATEGY
 
 #![crate_type = "lib"]
@@ -20,7 +21,7 @@ pub fn slice_index_usize(slice: &[u32], index: usize) -> u32 {
 pub fn slice_get_mut_usize(slice: &mut [u32], index: usize) -> Option<&mut u32> {
     // CHECK-LABEL: slice_get_mut_usize
     // CHECK: [[LEN:_[0-9]+]] = PtrMetadata(copy _1)
-    // CHECK: Lt(copy _2, move [[LEN]])
+    // CHECK: Lt(copy _2, copy [[LEN]])
     // CHECK-NOT: precondition_check
     slice.get_mut(index)
 }

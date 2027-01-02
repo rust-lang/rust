@@ -12,6 +12,8 @@
       let _7: usize;
       let mut _8: usize;
       let mut _9: bool;
++     let mut _10: usize;
++     let mut _11: bool;
   
       bb0: {
           StorageLive(_3);
@@ -21,7 +23,14 @@
           StorageLive(_6);
           _6 = &(*_2);
 -         _5 = core::slice::<impl [u8]>::len(move _6) -> [return: bb1, unwind continue];
-+         _5 = PtrMetadata(move _6);
++         StorageLive(_10);
++         _10 = PtrMetadata(move _6);
++         StorageLive(_11);
++         _11 = Le(copy _10, const <u8 as std::mem::SizedTypeProperties>::MAX_SLICE_LEN);
++         assume(move _11);
++         StorageDead(_11);
++         _5 = no_retag move _10;
++         StorageDead(_10);
 +         goto -> bb1;
       }
   

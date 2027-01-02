@@ -1,0 +1,46 @@
+// MIR for `slice_get_mut_usize` after runtime-optimized
+
+fn slice_get_mut_usize(_1: &mut [u32], _2: usize) -> Option<&mut u32> {
+    debug slice => _1;
+    debug index => _2;
+    let mut _0: std::option::Option<&mut u32>;
+    scope 1 (inlined core::slice::<impl [u32]>::get_mut::<usize>) {
+        scope 2 (inlined <usize as SliceIndex<[u32]>>::get_mut) {
+            let mut _3: usize;
+            let mut _4: bool;
+            let mut _5: bool;
+            let mut _6: &mut u32;
+        }
+    }
+
+    bb0: {
+        StorageLive(_3);
+        StorageLive(_5);
+        _3 = PtrMetadata(copy _1);
+        StorageLive(_4);
+        _4 = Le(copy _3, const 536870911_usize);
+        assume(move _4);
+        StorageDead(_4);
+        _5 = Lt(copy _2, copy _3);
+        switchInt(move _5) -> [0: bb1, otherwise: bb2];
+    }
+
+    bb1: {
+        _0 = const Option::<&mut u32>::None;
+        goto -> bb3;
+    }
+
+    bb2: {
+        StorageLive(_6);
+        _6 = &mut (*_1)[_2];
+        _0 = Option::<&mut u32>::Some(copy _6);
+        StorageDead(_6);
+        goto -> bb3;
+    }
+
+    bb3: {
+        StorageDead(_5);
+        StorageDead(_3);
+        return;
+    }
+}
