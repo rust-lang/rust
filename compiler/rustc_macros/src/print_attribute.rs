@@ -86,7 +86,7 @@ pub(crate) fn print_attribute(input: Structure<'_>) -> TokenStream {
         quote_spanned! { span => const _: () = ::core::compile_error!(#message); }
     };
 
-    // Must be applied to an enum type.
+    // Must be applied to an enum or struct type.
     let code = match &input.ast().data {
         Data::Enum(e) => {
             let arms = e
