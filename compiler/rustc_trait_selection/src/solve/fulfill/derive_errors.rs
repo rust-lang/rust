@@ -249,6 +249,8 @@ impl<'tcx> BestObligation<'tcx> {
 
         for obligation in
             wf::unnormalized_obligations(infcx, param_env, term, self.span(), body_def_id)
+                .ok()
+                .flatten()
                 .into_flat_iter()
         {
             let nested_goal = candidate.instantiate_proof_tree_for_nested_goal(

@@ -148,6 +148,7 @@ impl<'tcx> WfCheckingCtxt<'_, 'tcx> {
         span: Span,
         ty: Ty<'tcx>,
     ) -> Option<PredicateObligations<'tcx>> {
+        // already reported if ill-formed
         traits::wf::unnormalized_obligations(
             self.ocx.infcx,
             self.param_env,
@@ -155,6 +156,8 @@ impl<'tcx> WfCheckingCtxt<'_, 'tcx> {
             span,
             self.body_def_id,
         )
+        .ok()
+        .flatten()
     }
 }
 

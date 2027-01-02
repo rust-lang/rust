@@ -1,0 +1,19 @@
+error: scalable vectors cannot be tuple fields
+  --> $DIR/closure-capture.rs:50:9
+   |
+LL |         run(move || {
+   |         ^^^
+
+error: scalable vectors cannot be tuple fields
+  --> $DIR/closure-capture.rs:50:13
+   |
+LL |           run(move || {
+   |  _____________^
+LL | |
+LL | |
+LL | |             svxar_n_s32::<2>(a, a);
+LL | |         });
+   | |_________^
+
+error: aborting due to 2 previous errors
+

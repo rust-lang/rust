@@ -16,7 +16,7 @@ use rustc_middle::ty::{
 };
 use rustc_session::diagnostics::feature_err;
 use rustc_span::def_id::{DefId, LocalDefId};
-use rustc_span::{Span, bug, sym};
+use rustc_span::{ErrorGuaranteed, Span, bug, sym};
 use tracing::{debug, instrument};
 
 use crate::infer::InferCtxt;
@@ -79,6 +79,7 @@ pub fn obligations<'tcx>(
         recursion_depth,
         item: None,
         visited_tys: Default::default(),
+        ill_formed: None,
     };
     wf.add_wf_preds_for_term(term);
     debug!("wf::obligations({:?}, body_def_id={:?}) = {:?}", term, body_def_id, wf.out);
@@ -98,14 +99,14 @@ pub fn unnormalized_obligations<'tcx>(
     term: Term<'tcx>,
     span: Span,
     body_def_id: LocalDefId,
-) -> Option<PredicateObligations<'tcx>> {
+) -> Result<Option<PredicateObligations<'tcx>>, IllFormed> {
     debug_assert_eq!(term, infcx.deeply_resolve_ignoring_regions(term));
 
     // However, if `term` IS an unresolved inference variable, returns `None`,
     // because we are not able to make any progress at all. This is to prevent
     // cycles where we say "?0 is WF if ?0 is WF".
     if term.is_infer() {
-        return None;
+        return Ok(None);
     }
 
     let mut wf = WfPredicates {
@@ -117,9 +118,13 @@ pub fn unnormalized_obligations<'tcx>(
         recursion_depth: 0,
         item: None,
         visited_tys: Default::default(),
+        ill_formed: None,
     };
     wf.add_wf_preds_for_term(term);
-    Some(wf.out)
+    match wf.ill_formed {
+        Some(ill_formed) => Err(ill_formed),
+        None => Ok(Some(wf.out)),
+    }
 }
 
 /// Returns the obligations that make this trait reference
@@ -143,6 +148,7 @@ pub fn trait_obligations<'tcx>(
         recursion_depth: 0,
         item: Some(item),
         visited_tys: Default::default(),
+        ill_formed: None,
     };
     wf.add_wf_preds_for_trait_pred(trait_pred, Elaborate::All);
     debug!(obligations = ?wf.out);
@@ -171,6 +177,7 @@ pub fn clause_obligations<'tcx>(
         recursion_depth: 0,
         item: None,
         visited_tys: Default::default(),
+        ill_formed: None,
     };
 
     // It's ok to skip the binder here because wf code is prepared for it
@@ -224,6 +231,13 @@ struct WfPredicates<'a, 'tcx> {
     recursion_depth: usize,
     item: Option<&'tcx hir::Item<'tcx>>,
     visited_tys: DelayedSet<Ty<'tcx>>,
+    ill_formed: Option<IllFormed>,
+}
+
+/// ill-formed for a reason which isn't an obligation
+#[derive(Debug, Clone, Copy)]
+pub struct IllFormed {
+    pub reported: Option<ErrorGuaranteed>,
 }
 
 /// Controls whether we "elaborate" supertraits and so forth on the WF
@@ -832,26 +846,20 @@ impl<'a, 'tcx> TypeVisitor<TyCtxt<'tcx>> for WfPredicates<'a, 'tcx> {
             }
 
             ty::Tuple(tys) => {
-                if let Some((last, rest)) = tys.split_last() {
+                if let Some((_last, rest)) = tys.split_last() {
                     for &elem in rest {
                         self.require_sized(elem, ObligationCauseCode::TupleElem);
-                        if elem.is_scalable_vector() && !self.span.is_dummy() {
-                            self.tcx()
-                                .dcx()
-                                .struct_span_err(
-                                    self.span,
-                                    "scalable vectors cannot be tuple fields",
-                                )
-                                .emit();
-                        }
                     }
+                }
 
-                    if last.is_scalable_vector() && !self.span.is_dummy() {
+                // FIXME(sized_hierarchy): use a const Sized bound instead
+                if tys.iter().any(|elem| elem.is_scalable_vector()) {
+                    let reported = (!self.span.is_dummy()).then(|| {
                         self.tcx()
                             .dcx()
-                            .struct_span_err(self.span, "scalable vectors cannot be tuple fields")
-                            .emit();
-                    }
+                            .span_err(self.span, "scalable vectors cannot be tuple fields")
+                    });
+                    self.ill_formed = Some(IllFormed { reported });
                 }
             }
 

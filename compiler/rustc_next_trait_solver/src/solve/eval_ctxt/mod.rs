@@ -1512,7 +1512,7 @@ where
         &self,
         param_env: I::ParamEnv,
         term: I::Term,
-    ) -> Option<Vec<Goal<I, Predicate<I>>>> {
+    ) -> Result<Option<Vec<Goal<I, Predicate<I>>>>, NoSolution> {
         self.delegate.well_formed_goals(param_env, term)
     }
 

@@ -1,5 +1,9 @@
 //@ compile-flags: --crate-type=lib
 //@ only-aarch64
+//@ revisions: old next
+//@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
+//@[next] compile-flags: -Znext-solver
 #![allow(internal_features)]
 #![feature(rustc_attrs)]
 

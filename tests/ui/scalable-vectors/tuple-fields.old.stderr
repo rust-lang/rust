@@ -1,0 +1,38 @@
+error: scalable vectors cannot be tuple fields
+  --> $DIR/tuple-fields.rs:15:14
+   |
+LL | type Alias = (ScalableVector,);
+   |              ^^^^^^^^^^^^^^^^^
+
+error: scalable vectors cannot be tuple fields
+  --> $DIR/tuple-fields.rs:19:13
+   |
+LL | fn param(_: (ScalableVector, u8)) {}
+   |             ^^^^^^^^^^^^^^^^^^^^
+
+error: scalable vectors cannot be tuple fields
+  --> $DIR/tuple-fields.rs:23:13
+   |
+LL | fn ret() -> Option<(ScalableVector,)> {
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: scalable vectors cannot be tuple fields
+  --> $DIR/tuple-fields.rs:42:5
+   |
+LL |     type Assoc = (ScalableVector,);
+   |     ^^^^^^^^^^
+
+error: scalable vectors cannot be tuple fields
+  --> $DIR/tuple-fields.rs:25:5
+   |
+LL |     None
+   |     ^^^^
+
+error: scalable vectors cannot be tuple fields
+  --> $DIR/tuple-fields.rs:32:15
+   |
+LL |     generic::<(ScalableVector,)>();
+   |               ^^^^^^^^^^^^^^^^^
+
+error: aborting due to 6 previous errors
+
