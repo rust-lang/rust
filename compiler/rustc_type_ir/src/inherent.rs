@@ -169,6 +169,25 @@ pub trait Ty<I: Interner<Ty = Self>>:
         self.kind().fn_sig(interner)
     }
 
+    /// Returns an iterator over the fields encoded in this type. Panics if the
+    /// type is not an encoded field set or if one of the fields is not
+    /// correctly encoded.
+    fn encoded_field_set(self, interner: I) -> impl Iterator<Item = FieldInfo<I>> {
+        let ty::Tuple(fields) = self.kind() else {
+            panic!("`encoded_field_set` called on a non-tuple: {self:?}")
+        };
+
+        fields.iter().map(move |field| {
+            if let ty::Adt(def, args) = field.kind()
+                && let Some(field_info) = def.field_representing_type_info(interner, args)
+            {
+                field_info
+            } else {
+                panic!("encoded field is not an FRT: {field:?}")
+            }
+        })
+    }
+
     fn discriminant_ty(self, interner: I) -> I::Ty;
 
     fn is_known_rigid(self) -> bool {
