@@ -21,6 +21,7 @@ use super::{
     interp_ok, mir_assign_valid_types, throw_ub_format,
 };
 use crate::enter_trace_span;
+use crate::interpret::RetagMode;
 
 #[derive(Copy, Clone, Hash, PartialEq, Eq, Debug)]
 /// Information required for the sound usage of a `MemPlace`.
@@ -699,13 +700,25 @@ where
         })
     }
 
-    /// Write an immediate to a place
+    /// Write an immediate to a place, with the default retag mode.
     #[inline(always)]
     #[instrument(skip(self), level = "trace")]
     pub fn write_immediate(
         &mut self,
         src: Immediate<M::Provenance>,
         dest: &impl Writeable<'tcx, M::Provenance>,
+    ) -> InterpResult<'tcx> {
+        self.write_immediate_with_retag_mode(src, dest, RetagMode::Default)
+    }
+
+    /// Write an immediate to a place, with the given retag mode.
+    #[inline(always)]
+    #[instrument(skip(self), level = "trace")]
+    pub fn write_immediate_with_retag_mode(
+        &mut self,
+        src: Immediate<M::Provenance>,
+        dest: &impl Writeable<'tcx, M::Provenance>,
+        retag_mode: RetagMode,
     ) -> InterpResult<'tcx> {
         self.write_immediate_no_validate(src, dest)?;
 
@@ -716,6 +729,7 @@ where
                 &dest.to_place(),
                 M::enforce_validity_recursively(self, dest.layout()),
                 /*reset_provenance_and_padding*/ true,
+                retag_mode,
             )?;
         }
 
@@ -903,18 +917,66 @@ where
         src: &impl Projectable<'tcx, M::Provenance>,
         dest: &impl Writeable<'tcx, M::Provenance>,
     ) -> InterpResult<'tcx> {
-        self.copy_op_inner(src, dest, /* allow_transmute */ true)
+        self.copy_op_inner(
+            src,
+            dest,
+            /* allow_transmute */ true,
+            /* src_retag_mode */ RetagMode::Default,
+            /* dst_retag_mode */ RetagMode::Default,
+        )
+    }
+
+    /// Copies the data from an operand to a place.
+    /// The layouts of the `src` and `dest` may disagree.
+    /// This may use a different retag mode for the source and destination types.
+    #[inline(always)]
+    pub fn copy_op_allow_transmute_with_retag_modes(
+        &mut self,
+        src: &impl Projectable<'tcx, M::Provenance>,
+        dest: &impl Writeable<'tcx, M::Provenance>,
+        src_retag_mode: RetagMode,
+        dst_retag_mode: RetagMode,
+    ) -> InterpResult<'tcx> {
+        self.copy_op_inner(
+            src,
+            dest,
+            /* allow_transmute */ true,
+            src_retag_mode,
+            dst_retag_mode,
+        )
+    }
+
+    /// Copies the data from an operand to a place, with the given retag mode.
+    /// `src` and `dest` must have the same layout and the copied value will be validated.
+    #[inline(always)]
+    pub fn copy_op_with_retag_mode(
+        &mut self,
+        src: &impl Projectable<'tcx, M::Provenance>,
+        dest: &impl Writeable<'tcx, M::Provenance>,
+        retag_mode: RetagMode,
+    ) -> InterpResult<'tcx> {
+        self.copy_op_inner(
+            src, dest, /* allow_transmute */ false, /* src_retag_mode */ retag_mode,
+            /* src_retag_mode */ retag_mode,
+        )
     }
 
     /// Copies the data from an operand to a place.
     /// `src` and `dest` must have the same layout and the copied value will be validated.
+    /// Uses `RetagMode::Default` -- use `copy_op_with_retag_mode` if another mode is needed.
     #[inline(always)]
     pub fn copy_op(
         &mut self,
         src: &impl Projectable<'tcx, M::Provenance>,
         dest: &impl Writeable<'tcx, M::Provenance>,
     ) -> InterpResult<'tcx> {
-        self.copy_op_inner(src, dest, /* allow_transmute */ false)
+        self.copy_op_inner(
+            src,
+            dest,
+            /* allow_transmute */ false,
+            /* src_retag_mode */ RetagMode::Default,
+            /* dst_retag_mode */ RetagMode::Default,
+        )
     }
 
     /// Perform a typed copy of the data from an operand to a place.
@@ -931,6 +993,8 @@ where
         src: &impl Projectable<'tcx, M::Provenance>,
         dest: &impl Writeable<'tcx, M::Provenance>,
         allow_transmute: bool,
+        src_retag_mode: RetagMode,
+        dst_retag_mode: RetagMode,
     ) -> InterpResult<'tcx> {
         // Do the actual copy.
         self.copy_op_no_validate(src, dest, allow_transmute)?;
@@ -948,12 +1012,14 @@ where
                     &dest.transmute(src.layout(), self)?,
                     M::enforce_validity_recursively(self, src.layout()),
                     /*reset_provenance_and_padding*/ true,
+                    src_retag_mode,
                 )?;
             }
             self.validate_place(
                 &dest,
                 M::enforce_validity_recursively(self, dest.layout()),
                 /*reset_provenance_and_padding*/ true,
+                dst_retag_mode,
             )?;
         }
 

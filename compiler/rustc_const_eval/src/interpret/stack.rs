@@ -21,6 +21,7 @@ use super::{
     MemPlaceMeta, MemoryKind, Operand, PlaceTy, Pointer, Provenance, ReturnAction, Scalar,
     from_known_layout, interp_ok, throw_ub, throw_unsup,
 };
+use crate::interpret::RetagMode;
 use crate::{diagnostics, enter_trace_span};
 
 // The Phantomdata exists to prevent this type from being `Send`. If it were sent across a thread
@@ -680,7 +681,7 @@ impl<'a, 'tcx: 'a, M: Machine<'tcx>> InterpCx<'tcx, M> {
             // FIXME: do we have to worry about in-place argument passing?
             let op = fn_arg.copy_fn_arg();
             let mplace = self.allocate(op.layout, MemoryKind::Stack)?;
-            self.copy_op(&op, &mplace)?;
+            self.copy_op_with_retag_mode(&op, &mplace, RetagMode::None)?;
 
             varargs.push(mplace);
         }

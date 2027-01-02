@@ -17,7 +17,7 @@ use super::{
     throw_ub, throw_ub_format,
 };
 use crate::enter_trace_span;
-use crate::interpret::{Projectable, Writeable};
+use crate::interpret::{Projectable, RetagMode, Writeable};
 
 impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
     pub fn cast(
@@ -98,6 +98,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                         dest,
                         M::enforce_validity_recursively(self, dest.layout()),
                         /*reset_provenance_and_padding*/ true,
+                        RetagMode::Default,
                     )?;
                 }
             }

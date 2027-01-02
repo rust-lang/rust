@@ -8,7 +8,7 @@ use rustc_middle::ty::{PseudoCanonicalInput, ScalarInt, Ty, TyCtxt};
 use rustc_span::{DUMMY_SP, bug};
 
 use crate::const_eval::{CanAccessMutGlobal, CheckAlignment, CompileTimeMachine};
-use crate::interpret::{InterpCx, MemoryKind};
+use crate::interpret::{InterpCx, MemoryKind, RetagMode};
 
 /// Determines if this type permits "raw" initialization by just transmuting some memory into an
 /// instance of `T`.
@@ -80,6 +80,7 @@ fn check_validity_requirement_strict<'tcx>(
             &allocated.into(),
             /*recursive*/ false,
             /*reset_provenance_and_padding*/ false,
+            RetagMode::Default
         )
         .discard_err()
         .is_some()
@@ -204,6 +205,7 @@ pub(crate) fn validate_scalar_in_layout<'tcx>(
         &allocated.into(),
         /*recursive*/ false,
         /*reset_provenance_and_padding*/ false,
+        RetagMode::Default,
     )
     .discard_err()
     .is_some()

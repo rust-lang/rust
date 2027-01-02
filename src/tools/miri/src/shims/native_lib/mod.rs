@@ -356,6 +356,7 @@ trait EvalContextExtPriv<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 &dest.clone().into(),
                 MiriMachine::enforce_validity_recursively(ecx, dest.layout),
                 /*reset_provenance_and_padding*/ true,
+                RetagMode::Default,
             )?;
         }
         interp_ok(())

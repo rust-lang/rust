@@ -34,6 +34,7 @@ use super::{
     Machine, MemPlaceMeta, PlaceTy, Pointer, Projectable, Scalar, ValueVisitor, err_ub,
 };
 use crate::enter_trace_span;
+use crate::interpret::RetagMode;
 
 // for the validation errors
 #[rustfmt::skip]
@@ -366,6 +367,8 @@ struct ValidityVisitor<'rt, 'tcx, M: Machine<'tcx>> {
     data_bytes: Option<RangeSet>,
     /// True if we are inside of `MaybeDangling`. This disables pointer access checks.
     may_dangle: bool,
+    /// The retag mode used.
+    retag_mode: RetagMode,
 }
 
 impl<'rt, 'tcx, M: Machine<'tcx>> ValidityVisitor<'rt, 'tcx, M> {
@@ -621,27 +624,28 @@ impl<'rt, 'tcx, M: Machine<'tcx>> ValidityVisitor<'rt, 'tcx, M> {
                     format!("encountered a dangling {ptr_kind} (use-after-free)"),
             );
             if self.reset_provenance_and_padding {
-                M::retag_ptr_value(self.ecx, &ptr, ty).map_err_kind(|e| match e {
-                    Ub(WriteToReadOnly(_)) => {
-                        err_validation_failure!(
-                            self.path,
-                            format!(
-                                "encountered {} pointing to read-only memory",
-                                if ptr_kind == PtrKind::Box { "box" } else { "mutable reference" },
+                M::retag_ptr_value(self.ecx, &ptr, ty, self.retag_mode).map_err_kind(
+                    |e| match e {
+                        Ub(WriteToReadOnly(_)) => {
+                            let kind =
+                                if ptr_kind == PtrKind::Box { "box" } else { "mutable reference" };
+                            err_validation_failure!(
+                                self.path,
+                                format!("encountered {kind} pointing to read-only memory",)
                             )
-                        )
-                    }
-                    InterpErrorKind::MachineStop(mut machine_err) => {
-                        // Enhance the aliasing model error with the current path.
-                        if !self.path.projs.is_empty() {
-                            let mut path = String::new();
-                            write_path(&mut path, &self.path.projs);
-                            machine_err.with_validation_path(path);
                         }
-                        InterpErrorKind::MachineStop(machine_err)
-                    }
-                    e => e,
-                })?
+                        InterpErrorKind::MachineStop(mut machine_err) => {
+                            // Enhance the aliasing model error with the current path.
+                            if !self.path.projs.is_empty() {
+                                let mut path = String::new();
+                                write_path(&mut path, &self.path.projs);
+                                machine_err.with_validation_path(path);
+                            }
+                            InterpErrorKind::MachineStop(machine_err)
+                        }
+                        e => e,
+                    },
+                )?
             } else {
                 // We can't retag if we're not resetting provenance.
                 None
@@ -1616,6 +1620,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         ctfe_mode: Option<CtfeValidationMode>,
         reset_provenance_and_padding: bool,
         start_in_may_dangle: bool,
+        retag_mode: RetagMode,
     ) -> InterpResult<'tcx> {
         trace!("validate_place_internal: {:?}, {:?}", *val, val.layout.ty);
 
@@ -1634,6 +1639,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 reset_provenance_and_padding,
                 data_bytes: reset_padding.then_some(RangeSet::new()),
                 may_dangle: start_in_may_dangle,
+                retag_mode,
             };
             v.visit_value(val)?;
             v.reset_padding(val)?;
@@ -1679,6 +1685,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
             Some(ctfe_mode),
             /*reset_provenance*/ false,
             /*start_in_may_dangle*/ false,
+            RetagMode::Default,
         )
     }
 
@@ -1691,6 +1698,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         val: &PlaceTy<'tcx, M::Provenance>,
         recursive: bool,
         reset_provenance_and_padding: bool,
+        retag_mode: RetagMode,
     ) -> InterpResult<'tcx> {
         let _trace =
             enter_trace_span!(M, "validate_place", recursive, reset_provenance_and_padding, ?val,);
@@ -1705,6 +1713,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 None,
                 reset_provenance_and_padding,
                 /*start_in_may_dangle*/ false,
+                retag_mode,
             );
         }
         // Do a recursive check.
@@ -1716,6 +1725,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
             None,
             reset_provenance_and_padding,
             /*start_in_may_dangle*/ false,
+            retag_mode,
         )?;
         while let Some((mplace, path)) = ref_tracking.todo.pop() {
             // Things behind reference do *not* have the provenance reset. In fact
@@ -1728,6 +1738,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 None,
                 /*reset_provenance_and_padding*/ false,
                 /*start_in_may_dangle*/ true,
+                retag_mode,
             )?;
         }
         interp_ok(())

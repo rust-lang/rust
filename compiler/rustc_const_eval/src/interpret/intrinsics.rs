@@ -24,7 +24,7 @@ use super::{
     PlaceTy, Pointer, PointerArithmetic, Projectable, Provenance, Scalar, err_ub_format,
     err_unsup_format, interp_ok, throw_inval, throw_ub, throw_ub_format,
 };
-use crate::interpret::{MPlaceTy, Writeable};
+use crate::interpret::{MPlaceTy, RetagMode, Writeable};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 enum MulAddType {
@@ -1140,6 +1140,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 &left.clone().into(),
                 M::enforce_validity_recursively(self, left.layout),
                 /*reset_provenance_and_padding*/ true,
+                RetagMode::Default,
             )?;
         }
 

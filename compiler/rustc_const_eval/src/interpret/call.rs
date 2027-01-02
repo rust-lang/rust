@@ -427,11 +427,16 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         // Now we can finally actually evaluate the callee place.
         let callee_arg =
             self.eval_place(*callee_arg, /* skip_validity_for_simple_deref */ false)?;
-        // We allow some transmutes here.
+        // We allow some transmutes here; we only add a protector at the callee's type.
         // FIXME: Depending on the PassMode, this should reset some padding to uninitialized. (This
         // is true for all `copy_op`, but there are a lot of special cases for argument passing
         // specifically.)
-        self.copy_op_allow_transmute(&caller_arg_copy, &callee_arg)?;
+        self.copy_op_allow_transmute_with_retag_modes(
+            &caller_arg_copy,
+            &callee_arg,
+            /* src_retag_mode */ RetagMode::Default,
+            /* dst_retag_mode */ RetagMode::FnEntry,
+        )?;
         // If this was an in-place pass, protect the place it comes from for the duration of the call.
         if let FnArg::InPlace(mplace) = caller_arg {
             M::protect_in_place_function_argument(self, mplace)?;
@@ -583,106 +588,98 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         // `pass_argument` would be the loop body.
         let mut callee_args_abis = callee_fn_abi.args.iter().enumerate();
         // During argument passing, we want retagging with protectors.
-        M::with_retag_mode(self, RetagMode::FnEntry, |ecx| {
-            for local in body.args_iter() {
-                // Update the span that we show in case of an error to point to this argument.
-                ecx.frame_mut().loc = Right(body.local_decls[local].source_info.span);
-                // Construct the destination place for this argument. At this point all
-                // locals are still dead, so we cannot construct a `PlaceTy`.
-                let dest = mir::Place::from(local);
-                // `layout_of_local` does more than just the instantiation we need to get the
-                // type, but the result gets cached so this avoids calling the instantiation
-                // query *again* the next time this local is accessed.
-                let ty = ecx.layout_of_local(ecx.frame(), local, None)?.ty;
+        for local in body.args_iter() {
+            // Update the span that we show in case of an error to point to this argument.
+            self.frame_mut().loc = Right(body.local_decls[local].source_info.span);
+            // Construct the destination place for this argument. At this point all
+            // locals are still dead, so we cannot construct a `PlaceTy`.
+            let dest = mir::Place::from(local);
+            // `layout_of_local` does more than just the instantiation we need to get the
+            // type, but the result gets cached so this avoids calling the instantiation
+            // query *again* the next time this local is accessed.
+            let ty = self.layout_of_local(self.frame(), local, None)?.ty;
 
-                // Some arguments are special: the first (`self`) argument of a non-capturing
-                // closure; the va_list argument; and the spread_arg.
-                if is_non_capturing_closure && local == mir::Local::arg(0) {
-                    assert!(va_list_arg.is_none());
-                    assert!(Some(local) != body.spread_arg);
-                    // This argument might be missing on the caller side. So just initialize it in
-                    // the callee.
-                    let (callee_arg_idx, callee_abi) = callee_args_abis.next().unwrap();
-                    assert!(callee_abi.layout.is_1zst() && callee_abi.is_ignore());
-                    ecx.storage_live(local)?;
-                    // And skip it in the caller, if present. We can tell whether it is present by
-                    // comparing the number of arguments on the caller and callee side.
-                    if caller_fn_abi.args.len() == callee_fn_abi.args.len() {
-                        let (_caller_arg, caller_abi) = caller_args.next().unwrap();
-                        if !caller_abi.layout.is_1zst() {
-                            // The caller gave us some other, non-ignorable argument.
-                            throw_ub!(AbiMismatchArgument {
-                                arg_idx: callee_arg_idx,
-                                caller_ty: caller_abi.layout.ty,
-                                callee_ty: callee_abi.layout.ty
-                            });
-                        }
-                        assert!(caller_abi.is_ignore());
+            // Some arguments are special: the first (`self`) argument of a non-capturing
+            // closure; the va_list argument; and the spread_arg.
+            if is_non_capturing_closure && local == mir::Local::arg(0) {
+                assert!(va_list_arg.is_none());
+                assert!(Some(local) != body.spread_arg);
+                // This argument might be missing on the caller side. So just initialize it in
+                // the callee.
+                let (callee_arg_idx, callee_abi) = callee_args_abis.next().unwrap();
+                assert!(callee_abi.layout.is_1zst() && callee_abi.is_ignore());
+                self.storage_live(local)?;
+                // And skip it in the caller, if present. We can tell whether it is present by
+                // comparing the number of arguments on the caller and callee side.
+                if caller_fn_abi.args.len() == callee_fn_abi.args.len() {
+                    let (_caller_arg, caller_abi) = caller_args.next().unwrap();
+                    if !caller_abi.layout.is_1zst() {
+                        // The caller gave us some other, non-ignorable argument.
+                        throw_ub!(AbiMismatchArgument {
+                            arg_idx: callee_arg_idx,
+                            caller_ty: caller_abi.layout.ty,
+                            callee_ty: callee_abi.layout.ty
+                        });
                     }
-                } else if Some(local) == va_list_arg {
-                    // This is the last callee-side argument of a variadic function.
-                    // This argument is a VaList holding the remaining caller-side arguments.
-                    ecx.storage_live(local)?;
+                    assert!(caller_abi.is_ignore());
+                }
+            } else if Some(local) == va_list_arg {
+                // This is the last callee-side argument of a variadic function.
+                // This argument is a VaList holding the remaining caller-side arguments.
+                self.storage_live(local)?;
 
-                    let place =
-                        ecx.eval_place(dest, /* skip_validity_for_simple_deref */ false)?;
-                    let mplace = ecx.force_allocation(&place)?;
+                let place =
+                    self.eval_place(dest, /* skip_validity_for_simple_deref */ false)?;
+                let mplace = self.force_allocation(&place)?;
 
-                    // There should be no more callee ABI arguments.
-                    assert!(callee_args_abis.next().is_none());
-                    // Consume the remaining arguments by putting them into the variable argument
-                    // list. We disable retagging to avoid creating protected tags. Protection should
-                    // only use callee-side information, and the varargs have no static callee-side type.
-                    let varargs = M::with_retag_mode(ecx, RetagMode::None, |ecx| {
-                        ecx.allocate_varargs(&mut caller_args)
-                    })?;
+                // There should be no more callee ABI arguments.
+                assert!(callee_args_abis.next().is_none());
+                // Consume the remaining arguments by putting them into the variable argument
+                // list. We disable retagging to avoid creating protected tags. Protection should
+                // only use callee-side information, and the varargs have no static callee-side type.
+                let varargs = self.allocate_varargs(&mut caller_args)?;
 
-                    // When the frame is dropped, these variable arguments are deallocated.
-                    ecx.frame_mut().va_list = varargs.clone();
-                    let key = ecx.va_list_ptr(varargs.into());
+                // When the frame is dropped, these variable arguments are deallocated.
+                self.frame_mut().va_list = varargs.clone();
+                let key = self.va_list_ptr(varargs.into());
 
-                    // Zero the VaList, so it is fully initialized.
-                    ecx.write_bytes_ptr(
-                        mplace.ptr(),
-                        (0..mplace.layout.size.bytes()).map(|_| 0u8),
-                    )?;
+                // Zero the VaList, so it is fully initialized.
+                self.write_bytes_ptr(mplace.ptr(), (0..mplace.layout.size.bytes()).map(|_| 0u8))?;
 
-                    // Store the "key" pointer in the right field.
-                    let key_mplace = ecx.va_list_key_field(&mplace)?;
-                    ecx.write_pointer(key, &key_mplace)?;
-                } else if Some(local) == body.spread_arg {
-                    // Make the local live once, then fill in the value field by field.
-                    ecx.storage_live(local)?;
-                    // Must be a tuple
-                    let ty::Tuple(fields) = ty.kind() else {
-                        span_bug!(ecx.cur_span(), "non-tuple type for `spread_arg`: {ty}")
-                    };
-                    for (i, field_ty) in fields.iter().enumerate() {
-                        let dest = dest.project_deeper(
-                            &[mir::ProjectionElem::Field(FieldIdx::from_usize(i), field_ty)],
-                            *ecx.tcx,
-                        );
-                        ecx.pass_argument(
-                            &mut caller_args,
-                            &mut callee_args_abis,
-                            &dest,
-                            field_ty,
-                            /* already_live */ true,
-                        )?;
-                    }
-                } else {
-                    // Normal argument. Cannot mark it as live yet, it might be unsized!
-                    ecx.pass_argument(
+                // Store the "key" pointer in the right field.
+                let key_mplace = self.va_list_key_field(&mplace)?;
+                self.write_pointer(key, &key_mplace)?;
+            } else if Some(local) == body.spread_arg {
+                // Make the local live once, then fill in the value field by field.
+                self.storage_live(local)?;
+                // Must be a tuple
+                let ty::Tuple(fields) = ty.kind() else {
+                    span_bug!(self.cur_span(), "non-tuple type for `spread_arg`: {ty}")
+                };
+                for (i, field_ty) in fields.iter().enumerate() {
+                    let dest = dest.project_deeper(
+                        &[mir::ProjectionElem::Field(FieldIdx::from_usize(i), field_ty)],
+                        *self.tcx,
+                    );
+                    self.pass_argument(
                         &mut caller_args,
                         &mut callee_args_abis,
                         &dest,
-                        ty,
-                        /* already_live */ false,
+                        field_ty,
+                        /* already_live */ true,
                     )?;
                 }
+            } else {
+                // Normal argument. Cannot mark it as live yet, it might be unsized!
+                self.pass_argument(
+                    &mut caller_args,
+                    &mut callee_args_abis,
+                    &dest,
+                    ty,
+                    /* already_live */ false,
+                )?;
             }
-            interp_ok(())
-        })?;
+        }
 
         // Don't forget to check the return type!
         self.frame_mut().loc = Right(body.local_decls[mir::RETURN_PLACE].source_info.span);

@@ -1,6 +1,6 @@
 use std::cell::RefCell;
+use std::fmt;
 use std::num::NonZero;
-use std::{fmt, mem};
 
 use rustc_abi::Size;
 use rustc_data_structures::fx::{FxHashMap, FxHashSet};
@@ -103,8 +103,6 @@ impl VisitProvenance for FrameState {
 pub struct GlobalStateInner {
     /// Borrow tracker method currently in use.
     borrow_tracker_method: BorrowTrackerMethod,
-    /// The currently active retag mode.
-    retag_mode: RetagMode,
     /// Next unused pointer ID (tag).
     next_ptr_tag: BorTag,
     /// Table storing the "root" tag for each allocation.
@@ -159,7 +157,6 @@ impl GlobalStateInner {
     ) -> Self {
         GlobalStateInner {
             borrow_tracker_method,
-            retag_mode: RetagMode::Default,
             next_ptr_tag: BorTag::one(),
             root_ptr_tags: FxHashMap::default(),
             protected_tags: FxHashMap::default(),
@@ -273,35 +270,17 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         &mut self,
         val: &ImmTy<'tcx>,
         ty: Ty<'tcx>,
+        retag_mode: RetagMode,
     ) -> InterpResult<'tcx, Option<ImmTy<'tcx>>> {
         let _trace = enter_trace_span!(borrow_tracker::retag_ptr_value, ?ty);
         let ecx = self.eval_context_mut();
         let state = ecx.machine.borrow_tracker.as_mut().unwrap().get_mut();
         let method = state.borrow_tracker_method;
-        let retag_mode = state.retag_mode;
         info!("retag_ptr_value: type={ty}, mode={retag_mode:?}, val={:?}", **val);
         match method {
             BorrowTrackerMethod::StackedBorrows => ecx.sb_retag_ptr_value(val, ty, retag_mode),
             BorrowTrackerMethod::TreeBorrows { .. } => ecx.tb_retag_ptr_value(val, ty, retag_mode),
         }
-    }
-
-    fn with_retag_mode<T>(
-        &mut self,
-        mode: RetagMode,
-        f: impl FnOnce(&mut Self) -> InterpResult<'tcx, T>,
-    ) -> InterpResult<'tcx, T> {
-        // Set up new mode, remembering the old mode.
-        let state = self.eval_context_mut().machine.borrow_tracker.as_mut().unwrap().get_mut();
-        let old_mode = mem::replace(&mut state.retag_mode, mode);
-
-        let ret = f(self);
-
-        // Restore old mode.
-        let state = self.eval_context_mut().machine.borrow_tracker.as_mut().unwrap().get_mut();
-        state.retag_mode = old_mode;
-
-        ret
     }
 
     fn protect_place(&mut self, place: &MPlaceTy<'tcx>) -> InterpResult<'tcx, MPlaceTy<'tcx>> {
