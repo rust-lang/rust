@@ -3,7 +3,6 @@
 // import an inaccessible struct.
 
 #![warn(unused_imports)]
-//~^ NOTE: the lint level is defined here
 
 mod a {
     struct Foo;
@@ -13,7 +12,6 @@ mod a {
 
 mod b {
     use crate::a::*;
-    //~^ WARNING: unused import
     type Bar = Foo;
     //~^ ERROR: cannot find type `Foo` in this scope [E0425]
     //~| NOTE: not found in this scope

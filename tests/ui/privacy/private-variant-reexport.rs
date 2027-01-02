@@ -15,7 +15,6 @@ mod m3 {
 mod m4 {
     pub use ::E::*;
     //~^ ERROR glob import doesn't reexport anything
-    //~| ERROR unused import: `::E::*`
 }
 
 enum E { V }

@@ -70,19 +70,7 @@ note: the function `quz` is defined here
 LL |    fn quz() {}
    |    ^^^^^^^^
 
-error: unused import: `qux::quy`
-  --> $DIR/unresolved-imports-used.rs:17:5
-   |
-LL | use qux::quy;
-   |     ^^^^^^^^
-   |
-note: the lint level is defined here
-  --> $DIR/unresolved-imports-used.rs:3:9
-   |
-LL | #![deny(unused_imports)]
-   |         ^^^^^^^^^^^^^^
-
-error: aborting due to 8 previous errors
+error: aborting due to 7 previous errors
 
 Some errors have detailed explanations: E0432, E0603.
 For more information about an error, try `rustc --explain E0432`.

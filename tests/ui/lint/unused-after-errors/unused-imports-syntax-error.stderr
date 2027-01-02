@@ -1,0 +1,8 @@
+error: expected expression, found `,`
+  --> $DIR/unused-imports-syntax-error.rs:11:18
+   |
+LL |     let string = ,Cow::from("hello");
+   |                  ^ expected expression
+
+error: aborting due to 1 previous error
+
