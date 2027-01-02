@@ -12,7 +12,6 @@
 //! The global cache has to be completely unobservable, while the per-cycle cache may impact
 //! behavior as long as the resulting behavior is still correct.
 use std::cmp::Ordering;
-use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, btree_map};
 use std::fmt::Debug;
 use std::hash::Hash;
@@ -29,8 +28,16 @@ use tracing::{debug, instrument, trace};
 mod stack;
 use stack::{Stack, StackDepth, StackEntry};
 mod global_cache;
-use global_cache::CacheData;
 pub use global_cache::GlobalCache;
+use global_cache::{CacheData, InputIds};
+mod nested_goals;
+use nested_goals::NestedGoals;
+
+rustc_index::newtype_index! {
+    #[orderable]
+    #[gate_rustc_only]
+    struct InputId {}
+}
 
 /// The search graph does not simply use `Interner` directly
 /// to enable its fuzzing without having to stub the rest of
@@ -485,77 +492,6 @@ impl PathsToNested {
     }
 }
 
-/// The nested goals of each stack entry and the path from the
-/// stack entry to that nested goal.
-///
-/// They are used when checking whether reevaluating a global cache
-/// would encounter a cycle or use a provisional cache entry given the
-/// current search graph state. We need to disable the global cache
-/// in this case as it could otherwise result in behavioral differences.
-/// Cycles can impact behavior. The cycle ABA may have different final
-/// results from a the cycle BAB depending on the cycle root.
-///
-/// We only start tracking nested goals once we've either encountered
-/// overflow or a solver cycle. This is a performance optimization to
-/// avoid tracking nested goals on the happy path.
-#[derive_where(Debug, Default, Clone; X: Cx)]
-struct NestedGoals<X: Cx> {
-    nested_goals: HashMap<X::Input, PathsToNested>,
-}
-impl<X: Cx> NestedGoals<X> {
-    fn is_empty(&self) -> bool {
-        self.nested_goals.is_empty()
-    }
-
-    fn insert(&mut self, input: X::Input, paths_to_nested: PathsToNested) {
-        match self.nested_goals.entry(input) {
-            Entry::Occupied(mut entry) => *entry.get_mut() |= paths_to_nested,
-            Entry::Vacant(entry) => drop(entry.insert(paths_to_nested)),
-        }
-    }
-
-    /// Adds the nested goals of a nested goal, given that the path `step_kind` from this goal
-    /// to the parent goal.
-    ///
-    /// If the path from this goal to the nested goal is inductive, the paths from this goal
-    /// to all nested goals of that nested goal are also inductive. Otherwise the paths are
-    /// the same as for the child.
-    fn extend_from_child(&mut self, step_kind: PathKind, nested_goals: &NestedGoals<X>) {
-        if nested_goals.is_empty() {
-            return;
-        }
-
-        // Each nested goal is updated independently, so traversal order cannot
-        // affect the result.
-        #[expect(rustc::potential_query_instability)]
-        if self.is_empty() {
-            // Manually avoid HashMap lookups for every input if there aren't
-            // any preexisting entries.
-            self.nested_goals.clone_from(&nested_goals.nested_goals);
-            for paths_to_nested in self.nested_goals.values_mut() {
-                *paths_to_nested = paths_to_nested.extend_with(step_kind);
-            }
-        } else {
-            for (input, paths_to_nested) in nested_goals.iter() {
-                let paths_to_nested = paths_to_nested.extend_with(step_kind);
-                self.insert(input, paths_to_nested);
-            }
-        }
-    }
-
-    // This helper intentionally exposes unstable hash iteration so each caller must opt in
-    // locally and justify why its traversal is order-insensitive.
-    #[cfg_attr(feature = "nightly", rustc_lint_query_instability)]
-    #[allow(rustc::potential_query_instability)]
-    fn iter(&self) -> impl Iterator<Item = (X::Input, PathsToNested)> + '_ {
-        self.nested_goals.iter().map(|(i, p)| (*i, *p))
-    }
-
-    fn contains(&self, input: X::Input) -> bool {
-        self.nested_goals.contains_key(&input)
-    }
-}
-
 /// A provisional result of an already computed goals which depends on other
 /// goals still on the stack.
 #[derive_where(Debug; X: Cx)]
@@ -586,7 +522,7 @@ struct EvaluationResult<X: Cx> {
     encountered_overflow: bool,
     required_depth: RequiredDepth,
     heads: CycleHeads,
-    nested_goals: NestedGoals<X>,
+    nested_goals: NestedGoals,
     result: X::Result,
 }
 
@@ -630,10 +566,11 @@ pub struct SearchGraph<D: Delegate<Cx = X>, X: Cx = <D as Delegate>::Cx> {
 /// Given that the usage of the provisional cache is fully deterministic, we
 /// don't need to track the nested goals used while computing a provisional
 /// cache entry.
-enum UpdateParentGoalCtxt<'a, X: Cx> {
-    Ordinary { nested_goals: &'a NestedGoals<X> },
-    CycleOnStack { head: X::Input },
-    ProvisionalCacheHit,
+enum UpdateParentGoalCtxt<'a> {
+    NoNestedGoals,
+    Ordinary { nested_goals: &'a NestedGoals, parent_id: InputId },
+    CycleOnStack { head_id: InputId, parent_id: InputId },
+    ProvisionalCacheHit { parent_id: InputId },
 }
 
 impl<D: Delegate<Cx = X>, X: Cx> SearchGraph<D> {
@@ -655,7 +592,7 @@ impl<D: Delegate<Cx = X>, X: Cx> SearchGraph<D> {
         step_kind_from_parent: PathKind,
         heads: impl Iterator<Item = (StackDepth, CycleHead)>,
         encountered_overflow: bool,
-        context: UpdateParentGoalCtxt<'_, X>,
+        context: UpdateParentGoalCtxt<'_>,
         min_reachable_available_depth: AvailableDepth,
     ) {
         if let Some((parent_index, parent)) = stack.last_mut_with_index() {
@@ -684,26 +621,27 @@ impl<D: Delegate<Cx = X>, X: Cx> SearchGraph<D> {
                     Ordering::Greater => unreachable!(),
                 }
             }
-            let parent_depends_on_cycle = match context {
-                UpdateParentGoalCtxt::Ordinary { nested_goals } => {
+            let tracked_parent_id = match context {
+                UpdateParentGoalCtxt::NoNestedGoals => None,
+                UpdateParentGoalCtxt::Ordinary { nested_goals, parent_id } => {
                     parent.nested_goals.extend_from_child(step_kind_from_parent, nested_goals);
-                    !nested_goals.is_empty()
+                    Some(parent_id)
                 }
-                UpdateParentGoalCtxt::CycleOnStack { head } => {
+                UpdateParentGoalCtxt::CycleOnStack { head_id, parent_id } => {
                     // We lookup provisional cache entries before detecting cycles.
                     // We therefore can't use a global cache entry if it contains a cycle
                     // whose head is in the provisional cache.
-                    parent.nested_goals.insert(head, step_kind_from_parent.into());
-                    true
+                    parent.nested_goals.insert(head_id, step_kind_from_parent.into());
+                    Some(parent_id)
                 }
-                UpdateParentGoalCtxt::ProvisionalCacheHit => true,
+                UpdateParentGoalCtxt::ProvisionalCacheHit { parent_id } => Some(parent_id),
             };
             // Once we've got goals which encountered overflow or a cycle,
             // we track all goals whose behavior may depend depend on these
             // goals as this change may cause them to now depend on additional
             // goals, resulting in new cycles. See the dev-guide for examples.
-            if parent_depends_on_cycle {
-                parent.nested_goals.insert(parent.input, PathsToNested::EMPTY);
+            if let Some(parent_id) = tracked_parent_id {
+                parent.nested_goals.insert(parent_id, PathsToNested::EMPTY);
             }
         }
     }
@@ -816,7 +754,7 @@ impl<D: Delegate<Cx = X>, X: Cx> SearchGraph<D> {
         //     - BA cycle
         //     - CB :x:
         if let Some(result) =
-            self.lookup_provisional_cache(input, step_kind_from_parent, available_depth)
+            self.lookup_provisional_cache(cx, input, step_kind_from_parent, available_depth)
         {
             return result;
         }
@@ -875,6 +813,17 @@ impl<D: Delegate<Cx = X>, X: Cx> SearchGraph<D> {
         let (evaluation_result, dep_node) =
             cx.with_cached_task(|| self.evaluate_goal_in_task(cx, input, inspect));
 
+        let nested_goals = &evaluation_result.nested_goals;
+        let context = if let Some(parent) = self.stack.last()
+            && !nested_goals.is_empty()
+        {
+            let parent_id =
+                cx.with_global_cache(|cache| cache.input_ids.get_or_assign(parent.input));
+            UpdateParentGoalCtxt::Ordinary { nested_goals, parent_id }
+        } else {
+            UpdateParentGoalCtxt::NoNestedGoals
+        };
+
         // We've finished computing the goal and have popped it from the stack,
         // lazily update its parent goal.
         Self::update_parent_goal(
@@ -882,7 +831,7 @@ impl<D: Delegate<Cx = X>, X: Cx> SearchGraph<D> {
             step_kind_from_parent,
             evaluation_result.heads.iter(),
             evaluation_result.encountered_overflow,
-            UpdateParentGoalCtxt::Ordinary { nested_goals: &evaluation_result.nested_goals },
+            context,
             available_depth - evaluation_result.required_depth,
         );
         let result = evaluation_result.result;
@@ -926,6 +875,7 @@ impl<D: Delegate<Cx = X>, X: Cx> SearchGraph<D> {
     fn handle_overflow(&mut self, cx: X, input: X::Input) -> X::Result {
         if let Some(last) = self.stack.last_mut() {
             last.encountered_overflow = true;
+            let id = cx.with_global_cache(|cache| cache.input_ids.get_or_assign(last.input));
             // If computing a goal `B` depends on another goal `A` and
             // `A` has a nested goal which overflows, then computing `B`
             // at the same depth, but with `A` already on the stack,
@@ -934,7 +884,7 @@ impl<D: Delegate<Cx = X>, X: Cx> SearchGraph<D> {
             //
             // We must therefore not use the global cache entry for `B` in that case.
             // See tests/ui/traits/next-solver/cycles/hidden-by-overflow.rs
-            last.nested_goals.insert(last.input, PathsToNested::EMPTY);
+            last.nested_goals.insert(id, PathsToNested::EMPTY);
         }
 
         debug!("encountered stack overflow");
@@ -1123,6 +1073,7 @@ impl<D: Delegate<Cx = X>, X: Cx> SearchGraph<D, X> {
 
     fn lookup_provisional_cache(
         &mut self,
+        cx: X,
         input: X::Input,
         step_kind_from_parent: PathKind,
         available_depth: AvailableDepth,
@@ -1158,12 +1109,15 @@ impl<D: Delegate<Cx = X>, X: Cx> SearchGraph<D, X> {
             if path_from_head
                 == Self::cycle_path_kind(&self.stack, step_kind_from_parent, head_index)
             {
+                let parent_input = self.stack.last().unwrap().input;
+                let parent_id =
+                    cx.with_global_cache(|cache| cache.input_ids.get_or_assign(parent_input));
                 Self::update_parent_goal(
                     &mut self.stack,
                     step_kind_from_parent,
                     heads.iter(),
                     encountered_overflow,
-                    UpdateParentGoalCtxt::ProvisionalCacheHit,
+                    UpdateParentGoalCtxt::ProvisionalCacheHit { parent_id },
                     available_depth,
                 );
                 debug!(?head_index, ?path_from_head, "provisional cache hit");
@@ -1179,8 +1133,9 @@ impl<D: Delegate<Cx = X>, X: Cx> SearchGraph<D, X> {
     /// already on the stack or a provisional cache entry.
     fn candidate_is_applicable(
         &self,
+        input_ids: &InputIds<X>,
         step_kind_from_parent: PathKind,
-        nested_goals: &NestedGoals<X>,
+        nested_goals: &NestedGoals,
     ) -> bool {
         // If the global cache entry didn't depend on any nested goals, it always
         // applies.
@@ -1190,7 +1145,11 @@ impl<D: Delegate<Cx = X>, X: Cx> SearchGraph<D, X> {
 
         // If a nested goal of the global cache entry is on the stack, we would
         // definitely encounter a cycle.
-        if self.stack.iter().any(|e| nested_goals.contains(e.input)) {
+        if self
+            .stack
+            .iter()
+            .any(|e| input_ids.get(e.input).is_some_and(|id| nested_goals.contains(id)))
+        {
             debug!("cache entry not applicable due to stack");
             return false;
         }
@@ -1242,7 +1201,6 @@ impl<D: Delegate<Cx = X>, X: Cx> SearchGraph<D, X> {
                 false
             };
 
-        let nested_goals = &nested_goals.nested_goals;
         let provisional_entries = &self.provisional_cache;
 
         // Any matching provisional entry rejects the candidate,
@@ -1250,12 +1208,14 @@ impl<D: Delegate<Cx = X>, X: Cx> SearchGraph<D, X> {
         #[allow(rustc::potential_query_instability)]
         let has_conflict = if provisional_entries.len() < nested_goals.len() {
             provisional_entries.iter().any(|(&input, entries)| {
-                nested_goals
-                    .get(&input)
-                    .is_some_and(|&paths| has_applicable_provisional(input, paths, entries))
+                input_ids
+                    .get(input)
+                    .and_then(|id| nested_goals.get(id))
+                    .is_some_and(|paths| has_applicable_provisional(input, paths, entries))
             })
         } else {
-            nested_goals.iter().any(|(&input, &paths)| {
+            nested_goals.iter().any(|(id, paths)| {
+                let input = input_ids.input(id);
                 provisional_entries
                     .get(&input)
                     .is_some_and(|entries| has_applicable_provisional(input, paths, entries))
@@ -1275,8 +1235,13 @@ impl<D: Delegate<Cx = X>, X: Cx> SearchGraph<D, X> {
     ) -> Option<X::Result> {
         cx.with_global_cache(|cache| {
             cache
+                .entries
                 .get(cx, input, available_depth, |nested_goals| {
-                    self.candidate_is_applicable(step_kind_from_parent, nested_goals)
+                    self.candidate_is_applicable(
+                        &cache.input_ids,
+                        step_kind_from_parent,
+                        nested_goals,
+                    )
                 })
                 .map(|c| c.result)
         })
@@ -1293,10 +1258,23 @@ impl<D: Delegate<Cx = X>, X: Cx> SearchGraph<D, X> {
         available_depth: AvailableDepth,
     ) -> Option<X::Result> {
         cx.with_global_cache(|cache| {
-            let CacheData { result, required_depth, encountered_overflow, nested_goals } = cache
-                .get(cx, input, available_depth, |nested_goals| {
-                    self.candidate_is_applicable(step_kind_from_parent, nested_goals)
+            let CacheData { result, required_depth, encountered_overflow, nested_goals } =
+                cache.entries.get(cx, input, available_depth, |nested_goals| {
+                    self.candidate_is_applicable(
+                        &cache.input_ids,
+                        step_kind_from_parent,
+                        nested_goals,
+                    )
                 })?;
+
+            let context = if let Some(parent) = self.stack.last()
+                && !nested_goals.is_empty()
+            {
+                let parent_id = cache.input_ids.get_or_assign(parent.input);
+                UpdateParentGoalCtxt::Ordinary { nested_goals, parent_id }
+            } else {
+                UpdateParentGoalCtxt::NoNestedGoals
+            };
 
             // We don't move cycle participants to the global cache, so the
             // cycle heads are always empty.
@@ -1306,7 +1284,7 @@ impl<D: Delegate<Cx = X>, X: Cx> SearchGraph<D, X> {
                 step_kind_from_parent,
                 heads,
                 encountered_overflow,
-                UpdateParentGoalCtxt::Ordinary { nested_goals },
+                context,
                 available_depth - required_depth,
             );
 
@@ -1334,12 +1312,16 @@ impl<D: Delegate<Cx = X>, X: Cx> SearchGraph<D, X> {
         let mut usages = HeadUsages::default();
         usages.add_usage(path_kind);
         let head = CycleHead { paths_to_head: step_kind_from_parent.into(), usages };
+        let parent_input = self.stack.last().unwrap().input;
+        let (head_id, parent_id) = cx.with_global_cache(|cache| {
+            (cache.input_ids.get_or_assign(input), cache.input_ids.get_or_assign(parent_input))
+        });
         Self::update_parent_goal(
             &mut self.stack,
             step_kind_from_parent,
             iter::once((head_index, head)),
             false,
-            UpdateParentGoalCtxt::CycleOnStack { head: input },
+            UpdateParentGoalCtxt::CycleOnStack { head_id, parent_id },
             available_depth,
         );
 
@@ -1508,6 +1490,6 @@ impl<D: Delegate<Cx = X>, X: Cx> SearchGraph<D, X> {
         dep_node: X::DepNodeIndex,
     ) {
         debug!(?evaluation_result, "insert global cache");
-        cx.with_global_cache(|cache| cache.insert(cx, input, evaluation_result, dep_node))
+        cx.with_global_cache(|cache| cache.entries.insert(cx, input, evaluation_result, dep_node))
     }
 }

@@ -1,17 +1,40 @@
 use derive_where::derive_where;
 
-use super::{AvailableDepth, Cx, NestedGoals, RequiredDepth};
-use crate::data_structures::HashMap;
-use crate::search_graph::EvaluationResult;
+use super::{AvailableDepth, Cx, EvaluationResult, InputId, NestedGoals, RequiredDepth};
+use crate::data_structures::{HashMap, IndexSet};
+
+#[derive_where(Default; X: Cx)]
+pub(super) struct InputIds<X: Cx> {
+    inputs: IndexSet<X::Input>,
+}
+
+impl<X: Cx> InputIds<X> {
+    const fn new() -> Self {
+        InputIds { inputs: IndexSet::with_hasher(rustc_hash::FxBuildHasher) }
+    }
+
+    pub(super) fn get_or_assign(&mut self, input: X::Input) -> InputId {
+        let (index, _) = self.inputs.insert_full(input);
+        InputId::from_usize(index)
+    }
+
+    pub(super) fn get(&self, input: X::Input) -> Option<InputId> {
+        self.inputs.get_index_of(&input).map(InputId::from_usize)
+    }
+
+    pub(super) fn input(&self, id: InputId) -> X::Input {
+        self.inputs[id.as_usize()]
+    }
+}
 
 struct Success<X: Cx> {
     required_depth: RequiredDepth,
-    nested_goals: NestedGoals<X>,
+    nested_goals: NestedGoals,
     result: X::Tracked<X::Result>,
 }
 
 struct WithOverflow<X: Cx> {
-    nested_goals: NestedGoals<X>,
+    nested_goals: NestedGoals,
     result: X::Tracked<X::Result>,
 }
 
@@ -31,17 +54,17 @@ pub(super) struct CacheData<'a, X: Cx> {
     pub(super) result: X::Result,
     pub(super) required_depth: RequiredDepth,
     pub(super) encountered_overflow: bool,
-    pub(super) nested_goals: &'a NestedGoals<X>,
+    pub(super) nested_goals: &'a NestedGoals,
 }
+
 #[derive_where(Default; X: Cx)]
-pub struct GlobalCache<X: Cx> {
+pub(super) struct CacheEntries<X: Cx> {
     map: HashMap<X::Input, CacheEntry<X>>,
 }
 
-impl<X: Cx> GlobalCache<X> {
-    #[inline]
-    pub const fn new() -> Self {
-        GlobalCache { map: HashMap::with_hasher(rustc_hash::FxBuildHasher) }
+impl<X: Cx> CacheEntries<X> {
+    const fn new() -> Self {
+        CacheEntries { map: HashMap::with_hasher(rustc_hash::FxBuildHasher) }
     }
 
     /// Insert a final result into the global cache.
@@ -52,9 +75,15 @@ impl<X: Cx> GlobalCache<X> {
         evaluation_result: EvaluationResult<X>,
         dep_node: X::DepNodeIndex,
     ) {
-        let EvaluationResult { encountered_overflow, required_depth, heads, nested_goals, result } =
-            evaluation_result;
+        let EvaluationResult {
+            encountered_overflow,
+            required_depth,
+            heads,
+            mut nested_goals,
+            result,
+        } = evaluation_result;
         debug_assert!(heads.is_empty());
+        nested_goals.shrink_to_fit();
         let result = cx.mk_tracked(result, dep_node);
         let entry = self.map.entry(input).or_default();
         if encountered_overflow {
@@ -82,7 +111,7 @@ impl<X: Cx> GlobalCache<X> {
         cx: X,
         input: X::Input,
         available_depth: AvailableDepth,
-        mut candidate_is_applicable: impl FnMut(&NestedGoals<X>) -> bool,
+        mut candidate_is_applicable: impl FnMut(&NestedGoals) -> bool,
     ) -> Option<CacheData<'a, X>> {
         let entry = self.map.get(&input)?;
         if let Some(Success { required_depth, ref nested_goals, ref result }) = entry.success
@@ -111,5 +140,18 @@ impl<X: Cx> GlobalCache<X> {
         }
 
         None
+    }
+}
+
+#[derive_where(Default; X: Cx)]
+pub struct GlobalCache<X: Cx> {
+    pub(super) entries: CacheEntries<X>,
+    pub(super) input_ids: InputIds<X>,
+}
+
+impl<X: Cx> GlobalCache<X> {
+    #[inline]
+    pub const fn new() -> Self {
+        GlobalCache { entries: CacheEntries::new(), input_ids: InputIds::new() }
     }
 }
