@@ -297,7 +297,11 @@ fn trait_object_ty<'tcx>(
         .collect();
     assoc_predicates.sort_by(|a, b| a.skip_binder().stable_cmp(tcx, &b.skip_binder()));
     let predicates = tcx.mk_poly_existential_predicates_from_iter(
-        iter::once(principal_predicate).chain(assoc_predicates),
+        iter::once(principal_predicate).chain(assoc_predicates).chain(
+            tcx.lang_items()
+                .move_trait()
+                .map(|move_did| ty::Binder::dummy(ty::ExistentialPredicate::AutoTrait(move_did))),
+        ),
     );
     Ty::new_dynamic(tcx, predicates, tcx.lifetimes.re_erased)
 }
