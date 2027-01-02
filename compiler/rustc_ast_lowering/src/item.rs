@@ -3,7 +3,7 @@ use rustc_ast::visit::AssocCtxt;
 use rustc_ast::*;
 use rustc_attr_ir::target::AstTarget;
 use rustc_attr_ir::{AttributeKind, EiiImplResolution, find_attr};
-use rustc_errors::{E0570, ErrorGuaranteed, struct_span_code_err};
+use rustc_errors::{Applicability, E0570, ErrorGuaranteed, struct_span_code_err};
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::{self as hir, HirId, ImplItemImplKind, LifetimeSource, PredicateOrigin};
 use rustc_middle::ty::data_structures::IndexMap;
@@ -1664,6 +1664,22 @@ impl<'hir> LoweringContext<'_, 'hir> {
             }
             err.emit();
         }
+
+        if let ExternAbi::PtxKernel = extern_abi {
+            tcx.dcx()
+                .struct_span_warn(
+                    span,
+                    "the ptx-kernel ABI is deprecated and will be removed in the future",
+                )
+                .with_span_suggestion_verbose(
+                    span,
+                    "use the `gpu-kernel` ABI instead",
+                    "\"gpu-kernel\"",
+                    Applicability::MachineApplicable,
+                )
+                .emit();
+        }
+
         // Show required feature gate even if we already errored, as the user is likely to build the code
         // for the actually intended target next and then they will need the feature gate.
         gate_unstable_abi(tcx.sess, tcx.features(), span, extern_abi);

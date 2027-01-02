@@ -4,14 +4,14 @@
 
 // Tests related to debug symbols for nvptx
 
-#![feature(abi_ptx)]
+#![feature(abi_gpu_kernel)]
 #![no_std]
 
 //@ aux-build: breakpoint-panic-handler.rs
 extern crate breakpoint_panic_handler;
 
 #[no_mangle]
-pub extern "ptx-kernel" fn foo() {
+pub extern "gpu-kernel" fn foo() {
     panic!("bar");
 }
 

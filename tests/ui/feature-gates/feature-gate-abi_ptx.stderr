@@ -1,3 +1,15 @@
+warning: the ptx-kernel ABI is deprecated and will be removed in the future
+  --> $DIR/feature-gate-abi_ptx.rs:11:8
+   |
+LL | extern "ptx-kernel" fn fu() {}
+   |        ^^^^^^^^^^^^
+   |
+help: use the `gpu-kernel` ABI instead
+   |
+LL - extern "ptx-kernel" fn fu() {}
+LL + extern "gpu-kernel" fn fu() {}
+   |
+
 error[E0658]: the extern "ptx-kernel" ABI is experimental and subject to change
   --> $DIR/feature-gate-abi_ptx.rs:11:8
    |
@@ -8,8 +20,20 @@ LL | extern "ptx-kernel" fn fu() {}
    = help: add `#![feature(abi_ptx)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
+warning: the ptx-kernel ABI is deprecated and will be removed in the future
+  --> $DIR/feature-gate-abi_ptx.rs:15:12
+   |
+LL |     extern "ptx-kernel" fn mu();
+   |            ^^^^^^^^^^^^
+   |
+help: use the `gpu-kernel` ABI instead
+   |
+LL -     extern "ptx-kernel" fn mu();
+LL +     extern "gpu-kernel" fn mu();
+   |
+
 error[E0658]: the extern "ptx-kernel" ABI is experimental and subject to change
-  --> $DIR/feature-gate-abi_ptx.rs:14:12
+  --> $DIR/feature-gate-abi_ptx.rs:15:12
    |
 LL |     extern "ptx-kernel" fn mu();
    |            ^^^^^^^^^^^^
@@ -18,8 +42,20 @@ LL |     extern "ptx-kernel" fn mu();
    = help: add `#![feature(abi_ptx)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
+warning: the ptx-kernel ABI is deprecated and will be removed in the future
+  --> $DIR/feature-gate-abi_ptx.rs:17:12
+   |
+LL |     extern "ptx-kernel" fn dmu() {}
+   |            ^^^^^^^^^^^^
+   |
+help: use the `gpu-kernel` ABI instead
+   |
+LL -     extern "ptx-kernel" fn dmu() {}
+LL +     extern "gpu-kernel" fn dmu() {}
+   |
+
 error[E0658]: the extern "ptx-kernel" ABI is experimental and subject to change
-  --> $DIR/feature-gate-abi_ptx.rs:15:12
+  --> $DIR/feature-gate-abi_ptx.rs:17:12
    |
 LL |     extern "ptx-kernel" fn dmu() {}
    |            ^^^^^^^^^^^^
@@ -28,8 +64,20 @@ LL |     extern "ptx-kernel" fn dmu() {}
    = help: add `#![feature(abi_ptx)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
+warning: the ptx-kernel ABI is deprecated and will be removed in the future
+  --> $DIR/feature-gate-abi_ptx.rs:23:12
+   |
+LL |     extern "ptx-kernel" fn mu() {}
+   |            ^^^^^^^^^^^^
+   |
+help: use the `gpu-kernel` ABI instead
+   |
+LL -     extern "ptx-kernel" fn mu() {}
+LL +     extern "gpu-kernel" fn mu() {}
+   |
+
 error[E0658]: the extern "ptx-kernel" ABI is experimental and subject to change
-  --> $DIR/feature-gate-abi_ptx.rs:20:12
+  --> $DIR/feature-gate-abi_ptx.rs:23:12
    |
 LL |     extern "ptx-kernel" fn mu() {}
    |            ^^^^^^^^^^^^
@@ -38,8 +86,20 @@ LL |     extern "ptx-kernel" fn mu() {}
    = help: add `#![feature(abi_ptx)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
+warning: the ptx-kernel ABI is deprecated and will be removed in the future
+  --> $DIR/feature-gate-abi_ptx.rs:28:12
+   |
+LL |     extern "ptx-kernel" fn imu() {}
+   |            ^^^^^^^^^^^^
+   |
+help: use the `gpu-kernel` ABI instead
+   |
+LL -     extern "ptx-kernel" fn imu() {}
+LL +     extern "gpu-kernel" fn imu() {}
+   |
+
 error[E0658]: the extern "ptx-kernel" ABI is experimental and subject to change
-  --> $DIR/feature-gate-abi_ptx.rs:24:12
+  --> $DIR/feature-gate-abi_ptx.rs:28:12
    |
 LL |     extern "ptx-kernel" fn imu() {}
    |            ^^^^^^^^^^^^
@@ -48,8 +108,20 @@ LL |     extern "ptx-kernel" fn imu() {}
    = help: add `#![feature(abi_ptx)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
+warning: the ptx-kernel ABI is deprecated and will be removed in the future
+  --> $DIR/feature-gate-abi_ptx.rs:32:19
+   |
+LL | type TAU = extern "ptx-kernel" fn();
+   |                   ^^^^^^^^^^^^
+   |
+help: use the `gpu-kernel` ABI instead
+   |
+LL - type TAU = extern "ptx-kernel" fn();
+LL + type TAU = extern "gpu-kernel" fn();
+   |
+
 error[E0658]: the extern "ptx-kernel" ABI is experimental and subject to change
-  --> $DIR/feature-gate-abi_ptx.rs:27:19
+  --> $DIR/feature-gate-abi_ptx.rs:32:19
    |
 LL | type TAU = extern "ptx-kernel" fn();
    |                   ^^^^^^^^^^^^
@@ -58,8 +130,20 @@ LL | type TAU = extern "ptx-kernel" fn();
    = help: add `#![feature(abi_ptx)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
+warning: the ptx-kernel ABI is deprecated and will be removed in the future
+  --> $DIR/feature-gate-abi_ptx.rs:35:8
+   |
+LL | extern "ptx-kernel" {}
+   |        ^^^^^^^^^^^^
+   |
+help: use the `gpu-kernel` ABI instead
+   |
+LL - extern "ptx-kernel" {}
+LL + extern "gpu-kernel" {}
+   |
+
 error[E0658]: the extern "ptx-kernel" ABI is experimental and subject to change
-  --> $DIR/feature-gate-abi_ptx.rs:29:8
+  --> $DIR/feature-gate-abi_ptx.rs:35:8
    |
 LL | extern "ptx-kernel" {}
    |        ^^^^^^^^^^^^
@@ -68,6 +152,6 @@ LL | extern "ptx-kernel" {}
    = help: add `#![feature(abi_ptx)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
-error: aborting due to 7 previous errors
+error: aborting due to 7 previous errors; 7 warnings emitted
 
 For more information about this error, try `rustc --explain E0658`.
