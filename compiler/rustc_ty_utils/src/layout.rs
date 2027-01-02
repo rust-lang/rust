@@ -1,7 +1,7 @@
 use std::range::{RangeFrom, RangeToInclusive};
 
 use rustc_abi::Integer::{I8, I32};
-use rustc_abi::Primitive::{self, Float, Int, Pointer};
+use rustc_abi::Primitive::{self, Bool, Float, Int, Pointer};
 use rustc_abi::{
     self as abi, AddressSpace, BackendRepr, FIRST_VARIANT, FieldIdx, FieldsShape, HasDataLayout,
     Layout, LayoutCalculatorError, LayoutData, Niche, NicheOptimizations, ReprOptions, Scalar,
@@ -223,10 +223,9 @@ fn layout_of_uncached<'tcx>(
         Ok(layout) => Ok(tcx.mk_layout(layout)),
         Err(err) => Err(map_error(cx, ty, err)),
     };
-    let scalar_unit = |value: Primitive| {
-        let size = value.size(dl);
-        assert!(size.bits() <= 128);
-        Scalar::Initialized { value, valid_range: WrappingRange::full(size) }
+    let scalar_unit = |value: Primitive| Scalar::Initialized {
+        value,
+        valid_range: WrappingRange::full_for_primitive(value, dl),
     };
     let scalar = |value: Primitive| tcx.mk_layout(LayoutData::scalar(cx, scalar_unit(value)));
 
@@ -408,13 +407,7 @@ fn layout_of_uncached<'tcx>(
         }
 
         // Basic scalars.
-        ty::Bool => tcx.mk_layout(LayoutData::scalar(
-            cx,
-            Scalar::Initialized {
-                value: Primitive::Bool,
-                valid_range: WrappingRange { start: 0, end: 1 },
-            },
-        )),
+        ty::Bool => scalar(Bool),
         ty::Char => tcx.mk_layout(LayoutData::scalar(
             cx,
             Scalar::Initialized {

@@ -3,7 +3,7 @@ use std::{fmt, iter};
 
 #[cfg(feature = "nightly")]
 use crate::StableHash;
-use crate::{Signedness, Size};
+use crate::{HasDataLayout, Primitive, Signedness, Size};
 
 /// Inclusive wrap-around range of valid values, that is, if
 /// start > end, it represents `start..=MAX`, followed by `0..=end`.
@@ -22,6 +22,11 @@ pub struct WrappingRange {
 }
 
 impl WrappingRange {
+    /// Used for debug_as only, you want `full_for_primitive`
+    fn full(size: Size) -> Self {
+        Self { start: 0, end: size.unsigned_int_max() }
+    }
+
     pub(crate) fn debug_as(&self, size: Size, signedness: Signedness) -> impl fmt::Debug {
         let range = *self;
         fmt::from_fn(move |f| {
@@ -48,8 +53,16 @@ impl WrappingRange {
         })
     }
 
-    pub fn full(size: Size) -> Self {
-        Self { start: 0, end: size.unsigned_int_max() }
+    /// # Panics: panics if `prim` is larger than 128 bits
+    pub fn full_for_primitive<C: HasDataLayout>(primitive: Primitive, cx: &C) -> Self {
+        let size_bits = match primitive {
+            Primitive::Bool => 1,
+            Primitive::Int(i, ..) => i.size().bits(),
+            Primitive::Float(f) => f.size().bits(),
+            Primitive::Pointer(a) => cx.data_layout().pointer_size_in(a).bits(),
+        };
+        assert!(size_bits <= 128);
+        Self { start: 0, end: (1_u128.unbounded_shl(size_bits as u32)).wrapping_sub(1) }
     }
 
     /// Returns `true` if `v` is contained in the range.

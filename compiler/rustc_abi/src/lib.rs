@@ -1710,7 +1710,7 @@ impl Scalar {
     pub fn valid_range(&self, cx: &impl HasDataLayout) -> WrappingRange {
         match *self {
             Scalar::Initialized { valid_range, .. } => valid_range,
-            Scalar::Union { value } => WrappingRange::full(value.size(cx)),
+            Scalar::Union { value } => WrappingRange::full_for_primitive(value, cx),
         }
     }
 
