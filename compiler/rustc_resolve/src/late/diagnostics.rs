@@ -4003,6 +4003,7 @@ impl<'ast, 'ra, 'tcx> LateResolutionVisitor<'_, 'ast, 'ra, 'tcx> {
                         kind @ ItemKind::Fn(..)
                         | kind @ ItemKind::Enum(..)
                         | kind @ ItemKind::Struct(..)
+                        | kind @ ItemKind::Trait(..)
                         | kind @ ItemKind::Union(..),
                     ..
                 }),
