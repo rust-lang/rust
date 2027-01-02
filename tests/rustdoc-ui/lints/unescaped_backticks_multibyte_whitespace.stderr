@@ -1,0 +1,74 @@
+error: unescaped backtick
+  --> $DIR/unescaped_backticks_multibyte_whitespace.rs:5:10
+   |
+LL | /// a foo`
+   |          ^
+   |
+   = note: requested on the command line with `-D rustdoc::unescaped-backticks`
+help: the opening backtick of an inline code may be missing
+   |
+LL | /// a `foo`
+   |       +
+help: if you meant to use a literal backtick, escape it
+   |
+LL | /// a foo\`
+   |          +
+
+error: unescaped backtick
+  --> $DIR/unescaped_backticks_multibyte_whitespace.rs:9:10
+   |
+LL | /// a foo`
+   |          ^
+   |
+help: the opening backtick of an inline code may be missing
+   |
+LL | /// a `foo`
+   |       +
+help: if you meant to use a literal backtick, escape it
+   |
+LL | /// a foo\`
+   |          +
+
+error: unescaped backtick
+  --> $DIR/unescaped_backticks_multibyte_whitespace.rs:13:10
+   |
+LL | /// a　foo`
+   |           ^
+   |
+help: the opening backtick of an inline code may be missing
+   |
+LL | /// a　`foo`
+   |        +
+help: if you meant to use a literal backtick, escape it
+   |
+LL | /// a　foo\`
+   |           +
+
+error: unescaped backtick
+  --> $DIR/unescaped_backticks_multibyte_whitespace.rs:17:22
+   |
+LL | #[doc = "a\u{00a0}foo`"]
+   |                      ^
+   |
+   = help: the opening backtick of an inline code may be missing
+            change: a foo`
+           to this: a `foo`
+   = help: if you meant to use a literal backtick, escape it
+            change: a foo`
+           to this: a foo\`
+
+error: unescaped backtick
+  --> $DIR/unescaped_backticks_multibyte_whitespace.rs:21:22
+   |
+LL | #[doc = "a\u{3000}foo`"]
+   |                      ^
+   |
+   = help: the opening backtick of an inline code may be missing
+            change: a　foo`
+           to this: a　`foo`
+   = help: if you meant to use a literal backtick, escape it
+            change: a　foo`
+           to this: a　foo\`
+
+error: aborting due to 5 previous errors
+

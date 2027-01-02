@@ -33,6 +33,7 @@ pub fn cvt_gai(err: i32) -> io::Result<()> {
 pub fn init() {}
 
 #[derive(Debug)]
+#[repr(transparent)]
 pub struct Socket(FileDesc);
 
 impl Socket {
@@ -265,6 +266,31 @@ impl Socket {
     pub fn keepalive(&self) -> io::Result<bool> {
         let raw: c_int = unsafe { getsockopt(self, netc::SOL_SOCKET, netc::SO_KEEPALIVE)? };
         Ok(raw != 0)
+    }
+
+    // https://github.com/hermit-os/kernel/issues/2879
+    pub fn set_keepalive_idle_time(&self, _: Duration) -> io::Result<()> {
+        Err(io::const_error!(io::ErrorKind::Unsupported, "unsupported"))
+    }
+
+    pub fn keepalive_idle_time(&self) -> io::Result<Duration> {
+        Err(io::const_error!(io::ErrorKind::Unsupported, "unsupported"))
+    }
+
+    pub fn set_keepalive_interval(&self, _: Duration) -> io::Result<()> {
+        Err(io::const_error!(io::ErrorKind::Unsupported, "unsupported"))
+    }
+
+    pub fn keepalive_interval(&self) -> io::Result<Duration> {
+        Err(io::const_error!(io::ErrorKind::Unsupported, "unsupported"))
+    }
+
+    pub fn set_keepalive_retries(&self, _: u32) -> io::Result<()> {
+        Err(io::const_error!(io::ErrorKind::Unsupported, "unsupported"))
+    }
+
+    pub fn keepalive_retries(&self) -> io::Result<u32> {
+        Err(io::const_error!(io::ErrorKind::Unsupported, "unsupported"))
     }
 
     pub fn set_nodelay(&self, nodelay: bool) -> io::Result<()> {

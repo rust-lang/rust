@@ -1,0 +1,23 @@
+error[E0605]: non-primitive cast: `Option<u16>` as `u8`
+  --> $DIR/cast-option-no-suggestion.rs:7:5
+   |
+LL |     o as u8
+   |     ^^^^^^^ an `as` expression can be used to convert enum types to numeric types only if the enum type is unit-only or field-less
+   |
+   = note: see https://doc.rust-lang.org/reference/items/enumerations.html#casting for more information
+
+error[E0605]: non-primitive cast: `Option<u16>` as `u8`
+  --> $DIR/cast-option-no-suggestion.rs:13:10
+   |
+LL |     Some(o as u8)
+   |          ^^^^^^^ an `as` expression can be used to convert enum types to numeric types only if the enum type is unit-only or field-less
+   |
+   = note: see https://doc.rust-lang.org/reference/items/enumerations.html#casting for more information
+help: consider using the `?` operator to propagate the `None` value
+   |
+LL |     Some(o? as u8)
+   |           +
+
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0605`.

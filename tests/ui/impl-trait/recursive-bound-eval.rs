@@ -1,8 +1,9 @@
 //! Test that we can evaluate nested obligations when invoking methods on recursive calls on
 //! an RPIT.
 
-//@ revisions: next current
+//@ revisions: next old
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@ check-pass
 

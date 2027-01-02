@@ -1,5 +1,5 @@
 error[E0271]: type mismatch resolving `Foo<fn(&())>::Assoc == &()`
-  --> $DIR/issue-111404-1.rs:14:11
+  --> $DIR/issue-111404-1.rs:15:11
    |
 LL | fn bar(_: fn(Foo<for<'b> fn(Foo<fn(&'b ())>::Assoc)>::Assoc)) {}
    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ types differ

@@ -422,7 +422,7 @@ impl<I: Interner, S: Clone + std::fmt::Debug> Deref for Or<I, S> {
 #[cfg_attr(feature = "nightly", derive(StableHash_NoContext))]
 /// An AND of leaf constraints. Always in "canonical form", meaning:
 /// - No leaf constraints are present twice in this AND
-/// - No leaf constraint is trivially true, i.e. a reflexive `'a: 'a`
+/// - No leaf constraint is trivially true, i.e. a reflexive `'a: 'a` or a `'static: 'whatever`.
 /// - Bound vars are always Anon
 // FIXME(-Zassumptions-on-binders): move to a separate module to avoid accidental
 // mutation in this module?
@@ -449,7 +449,7 @@ impl<I: Interner, S: ConstraintSpan> And<I, S> {
                 // information. Dropping it here keeps the rest of the code from having to special
                 // case it, and is what lets an OR with a reflexive candidate be recognized as true.
                 if let LeafRegionConstraint::RegionOutlives(r1, r2) = leaf
-                    && r1 == r2
+                    && (r1 == r2 || r1.is_static())
                 {
                     return false;
                 }

@@ -1,8 +1,9 @@
 //! Regression test for <https://github.com/rust-lang/rust/issues/53156>.
 //! Second where bound was causing incorrect rejection of acceptable lifetime.
 
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 use std::borrow::Borrow;

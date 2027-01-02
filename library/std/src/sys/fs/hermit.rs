@@ -19,6 +19,7 @@ use crate::sys::{AsInner, AsInnerMut, FromInner, IntoInner, cvt, unsupported, un
 use crate::{cmp, fmt, mem, slice};
 
 #[derive(Debug)]
+#[repr(transparent)]
 pub struct File(FileDesc);
 
 #[derive(Clone)]
@@ -195,8 +196,14 @@ impl FilePermissions {
         self.mode & 0o222 == 0
     }
 
-    pub fn set_readonly(&mut self, _readonly: bool) {
-        unimplemented!()
+    pub fn set_readonly(&mut self, readonly: bool) {
+        if readonly {
+            // remove write permission for all classes; equivalent to `chmod a-w <file>`
+            self.mode &= !0o222;
+        } else {
+            // add write permission for all classes; equivalent to `chmod a+w <file>`
+            self.mode |= 0o222;
+        }
     }
 
     #[allow(dead_code)]
@@ -463,8 +470,9 @@ impl File {
         unsupported()
     }
 
-    pub fn truncate(&self, _size: u64) -> io::Result<()> {
-        unsupported()
+    pub fn truncate(&self, size: u64) -> io::Result<()> {
+        let size = size.try_into().map_err(|e| io::Error::new(ErrorKind::InvalidInput, e))?;
+        cvt(unsafe { hermit_abi::ftruncate(self.as_raw_fd(), size) }).map(drop)
     }
 
     pub fn read(&self, buf: &mut [u8]) -> io::Result<usize> {
@@ -515,11 +523,11 @@ impl File {
     }
 
     pub fn duplicate(&self) -> io::Result<File> {
-        unsupported()
+        self.0.duplicate().map(File)
     }
 
-    pub fn set_permissions(&self, _perm: FilePermissions) -> io::Result<()> {
-        unsupported()
+    pub fn set_permissions(&self, perm: FilePermissions) -> io::Result<()> {
+        cvt(unsafe { hermit_abi::fchmod(self.as_raw_fd(), perm.mode) }).map(drop)
     }
 
     pub fn set_times(&self, _times: FileTimes) -> io::Result<()> {
@@ -622,12 +630,18 @@ pub fn rename_noreplace(_old: &CStr, _new: &CStr) -> io::Result<()> {
     unsupported()
 }
 
-pub fn set_perm(_p: &CStr, _perm: FilePermissions) -> io::Result<()> {
-    unsupported()
+pub fn set_perm(p: &CStr, perm: FilePermissions) -> io::Result<()> {
+    // There is no chmod on hermit, so the file has to be opened.
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    File::open_c(p, &opts)?.set_permissions(perm)
 }
 
-pub fn set_perm_nofollow(_p: &CStr, _perm: FilePermissions) -> io::Result<()> {
-    unsupported()
+pub fn set_perm_nofollow(p: &CStr, perm: FilePermissions) -> io::Result<()> {
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    opts.nofollow(true);
+    File::open_c(p, &opts)?.set_permissions(perm)
 }
 
 pub fn set_times(_p: &CStr, _times: FileTimes) -> io::Result<()> {

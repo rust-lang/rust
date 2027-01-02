@@ -1,6 +1,7 @@
 error[E0308]: mismatched types
   --> $DIR/array-slice-coercion-mismatch-15783.rs:12:19
    |
+LL |     let x = Some(&[name]);
 LL |     let msg = foo(x);
    |               --- ^ expected `Option<&[&str]>`, found `Option<&[&str; 1]>`
    |               |

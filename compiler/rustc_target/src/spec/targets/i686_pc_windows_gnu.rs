@@ -1,6 +1,6 @@
 use crate::spec::{
     Arch, Cc, FramePointer, LinkerFlavor, Lld, RustcAbi, StdCrate, StdSupport, Target,
-    TargetMetadata, base, crt_objects,
+    TargetMetadata, base,
 };
 
 pub(crate) fn target() -> Target {
@@ -18,10 +18,6 @@ pub(crate) fn target() -> Target {
         &["-m", "i386pe", "--large-address-aware"],
     );
     base.add_pre_link_args(LinkerFlavor::Gnu(Cc::Yes, Lld::No), &["-Wl,--large-address-aware"]);
-    base.pre_link_objects = crt_objects::pre_i686_mingw();
-    base.post_link_objects = crt_objects::post_i686_mingw();
-    base.pre_link_objects_self_contained = crt_objects::pre_i686_mingw_self_contained();
-    base.post_link_objects_self_contained = crt_objects::post_i686_mingw_self_contained();
 
     Target {
         llvm_target: "i686-pc-windows-gnu".into(),

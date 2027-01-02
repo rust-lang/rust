@@ -91,6 +91,11 @@ impl PidFd {
     pub fn try_wait(&self) -> Result<Option<ExitStatus>> {
         Ok(self.inner.try_wait()?.map(FromInner::from_inner))
     }
+
+    /// Creates a new `PidFd` instance that refers to the same process.
+    pub fn try_clone(&self) -> Result<Self> {
+        Ok(self.as_fd().try_clone_to_owned()?.into())
+    }
 }
 
 impl AsInner<InnerPidFd> for PidFd {

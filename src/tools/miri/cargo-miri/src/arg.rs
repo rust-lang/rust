@@ -1,20 +1,23 @@
 //! Utilities for dealing with argument flags
 
 use std::borrow::Cow;
-use std::env;
+use std::{env, fs};
+
+use crate::util::show_error;
 
 /// Owned command-line arguments providing flag inspection queries.
 #[derive(Debug)]
 pub struct Args {
     args: Vec<String>,
+    argfiles_expanded: bool,
 }
 
 impl Args {
     /// Reads arguments from `std::env::args()`, skipping the binary name.
     pub fn from_env() -> Self {
         let mut args = env::args();
-        args.next();
-        Self { args: args.collect() }
+        args.next(); // skip program name
+        Self { args: args.collect(), argfiles_expanded: false }
     }
 
     pub fn as_slice(&self) -> &[String] {
@@ -57,6 +60,32 @@ impl Args {
     /// Gets the first value of a `--flag` before `--`.
     pub fn get_arg_flag_value<'x>(&'x self, name: &str) -> Option<&'x str> {
         self.get_arg_flag_values(name).next()
+    }
+
+    /// Replaces `@file` arguments with the file's lines, matching rustc's
+    /// default argfile format. Lines are not expanded recursively.
+    pub fn expand_argfiles(self) -> Self {
+        if self.argfiles_expanded {
+            panic!("argfiles should not be expanded twice!");
+        }
+
+        let mut expanded: Vec<String> = Vec::with_capacity(self.args.len());
+        for arg in self.args {
+            if let Some(argfile) = arg.strip_prefix('@') {
+                let contents = fs::read_to_string(argfile).unwrap_or_else(|err| {
+                    show_error!("error while loading argfile {argfile:?}: {err}")
+                });
+                for line in contents.lines() {
+                    if line.starts_with('@') {
+                        show_error!("argument values starting with '@' are not supported");
+                    }
+                    expanded.push(line.to_string());
+                }
+            } else {
+                expanded.push(arg);
+            }
+        }
+        Self { args: expanded, argfiles_expanded: true }
     }
 }
 
@@ -174,9 +203,9 @@ impl ArgFlagValueIter {
 mod tests {
     use super::*;
 
-    impl<'a> FromIterator<&'a str> for Args {
-        fn from_iter<T: IntoIterator<Item = &'a str>>(iter: T) -> Self {
-            Self { args: iter.into_iter().map(String::from).collect() }
+    impl<S: Into<String>> FromIterator<S> for Args {
+        fn from_iter<T: IntoIterator<Item = S>>(iter: T) -> Self {
+            Self { args: iter.into_iter().map(Into::into).collect(), argfiles_expanded: false }
         }
     }
 

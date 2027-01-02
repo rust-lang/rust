@@ -12,12 +12,14 @@ LL |     module::Struct::foo();
 error[E0599]: no associated function or constant named `fob` found for struct `Struct` in the current scope
   --> $DIR/typo-suggestion-mistyped-in-path.rs:23:13
    |
-LL | struct Struct;
-   | ------------- associated function or constant `fob` not found for this struct
-...
 LL |     Struct::fob();
    |             ^^^ associated function or constant not found in `Struct`
    |
+note: associated function or constant `fob` not found for this struct
+  --> $DIR/typo-suggestion-mistyped-in-path.rs:1:1
+   |
+LL | struct Struct;
+   | ^^^^^^^^^^^^^
 help: there is an associated function `foo` with a similar name
    |
 LL -     Struct::fob();

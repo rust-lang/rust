@@ -68,12 +68,15 @@ LL |     reuse S::<(), 123>::by_pin { Box::pin(self.get_s()) }
 error[E0599]: no method named `get_s` found for type parameter `Self` in the current scope
   --> $DIR/inherent-impls-self-replacement.rs:41:41
    |
-LL | trait Trait2: Sized {
-   | ------------------- method `get_s` not found for this type parameter
 LL |     reuse S::<(), 123>::by_value { self.get_s() }
    |                                         ^^^^^ method not found in `Self`
    |
    = help: items from traits can only be used if the type parameter is bounded by the trait
+note: method `get_s` not found for this type parameter
+  --> $DIR/inherent-impls-self-replacement.rs:40:1
+   |
+LL | trait Trait2: Sized {
+   | ^^^^^^^^^^^^^^^^^^^
 help: the following trait defines an item `get_s`, perhaps you need to add another supertrait for it:
    |
 LL | trait Trait2: Sized + Trait {
@@ -111,10 +114,10 @@ LL |     reuse S::<(), 123>::by_box { self.get_s() }
    |
    = help: items from traits can only be used if the trait is implemented and in scope
 note: `Trait` defines an item `get_s`, perhaps you need to implement it
-  --> $DIR/inherent-impls-self-replacement.rs:19:1
+  --> $DIR/inherent-impls-self-replacement.rs:19:7
    |
 LL | trait Trait: Sized {
-   | ^^^^^^^^^^^^^^^^^^
+   |       ^^^^^
 LL |     fn get_s(self) -> S<(), 123>;
    |
 
@@ -126,10 +129,10 @@ LL |     reuse S::<(), 123>::by_rc { self.get_s() }
    |
    = help: items from traits can only be used if the trait is implemented and in scope
 note: `Trait` defines an item `get_s`, perhaps you need to implement it
-  --> $DIR/inherent-impls-self-replacement.rs:19:1
+  --> $DIR/inherent-impls-self-replacement.rs:19:7
    |
 LL | trait Trait: Sized {
-   | ^^^^^^^^^^^^^^^^^^
+   |       ^^^^^
 LL |     fn get_s(self) -> S<(), 123>;
    |
 
@@ -141,10 +144,10 @@ LL |     reuse S::<(), 123>::by_pin { self.get_s() }
    |
    = help: items from traits can only be used if the trait is implemented and in scope
 note: `Trait` defines an item `get_s`, perhaps you need to implement it
-  --> $DIR/inherent-impls-self-replacement.rs:19:1
+  --> $DIR/inherent-impls-self-replacement.rs:19:7
    |
 LL | trait Trait: Sized {
-   | ^^^^^^^^^^^^^^^^^^
+   |       ^^^^^
 LL |     fn get_s(self) -> S<(), 123>;
    |
 

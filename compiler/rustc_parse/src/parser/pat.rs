@@ -116,6 +116,7 @@ impl<'a> Parser<'a> {
                 let leading_if_span = self.prev_token.span;
                 let cond = self.parse_expr()?;
                 let cond_span = cond.span;
+                self.gate_potentially_ambiguous_expr_attributes(&cond);
                 Box::new(Guard { cond: *cond, span_with_leading_if: leading_if_span.to(cond_span) })
             };
 
@@ -792,7 +793,7 @@ impl<'a> Parser<'a> {
         } else if self.eat_keyword(exp!(Box)) {
             self.parse_pat_box()?
         } else if self.check_inline_const(0) {
-            // Parse `const pat`
+            // Recover from `const { }`.
             let const_expr = self.parse_const_block(lo.to(self.token.span), true)?;
 
             if let Some(re) = self.parse_range_end() {
@@ -1383,6 +1384,10 @@ impl<'a> Parser<'a> {
             }
             None
         };
+        self.gate_potentially_ambiguous_expr_attributes(&begin);
+        if let Some(expr) = &end {
+            self.gate_potentially_ambiguous_expr_attributes(&expr);
+        }
         Ok(PatKind::Range(Some(begin), end, re))
     }
 
@@ -1424,6 +1429,7 @@ impl<'a> Parser<'a> {
             *syn = RangeSyntax::DotDotEq;
             self.dcx().emit_err(DotDotDotRangeToPatternNotAllowed { span: re.span });
         }
+        self.gate_potentially_ambiguous_expr_attributes(&end);
         Ok(PatKind::Range(None, Some(end), re))
     }
 
@@ -1451,6 +1457,7 @@ impl<'a> Parser<'a> {
             .then_some(self.prev_token.span);
 
         let bound = if self.check_inline_const(0) {
+            // Recover from `const { }`.
             self.parse_const_block(self.token.span, true)
         } else if self.check_path() {
             let lo = self.token.span;

@@ -1,6 +1,7 @@
 error[E0599]: no method named `fmt` found for opaque type `impl Debug` in the current scope
   --> $DIR/call_method_without_import.rs:17:11
    |
+LL |         let x = foo(f);
 LL |         x.fmt(f);
    |           ^^^ method not found in `impl Debug`
    |
@@ -17,6 +18,7 @@ LL + use std::fmt::Debug;
 error[E0599]: no method named `fmt` found for mutable reference `&mut impl Debug` in the current scope
   --> $DIR/call_method_without_import.rs:26:11
    |
+LL |         let x = &mut foo(f);
 LL |         x.fmt(f);
    |           ^^^ method not found in `&mut impl Debug`
    |

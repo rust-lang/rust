@@ -1,5 +1,6 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[next] check-pass
 
@@ -17,7 +18,7 @@ fn foo(x: u32, y: u32) -> u32 {
 
 fn bar(x: u32, y: u32) -> impl ToString {
     become foo(x, y);
-    //[current]~^ ERROR mismatched signatures
+    //[old]~^ ERROR mismatched signatures
 }
 
 fn main() {

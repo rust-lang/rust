@@ -1,23 +1,23 @@
 error[E0275]: overflow evaluating the requirement `Loop == _`
-  --> $DIR/inherent-impls-overflow.rs:8:13
+  --> $DIR/inherent-impls-overflow.rs:9:13
    |
 LL | type Loop = Loop;
    |             ^^^^
 
 error[E0275]: overflow evaluating the requirement `Loop == _`
-  --> $DIR/inherent-impls-overflow.rs:12:1
+  --> $DIR/inherent-impls-overflow.rs:13:1
    |
 LL | impl Loop {}
    | ^^^^^^^^^^^^
 
 error[E0275]: overflow evaluating the requirement `Loop == _`
-  --> $DIR/inherent-impls-overflow.rs:12:6
+  --> $DIR/inherent-impls-overflow.rs:13:6
    |
 LL | impl Loop {}
    |      ^^^^
 
 error[E0275]: overflow evaluating the requirement `Poly1<(T,)> == _`
-  --> $DIR/inherent-impls-overflow.rs:17:17
+  --> $DIR/inherent-impls-overflow.rs:18:17
    |
 LL | type Poly0<T> = Poly1<(T,)>;
    |                 ^^^^^^^^^^^
@@ -25,7 +25,7 @@ LL | type Poly0<T> = Poly1<(T,)>;
    = help: consider increasing the recursion limit by adding a `#![recursion_limit = "256"]` attribute to your crate (`inherent_impls_overflow`)
 
 error[E0275]: overflow evaluating the requirement `Poly0<(T,)> == _`
-  --> $DIR/inherent-impls-overflow.rs:20:17
+  --> $DIR/inherent-impls-overflow.rs:21:17
    |
 LL | type Poly1<T> = Poly0<(T,)>;
    |                 ^^^^^^^^^^^
@@ -33,7 +33,7 @@ LL | type Poly1<T> = Poly0<(T,)>;
    = help: consider increasing the recursion limit by adding a `#![recursion_limit = "256"]` attribute to your crate (`inherent_impls_overflow`)
 
 error[E0275]: overflow evaluating the requirement `Poly0<()> == _`
-  --> $DIR/inherent-impls-overflow.rs:24:1
+  --> $DIR/inherent-impls-overflow.rs:25:1
    |
 LL | impl Poly0<()> {}
    | ^^^^^^^^^^^^^^^^^
@@ -41,7 +41,7 @@ LL | impl Poly0<()> {}
    = help: consider increasing the recursion limit by adding a `#![recursion_limit = "256"]` attribute to your crate (`inherent_impls_overflow`)
 
 error[E0275]: overflow evaluating the requirement `Poly0<()> == _`
-  --> $DIR/inherent-impls-overflow.rs:24:6
+  --> $DIR/inherent-impls-overflow.rs:25:6
    |
 LL | impl Poly0<()> {}
    |      ^^^^^^^^^

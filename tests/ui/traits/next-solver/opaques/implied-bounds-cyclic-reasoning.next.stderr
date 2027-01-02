@@ -1,5 +1,5 @@
 error[E0310]: the parameter type `T` may not live long enough
-  --> $DIR/implied-bounds-cyclic-reasoning.rs:11:1
+  --> $DIR/implied-bounds-cyclic-reasoning.rs:12:1
    |
 LL | fn foo<T: Display>(x: T) -> &'static (impl Display + 'static) {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -13,7 +13,7 @@ LL | fn foo<T: Display + 'static>(x: T) -> &'static (impl Display + 'static) {
    |                   +++++++++
 
 error[E0310]: the parameter type `T` may not live long enough
-  --> $DIR/implied-bounds-cyclic-reasoning.rs:13:5
+  --> $DIR/implied-bounds-cyclic-reasoning.rs:14:5
    |
 LL |     Box::leak(Box::new(x))
    |     ^^^^^^^^^^^^^^^^^^^^^^

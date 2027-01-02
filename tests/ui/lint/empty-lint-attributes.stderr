@@ -4,7 +4,7 @@ warning: unused attribute
 LL | #![allow()]
    | ^^^^^^^^^^^ help: remove this attribute
    |
-   = note: attribute `allow` with an empty list has no effect
+   = note: attribute `allow` without any lints has no effect
    = note: requested on the command line with `-W unused-attributes`
 
 warning: unused attribute
@@ -21,7 +21,7 @@ warning: unused attribute
 LL | #[forbid()]
    | ^^^^^^^^^^^ help: remove this attribute
    |
-   = note: attribute `forbid` with an empty list has no effect
+   = note: attribute `forbid` without any lints has no effect
 
 warning: unused attribute
   --> $DIR/empty-lint-attributes.rs:15:1

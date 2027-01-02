@@ -115,7 +115,7 @@ impl AttributeParser for MacroUseParser {
                 }
                 ArgParser::List(list) => {
                     if list.is_empty() {
-                        cx.adcx().warn_empty_attribute(list.span);
+                        cx.adcx().warn_empty_attribute(list.span, None);
                         return;
                     }
 

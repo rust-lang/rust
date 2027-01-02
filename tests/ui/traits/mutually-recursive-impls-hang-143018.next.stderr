@@ -1,11 +1,11 @@
 error[E0275]: overflow evaluating the requirement `A: Trait<_>`
-  --> $DIR/mutually-recursive-impls-hang-143018.rs:26:19
+  --> $DIR/mutually-recursive-impls-hang-143018.rs:27:19
    |
 LL |     impls_trait::<A, _>();
    |                   ^
    |
 note: required by a bound in `impls_trait`
-  --> $DIR/mutually-recursive-impls-hang-143018.rs:24:19
+  --> $DIR/mutually-recursive-impls-hang-143018.rs:25:19
    |
 LL | fn impls_trait<T: Trait<V>, V>() {}
    |                   ^^^^^^^^ required by this bound in `impls_trait`

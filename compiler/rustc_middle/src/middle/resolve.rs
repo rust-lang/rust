@@ -96,10 +96,7 @@ pub enum LifetimeRes {
     },
     /// Created a generic parameter for an anonymous lifetime.
     Fresh {
-        /// Id of the generic parameter that introduced it.
-        ///
-        /// Creating the associated `LocalDefId` is the responsibility of lowering.
-        param: NodeId,
+        def_id: LocalDefId,
         /// Kind of elided lifetime
         kind: MissingLifetimeKind,
     },

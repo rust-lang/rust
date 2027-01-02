@@ -4882,50 +4882,29 @@ let currentResults;
 // @ts-expect-error
 function printTab(nb) {
     let iter = 0;
-    let foundCurrentTab = false;
-    let foundCurrentResultSet = false;
-    // @ts-expect-error
-    onEachLazy(document.getElementById("search-tabs").childNodes, elem => {
+    onEachLazy(document.querySelectorAll("#search-tabs input"), elem => {
         if (nb === iter) {
-            addClass(elem, "selected");
-            foundCurrentTab = true;
+            elem.checked = true;
             onEachLazy(document.querySelectorAll(
                 ".search-form",
             ), form => {
-                if (hasClass(elem.firstElementChild, "loading")) {
+                if (hasClass(elem.nextElementSibling.firstElementChild, "loading")) {
                     addClass(form, "loading");
                 } else {
                     removeClass(form, "loading");
                 }
             });
-        } else {
-            removeClass(elem, "selected");
         }
         iter += 1;
     });
     const isTypeSearch = (nb > 0 || iter === 1);
-    iter = 0;
-    // @ts-expect-error
-    onEachLazy(document.getElementById("results").childNodes, elem => {
-        if (nb === iter) {
-            addClass(elem, "active");
-            foundCurrentResultSet = true;
-        } else {
-            removeClass(elem, "active");
-        }
-        iter += 1;
-    });
-    if (foundCurrentTab && foundCurrentResultSet) {
-        searchState.currentTab = nb;
-        // Corrections only kick in on type-based searches.
-        const correctionsElem = document.getElementsByClassName("search-corrections");
-        if (isTypeSearch) {
-            removeClass(correctionsElem[0], "hidden");
-        } else {
-            addClass(correctionsElem[0], "hidden");
-        }
-    } else if (nb !== 0) {
-        printTab(0);
+    searchState.currentTab = nb % iter;
+    // Corrections only kick in on type-based searches.
+    const correctionsElem = document.getElementsByClassName("search-corrections");
+    if (isTypeSearch) {
+        removeClass(correctionsElem[0], "hidden");
+    } else {
+        addClass(correctionsElem[0], "hidden");
     }
 }
 
@@ -4973,9 +4952,12 @@ function nextTab(direction) {
 // Focus the first search result on the active tab, or the result that
 // was focused last time this tab was active.
 function focusSearchResult() {
+    const nb = searchState.currentTab + 1;
     const target = searchState.focusedByTab[searchState.currentTab] ||
-        document.querySelectorAll(".search-results.active a").item(0) ||
-        document.querySelectorAll("#search-tabs button").item(searchState.currentTab);
+        document.querySelector(
+            `.search-out .content > :nth-child(${nb}):not(.search-failed) > a`,
+        ) ||
+        document.querySelectorAll("#search-tabs label").item(searchState.currentTab);
     searchState.focusedByTab[searchState.currentTab] = null;
     if (target && target instanceof HTMLElement) {
         target.focus();
@@ -4992,11 +4974,9 @@ function focusSearchResult() {
  * @returns {Promise<HTMLElement>}
  */
 async function addTab(results, query, display, finishedCallback, isTypeSearch) {
-    const extraClass = display ? " active" : "";
-
     /** @type {HTMLElement} */
     let output = document.createElement("ul");
-    output.className = "search-results " + extraClass;
+    output.className = "search-results ";
 
     const deprecatedCountElem = document.createElement("span");
     deprecatedCountElem.className = DEPRECATED_COUNT_SELECTOR;
@@ -5175,7 +5155,7 @@ ${obj.displayPath}<span class="${type}">${name}</span>\
             h3.innerHTML = correctionOutput;
             output.appendChild(h3);
         }
-        output.className = "search-failed" + extraClass;
+        output.className = "search-failed";
         const dlroChannel = `https://doc.rust-lang.org/${getVar("channel")}`;
         if (query.userQuery !== "") {
             output.innerHTML += "No results :(<br/>" +
@@ -5213,19 +5193,31 @@ ${obj.displayPath}<span class="${type}">${name}</span>\
  * @param {rustdoc.ParsedQuery<rustdoc.ParserQueryElement>} query
  * @param {boolean} isTypeSearch
  * @param {boolean} goToFirst
- * @returns {[HTMLElement, Promise<HTMLElement>]}
+ * @returns {[HTMLElement, HTMLElement, Promise<HTMLElement>]}
  */
 function makeTab(tabNb, text, results, query, isTypeSearch, goToFirst) {
     const isCurrentTab = window.searchState.currentTab === tabNb;
-    const tabButton = document.createElement("button");
-    tabButton.appendChild(document.createTextNode(text));
-    tabButton.className = isCurrentTab ? "selected" : "";
+    const tabInput = document.createElement("input");
+    tabInput.setAttribute("type", "radio");
+    tabInput.setAttribute("name", "search-radio");
+    // We prevent the `input` to be focusable so we can handle the `tab` through the label.
+    tabInput.setAttribute("tabindex", "-1");
+    tabInput.id = `search-tab-${tabNb}`;
+    tabInput.checked = isCurrentTab;
+    tabInput.addEventListener("change", () => printTab(tabNb));
+
+    const tabLabel = document.createElement("label");
+    tabLabel.setAttribute("for", tabInput.id);
+    tabLabel.setAttribute("tabindex", "0");
+    tabLabel.appendChild(document.createTextNode(text));
+
     const tabCount = document.createElement("span");
     tabCount.className = "count loading";
     tabCount.innerHTML = "\u{2007}(\u{2007})\u{2007}\u{2007}";
-    tabButton.appendChild(tabCount);
+    tabLabel.appendChild(tabCount);
     return [
-        tabButton,
+        tabInput,
+        tabLabel,
         addTab(results, query, isCurrentTab, (count, output) => {
             const search = window.searchState.outputElement();
             const error = query.error;
@@ -5308,7 +5300,7 @@ async function showResults(docSearch, results, goToFirst, filterCrates) {
     }
     nonnull(document.querySelector(".search-switcher")).innerHTML = `Search results${crates}`;
 
-    /** @type {[HTMLElement, Promise<HTMLElement>][]} */
+    /** @type {[HTMLElement, HTMLElement, Promise<HTMLElement>][]} */
     const tabs = [];
     searchState.currentTab = 0;
     if (results.query.error !== null) {
@@ -5331,16 +5323,18 @@ async function showResults(docSearch, results, goToFirst, filterCrates) {
 
     const tabsElem = document.createElement("div");
     tabsElem.id = "search-tabs";
+    tabsElem.className = "tabs-header";
 
     const resultsElem = document.createElement("div");
     resultsElem.id = "results";
+    resultsElem.className = "content";
 
     search.innerHTML = "";
-    for (const [tabNb, [tab, output]] of tabs.entries()) {
-        tabsElem.appendChild(tab);
-        const isCurrentTab = window.searchState.currentTab === tabNb;
+    for (const [tabInput, tabLabel, output] of tabs) {
+        tabsElem.appendChild(tabInput);
+        tabsElem.appendChild(tabLabel);
         const placeholder = document.createElement("div");
-        placeholder.className = isCurrentTab ? "search-results active" : "search-results";
+        placeholder.className = "search-results";
         placeholder.innerHTML = "Loading...";
         output.then(output => {
             if (placeholder.parentElement) {
@@ -5367,14 +5361,6 @@ async function showResults(docSearch, results, goToFirst, filterCrates) {
     // Reset focused elements.
     window.searchState.showResults();
     window.searchState.focusedByTab = [null, null, null];
-    let i = 0;
-    for (const elem of tabsElem.childNodes) {
-        const j = i;
-        // @ts-expect-error
-        elem.onclick = () => printTab(j);
-        window.searchState.focusedByTab[i] = null;
-        i += 1;
-    }
     printTab(0);
 }
 

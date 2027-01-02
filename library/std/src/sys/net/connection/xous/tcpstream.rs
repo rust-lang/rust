@@ -372,6 +372,30 @@ impl TcpStream {
         unimpl!();
     }
 
+    pub fn set_keepalive_idle_time(&self, _: Duration) -> io::Result<()> {
+        unimpl!();
+    }
+
+    pub fn keepalive_idle_time(&self) -> io::Result<Duration> {
+        unimpl!();
+    }
+
+    pub fn set_keepalive_interval(&self, _: Duration) -> io::Result<()> {
+        unimpl!();
+    }
+
+    pub fn keepalive_interval(&self) -> io::Result<Duration> {
+        unimpl!();
+    }
+
+    pub fn set_keepalive_retries(&self, _: u32) -> io::Result<()> {
+        unimpl!();
+    }
+
+    pub fn keepalive_retries(&self) -> io::Result<u32> {
+        unimpl!();
+    }
+
     pub fn set_nodelay(&self, enabled: bool) -> io::Result<()> {
         crate::os::xous::ffi::blocking_scalar(
             services::net_server(),

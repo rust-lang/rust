@@ -26,9 +26,8 @@ use rustc_span::{
     BytePos, ErrorGuaranteed, Ident, ParentlessSpan, Pos, Span, Spanned, Symbol, kw, respan, sym,
 };
 use thin_vec::{ThinVec, thin_vec};
-use tracing::instrument;
 
-use super::diagnostics::SnapshotParser;
+use self::diagnostics::Argument;
 use super::pat::{CommaRecoveryMode, Expected, RecoverColon, RecoverComma};
 use super::ty::{AllowPlus, RecoverQPath, RecoverReturnSign};
 use super::{
@@ -91,9 +90,28 @@ impl<'a> Parser<'a> {
         self.parse_expr().map(|value| AnonConst { id: DUMMY_NODE_ID, value })
     }
 
-    /// Parses a sequence of expressions delimited by parentheses.
-    fn parse_expr_paren_seq(&mut self) -> PResult<'a, ThinVec<Box<Expr>>> {
-        self.parse_paren_comma_seq(Self::parse_expr).map(|(r, _)| r)
+    /// Parses a sequence of expressions delimited by parentheses corresponding to call arguments.
+    fn parse_arg_exprs(&mut self) -> PResult<'a, ThinVec<Argument>> {
+        self.parse_paren_comma_seq(|this| {
+            if let Some((ident, _)) = this.token.ident()
+                && this.look_ahead(1, |t| *t == token::Colon)
+            {
+                // Likely named argument. Recover gracefully. The caller of this method is
+                // responsible for emitting an appropriate error.
+                this.bump(); // ident
+                this.bump(); // `:`
+
+                let expr = this.parse_expr()?;
+                this.dcx().span_delayed_bug(
+                    ident.span.to(expr.span),
+                    "named call arguments are not supported",
+                );
+                Ok(Argument::Named(ident, expr))
+            } else {
+                this.parse_expr().map(Argument::Positional)
+            }
+        })
+        .map(|(r, _)| r)
     }
 
     /// Parses an expression, subject to the given restrictions.
@@ -138,6 +156,22 @@ impl<'a> Parser<'a> {
             self.parse_expr_prefix(attrs)?
         };
         self.parse_expr_assoc_rest(min_prec, false, lhs)
+    }
+
+    pub(super) fn gate_potentially_ambiguous_expr_attributes(&self, expr: &Expr) {
+        for attr in &expr.attrs {
+            if attr.style == AttrStyle::Outer {
+                self.psess.gated_spans.gate(sym::stmt_expr_attributes, attr.span);
+            }
+        }
+    }
+
+    fn soft_gate_ambiguous_expr_attributes(&self, expr: &Expr) {
+        for attr in &expr.attrs {
+            if attr.style == AttrStyle::Outer {
+                self.psess.gated_spans.gate(sym::stmt_expr_attributes_soft, attr.span);
+            }
+        }
     }
 
     /// Parses the rest of an associative expression (i.e. the part after the lhs) with operators
@@ -213,6 +247,8 @@ impl<'a> Parser<'a> {
                 }
                 AssocOp::Assign => {
                     let (rhs, span) = finish_parsing_bin_op(self)?;
+                    self.soft_gate_ambiguous_expr_attributes(&lhs);
+                    self.gate_potentially_ambiguous_expr_attributes(&rhs);
                     self.mk_expr(span, ExprKind::Assign(lhs, rhs, op.span))
                 }
                 AssocOp::Cast => self.parse_assoc_op_cast(lhs, lhs_span, op.span)?,
@@ -409,6 +445,7 @@ impl<'a> Parser<'a> {
     ) -> PResult<'a, Box<Expr>> {
         let mk_expr = |this: &mut Self, rhs: Box<Ty>| {
             let span = this.mk_expr_sp(&lhs, lhs_span, op_span, rhs.span);
+            this.soft_gate_ambiguous_expr_attributes(&lhs);
             this.mk_expr(span, ExprKind::Cast(lhs, rhs))
         };
 
@@ -548,6 +585,7 @@ impl<'a> Parser<'a> {
             self.expected_token_types.insert(TokenType::KwConst);
         }
 
+        self.gate_potentially_ambiguous_expr_attributes(&expr);
         Ok((span, ExprKind::AddrOf(borrow_kind, mutbl, expr)))
     }
 
@@ -931,16 +969,24 @@ impl<'a> Parser<'a> {
 
     /// Parse a function call expression, `expr(...)`.
     fn parse_expr_fn_call(&mut self, lo: Span, fun: Box<Expr>) -> Box<Expr> {
-        let snapshot = if self.token == token::OpenParen {
-            Some((self.create_snapshot_for_diagnostic(), fun.kind.clone()))
-        } else {
-            None
-        };
         let open_paren = self.token.span;
         let call_depth = self.token_cursor.depth();
 
-        let seq = match self.parse_expr_paren_seq() {
-            Ok(args) => Ok(self.mk_expr(lo.to(self.prev_token.span), self.mk_call(fun, args))),
+        match self.parse_arg_exprs() {
+            Ok(args) => {
+                let span = lo.to(self.prev_token.span);
+                if let Some(guar) = self.deny_named_args_in_fn_call(&args, &fun, lo, open_paren) {
+                    return self.mk_expr_err(span, guar);
+                }
+                let args = args
+                    .into_iter()
+                    .map(|arg| match arg {
+                        Argument::Positional(arg) => arg,
+                        Argument::Named(_, arg) => arg,
+                    })
+                    .collect();
+                self.mk_expr(span, self.mk_call(fun, args))
+            }
             Err(err)
                 if self.is_expected_raw_ref_mut() && self.token_cursor.depth() == call_depth =>
             {
@@ -950,10 +996,6 @@ impl<'a> Parser<'a> {
                 let args = self.recover_raw_ref_call_args(guar);
                 return self.mk_expr(lo.to(self.prev_token.span), self.mk_call(fun, args));
             }
-            Err(err) => Err(err),
-        };
-        match self.maybe_recover_struct_lit_bad_delims(lo, open_paren, seq, snapshot) {
-            Ok(expr) => expr,
             Err(err) => self.recover_seq_parse_error(exp!(OpenParen), exp!(CloseParen), lo, err),
         }
     }
@@ -972,70 +1014,6 @@ impl<'a> Parser<'a> {
         }
         let _ = self.eat(exp!(CloseParen));
         args
-    }
-
-    /// If we encounter a parser state that looks like the user has written a `struct` literal with
-    /// parentheses instead of braces, recover the parser state and provide suggestions.
-    #[instrument(skip(self, seq, snapshot), level = "trace")]
-    fn maybe_recover_struct_lit_bad_delims(
-        &mut self,
-        lo: Span,
-        open_paren: Span,
-        seq: PResult<'a, Box<Expr>>,
-        snapshot: Option<(SnapshotParser<'a>, ExprKind)>,
-    ) -> PResult<'a, Box<Expr>> {
-        match (self.may_recover(), seq, snapshot) {
-            (true, Err(err), Some((mut snapshot, ExprKind::Path(None, path)))) => {
-                snapshot.bump(); // `(`
-                match snapshot.parse_struct_fields(path.clone(), false, exp!(CloseParen)) {
-                    Ok((fields, ..)) if snapshot.eat(exp!(CloseParen)) => {
-                        // We are certain we have `Enum::Foo(a: 3, b: 4)`, suggest
-                        // `Enum::Foo { a: 3, b: 4 }` or `Enum::Foo(3, 4)`.
-                        self.restore_snapshot(snapshot);
-                        let close_paren = self.prev_token.span;
-                        let span = lo.to(close_paren);
-                        // filter shorthand fields
-                        let fields: Vec<_> =
-                            fields.into_iter().filter(|field| !field.is_shorthand).collect();
-
-                        let guar = if !fields.is_empty() &&
-                            // `token.kind` should not be compared here.
-                            // This is because the `snapshot.token.kind` is treated as the same as
-                            // that of the open delim in `TokenTreesReader::parse_token_tree`, even
-                            // if they are different.
-                            self.span_to_snippet(close_paren).is_ok_and(|snippet| snippet == ")")
-                        {
-                            err.cancel();
-                            let type_str = pprust::path_to_string(&path);
-                            self.dcx().emit_err(crate::diagnostics::ParenthesesWithStructFields {
-                                span,
-                                braces_for_struct: crate::diagnostics::BracesForStructLiteral {
-                                    first: open_paren,
-                                    second: close_paren,
-                                    r#type: type_str.clone(),
-                                },
-                                no_fields_for_fn: crate::diagnostics::NoFieldsForFnCall {
-                                    r#type: type_str,
-                                    fields: fields
-                                        .into_iter()
-                                        .map(|field| field.span.until(field.expr.span))
-                                        .collect(),
-                                },
-                            })
-                        } else {
-                            err.emit_err()
-                        };
-                        Ok(self.mk_expr_err(span, guar))
-                    }
-                    Ok(_) => Err(err),
-                    Err(err2) => {
-                        err2.cancel();
-                        Err(err)
-                    }
-                }
-            }
-            (_, seq, _) => seq,
-        }
     }
 
     /// Parse an indexing expression `expr[...]`.
@@ -1097,9 +1075,19 @@ impl<'a> Parser<'a> {
 
         if self.check(exp!(OpenParen)) {
             // Method call `expr.f()`
-            let args = self.parse_expr_paren_seq()?;
+            let args = self.parse_arg_exprs()?;
             let fn_span = fn_span_lo.to(self.prev_token.span);
             let span = lo.to(self.prev_token.span);
+            if let Some(guar) = self.deny_named_args(&args) {
+                return Ok(self.mk_expr_err(span, guar));
+            }
+            let args = args
+                .into_iter()
+                .map(|arg| match arg {
+                    Argument::Positional(arg) => arg,
+                    Argument::Named(_, arg) => arg,
+                })
+                .collect();
             Ok(self.mk_expr(
                 span,
                 ExprKind::MethodCall(Box::new(ast::MethodCall {
@@ -1409,9 +1397,7 @@ impl<'a> Parser<'a> {
             let lo = path.span;
             let mac = Box::new(MacCall { path, args: self.parse_delim_args()? });
             (lo.to(self.prev_token.span), ExprKind::MacCall(mac))
-        } else if self.check(exp!(OpenBrace))
-            && let Some(expr) = self.maybe_parse_struct_expr(&qself, &path)
-        {
+        } else if let Some(expr) = self.maybe_parse_struct_expr(&qself, &path) {
             if qself.is_some() {
                 self.psess.gated_spans.gate(sym::more_qualified_paths, path.span);
             }
@@ -2392,7 +2378,6 @@ impl<'a> Parser<'a> {
             self.error_on_if_block_attrs(lo, false, block.span, attrs);
             block
         };
-        self.recover_from_shorthand_struct_literal(&cond, &thn)?;
         let els = if self.eat_keyword(exp!(Else)) { Some(self.parse_expr_else()?) } else { None };
         Ok(self.mk_expr(lo.to(self.prev_token.span), ExprKind::If(cond, thn, els)))
     }
@@ -2463,6 +2448,7 @@ impl<'a> Parser<'a> {
         }
         let expr = self.parse_expr_assoc(Bound::Excluded(prec_let_scrutinee_needs_par()))?;
         let span = lo.to(expr.span);
+        self.gate_potentially_ambiguous_expr_attributes(&expr);
         Ok(self.mk_expr(span, ExprKind::Let(Box::new(pat), expr, span, recovered)))
     }
 
@@ -2768,7 +2754,6 @@ impl<'a> Parser<'a> {
                 err
             })?;
 
-        self.recover_from_shorthand_struct_literal(&cond, &body)?;
         self.recover_loop_else("while", lo)?;
 
         Ok(self.mk_expr_with_attrs(
@@ -3200,6 +3185,7 @@ impl<'a> Parser<'a> {
 
         CondChecker::new(self, LetChainsPolicy::AlwaysAllowed).visit_expr(&mut cond);
 
+        self.gate_potentially_ambiguous_expr_attributes(&cond);
         let guard = Guard { cond: *cond, span_with_leading_if: leading_if_span.to(cond_span) };
         Ok(Box::new(guard))
     }
@@ -3323,72 +3309,21 @@ impl<'a> Parser<'a> {
         self.token.is_keyword(kw::Async) && self.is_gen_block(kw::Gen, 1)
     }
 
-    fn is_likely_struct_lit(&self) -> bool {
-        // `{ ident, ` and `{ ident: ` cannot start a block.
-        self.look_ahead(1, |t| t.is_ident())
-            && self.look_ahead(2, |t| t == &token::Comma || t == &token::Colon)
-    }
-
     fn maybe_parse_struct_expr(
         &mut self,
         qself: &Option<Box<ast::QSelf>>,
         path: &ast::Path,
     ) -> Option<PResult<'a, Box<Expr>>> {
-        let struct_allowed = !self.restrictions.contains(Restrictions::NO_STRUCT_LITERAL);
-        match (struct_allowed, self.is_likely_struct_lit()) {
-            // A struct literal isn't expected and one is pretty much assured not to be present. The
-            // only situation that isn't detected is when a struct with a single field was attempted
-            // in a place where a struct literal wasn't expected, but regular parser errors apply.
-            // Happy path.
-            (false, false) => None,
-            (true, _) => {
-                // A struct is accepted here, try to parse it and rely on `parse_expr_struct` for
-                // any kind of recovery. Happy path.
-                if let Err(err) = self.expect(exp!(OpenBrace)) {
-                    return Some(Err(err));
-                }
-                Some(self.parse_expr_struct(qself.clone(), path.clone(), true))
-            }
-            // Purely error recovery.
-            (false, true) => self.recover_from_non_shorthand_struct_literal(qself, path),
+        if !self.check(exp!(OpenBrace)) {
+            return None;
         }
-    }
 
-    fn maybe_recover_bad_struct_literal_path(
-        &mut self,
-        is_underscore_entry_point: bool,
-    ) -> PResult<'a, Option<Box<Expr>>> {
-        if self.may_recover()
-            && self.check_noexpect(&token::OpenBrace)
-            && (!self.restrictions.contains(Restrictions::NO_STRUCT_LITERAL)
-                && self.is_likely_struct_lit())
-        {
-            let span = if is_underscore_entry_point {
-                self.prev_token.span
-            } else {
-                self.token.span.shrink_to_lo()
-            };
-
-            self.bump(); // {
-            let expr = self.parse_expr_struct(
-                None,
-                Path::from_ident(Ident::new(kw::Underscore, span)),
-                false,
-            )?;
-
-            let guar = if is_underscore_entry_point {
-                self.dcx().emit_err(crate::diagnostics::StructLiteralPlaceholderPath { span })
-            } else {
-                self.dcx().emit_err(crate::diagnostics::StructLiteralWithoutPathLate {
-                    span: expr.span,
-                    suggestion_span: expr.span.shrink_to_lo(),
-                })
-            };
-
-            Ok(Some(self.mk_expr_err(expr.span, guar)))
-        } else {
-            Ok(None)
+        if !self.restrictions.contains(Restrictions::NO_STRUCT_LITERAL) {
+            self.bump(); // `{`
+            return Some(self.parse_expr_struct(qself.clone(), path.clone(), true));
         }
+
+        self.recover_from_non_shorthand_struct_literal_in_invalid_place(qself, path)
     }
 
     pub(super) fn parse_struct_fields(
@@ -3735,6 +3670,8 @@ impl<'a> Parser<'a> {
     }
 
     fn mk_assign_op(&self, assign_op: AssignOp, lhs: Box<Expr>, rhs: Box<Expr>) -> ExprKind {
+        self.gate_potentially_ambiguous_expr_attributes(&lhs);
+        self.gate_potentially_ambiguous_expr_attributes(&rhs);
         ExprKind::AssignOp(assign_op, lhs, rhs)
     }
 
@@ -3748,15 +3685,24 @@ impl<'a> Parser<'a> {
             let guar = self.inclusive_range_with_incorrect_end();
             ExprKind::Err(guar)
         } else {
+            if let Some(expr) = &start {
+                self.gate_potentially_ambiguous_expr_attributes(&expr);
+            }
+            if let Some(expr) = &end {
+                self.gate_potentially_ambiguous_expr_attributes(&expr);
+            }
             ExprKind::Range(start, end, limits)
         }
     }
 
     fn mk_unary(&self, unop: UnOp, expr: Box<Expr>) -> ExprKind {
+        self.gate_potentially_ambiguous_expr_attributes(&expr);
         ExprKind::Unary(unop, expr)
     }
 
     fn mk_binary(&self, binop: BinOp, lhs: Box<Expr>, rhs: Box<Expr>) -> ExprKind {
+        self.gate_potentially_ambiguous_expr_attributes(&lhs);
+        self.gate_potentially_ambiguous_expr_attributes(&rhs);
         ExprKind::Binary(binop, lhs, rhs)
     }
 

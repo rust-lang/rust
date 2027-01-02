@@ -496,7 +496,7 @@ pub(crate) fn gen_define_handling<'ll>(
     let c_section_name = CString::new("llvm_offload_entries").unwrap();
     llvm::set_section(offload_entry, &c_section_name);
 
-    cx.add_compiler_used_global(offload_entry);
+    cx.mark_compiler_used_global(offload_entry);
 
     let result = OffloadKernelGlobals {
         offload_sizes,

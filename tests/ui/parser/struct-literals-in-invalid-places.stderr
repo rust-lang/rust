@@ -196,6 +196,7 @@ LL |         if x == (E::V { field }) {}
 error[E0308]: mismatched types
   --> $DIR/struct-literals-in-invalid-places.rs:27:24
    |
+LL |         let field = true;
 LL |         if x == E::V { field } {}
    |         ---------------^^^^^--
    |         |              |

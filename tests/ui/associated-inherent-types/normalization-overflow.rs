@@ -1,5 +1,6 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@ [old] compile-flags: -Znext-solver=coherence
 //@ [next] compile-flags: -Znext-solver
 
 #![feature(inherent_associated_types, rustc_attrs)]
@@ -12,7 +13,7 @@ struct T;
 
 impl T {
     type This = Self::This;
-    //[current]~^ ERROR: overflow evaluating associated type `T::This`
+    //[old]~^ ERROR: overflow evaluating associated type `T::This`
     //[next]~^^ ERROR: overflow evaluating the requirement `T::This == _`
 }
 

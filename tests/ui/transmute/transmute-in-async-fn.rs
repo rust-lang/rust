@@ -1,6 +1,7 @@
 //@ compile-flags: -Zmir-enable-passes=+DataflowConstProp --crate-type lib
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@ [old] compile-flags: -Znext-solver=coherence
 //@ [next] compile-flags: -Znext-solver
 //@ edition:2021
 pub async fn a() -> u32 {

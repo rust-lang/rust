@@ -4,7 +4,7 @@ use libc::c_uint;
 use rustc_abi::Align;
 
 use crate::llvm::debuginfo::DIBuilder;
-use crate::llvm::{self, Module, ToLlvmBool};
+use crate::llvm::{self, Metadata, Module, ToLlvmBool};
 
 /// Owning pointer to a `DIBuilder<'ll>` that will dispose of the builder
 /// when dropped. Use `.as_ref()` to get the underlying `&DIBuilder`
@@ -38,24 +38,24 @@ impl<'ll> Drop for DIBuilderBox<'ll> {
 pub(crate) trait DIBuilderExt<'ll> {
     fn as_di_builder(&self) -> &DIBuilder<'ll>;
 
-    fn create_expression(&self, addr_ops: &[u64]) -> &'ll llvm::Metadata {
+    fn create_expression(&self, addr_ops: &[u64]) -> Metadata<'ll> {
         let this = self.as_di_builder();
         unsafe { llvm::LLVMDIBuilderCreateExpression(this, addr_ops.as_ptr(), addr_ops.len()) }
     }
 
     fn create_static_variable(
         &self,
-        scope: Option<&'ll llvm::Metadata>,
+        scope: Option<Metadata<'ll>>,
         name: &str,
         linkage_name: &str,
-        file: &'ll llvm::Metadata,
+        file: Metadata<'ll>,
         line_number: c_uint,
-        ty: &'ll llvm::Metadata,
+        ty: Metadata<'ll>,
         is_local_to_unit: bool,
         val: llvm::Value<'ll>,
-        decl: Option<&'ll llvm::Metadata>,
+        decl: Option<Metadata<'ll>>,
         align: Option<Align>,
-    ) -> &'ll llvm::Metadata {
+    ) -> Metadata<'ll> {
         let this = self.as_di_builder();
         let align_in_bits = align.map_or(0, |align| align.bits() as u32);
 

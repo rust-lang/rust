@@ -15,7 +15,8 @@
 
 // Implementations
 //@ gdb-command:info functions -q function_names::.*::impl_function.*
-//@ gdb-check:[...]static fn function_names::GenericStruct<i32, i32>::impl_function<i32, i32>();
+//@ gdb-check:[...]static fn function_names::GenericStruct<i32, i32>::impl_function();
+//@ gdb-check:[...]static fn function_names::GenericStruct<i32, i32>::impl_function_generic<f32>();
 //@ gdb-check:[...]static fn function_names::Mod1::TestStruct2::impl_function();
 //@ gdb-check:[...]static fn function_names::TestStruct1::impl_function();
 
@@ -23,6 +24,7 @@
 //@ gdb-command:info functions -q function_names::.*::trait_function.*
 //@ gdb-check:[...]static fn function_names::Mod1::{impl#1}::trait_function();
 //@ gdb-check:[...]static fn function_names::{impl#1}::trait_function();
+//@ gdb-check:[...]static fn function_names::{impl#3}::trait_function<f32>();
 //@ gdb-check:[...]static fn function_names::{impl#3}::trait_function<i32>();
 //@ gdb-check:[...]static fn function_names::{impl#5}::trait_function3<function_names::TestStruct1>();
 //@ gdb-check:[...]static fn function_names::{impl#6}::trait_function<i32, 1>();
@@ -55,7 +57,8 @@
 //@ cdb-command:x a!function_names::*::impl_function*
 //@ cdb-check:[...] a!function_names::Mod1::TestStruct2::impl_function (void)
 //@ cdb-check:[...] a!function_names::TestStruct1::impl_function (void)
-//@ cdb-check:[...] a!function_names::GenericStruct<i32,i32>::impl_function<i32,i32> (void)
+//@ cdb-check:[...] a!function_names::GenericStruct<i32,i32>::impl_function_generic<f32> (void)
+//@ cdb-check:[...] a!function_names::GenericStruct<i32,i32>::impl_function (void)
 
 // Trait implementations
 //@ cdb-command:x a!function_names::*::trait_function*
@@ -63,6 +66,7 @@
 //@ cdb-check:[...] a!function_names::impl$6::trait_function<i32,1> (void)
 //@ cdb-check:[...] a!function_names::impl$1::trait_function (void)
 //@ cdb-check:[...] a!function_names::impl$5::trait_function3<function_names::TestStruct1> (void)
+//@ cdb-check:[...] a!function_names::impl$3::trait_function<f32> (void)
 //@ cdb-check:[...] a!function_names::Mod1::impl$1::trait_function (void)
 
 // Closure
@@ -92,11 +96,13 @@ fn main() {
     TestStruct1::impl_function();
     Mod1::TestStruct2::impl_function();
     GenericStruct::<i32, i32>::impl_function();
+    GenericStruct::<i32, i32>::impl_function_generic::<f32>();
 
     // Trait implementations
     TestStruct1::trait_function();
     Mod1::TestStruct2::trait_function();
     GenericStruct::<i32, i32>::trait_function();
+    GenericStruct::<f32, i32>::trait_function();
     GenericStruct::<[i32; 1], f32>::trait_function();
     GenericStruct::<TestStruct1, usize>::trait_function3();
 
@@ -162,6 +168,8 @@ impl<T1, T2> GenericStruct<T1, T2> {
         let closure = || TestStruct1;
         closure();
     }
+
+    pub fn impl_function_generic<T3>() {}
 }
 
 // Generic trait implementation

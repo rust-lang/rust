@@ -1,5 +1,6 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 // Regression test for <https://github.com/rust-lang/rust/issues/152716>.
@@ -13,11 +14,11 @@ trait Proj<'a> {
     type Assoc;
 }
 fn foo<T>()
-//[current]~^ ERROR: overflow evaluating the requirement `for<'b> T: Proj<'b>`
+//[old]~^ ERROR: overflow evaluating the requirement `for<'b> T: Proj<'b>`
+//[next]~^^ ERROR: overflow evaluating the requirement `<T as Proj<'static>>::Assoc == _`
 where
     T: for<'a> Proj<'a, Assoc = for<'b> fn(<T as Proj<'b>>::Assoc)>,
     (): Trait<<T as Proj<'static>>::Assoc>
-    //[next]~^ ERROR: overflow evaluating the requirement `(): Trait<<T as Proj<'static>>::Assoc>`
 {
 }
 

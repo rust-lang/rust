@@ -99,13 +99,20 @@ error[E0599]: no associated function or constant named `u32` found for struct `B
 LL | fn x<'b>(_: &'a impl Copy + 'a) -> Box<dyn 'b> { Box::u32(x) }
    |                                                       ^^^ associated function or constant not found in `Box<_, _>`
    |
-note: if you're trying to build a new `Box<_, _>` consider using one of the following associated functions:
-      Box::<T>::new
-      Box::<T>::new_uninit
-      Box::<T>::new_zeroed
-      Box::<T>::try_new
-      and 26 others
+note: if you're trying to build a new `Box<_, _>` consider using one of the following associated functions
   --> $SRC_DIR/alloc/src/boxed.rs:LL:COL
+   |
+   = note: Box::<T>::new
+  ::: $SRC_DIR/alloc/src/boxed.rs:LL:COL
+   |
+   = note: Box::<T>::new_uninit
+  ::: $SRC_DIR/alloc/src/boxed.rs:LL:COL
+   |
+   = note: Box::<T>::new_zeroed
+  ::: $SRC_DIR/alloc/src/boxed.rs:LL:COL
+   |
+   = note: Box::<T>::try_new
+   = note: and 26 others
 
 error: aborting due to 11 previous errors
 

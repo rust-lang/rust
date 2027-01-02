@@ -68,17 +68,20 @@ LL |     dbg!(🦀);
 error[E0599]: no associated function or constant named `full_of✨` found for struct `👀` in the current scope
   --> $DIR/emoji-identifiers.rs:9:8
    |
-LL | struct 👀;
-   | --------- associated function or constant `full_of✨` not found for this struct
-...
 LL |     👀::full_of✨()
    |         ^^^^^^^^^ associated function or constant not found in `👀`
    |
 note: if you're trying to build a new `👀`, consider using `👀::full_of_✨` which returns `👀`
-  --> $DIR/emoji-identifiers.rs:4:5
+  --> $DIR/emoji-identifiers.rs:4:8
    |
+LL | impl 👀 {
 LL |     fn full_of_✨() -> 👀 {
-   |     ^^^^^^^^^^^^^^^^^^^^^
+   |        ^^^^^^^^^^
+note: associated function or constant `full_of✨` not found for this struct
+  --> $DIR/emoji-identifiers.rs:2:1
+   |
+LL | struct 👀;
+   | ^^^^^^^^^
 help: there is an associated function `full_of_✨` with a similar name
    |
 LL |     👀::full_of_✨()

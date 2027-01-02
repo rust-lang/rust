@@ -56,6 +56,7 @@ pub mod intern;
 pub mod ir_print;
 pub mod lang_items;
 pub mod lift;
+pub mod obligation;
 pub mod outlives;
 pub mod region_constraint;
 pub mod relate;
@@ -108,6 +109,7 @@ pub use generic_arg::*;
 pub use generic_visit::*;
 pub use infer_ctxt::*;
 pub use interner::*;
+pub use obligation::*;
 pub use opaque_ty::*;
 pub use param_env::*;
 pub use pattern::*;
@@ -262,11 +264,7 @@ pub fn debug_bound_var<T: std::fmt::Write>(
 
 #[derive(Copy, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "nightly", derive(Decodable, Encodable, StableHash))]
-#[cfg_attr(
-    feature = "nightly",
-    cfg_attr(bootstrap, rustc_pass_by_value),
-    cfg_attr(not(bootstrap), lint::pass_by_value)
-)]
+#[cfg_attr(feature = "nightly", lint::pass_by_value)]
 pub enum Variance {
     Covariant,     // T<A> <: T<B> iff A <: B -- e.g., function return type
     Invariant,     // T<A> <: T<B> iff B == A -- e.g., type of mutable cell

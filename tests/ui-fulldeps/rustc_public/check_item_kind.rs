@@ -72,6 +72,8 @@ fn generate_input(path: &str) -> std::io::Result<()> {
         pub fn unit() -> DummyUnit {{
             DummyUnit
         }}
+
+        std::arch::global_asm!("");
         "#
     )?;
     Ok(())

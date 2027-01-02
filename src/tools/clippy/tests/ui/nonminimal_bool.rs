@@ -252,3 +252,11 @@ fn dont_simplify_double_not_if_types_differ() {
     //~^ nonminimal_bool
     //~| bool_comparison
 }
+
+// #18012: Should wrap suggestions with `()` when suggestion have `||`.
+fn negated_bool_with_or() {
+    let (a, b, c) = (true, false, true);
+    let _ = a && !(b && !c);
+    //~^ nonminimal_bool
+    //~| nonminimal_bool
+}

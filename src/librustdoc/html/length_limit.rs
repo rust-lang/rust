@@ -85,15 +85,12 @@ impl HtmlWithLimit {
 
     /// Close the most recently opened HTML tag.
     pub(super) fn close_tag(&mut self) {
+        if self.queued_tags.pop().is_some() {
+            return;
+        }
         if let Some(tag_name) = self.unclosed_tags.pop() {
-            // Close the most recently opened tag.
             write!(self.buf, "</{tag_name}>").expect("infallible string operation");
         }
-        // There are valid cases where `close_tag()` is called without
-        // there being any tags to close. For example, this occurs when
-        // a tag is opened after the length limit is exceeded;
-        // `flush_queue()` will never be called, and thus, the tag will
-        // not end up being added to `unclosed_tags`.
     }
 
     /// Write all queued tags and add them to the `unclosed_tags` list.

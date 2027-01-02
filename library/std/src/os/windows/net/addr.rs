@@ -1,4 +1,4 @@
-#![stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+#![stable(feature = "windows_unix_domain_sockets", since = "1.102.0")]
 use crate::byte_str::ByteStr;
 use crate::ffi::OsStr;
 use crate::macros::rustdoc_skip_body;
@@ -40,13 +40,13 @@ pub(super) fn sockaddr_un(path: &Path) -> io::Result<(SOCKADDR_UN, usize)> {
 }
 #[cfg(not(doc))]
 const SUN_PATH_OFFSET: usize = mem::offset_of!(SOCKADDR_UN, sun_path);
-#[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+#[stable(feature = "windows_unix_domain_sockets", since = "1.102.0")]
 pub struct SocketAddr {
     #[cfg(not(doc))]
     pub(super) addr: SOCKADDR_UN,
     pub(super) len: u32, // Use u32 here as same as libc::socklen_t
 }
-#[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+#[stable(feature = "windows_unix_domain_sockets", since = "1.102.0")]
 impl fmt::Debug for SocketAddr {
     fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.address() {
@@ -99,7 +99,7 @@ impl SocketAddr {
     ///     Ok(())
     /// }
     /// ```
-    #[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+    #[stable(feature = "windows_unix_domain_sockets", since = "1.102.0")]
     pub fn as_pathname(&self) -> Option<&Path> {
         if let AddressKind::Pathname(path) = self.address() { Some(path) } else { None }
     }
@@ -133,7 +133,7 @@ impl SocketAddr {
     ///
     /// assert!(SocketAddr::from_pathname("/path/with/\0/bytes").is_err());
     /// ```
-    #[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+    #[stable(feature = "windows_unix_domain_sockets", since = "1.102.0")]
     #[rustdoc_skip_body]
     pub fn from_pathname<P>(path: P) -> io::Result<SocketAddr>
     where
@@ -175,7 +175,7 @@ impl SocketAddr {
     ///     Ok(())
     /// }
     /// ```
-    #[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+    #[stable(feature = "windows_unix_domain_sockets", since = "1.102.0")]
     pub fn is_unnamed(&self) -> bool {
         matches!(self.address(), AddressKind::Unnamed)
     }

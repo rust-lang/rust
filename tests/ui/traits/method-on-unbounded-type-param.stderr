@@ -2,11 +2,15 @@ error[E0599]: no method named `cmp` found for type parameter `T` in the current 
   --> $DIR/method-on-unbounded-type-param.rs:2:7
    |
 LL | fn f<T>(a: T, b: T) -> std::cmp::Ordering {
-   |      - method `cmp` not found for this type parameter
 LL |     a.cmp(&b)
    |       ^^^ method cannot be called on `T` due to unsatisfied trait bounds
    |
    = help: items from traits can only be used if the type parameter is bounded by the trait
+note: method `cmp` not found for this type parameter
+  --> $DIR/method-on-unbounded-type-param.rs:1:6
+   |
+LL | fn f<T>(a: T, b: T) -> std::cmp::Ordering {
+   |      ^
 help: the following traits define an item `cmp`, perhaps you need to restrict type parameter `T` with one of them:
    |
 LL | fn f<T: Iterator>(a: T, b: T) -> std::cmp::Ordering {
@@ -38,6 +42,7 @@ LL | fn g<T: Ord>(a: T, b: T) -> std::cmp::Ordering {
 error[E0599]: no method named `cmp` found for type parameter `&T` in the current scope
   --> $DIR/method-on-unbounded-type-param.rs:8:7
    |
+LL | fn h<T>(a: &T, b: T) -> std::cmp::Ordering {
 LL |     a.cmp(&b)
    |       ^^^ method cannot be called on `&T` due to unsatisfied trait bounds
    |
@@ -62,6 +67,7 @@ error[E0599]: no method named `cmp` found for struct `Box<dyn T>` in the current
 LL | trait T {}
    | ------- doesn't satisfy `dyn T: Iterator` or `dyn T: Ord`
 ...
+LL |     let x: Box<dyn T> = Box::new(0);
 LL |     x.cmp(&x);
    |       ^^^ method cannot be called on `Box<dyn T>` due to unsatisfied trait bounds
    |

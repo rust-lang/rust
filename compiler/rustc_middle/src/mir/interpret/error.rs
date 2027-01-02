@@ -1,7 +1,7 @@
 use std::any::Any;
 use std::backtrace::Backtrace;
 use std::borrow::Cow;
-use std::{convert, fmt, mem, ops};
+use std::{fmt, mem, ops};
 
 use either::Either;
 use rustc_abi::{Align, Size, VariantIdx};
@@ -672,6 +672,8 @@ pub enum InvalidProgramInfo<'tcx> {
     /// A vtable could not be computed due to an erroneous impl.
     /// Separate from `AlreadyReported` because that one can occur in Miri, this one cannot.
     ErroneousVtable(ErrorGuaranteed),
+    /// An error occurred while computing the function ABI.
+    CallConv(rustc_target::callconv::FnAbiError<Ty<'tcx>>),
 }
 
 impl<'tcx> fmt::Display for InvalidProgramInfo<'tcx> {
@@ -697,6 +699,7 @@ impl<'tcx> fmt::Display for InvalidProgramInfo<'tcx> {
             RecursiveStatic => {
                 write!(f, "encountered static that tried to access itself during initialization")
             }
+            CallConv(e) => write!(f, "{e}"),
         }
     }
 }
@@ -967,7 +970,7 @@ pub struct InterpResult<'tcx, T = ()> {
 
 impl<'tcx, T> ops::Try for InterpResult<'tcx, T> {
     type Output = T;
-    type Residual = InterpResult<'tcx, convert::Infallible>;
+    type Residual = InterpResult<'tcx, !>;
 
     #[inline]
     fn from_output(output: Self::Output) -> Self {
@@ -983,14 +986,14 @@ impl<'tcx, T> ops::Try for InterpResult<'tcx, T> {
     }
 }
 
-impl<'tcx, T> ops::Residual<T> for InterpResult<'tcx, convert::Infallible> {
+impl<'tcx, T> ops::Residual<T> for InterpResult<'tcx, !> {
     type TryType = InterpResult<'tcx, T>;
 }
 
 impl<'tcx, T> ops::FromResidual for InterpResult<'tcx, T> {
     #[inline]
     #[track_caller]
-    fn from_residual(residual: InterpResult<'tcx, convert::Infallible>) -> Self {
+    fn from_residual(residual: InterpResult<'tcx, !>) -> Self {
         match residual.disarm() {
             Err(e) => Self::new(Err(e)),
         }
@@ -1007,11 +1010,11 @@ impl<'tcx, T> ops::FromResidual<ops::Yeet<InterpErrorKind<'tcx>>> for InterpResu
 
 // Allow `?` on `Result<_, InterpError>` in functions returning `InterpResult_`.
 // This is useful e.g. for `option.ok_or_else(|| err_ub!(...))`.
-impl<'tcx, T, E: Into<InterpErrorInfo<'tcx>>> ops::FromResidual<Result<convert::Infallible, E>>
+impl<'tcx, T, E: Into<InterpErrorInfo<'tcx>>> ops::FromResidual<Result<!, E>>
     for InterpResult<'tcx, T>
 {
     #[inline]
-    fn from_residual(residual: Result<convert::Infallible, E>) -> Self {
+    fn from_residual(residual: Result<!, E>) -> Self {
         match residual {
             Err(e) => Self::new(Err(e.into())),
         }

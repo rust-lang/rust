@@ -44,7 +44,7 @@ enum PermissionPriv {
     Unique,
     /// represents: a shared pointer;
     /// allows: all read accesses;
-    /// rejects child writes (UB), foreign writes (Disabled).
+    /// rejects: child writes (UB), foreign writes (Disabled).
     Frozen,
     /// represents: a dead pointer;
     /// allows: all foreign accesses;

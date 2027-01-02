@@ -42,15 +42,118 @@ fn main() {
 
 #[target_feature(enable = "avx512bw")]
 unsafe fn test_avx512_shifts() {
-    let a = transmute([1u64, u64::MAX, u64::MAX, u64::MAX, u64::MAX, u64::MAX, u64::MAX, u64::MAX]);
-    let counts = transmute([0u64, 1, 63, 64, 65, 256, 1 << 32, u64::MAX]);
+    // Test _mm512_{sll, srl, sra}v_epi64.
+    let a = transmute([1u64, u64::MAX, u64::MAX, u64::MAX, u64::MAX, u64::MAX, 1, 1]);
+    let counts = transmute([0u64, 1, 63, 64, 65, 1 << 48, 1, 2]);
     assert_eq!(
         transmute::<_, [u64; 8]>(_mm512_sllv_epi64(a, counts)),
-        [1, u64::MAX - 1, 1 << 63, 0, 0, 0, 0, 0],
+        [1, u64::MAX << 1, 1 << 63, 0, 0, 0, 2, 4],
     );
     assert_eq!(
         transmute::<_, [u64; 8]>(_mm512_srlv_epi64(a, counts)),
         [1, u64::MAX >> 1, 1, 0, 0, 0, 0, 0],
+    );
+    assert_eq!(
+        transmute::<_, [i64; 8]>(_mm512_srav_epi64(a, counts)),
+        [1, -1, -1, -1, -1, -1, 0, 0],
+    );
+
+    // Test _mm{,256}_srav_epi64.
+    assert_eq!(
+        transmute::<_, [i64; 4]>(_mm256_srav_epi64(
+            _mm512_castsi512_si256(a),
+            _mm512_castsi512_si256(counts),
+        )),
+        [1, -1, -1, -1],
+    );
+    assert_eq!(
+        transmute::<_, [i64; 2]>(_mm_srav_epi64(
+            _mm512_castsi512_si128(a),
+            _mm512_castsi512_si128(counts),
+        )),
+        [1, -1],
+    );
+
+    // Test _mm512_{sll, srl, sra}v_epi32.
+    #[rustfmt::skip]
+    let a = transmute([
+        1u32, u32::MAX, u32::MAX, u32::MAX, u32::MAX, u32::MAX, 1, 1,
+        0u32, 5000, 5000, 5000, 5000, 5000, 5000, 5000,
+    ]);
+    #[rustfmt::skip]
+    let counts = transmute([
+        0u32, 1, 31, 32, 33, 1 << 24, 1, 2,
+        0u32, 1, 31, 32, 33, 1 << 24, 1, 2,
+    ]);
+    #[rustfmt::skip]
+    assert_eq!(
+        transmute::<_, [u32; 16]>(_mm512_sllv_epi32(a, counts)),
+        [
+            1, u32::MAX << 1, 1 << 31, 0, 0, 0, 2, 4,
+            0, 10000, 0, 0, 0, 0, 10000, 20000,
+        ],
+    );
+    #[rustfmt::skip]
+    assert_eq!(
+        transmute::<_, [u32; 16]>(_mm512_srlv_epi32(a, counts)),
+        [
+            1, u32::MAX >> 1, 1, 0, 0, 0, 0, 0,
+            0, 2500, 0, 0, 0, 0, 2500, 1250,
+        ],
+    );
+    #[rustfmt::skip]
+    assert_eq!(
+        transmute::<_, [i32; 16]>(_mm512_srav_epi32(a, counts)),
+        [
+            1, -1, -1, -1, -1, -1, 0, 0,
+            0, 2500, 0, 0, 0, 0, 2500, 1250,
+        ],
+    );
+
+    // Test _mm512_{sll, srl, sra}v_epi16.
+    #[rustfmt::skip]
+    let a = transmute([
+        1u16, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, 1, 1,
+        0u16, 5000, 5000, 5000, 5000, 5000, 5000, 5000,
+        1u16, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, 1, 1,
+        0u16, 5000, 5000, 5000, 5000, 5000, 5000, 5000,
+    ]);
+    #[rustfmt::skip]
+    let counts = transmute([
+        0u16, 1, 15, 16, 17, 1 << 12, 1, 2,
+        0u16, 1, 15, 16, 17, 1 << 12, 1, 2,
+        0u16, 1, 15, 16, 17, 1 << 12, 1, 2,
+        0u16, 1, 15, 16, 17, 1 << 12, 1, 2,
+    ]);
+    #[rustfmt::skip]
+    assert_eq!(
+        transmute::<_, [u16; 32]>(_mm512_sllv_epi16(a, counts)),
+        [
+            1, u16::MAX << 1, 1 << 15, 0, 0, 0, 2, 4,
+            0, 10000, 0, 0, 0, 0, 10000, 20000u32 as u16,
+            1, u16::MAX << 1, 1 << 15, 0, 0, 0, 2, 4,
+            0, 10000, 0, 0, 0, 0, 10000, 20000u32 as u16,
+        ],
+    );
+    #[rustfmt::skip]
+    assert_eq!(
+        transmute::<_, [u16; 32]>(_mm512_srlv_epi16(a, counts)),
+        [
+            1, u16::MAX >> 1, 1, 0, 0, 0, 0, 0,
+            0, 2500, 0, 0, 0, 0, 2500, 1250,
+            1, u16::MAX >> 1, 1, 0, 0, 0, 0, 0,
+            0, 2500, 0, 0, 0, 0, 2500, 1250,
+        ],
+    );
+    #[rustfmt::skip]
+    assert_eq!(
+        transmute::<_, [i16; 32]>(_mm512_srav_epi16(a, counts)),
+        [
+            1, -1, -1, -1, -1, -1, 0, 0,
+            0, 2500, 0, 0, 0, 0, 2500, 1250,
+            1, -1, -1, -1, -1, -1, 0, 0,
+            0, 2500, 0, 0, 0, 0, 2500, 1250,
+        ],
     );
 
     // Test large (greater than u32::MAX) shift values for 64-bit arithmetic shifts.

@@ -1,4 +1,5 @@
 //@ check-pass
+//@ compile-flags: -Zassumptions-on-binders -Znext-solver=globally
 
 // test that we don't incorrectly try and eagerly handle alias outlives' from too
 // low a universe

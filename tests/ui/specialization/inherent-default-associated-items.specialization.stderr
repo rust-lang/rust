@@ -1,0 +1,26 @@
+error: `default` is only allowed on items in trait impls
+  --> $DIR/inherent-default-associated-items.rs:10:5
+   |
+LL |     default type Assoc = ();
+   |     -------^^^^^^^^^^^^^^^^^
+   |     |
+   |     `default` because of this
+
+error: `default` is only allowed on items in trait impls
+  --> $DIR/inherent-default-associated-items.rs:15:5
+   |
+LL |     default const VALUE: i32 = 42;
+   |     -------^^^^^^^^^^^^^^^^^^^^^^^
+   |     |
+   |     `default` because of this
+
+error: `default` is only allowed on items in trait impls
+  --> $DIR/inherent-default-associated-items.rs:20:5
+   |
+LL |     default fn f(&self) {}
+   |     -------^^^^^^^^^^^^
+   |     |
+   |     `default` because of this
+
+error: aborting due to 3 previous errors
+

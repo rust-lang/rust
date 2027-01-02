@@ -1,12 +1,15 @@
 error[E0599]: no method named `kind` found for struct `InferOk<T>` in the current scope
   --> $DIR/field-has-method.rs:19:15
    |
-LL | struct InferOk<T> {
-   | ----------------- method `kind` not found for this struct
-...
+LL | fn foo(i: InferOk<Ty>) {
 LL |     let k = i.kind();
    |               ^^^^ method not found in `InferOk<Ty>`
    |
+note: method `kind` not found for this struct
+  --> $DIR/field-has-method.rs:13:1
+   |
+LL | struct InferOk<T> {
+   | ^^^^^^^^^^^^^^^^^
 help: one of the expressions' fields has a method of the same name
    |
 LL |     let k = i.value.kind();

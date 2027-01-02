@@ -1,6 +1,7 @@
 error[E0308]: mismatched types
   --> $DIR/closure-return-type-mismatch.rs:7:9
    |
+LL |         let a = true;
 LL |         a
    |         ^ expected `&str`, found `bool`
    |

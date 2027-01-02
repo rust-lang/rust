@@ -111,3 +111,16 @@ extern "C" fn vanilla_hfa(x: Hfa2) -> Hfa2 {
 unsafe extern "C" fn c_variadic_hfa(x: Hfa2, _: ...) -> Hfa2 {
     x
 }
+
+pub struct ReorderedHfa {
+    pub scalar: f32,
+    pub pair: [f32; 2],
+}
+
+// `ReorderedHfa` uses Rust's default representation, so this ABI is not guaranteed.
+// CHECK: define [3 x float] @reordered_hfa([3 x float] %0)
+#[unsafe(no_mangle)]
+#[allow(improper_ctypes_definitions)]
+pub extern "C" fn reordered_hfa(x: ReorderedHfa) -> ReorderedHfa {
+    x
+}

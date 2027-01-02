@@ -662,7 +662,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             // This allocation will be deallocated when the thread dies, so it is not in read-only memory.
             alloc.mutability = Mutability::Mut;
             // Create a fresh allocation with this content.
-            let ptr = ecx.insert_allocation(alloc, MiriMemoryKind::Tls.into())?;
+            let ptr = ecx.insert_allocation(alloc, MiriMemoryKind::Tls.into(), |_id| {})?;
             ecx.machine.threads.set_thread_local_alloc(def_id, ptr);
             interp_ok(ptr)
         }

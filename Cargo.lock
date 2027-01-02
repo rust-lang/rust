@@ -596,7 +596,7 @@ checksum = "c8d4a3bb8b1e0c1050499d1815f5ab16d04f0959b233085fb31653fbfc9d98f9"
 
 [[package]]
 name = "clippy"
-version = "0.1.102"
+version = "0.1.103"
 dependencies = [
  "anstream 0.6.21",
  "askama",
@@ -636,7 +636,7 @@ dependencies = [
 
 [[package]]
 name = "clippy_config"
-version = "0.1.102"
+version = "0.1.103"
 dependencies = [
  "arrayvec",
  "clippy_utils",
@@ -647,7 +647,7 @@ dependencies = [
 
 [[package]]
 name = "clippy_lints"
-version = "0.1.102"
+version = "0.1.103"
 dependencies = [
  "arrayvec",
  "cargo_metadata",
@@ -677,7 +677,7 @@ dependencies = [
 
 [[package]]
 name = "clippy_utils"
-version = "0.1.102"
+version = "0.1.103"
 dependencies = [
  "arrayvec",
  "itertools",
@@ -1136,7 +1136,7 @@ checksum = "a0afaad2b26fa326569eb264b1363e8ae3357618c43982b3f285f0774ce76b69"
 
 [[package]]
 name = "declare_clippy_lint"
-version = "0.1.102"
+version = "0.1.103"
 
 [[package]]
 name = "derive-where"
@@ -2018,21 +2018,21 @@ dependencies = [
 
 [[package]]
 name = "ipc-channel"
-version = "0.22.0"
+version = "0.23.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "347ef783e380784658248bdb0b87ca1293e3e3df3fc7dee061e129aa5f013d61"
+checksum = "65bc10d8e621bb8225c07c04b8e650c4a1b35fff5de8f5ede8facc6c795e5fcc"
 dependencies = [
  "crossbeam-channel",
  "libc",
  "mio",
  "postcard",
- "rand 0.9.5",
+ "rand 0.10.4",
  "rustc-hash 2.1.4",
  "serde_core",
  "tempfile",
  "thiserror 2.0.21",
  "uuid",
- "windows 0.61.3",
+ "windows 0.62.2",
 ]
 
 [[package]]

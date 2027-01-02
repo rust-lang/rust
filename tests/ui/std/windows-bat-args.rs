@@ -69,6 +69,25 @@ fn parent() {
     check_args(&bat, &["123\">file.txt"]).unwrap();
     check_args(&bat, &["\"&echo hello&whoami.exe"]).unwrap();
     check_args(&bat, &[r#"hello^"world"#, "hello &echo oh no >file.txt"]).unwrap();
+    // unicode whitespace
+    check_args(&bat, &["hello\u{1680}world"]).unwrap();
+    check_args(&bat, &["hello\u{180e}world"]).unwrap();
+    check_args(&bat, &["hello\u{2000}world"]).unwrap();
+    check_args(&bat, &["hello\u{2001}world"]).unwrap();
+    check_args(&bat, &["hello\u{2002}world"]).unwrap();
+    check_args(&bat, &["hello\u{2003}world"]).unwrap();
+    check_args(&bat, &["hello\u{2004}world"]).unwrap();
+    check_args(&bat, &["hello\u{2005}world"]).unwrap();
+    check_args(&bat, &["hello\u{2006}world"]).unwrap();
+    check_args(&bat, &["hello\u{2007}world"]).unwrap();
+    check_args(&bat, &["hello\u{2008}world"]).unwrap();
+    check_args(&bat, &["hello\u{2009}world"]).unwrap();
+    check_args(&bat, &["hello\u{200a}world"]).unwrap();
+    check_args(&bat, &["hello\u{2028}world"]).unwrap();
+    check_args(&bat, &["hello\u{2029}world"]).unwrap();
+    check_args(&bat, &["hello\u{202F}world"]).unwrap();
+    check_args(&bat, &["hello\u{205F}world"]).unwrap();
+    check_args(&bat, &["hello\u{3000}world"]).unwrap();
 }
 
 // Check if the arguments roundtrip through a bat file and back into a Rust process.

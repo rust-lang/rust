@@ -17,6 +17,7 @@ LL | impl<const N: usize> Foo for BarType<N> {}
 error[E0308]: mismatched types
   --> $DIR/lower-universe-resolved-const-issue-159703.rs:12:7
    |
+LL |     let bar = BarType;
 LL |     a(bar);
    |     - ^^^ expected `&dyn Foo`, found `BarType<_>`
    |     |

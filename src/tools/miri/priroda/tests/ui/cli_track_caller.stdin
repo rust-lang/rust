@@ -1,0 +1,6 @@
+break tests/ui/cli_track_caller.rs:9
+continue
+bt
+si
+bt
+quit

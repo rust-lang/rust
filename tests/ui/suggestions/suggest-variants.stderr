@@ -39,12 +39,14 @@ LL |     println!("My shape is {:?}", Shape::Rombus{ size: 5});
 error[E0599]: no variant, associated function, or constant named `Squareee` found for enum `Shape` in the current scope
   --> $DIR/suggest-variants.rs:15:12
    |
-LL | enum Shape {
-   | ---------- variant, associated function, or constant `Squareee` not found for this enum
-...
 LL |     Shape::Squareee;
    |            ^^^^^^^^ variant, associated function, or constant not found in `Shape`
    |
+note: variant, associated function, or constant `Squareee` not found for this enum
+  --> $DIR/suggest-variants.rs:2:1
+   |
+LL | enum Shape {
+   | ^^^^^^^^^^
 help: there is a variant with a similar name
    |
 LL -     Shape::Squareee;
@@ -54,12 +56,14 @@ LL +     Shape::Square { size: /* value */ };
 error[E0599]: no variant, associated function, or constant named `Circl` found for enum `Shape` in the current scope
   --> $DIR/suggest-variants.rs:16:12
    |
-LL | enum Shape {
-   | ---------- variant, associated function, or constant `Circl` not found for this enum
-...
 LL |     Shape::Circl;
    |            ^^^^^ variant, associated function, or constant not found in `Shape`
    |
+note: variant, associated function, or constant `Circl` not found for this enum
+  --> $DIR/suggest-variants.rs:2:1
+   |
+LL | enum Shape {
+   | ^^^^^^^^^^
 help: there is a variant with a similar name
    |
 LL |     Shape::Circle { radius: /* value */ };
@@ -68,21 +72,26 @@ LL |     Shape::Circle { radius: /* value */ };
 error[E0599]: no variant, associated function, or constant named `Rombus` found for enum `Shape` in the current scope
   --> $DIR/suggest-variants.rs:17:12
    |
-LL | enum Shape {
-   | ---------- variant, associated function, or constant `Rombus` not found for this enum
-...
 LL |     Shape::Rombus;
    |            ^^^^^^ variant, associated function, or constant not found in `Shape`
+   |
+note: variant, associated function, or constant `Rombus` not found for this enum
+  --> $DIR/suggest-variants.rs:2:1
+   |
+LL | enum Shape {
+   | ^^^^^^^^^^
 
 error[E0599]: no variant, associated function, or constant named `Redd` found for enum `Color` in the current scope
   --> $DIR/suggest-variants.rs:28:13
    |
-LL | enum Color {
-   | ---------- variant, associated function, or constant `Redd` not found for this enum
-...
 LL |   Ok(Color::Redd)
    |             ^^^^ variant, associated function, or constant not found in `Color`
    |
+note: variant, associated function, or constant `Redd` not found for this enum
+  --> $DIR/suggest-variants.rs:20:1
+   |
+LL | enum Color {
+   | ^^^^^^^^^^
 help: there is a variant with a similar name
    |
 LL -   Ok(Color::Redd)
@@ -92,12 +101,14 @@ LL +   Ok(Color::Red)
 error[E0599]: no variant, associated function, or constant named `Greenn` found for enum `Color` in the current scope
   --> $DIR/suggest-variants.rs:32:13
    |
-LL | enum Color {
-   | ---------- variant, associated function, or constant `Greenn` not found for this enum
-...
 LL |   Ok(Color::Greenn(()))
    |             ^^^^^^ variant, associated function, or constant not found in `Color`
    |
+note: variant, associated function, or constant `Greenn` not found for this enum
+  --> $DIR/suggest-variants.rs:20:1
+   |
+LL | enum Color {
+   | ^^^^^^^^^^
 help: there is a variant with a similar name
    |
 LL -   Ok(Color::Greenn(()))
@@ -107,12 +118,14 @@ LL +   Ok(Color::Green(()))
 error[E0599]: no variant, associated function, or constant named `Blu` found for enum `Color` in the current scope
   --> $DIR/suggest-variants.rs:36:13
    |
-LL | enum Color {
-   | ---------- variant, associated function, or constant `Blu` not found for this enum
-...
 LL |   Ok(Color::Blu)
    |             ^^^ variant, associated function, or constant not found in `Color`
    |
+note: variant, associated function, or constant `Blu` not found for this enum
+  --> $DIR/suggest-variants.rs:20:1
+   |
+LL | enum Color {
+   | ^^^^^^^^^^
 help: there is a variant with a similar name
    |
 LL |   Ok(Color::Blue)

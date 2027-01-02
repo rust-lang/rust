@@ -51,8 +51,8 @@ fn test_fcntl_nonblock_opt() {
     // Change socket to be non-blocking.
     unsafe { errno_check(libc::fcntl(fds[0], libc::F_SETFL, libc::O_NONBLOCK)) };
 
-    let flags_sock1 = unsafe { errno_result(libc::fcntl(fds[0], libc::F_GETFL, 0)).unwrap() };
-    let flags_sock2 = unsafe { errno_result(libc::fcntl(fds[1], libc::F_GETFL, 0)).unwrap() };
+    let flags_sock1 = unsafe { errno_result(libc::fcntl(fds[0], libc::F_GETFL)).unwrap() };
+    let flags_sock2 = unsafe { errno_result(libc::fcntl(fds[1], libc::F_GETFL)).unwrap() };
     // Ensure that the socket is really non-blocking.
     assert_eq!(flags_sock1 & libc::O_NONBLOCK, libc::O_NONBLOCK);
     // Ensure that the other socket is still blocking.
@@ -61,11 +61,13 @@ fn test_fcntl_nonblock_opt() {
     // Change socket back to be blocking.
     unsafe { errno_check(libc::fcntl(fds[0], libc::F_SETFL, 0)) };
 
-    let flags = unsafe { errno_result(libc::fcntl(fds[0], libc::F_GETFL, 0)).unwrap() };
+    let flags = unsafe { errno_result(libc::fcntl(fds[0], libc::F_GETFL)).unwrap() };
     // Ensure that the socket is really blocking.
     assert_eq!(flags & libc::O_NONBLOCK, 0);
 }
 
+/// Test creating a pair of non-blocking sockets by using the SOCK_NONBLOCK option
+/// for the `socketpair` syscall.
 #[cfg(any(
     target_os = "linux",
     target_os = "android",
@@ -73,8 +75,6 @@ fn test_fcntl_nonblock_opt() {
     target_os = "solaris",
     target_os = "illumos"
 ))]
-/// Test creating a pair of non-blocking sockets by using the SOCK_NONBLOCK option
-/// for the `socketpair` syscall.
 fn test_sock_nonblock_opt() {
     let mut fds = [-1, -1];
     errno_check(unsafe {
@@ -86,16 +86,16 @@ fn test_sock_nonblock_opt() {
         )
     });
 
-    let flags_sock1 = unsafe { errno_result(libc::fcntl(fds[0], libc::F_GETFL, 0)).unwrap() };
-    let flags_sock2 = unsafe { errno_result(libc::fcntl(fds[1], libc::F_GETFL, 0)).unwrap() };
+    let flags_sock1 = unsafe { errno_result(libc::fcntl(fds[0], libc::F_GETFL)).unwrap() };
+    let flags_sock2 = unsafe { errno_result(libc::fcntl(fds[1], libc::F_GETFL)).unwrap() };
     // Ensure that both sockets are really non-blocking.
     assert_eq!(flags_sock1 & libc::O_NONBLOCK, libc::O_NONBLOCK);
     assert_eq!(flags_sock2 & libc::O_NONBLOCK, libc::O_NONBLOCK);
 }
 
-#[cfg(not(any(target_os = "solaris", target_os = "illumos")))]
 /// Test changing the blocking state of a socket from a socket pair using the
 /// `ioctl(fd, FIONBIO, ...)` syscall.
+#[cfg(not(any(target_os = "solaris", target_os = "illumos")))]
 fn test_ioctl_fionbio_op() {
     let mut fds = [-1, -1];
     errno_check(unsafe { libc::socketpair(libc::AF_UNIX, libc::SOCK_STREAM, 0, fds.as_mut_ptr()) });
@@ -106,8 +106,8 @@ fn test_ioctl_fionbio_op() {
         errno_check(libc::ioctl(fds[0], libc::FIONBIO, &mut value));
     }
 
-    let flags_sock1 = unsafe { errno_result(libc::fcntl(fds[0], libc::F_GETFL, 0)).unwrap() };
-    let flags_sock2 = unsafe { errno_result(libc::fcntl(fds[1], libc::F_GETFL, 0)).unwrap() };
+    let flags_sock1 = unsafe { errno_result(libc::fcntl(fds[0], libc::F_GETFL)).unwrap() };
+    let flags_sock2 = unsafe { errno_result(libc::fcntl(fds[1], libc::F_GETFL)).unwrap() };
     // Ensure that the socket is really non-blocking.
     assert_eq!(flags_sock1 & libc::O_NONBLOCK, libc::O_NONBLOCK);
     // Ensure that the other socket is still blocking.
@@ -119,7 +119,7 @@ fn test_ioctl_fionbio_op() {
         errno_check(libc::ioctl(fds[0], libc::FIONBIO, &mut value));
     }
 
-    let flags = unsafe { errno_result(libc::fcntl(fds[0], libc::F_GETFL, 0)).unwrap() };
+    let flags = unsafe { errno_result(libc::fcntl(fds[0], libc::F_GETFL)).unwrap() };
     // Ensure that the socket is really blocking.
     assert_eq!(flags & libc::O_NONBLOCK, 0);
 }

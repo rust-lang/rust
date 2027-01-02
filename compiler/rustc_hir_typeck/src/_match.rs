@@ -223,7 +223,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             return;
         };
         let Some(hir::Stmt { kind: hir::StmtKind::Semi(last_expr), span: semi_span, .. }) =
-            block.innermost_block().stmts.last()
+            block.innermost_block_for_suggestion().stmts.last()
         else {
             return;
         };

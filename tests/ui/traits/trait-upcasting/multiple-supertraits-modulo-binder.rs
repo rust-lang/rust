@@ -1,7 +1,8 @@
 // Test for <https://github.com/rust-lang/rust/issues/135316>.
 //
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@ run-pass
 //@ check-run-results

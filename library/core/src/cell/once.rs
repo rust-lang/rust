@@ -154,10 +154,11 @@ impl<T> OnceCell<T> {
 
         // SAFETY: This is the only place where we set the slot, no races
         // due to reentrancy/concurrency are possible, and we've
-        // checked that slot is currently `None`, so this write
-        // maintains the `inner`'s invariant.
-        let slot = unsafe { &mut *self.inner.get() };
-        Ok(slot.insert(value))
+        // checked that slot is currently `None`, so this write maintains
+        // the `inner`'s invariant and skipping the drop glue is fine.
+        unsafe { self.inner.get().write(Some(value)) };
+        // SAFETY: the slot was just initialized above.
+        Ok(unsafe { self.get().unwrap_unchecked() })
     }
 
     /// Gets the contents of the cell, initializing it to `f()`

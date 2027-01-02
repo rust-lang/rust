@@ -1,6 +1,7 @@
 #![feature(try_as_dyn)]
 //@ run-fail
 //@ revisions: next old
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@ ignore-compare-mode-next-solver (explicit revisions)
 

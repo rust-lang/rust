@@ -101,6 +101,7 @@ LL +     assert_eq!(3i32, 3i32);
 error[E0308]: mismatched types
   --> $DIR/deref-suggestion.rs:40:17
    |
+LL |     let u = 3;
 LL |     let s = S { u };
    |                 ^ expected `&u32`, found integer
    |
@@ -112,6 +113,8 @@ LL |     let s = S { u: &u };
 error[E0308]: mismatched types
   --> $DIR/deref-suggestion.rs:42:20
    |
+LL |     let u = 3;
+...
 LL |     let s = S { u: u };
    |                    ^ expected `&u32`, found integer
    |
@@ -123,6 +126,7 @@ LL |     let s = S { u: &u };
 error[E0308]: mismatched types
   --> $DIR/deref-suggestion.rs:45:17
    |
+LL |     let i = &4;
 LL |     let r = R { i };
    |                 ^ expected `u32`, found `&{integer}`
    |
@@ -134,6 +138,8 @@ LL |     let r = R { i: *i };
 error[E0308]: mismatched types
   --> $DIR/deref-suggestion.rs:47:20
    |
+LL |     let i = &4;
+...
 LL |     let r = R { i: i };
    |                    ^ expected `u32`, found `&{integer}`
    |
@@ -145,6 +151,8 @@ LL |     let r = R { i: *i };
 error[E0308]: mismatched types
   --> $DIR/deref-suggestion.rs:56:9
    |
+LL |     let b = &2;
+...
 LL |         b
    |         ^ expected `i32`, found `&{integer}`
    |
@@ -156,6 +164,8 @@ LL |         *b
 error[E0308]: mismatched types
   --> $DIR/deref-suggestion.rs:64:9
    |
+LL |     let b = &2;
+...
 LL |         b
    |         ^ expected `i32`, found `&{integer}`
    |
@@ -183,6 +193,8 @@ LL | |     };
 error[E0308]: mismatched types
   --> $DIR/deref-suggestion.rs:81:15
    |
+LL |     let bar = &Foo;
+LL |
 LL |     if foo == bar {
    |        ---    ^^^ expected `Foo`, found `&Foo`
    |        |

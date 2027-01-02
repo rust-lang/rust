@@ -11,11 +11,14 @@ LL |     Wrap(1).lmao();
 error[E0599]: no method named `lmao` found for struct `Wrap<{integer}>` in the current scope
   --> $DIR/probe-error-on-infinite-deref.rs:14:13
    |
-LL | struct Wrap<T>(T);
-   | -------------- method `lmao` not found for this struct
-...
 LL |     Wrap(1).lmao();
    |             ^^^^ method not found in `Wrap<{integer}>`
+   |
+note: method `lmao` not found for this struct
+  --> $DIR/probe-error-on-infinite-deref.rs:7:1
+   |
+LL | struct Wrap<T>(T);
+   | ^^^^^^^^^^^^^^
 
 error: aborting due to 2 previous errors
 

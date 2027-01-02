@@ -227,7 +227,8 @@ where
         | ty::Adt(_, _)
         | ty::Alias(ty::IsRigid::Yes, _)
         | ty::Param(_)
-        | ty::Placeholder(..) => Err(NoSolution),
+        | ty::Placeholder(..)
+        | ty::View(_, _, _) => Err(NoSolution),
 
         // impl Copy/Clone for (T1, T2, .., Tn) where T1: Copy/Clone, T2: Copy/Clone, .. Tn: Copy/Clone
         ty::Tuple(tys) => Ok(ty::Binder::dummy(tys.to_vec())),
@@ -271,9 +272,6 @@ where
         | ty::Bound(..) => {
             panic!("unexpected type `{ty:?}`")
         }
-
-        // FIXME(scrabsha)
-        ty::View(..) => unimplemented!(),
     }
 }
 
@@ -933,6 +931,13 @@ where
         // associated types that require `Self: Sized` do not show up in the built-in
         // implementation of `Trait for dyn Trait`, and can be dropped here.
         if cx.generics_require_sized_self(associated_type_def_id) {
+            continue;
+        }
+
+        // GATs and RPITITs make a trait dyn-incompatible, but an RPITIT can still get here
+        // if an earlier error removed it from its method's signature, see #151964.
+        if cx.generics_of(associated_type_def_id).count() != trait_ref.args.len() {
+            cx.delay_bug("GATs in trait object shouldn't have been considered");
             continue;
         }
 

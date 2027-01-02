@@ -1,17 +1,17 @@
 error[E0275]: overflow evaluating the requirement `X2 == _`
-  --> $DIR/infinite-type-alias-mutual-recursion.rs:12:11
+  --> $DIR/infinite-type-alias-mutual-recursion.rs:14:11
    |
 LL | type X1 = X2;
    |           ^^
 
 error[E0275]: overflow evaluating the requirement `X3 == _`
-  --> $DIR/infinite-type-alias-mutual-recursion.rs:16:11
+  --> $DIR/infinite-type-alias-mutual-recursion.rs:18:11
    |
 LL | type X2 = X3;
    |           ^^
 
 error[E0275]: overflow evaluating the requirement `X1 == _`
-  --> $DIR/infinite-type-alias-mutual-recursion.rs:19:11
+  --> $DIR/infinite-type-alias-mutual-recursion.rs:21:11
    |
 LL | type X3 = X1;
    |           ^^

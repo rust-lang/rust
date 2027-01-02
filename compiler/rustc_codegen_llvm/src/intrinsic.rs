@@ -187,21 +187,20 @@ impl<'ll, 'tcx> Builder<'_, 'll, 'tcx> {
                 self.call_intrinsic("llvm.debugtrap", &[], &[])
             }
 
-            sym::volatile_load | sym::unaligned_volatile_load => {
+            sym::volatile_load => {
                 // Note that we cannot just load the `llvm_type` because we should never load non-scalars.
                 // Trying to do so blows up horribly in some cases -- for example loading a
                 // `MaybeUninint<&dyn Trait>` would load as `{ [i64x2] }` which gives assertions later
                 // (if we're lucky) from things not being pointers that ought to be.
                 let ptr = args[0].immediate();
                 let abi_align = result_layout.align;
-                let ptr_align = if name == sym::volatile_load { abi_align } else { Align::ONE };
                 let need_black_box = llvm_version < (23, 0, 0);
                 if result_layout.is_zst() {
                     return IntrinsicResult::Operand(OperandValue::ZeroSized);
                 } else if let BackendRepr::Scalar(scalar) = result_layout.backend_repr
                     && !need_black_box
                 {
-                    let load = self.volatile_load(self.type_from_scalar(scalar), ptr, ptr_align);
+                    let load = self.volatile_load(self.type_from_scalar(scalar), ptr, abi_align);
                     self.to_immediate_scalar(load, scalar)
                 } else {
                     // One day Rust will probably want to define how we split up a volatile load
@@ -213,7 +212,7 @@ impl<'ll, 'tcx> Builder<'_, 'll, 'tcx> {
                     } else {
                         PlaceRef::alloca(self, result_layout)
                     };
-                    let llval = self.volatile_load(llty, ptr, ptr_align);
+                    let llval = self.volatile_load(llty, ptr, abi_align);
                     self.store(llval, temp.val.llval, abi_align);
                     if need_black_box {
                         // LLVM up until v22 considers volatile reads `willreturn` and hence can
@@ -1818,7 +1817,7 @@ fn codegen_autodiff<'ll, 'tcx>(
     let val_arr = get_args_from_tuple(bx, args[2], fn_diff);
     let diff_symbol = symbol_name_for_instance_in_crate(tcx, fn_diff, LOCAL_CRATE);
 
-    let Some(Some(mut diff_attrs)) =
+    let Some(mut diff_attrs) =
         find_attr!(tcx, fn_diff.def_id(), RustcAutodiff(attr) => attr.clone())
     else {
         bug!("could not find autodiff attrs")
@@ -3481,7 +3480,7 @@ fn codegen_codeview_annotation<'ll, 'tcx>(
     });
 
     // Lower the strings
-    let md_strings: Vec<&Metadata> = strings.map(|s| bx.cx.create_metadata(s)).collect();
+    let md_strings: Vec<Metadata<'_>> = strings.map(|s| bx.cx.create_metadata(s)).collect();
     let md_tuple = bx.cx.md_node_in_context(&md_strings);
     let md_value = bx.cx.get_metadata_value(md_tuple);
     let (fn_ty, intrinsic_fn) = bx.cx.get_intrinsic("llvm.codeview.annotation".into(), &[]);

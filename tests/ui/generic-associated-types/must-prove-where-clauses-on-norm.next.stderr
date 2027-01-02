@@ -1,5 +1,5 @@
 error: higher-ranked lifetime error
-  --> $DIR/must-prove-where-clauses-on-norm.rs:23:61
+  --> $DIR/must-prove-where-clauses-on-norm.rs:24:61
    |
 LL |     let func: for<'a, 'b> fn((), &'b str) -> &'static str = foo::<()>;
    |                                                             ^^^^^^^^^

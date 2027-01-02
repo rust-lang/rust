@@ -3,6 +3,8 @@
 
 //@ revisions: unique_curr unique_next multiple_curr multiple_next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[unique_curr] compile-flags: -Znext-solver=coherence
+//@[multiple_curr] compile-flags: -Znext-solver=coherence
 //@[unique_next] compile-flags: -Znext-solver
 //@[multiple_next] compile-flags: -Znext-solver
 

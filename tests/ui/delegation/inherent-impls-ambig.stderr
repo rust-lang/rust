@@ -147,11 +147,14 @@ LL |         fn foo_self(self) {}
 error[E0599]: no associated function or constant named `foo_self` found for struct `test_2::X<M2, String>` in the current scope
   --> $DIR/inherent-impls-ambig.rs:63:28
    |
-LL |     struct X<T, U>(T, U);
-   |     -------------- associated function or constant `foo_self` not found for this struct
-...
 LL |     reuse X::<M2, String>::foo_self as foo_self1;
    |                            ^^^^^^^^ associated function or constant not found in `test_2::X<M2, String>`
+   |
+note: associated function or constant `foo_self` not found for this struct
+  --> $DIR/inherent-impls-ambig.rs:33:5
+   |
+LL |     struct X<T, U>(T, U);
+   |     ^^^^^^^^^^^^^^
 
 error: aborting due to 14 previous errors
 

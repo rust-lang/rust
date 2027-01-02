@@ -1,11 +1,15 @@
 error[E0599]: no method named `dog_age` found for struct `Dog` in the current scope
   --> $DIR/private-field.rs:16:23
    |
-LL |     pub struct Dog {
-   |     -------------- method `dog_age` not found for this struct
-...
+LL |     let dog = animal::Dog::new(3);
 LL |     let dog_age = dog.dog_age();
    |                       ^^^^^^^ private field, not a method
+   |
+note: method `dog_age` not found for this struct
+  --> $DIR/private-field.rs:2:5
+   |
+LL |     pub struct Dog {
+   |     ^^^^^^^^^^^^^^
 
 error: aborting due to 1 previous error
 

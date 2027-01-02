@@ -1,15 +1,18 @@
 error[E0599]: no method named `c` found for reference `&dyn Bar` in the current scope
   --> $DIR/subtrait-method.rs:53:9
    |
+LL |     let baz: &dyn Baz = &1;
+LL |
+LL |     let bar: &dyn Bar = baz;
 LL |     bar.c();
    |         ^
    |
    = help: items from traits can only be used if the trait is implemented and in scope
 note: `Baz` defines an item `c`, perhaps you need to implement it
-  --> $DIR/subtrait-method.rs:25:1
+  --> $DIR/subtrait-method.rs:25:7
    |
 LL | trait Baz: Bar {
-   | ^^^^^^^^^^^^^^
+   |       ^^^
 LL |     fn c(&self) -> i32 {
    |
 help: there is a method `a` with a similar name
@@ -21,15 +24,18 @@ LL +     bar.a();
 error[E0599]: no method named `b` found for reference `&dyn Foo` in the current scope
   --> $DIR/subtrait-method.rs:57:9
    |
+LL |     let baz: &dyn Baz = &1;
+...
+LL |     let foo: &dyn Foo = baz;
 LL |     foo.b();
    |         ^
    |
    = help: items from traits can only be used if the trait is implemented and in scope
 note: `Bar` defines an item `b`, perhaps you need to implement it
-  --> $DIR/subtrait-method.rs:15:1
+  --> $DIR/subtrait-method.rs:15:7
    |
 LL | trait Bar: Foo {
-   | ^^^^^^^^^^^^^^
+   |       ^^^
 LL |     fn b(&self) -> i32 {
    |
 help: there is a method `a` with a similar name
@@ -41,15 +47,19 @@ LL +     foo.a();
 error[E0599]: no method named `c` found for reference `&dyn Foo` in the current scope
   --> $DIR/subtrait-method.rs:59:9
    |
+LL |     let baz: &dyn Baz = &1;
+...
+LL |     let foo: &dyn Foo = baz;
+...
 LL |     foo.c();
    |         ^
    |
    = help: items from traits can only be used if the trait is implemented and in scope
 note: `Baz` defines an item `c`, perhaps you need to implement it
-  --> $DIR/subtrait-method.rs:25:1
+  --> $DIR/subtrait-method.rs:25:7
    |
 LL | trait Baz: Bar {
-   | ^^^^^^^^^^^^^^
+   |       ^^^
 LL |     fn c(&self) -> i32 {
    |
 help: there is a method `a` with a similar name
@@ -61,15 +71,20 @@ LL +     foo.a();
 error[E0599]: no method named `b` found for reference `&dyn Foo` in the current scope
   --> $DIR/subtrait-method.rs:63:9
    |
+LL |     let baz: &dyn Baz = &1;
+LL |
+LL |     let bar: &dyn Bar = baz;
+...
+LL |     let foo: &dyn Foo = bar;
 LL |     foo.b();
    |         ^
    |
    = help: items from traits can only be used if the trait is implemented and in scope
 note: `Bar` defines an item `b`, perhaps you need to implement it
-  --> $DIR/subtrait-method.rs:15:1
+  --> $DIR/subtrait-method.rs:15:7
    |
 LL | trait Bar: Foo {
-   | ^^^^^^^^^^^^^^
+   |       ^^^
 LL |     fn b(&self) -> i32 {
    |
 help: there is a method `a` with a similar name
@@ -81,15 +96,21 @@ LL +     foo.a();
 error[E0599]: no method named `c` found for reference `&dyn Foo` in the current scope
   --> $DIR/subtrait-method.rs:65:9
    |
+LL |     let baz: &dyn Baz = &1;
+LL |
+LL |     let bar: &dyn Bar = baz;
+...
+LL |     let foo: &dyn Foo = bar;
+...
 LL |     foo.c();
    |         ^
    |
    = help: items from traits can only be used if the trait is implemented and in scope
 note: `Baz` defines an item `c`, perhaps you need to implement it
-  --> $DIR/subtrait-method.rs:25:1
+  --> $DIR/subtrait-method.rs:25:7
    |
 LL | trait Baz: Bar {
-   | ^^^^^^^^^^^^^^
+   |       ^^^
 LL |     fn c(&self) -> i32 {
    |
 help: there is a method `a` with a similar name

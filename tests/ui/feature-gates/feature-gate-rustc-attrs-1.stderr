@@ -19,6 +19,16 @@ LL | #[rustc_dump_variances]
    = note: the `rustc_dump_variances` attribute is an internal implementation detail that will never be stable
    = note: the `rustc_dump_variances` attribute is used for rustc unit tests
 
-error: aborting due to 2 previous errors
+error[E0658]: use of an internal attribute
+  --> $DIR/feature-gate-rustc-attrs-1.rs:14:3
+   |
+LL | #[rustc_dump_target]
+   |   ^^^^^^^^^^^^^^^^^
+   |
+   = help: add `#![feature(rustc_attrs)]` to the crate attributes to enable
+   = note: the `rustc_dump_target` attribute is an internal implementation detail that will never be stable
+   = note: the `rustc_dump_target` attribute is used for rustc unit tests
+
+error: aborting due to 3 previous errors
 
 For more information about this error, try `rustc --explain E0658`.

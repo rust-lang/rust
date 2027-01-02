@@ -145,7 +145,7 @@ type-system and trait-system use to define and understand the written code.
 Below are some useful links to further explore the concepts covered
 in this chapter:
 
-- [Stages of compilation](https://rustc-dev-guide.rust-lang.org/compiler-src.html#the-main-stages-of-compilation)
+- [Stages of compilation](https://rustc-dev-guide.rust-lang.org/overview.html#what-the-compiler-does-to-your-code)
 - [Diagnostic items](https://rustc-dev-guide.rust-lang.org/diagnostics/diagnostic-items.html)
 - [Type checking](https://rustc-dev-guide.rust-lang.org/hir-typeck/summary.html)
 - [Ty module](https://rustc-dev-guide.rust-lang.org/ty.html)

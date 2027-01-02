@@ -24,8 +24,6 @@ use crate::{Ty, TyKind};
 pub enum DiffMode {
     /// No autodiff is applied (used during error handling).
     Error,
-    /// The primal function which we will differentiate.
-    Source,
     /// The target function, to be created using forward mode AD.
     Forward,
     /// The target function, to be created using reverse mode AD.
@@ -34,7 +32,7 @@ pub enum DiffMode {
 
 impl DiffMode {
     pub fn all_modes() -> &'static [Symbol] {
-        &[sym::Source, sym::Forward, sym::Reverse]
+        &[sym::Forward, sym::Reverse]
     }
 }
 
@@ -113,7 +111,6 @@ impl Display for DiffMode {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
             DiffMode::Error => write!(f, "Error"),
-            DiffMode::Source => write!(f, "Source"),
             DiffMode::Forward => write!(f, "Forward"),
             DiffMode::Reverse => write!(f, "Reverse"),
         }
@@ -132,7 +129,6 @@ pub fn valid_ret_activity(mode: DiffMode, activity: DiffActivity) -> bool {
     }
     match mode {
         DiffMode::Error => false,
-        DiffMode::Source => false,
         DiffMode::Forward => activity.is_dual_or_const(),
         DiffMode::Reverse => {
             activity == DiffActivity::Const
@@ -167,7 +163,6 @@ pub fn valid_input_activity(mode: DiffMode, activity: DiffActivity) -> bool {
     use DiffActivity::*;
     return match mode {
         DiffMode::Error => false,
-        DiffMode::Source => false,
         DiffMode::Forward => activity.is_dual_or_const(),
         DiffMode::Reverse => {
             matches!(activity, Active | ActiveOnly | Duplicated | DuplicatedOnly | Const)
@@ -199,7 +194,6 @@ impl FromStr for DiffMode {
     fn from_str(s: &str) -> Result<DiffMode, ()> {
         match s {
             "Error" => Ok(DiffMode::Error),
-            "Source" => Ok(DiffMode::Source),
             "Forward" => Ok(DiffMode::Forward),
             "Reverse" => Ok(DiffMode::Reverse),
             _ => Err(()),

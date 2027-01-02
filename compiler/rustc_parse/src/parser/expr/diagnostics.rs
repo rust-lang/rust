@@ -1,10 +1,10 @@
 use std::mem;
 
 use rustc_ast::parser::AssocOp;
-use rustc_ast::{BinOpKind, Block, Expr, ExprKind, Path, QSelf, StmtKind, UnOp, token};
+use rustc_ast::{BinOpKind, Expr, ExprKind, Path, QSelf, UnOp, token};
 use rustc_ast_pretty::pprust;
 use rustc_errors::{Applicability, Diag, PResult};
-use rustc_span::{ParentlessSpan, Span, Spanned, respan, sym};
+use rustc_span::{ErrorGuaranteed, Ident, ParentlessSpan, Span, Spanned, kw, respan, sym};
 
 use crate::parser::{AttrWrapper, Parser, Restrictions, SeqSep, token_descr};
 use crate::{diagnostics, exp};
@@ -65,7 +65,7 @@ impl<'a> Parser<'a> {
             diagnostics::NotAsNegationOperatorSub::SuggestNotDefault
         };
 
-        self.dcx().emit_err(crate::diagnostics::NotAsNegationOperator {
+        self.dcx().emit_err(diagnostics::NotAsNegationOperator {
             negated: negated_token.span,
             negated_desc: token_descr(&negated_token),
             // Span the `not` plus trailing whitespace to avoid
@@ -458,7 +458,7 @@ impl<'a> Parser<'a> {
                 //        we're not under `Restriction::STMT_EXPR` isn't sufficient by the way since
                 //        we could still be part of a match arm body *and* it would prevent us from
                 //        suggesting a `;` in cases like `let x = y[z, w];`.
-                Err(self.dcx().create_err(crate::diagnostics::MissingSemicolonBeforeArray {
+                Err(self.dcx().create_err(diagnostics::MissingSemicolonBeforeArray {
                     open_delim: open_delim_span,
                     semicolon: prev_span.shrink_to_hi(),
                 }))
@@ -471,65 +471,17 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// Error for a struct literal appearing where struct literals aren't allowed, suggesting
-    /// parentheses around it: `if foo == Foo { x } {` -> `if foo == (Foo { x }) {`.
-    fn struct_literal_not_allowed_here_err(&self, path_span: Span, lit_span: Span) -> Diag<'a> {
-        self.dcx().create_err(diagnostics::StructLiteralNotAllowedHere {
-            span: lit_span,
-            sub: diagnostics::StructLiteralNotAllowedHereSugg {
-                left: path_span.shrink_to_lo(),
-                right: lit_span.shrink_to_hi(),
-            },
-        })
-    }
-
-    /// Recover from `if cond Path { field } { ... }` and the `while` equivalent, where `{ field }`
-    /// is a valid block, so the ambiguity can only be resolved by the `{` following the "body".
-    ///
-    /// The complementary half of this recovery covers the `Path { ident: … }` / `Path { ident, … }`
-    /// shapes, whose brace cannot start a block; see `recover_from_non_shorthand_struct_literal`.
-    pub(super) fn recover_from_shorthand_struct_literal(
-        &self,
-        head: &Expr,
-        body: &Block,
-    ) -> PResult<'a, ()> {
-        // In `if value == Foo { field } { ... }`, the parser initially treats `{ field }` as the
-        // `if` body. A following `{` suggests that `Foo { field }` was the intended condition and
-        // that the second block was meant to be the body.
-        if !self.may_recover()
-            || self.restrictions.contains(Restrictions::STMT_EXPR)
-            || self.token != token::OpenBrace
-        {
-            return Ok(());
-        }
-
-        let tail = match &head.kind {
-            ExprKind::Binary(_, _, rhs) => rhs.peel_parens_and_refs(),
-            _ => head.peel_parens_and_refs(),
-        };
-
-        if let ExprKind::Path(..) = tail.kind
-            && let [stmt] = body.stmts.as_slice()
-            && let StmtKind::Expr(field) = &stmt.kind
-            && let ExprKind::Path(None, field) = &field.kind
-            && field.is_single_argless_ident()
-        {
-            let span = tail.span.to(body.span);
-            return Err(self.struct_literal_not_allowed_here_err(tail.span, span));
-        }
-
-        Ok(())
-    }
-
     /// Recover from `Path { ident: … }` / `Path { ident, … }` in a position that doesn't allow
-    /// struct literals, e.g. `match foo { bar:` or `if foo == Foo { x: 1 } {`. The brace cannot
-    /// start a block, so this needs no lookahead past the literal, unlike the shorthand
-    /// `Path { ident }` shape handled by `recover_from_shorthand_struct_literal`.
-    pub(super) fn recover_from_non_shorthand_struct_literal(
+    /// struct literals, e.g. `match foo { bar:` or `if foo == Foo { x: 1 } {`.
+    pub(super) fn recover_from_non_shorthand_struct_literal_in_invalid_place(
         &mut self,
         qself: &Option<Box<QSelf>>,
         path: &Path,
     ) -> Option<PResult<'a, Box<Expr>>> {
+        if !self.is_likely_struct_lit() {
+            return None;
+        }
+
         let snapshot = self.create_snapshot_for_diagnostic();
         if let Err(err) = self.expect(exp!(OpenBrace)) {
             return Some(Err(err));
@@ -537,7 +489,13 @@ impl<'a> Parser<'a> {
         match self.parse_expr_struct(qself.clone(), path.clone(), false) {
             Ok(expr) => {
                 // This is a struct literal, but we don't accept them here.
-                self.struct_literal_not_allowed_here_err(path.span, expr.span).emit();
+                self.dcx().emit_err(diagnostics::StructLiteralNotAllowedHere {
+                    span: expr.span,
+                    sub: diagnostics::StructLiteralNotAllowedHereSugg {
+                        left: path.span.shrink_to_lo(),
+                        right: expr.span.shrink_to_hi(),
+                    },
+                });
                 Some(Ok(expr))
             }
             Err(err) => {
@@ -547,6 +505,138 @@ impl<'a> Parser<'a> {
                 self.restore_snapshot(snapshot);
                 None
             }
+        }
+    }
+
+    pub(super) fn maybe_recover_bad_struct_literal_path(
+        &mut self,
+        is_underscore_entry_point: bool,
+    ) -> PResult<'a, Option<Box<Expr>>> {
+        if self.may_recover()
+            && self.check_noexpect(&token::OpenBrace)
+            && (!self.restrictions.contains(Restrictions::NO_STRUCT_LITERAL)
+                && self.is_likely_struct_lit())
+        {
+            let span = if is_underscore_entry_point {
+                self.prev_token.span
+            } else {
+                self.token.span.shrink_to_lo()
+            };
+
+            self.bump(); // {
+            let expr = self.parse_expr_struct(
+                None,
+                Path::from_ident(Ident::new(kw::Underscore, span)),
+                false,
+            )?;
+
+            let guar = if is_underscore_entry_point {
+                self.dcx().emit_err(diagnostics::StructLiteralPlaceholderPath { span })
+            } else {
+                self.dcx().emit_err(diagnostics::StructLiteralWithoutPathLate {
+                    span: expr.span,
+                    suggestion_span: expr.span.shrink_to_lo(),
+                })
+            };
+
+            Ok(Some(self.mk_expr_err(expr.span, guar)))
+        } else {
+            Ok(None)
+        }
+    }
+
+    fn is_likely_struct_lit(&self) -> bool {
+        // `{ ident, ` and `{ ident: ` cannot start a block.
+        self.look_ahead(1, |t| t.is_ident())
+            && self.look_ahead(2, |t| t == &token::Comma || t == &token::Colon)
+    }
+
+    pub(super) fn deny_named_args(&self, args: &[Argument]) -> Option<ErrorGuaranteed> {
+        let named_args: Vec<_> = args
+            .iter()
+            .filter_map(|arg| match arg {
+                Argument::Named(ident, arg) => Some(ident.span.to(arg.span)),
+                _ => None,
+            })
+            .collect();
+        if named_args.is_empty() {
+            return None;
+        }
+        Some(
+            self.dcx().emit_err(diagnostics::NamedArguments {
+                span: named_args.into(),
+                sugg: diagnostics::NamedArgumentRemoval {
+                    spans: args
+                        .iter()
+                        .filter_map(|arg| match arg {
+                            Argument::Named(ident, arg) => Some(ident.span.until(arg.span)),
+                            _ => None,
+                        })
+                        .collect(),
+                },
+            }),
+        )
+    }
+
+    pub(super) fn deny_named_args_in_fn_call(
+        &self,
+        args: &[Argument],
+        fun: &Expr,
+        lo: Span,
+        open_paren: Span,
+    ) -> Option<ErrorGuaranteed> {
+        let close_paren = self.prev_token.span;
+        let span = lo.to(self.prev_token.span);
+        let named_args: Vec<_> = args
+            .iter()
+            .filter_map(|arg| match arg {
+                Argument::Named(ident, arg) => Some(ident.span.to(arg.span)),
+                _ => None,
+            })
+            .collect();
+        if named_args.is_empty() {
+            return None;
+        }
+        let struct_spans: Vec<Span> = args
+            .iter()
+            .filter_map(|arg| match arg {
+                Argument::Named(ident, arg) => Some(ident.span.to(arg.span)),
+                Argument::Positional(arg)
+                    if let ExprKind::Path(None, path) = &arg.kind
+                        && path.segments.len() == 1 =>
+                {
+                    Some(arg.span)
+                }
+                _ => None,
+            })
+            .collect();
+        if struct_spans.len() == args.len()
+            && let ExprKind::Path(None, path) = &fun.kind
+        {
+            let name =
+                path.segments.iter().map(|s| s.ident.to_string()).collect::<Vec<_>>().join("::");
+            Some(
+                self.dcx().emit_err(diagnostics::ParenthesesWithStructFields {
+                    span,
+                    braces_for_struct: diagnostics::BracesForStructLiteral {
+                        first: open_paren,
+                        second: close_paren,
+                        r#type: name.clone(),
+                    },
+                    no_fields_for_fn: diagnostics::NoFieldsForFnCall {
+                        r#type: name,
+                        fields: args
+                            .iter()
+                            .filter_map(|arg| match arg {
+                                Argument::Named(ident, arg) => Some(ident.span.until(arg.span)),
+                                _ => None,
+                            })
+                            .collect(),
+                    },
+                }),
+            )
+        } else {
+            self.deny_named_args(args)
         }
     }
 }
@@ -588,4 +678,10 @@ pub(super) enum IncOrDec {
 pub(super) enum UnaryFixity {
     Pre,
     Post,
+}
+
+/// Function and method call argument expression, accounting for *unsupported* named parameters.
+pub(super) enum Argument {
+    Positional(Box<Expr>),
+    Named(Ident, Box<Expr>),
 }

@@ -134,6 +134,8 @@ pub fn run() {
     stream("( x  [ ) ]", NormalErr);
     lit("1 ) 2", NormalErr);
     lit("( x  [ ) ]", NormalErr);
+    stream("fn answer() -> u32 { (42 }", NormalErr);
+
     // FIXME: all of the cases below should return an Err and emit no diagnostics, but don't yet.
 
     // emits diagnostics and returns LexError

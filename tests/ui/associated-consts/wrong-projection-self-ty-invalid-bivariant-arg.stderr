@@ -10,13 +10,15 @@ LL | struct Fail<T>;
 error[E0599]: no associated function or constant named `C` found for struct `Fail<()>` in the current scope
   --> $DIR/wrong-projection-self-ty-invalid-bivariant-arg.rs:9:17
    |
-LL | struct Fail<T>;
-   | -------------- associated function or constant `C` not found for this struct
-...
 LL |     Fail::<()>::C
    |                 ^ associated function or constant not found in `Fail<()>`
    |
    = note: the associated function or constant was found for `Fail<i32>`
+note: associated function or constant `C` not found for this struct
+  --> $DIR/wrong-projection-self-ty-invalid-bivariant-arg.rs:1:1
+   |
+LL | struct Fail<T>;
+   | ^^^^^^^^^^^^^^
 
 error: aborting due to 2 previous errors
 

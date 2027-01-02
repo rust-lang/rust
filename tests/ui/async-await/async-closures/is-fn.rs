@@ -1,8 +1,9 @@
 //@ aux-build:block-on.rs
 //@ edition:2021
 //@ build-pass
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 use std::future::Future;

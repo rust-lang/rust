@@ -5,6 +5,7 @@
 //@ [wfcheck] check-pass
 //@ [borrowck_current] check-fail
 //@ [borrowck_current] known-bug: #106569
+//@ [borrowck_current] compile-flags: -Znext-solver=coherence
 //@ [borrowck_next] compile-flags: -Znext-solver
 //@ [borrowck_next] check-pass
 

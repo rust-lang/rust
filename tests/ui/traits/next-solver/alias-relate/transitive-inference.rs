@@ -1,4 +1,5 @@
 //@ revisions: old next
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver=globally
 //@ ignore-compare-mode-next-solver (explicit revisions)
 //@ check-pass

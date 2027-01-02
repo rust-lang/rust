@@ -16,6 +16,12 @@ use libc_utils::*;
 
 const TEST_BYTES: &[u8] = b"these are some test bytes!";
 
+const TCP_KEEPIDLE: libc::c_int = cfg_select! {
+    // On macOS the TCP_KEEPIDLE socket option is called TCP_KEEPALIVE.
+    target_os = "macos" => libc::TCP_KEEPALIVE,
+    _ => libc::TCP_KEEPIDLE,
+};
+
 fn yield_now() {
     if cfg!(miri) {
         // We control the scheduler so we know this is enough.
@@ -45,6 +51,7 @@ fn main() {
     test_sendto();
     test_readv();
     test_writev();
+    test_sendmsg_vectored();
 
     test_getsockname_ipv4_connect();
 
@@ -58,6 +65,9 @@ fn main() {
     test_sockopt_sndtimeo();
     test_sockopt_rcvtimeo();
     test_sockopt_reuseaddr();
+    test_sockopt_keepidle();
+    test_sockopt_keepintvl();
+    test_sockopt_keepcnt();
 
     test_unblock_after_socket_close();
 }
@@ -206,7 +216,7 @@ fn test_accept_connect() {
             assert_eq!(peeraddr.sin_len as usize, size_of::<libc::sockaddr_in>());
         }
 
-        let flags = unsafe { errno_result(libc::fcntl(peerfd, libc::F_GETFL, 0)).unwrap() };
+        let flags = unsafe { errno_result(libc::fcntl(peerfd, libc::F_GETFL)).unwrap() };
 
         // Ensure that peer socket is blocking.
         assert_eq!(flags & libc::O_NONBLOCK, 0);
@@ -632,17 +642,35 @@ fn test_writev() {
     net::connect_ipv4(client_sockfd, addr).unwrap();
     let (peerfd, _) = net::accept_ipv4(server_sockfd).unwrap();
 
-    let mut write_buffer = TEST_BYTES.to_owned();
-    let (buffer1, buffer2) = write_buffer.split_at_mut(3);
+    let (buffer1, buffer2) = TEST_BYTES.split_at(3);
+
+    // A vectored write where the `iov` array is a nullptr and the `iovcnt` is zero
+    // should be a NOP and write zero bytes.
+    let res = unsafe { errno_result(libc::writev(client_sockfd, ptr::null(), 0 as libc::c_int)) };
+    if !cfg!(miri) && cfg!(target_os = "macos") {
+        // On native macOS it actually fails with EINVAL. Since this is not documented,
+        // we don't reflect this behavior in the shim.
+        let err = res.unwrap_err();
+        assert_os_err!(err, libc::EINVAL);
+    } else {
+        let num = res.unwrap();
+        assert_eq!(num, 0);
+    }
+
+    // A vectored write where the `iov` array is a nullptr but the `iovcnt` is non-zero
+    // should fail with EFAULT.
+    unsafe {
+        errno_check_err!(libc::writev(client_sockfd, ptr::null(), 10 as libc::c_int), libc::EFAULT)
+    }
 
     let iov = [
         libc::iovec { iov_base: ptr::null_mut::<libc::c_void>(), iov_len: 0 as libc::size_t },
         libc::iovec {
-            iov_base: buffer1.as_mut_ptr().cast::<libc::c_void>(),
+            iov_base: buffer1.as_ptr().cast::<libc::c_void>().cast_mut(),
             iov_len: buffer1.len() as libc::size_t,
         },
         libc::iovec {
-            iov_base: buffer2.as_mut_ptr().cast::<libc::c_void>(),
+            iov_base: buffer2.as_ptr().cast::<libc::c_void>().cast_mut(),
             iov_len: buffer2.len() as libc::size_t,
         },
     ];
@@ -657,6 +685,83 @@ fn test_writev() {
     // The vectored write should write the entire buffer because we don't have
     // short writes on sockets.
     assert_eq!(&buffer, TEST_BYTES);
+}
+
+/// Test sending vectored data using `sendmsg`.
+fn test_sendmsg_vectored() {
+    let (server_sockfd, addr) = net::make_tcp_listener_ipv4().unwrap();
+    let client_sockfd =
+        unsafe { errno_result(libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0)).unwrap() };
+
+    net::connect_ipv4(client_sockfd, addr).unwrap();
+    let (peerfd, _) = net::accept_ipv4(server_sockfd).unwrap();
+
+    let (buffer1, buffer2) = TEST_BYTES.split_at(3);
+
+    // A vectored write where the `msg_iov` array is a nullptr and the `msg_iovlen` is zero
+    // should be a NOP and write zero bytes.
+    let message = libc::msghdr {
+        msg_iov: ptr::null_mut(),
+        msg_iovlen: 0,
+        // List all the fields Miri handles so we know we did not miss any.
+        msg_name: ptr::null_mut(),
+        msg_namelen: 0,
+        msg_control: ptr::null_mut(),
+        msg_controllen: 0,
+        msg_flags: 0,
+    };
+    let res = unsafe {
+        errno_result(libc::sendmsg(client_sockfd, &message, /* flags */ 0))
+    };
+    if !cfg!(miri) && cfg!(target_os = "macos") {
+        // macOS fails with EMSGSIZE in this case. We don't reflect this behavior
+        // in the shim.
+        let err = res.unwrap_err();
+        assert_os_err!(err, libc::EMSGSIZE);
+    } else {
+        let num = res.unwrap();
+        assert_eq!(num, 0);
+    }
+
+    // A vectored write where the `iov` array is a nullptr but the `iovcnt` is non-zero
+    // should fail with EFAULT.
+    let message =
+        libc::msghdr { msg_iov: ptr::null_mut(), msg_iovlen: 10, ..unsafe { std::mem::zeroed() } };
+    unsafe {
+        errno_check_err!(libc::sendmsg(client_sockfd, &message, /* flags */ 0), libc::EFAULT);
+    }
+
+    let iov = [
+        libc::iovec { iov_base: ptr::null_mut::<libc::c_void>(), iov_len: 0 as libc::size_t },
+        libc::iovec {
+            iov_base: buffer1.as_ptr().cast::<libc::c_void>().cast_mut(),
+            iov_len: buffer1.len() as libc::size_t,
+        },
+        libc::iovec {
+            iov_base: buffer2.as_ptr().cast::<libc::c_void>().cast_mut(),
+            iov_len: buffer2.len() as libc::size_t,
+        },
+    ];
+
+    let message = libc::msghdr {
+        msg_iov: iov.as_ptr().cast_mut(),
+        // On some platforms `msg_iovlen` is `libc::c_int` (BSDs, Solarish), while on others
+        // it's a `libc::size_t` (Linux). We thus implicitly convert this `usize` into the
+        // appropriate type for the current target.
+        msg_iovlen: iov.len().try_into().unwrap(),
+        ..unsafe { std::mem::zeroed() }
+    };
+    let num = unsafe {
+        errno_result(libc::sendmsg(client_sockfd, &message, /* flags */ 0)).unwrap()
+    };
+    assert_eq!(num as usize, TEST_BYTES.len());
+
+    unsafe { errno_check(libc::close(client_sockfd)) }
+
+    let buffer = libc_utils::read_to_end(peerfd).unwrap();
+    // The vectored write should write the entire buffer because we don't have
+    // short writes on sockets.
+    assert_eq!(*buffer, *TEST_BYTES);
 }
 
 /// Test the `getsockname` syscall on a connected IPv4 socket.
@@ -951,6 +1056,105 @@ fn test_sockopt_reuseaddr() {
         net::getsockopt::<libc::c_int>(client_sockfd, libc::SOL_SOCKET, libc::SO_REUSEADDR)
             .unwrap();
     assert_eq!(reuseaddr, 0);
+}
+
+/// Test setting and reading the TCP_KEEPIDLE socket option.
+/// Ensure that the TCP_KEEPINTVL and TCP_KEEPCNT options aren't
+/// affected when changing TCP_KEEPIDLE.
+fn test_sockopt_keepidle() {
+    let (server_sockfd, addr) = net::make_tcp_listener_ipv4().unwrap();
+    let client_sockfd =
+        unsafe { errno_result(libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0)).unwrap() };
+
+    net::connect_ipv4(client_sockfd, addr).unwrap();
+    let (_peerfd, _) = net::accept_ipv4(server_sockfd).unwrap();
+
+    // Set TCP_KEEPINTVL and TCP_KEEPCNT options to some arbitrary values.
+    net::setsockopt(client_sockfd, libc::IPPROTO_TCP, libc::TCP_KEEPINTVL, 55 as libc::c_int)
+        .unwrap();
+    net::setsockopt(client_sockfd, libc::IPPROTO_TCP, libc::TCP_KEEPCNT, 44 as libc::c_int)
+        .unwrap();
+
+    // Set and get the TCP_KEEPIDLE option, and ensure that TCP_KEEPINTVL and TCP_KEEPCNT are unchanged.
+    net::setsockopt(client_sockfd, libc::IPPROTO_TCP, TCP_KEEPIDLE, 33 as libc::c_int).unwrap();
+    let keepidle =
+        net::getsockopt::<libc::c_int>(client_sockfd, libc::IPPROTO_TCP, TCP_KEEPIDLE).unwrap();
+    assert_eq!(keepidle, 33);
+
+    let keepintvl =
+        net::getsockopt::<libc::c_int>(client_sockfd, libc::IPPROTO_TCP, libc::TCP_KEEPINTVL)
+            .unwrap();
+    assert_eq!(keepintvl, 55);
+    let keepcnt =
+        net::getsockopt::<libc::c_int>(client_sockfd, libc::IPPROTO_TCP, libc::TCP_KEEPCNT)
+            .unwrap();
+    assert_eq!(keepcnt, 44);
+}
+
+/// Test setting and reading the TCP_KEEPINTVL socket option.
+/// Ensure that the TCP_KEEPIDLE and TCP_KEEPCNT options aren't
+/// affected when changing TCP_KEEPINTVL.
+fn test_sockopt_keepintvl() {
+    let (server_sockfd, addr) = net::make_tcp_listener_ipv4().unwrap();
+    let client_sockfd =
+        unsafe { errno_result(libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0)).unwrap() };
+
+    net::connect_ipv4(client_sockfd, addr).unwrap();
+    let (_peerfd, _) = net::accept_ipv4(server_sockfd).unwrap();
+
+    // Set TCP_KEEPIDLE and TCP_KEEPCNT options to some arbitrary values.
+    net::setsockopt(client_sockfd, libc::IPPROTO_TCP, TCP_KEEPIDLE, 55 as libc::c_int).unwrap();
+    net::setsockopt(client_sockfd, libc::IPPROTO_TCP, libc::TCP_KEEPCNT, 44 as libc::c_int)
+        .unwrap();
+
+    // Set and get the TCP_KEEPINTVL option, and ensure that TCP_KEEPIDLE and TCP_KEEPCNT are unchanged.
+    net::setsockopt(client_sockfd, libc::IPPROTO_TCP, libc::TCP_KEEPINTVL, 33 as libc::c_int)
+        .unwrap();
+    let keepintvl =
+        net::getsockopt::<libc::c_int>(client_sockfd, libc::IPPROTO_TCP, libc::TCP_KEEPINTVL)
+            .unwrap();
+    assert_eq!(keepintvl, 33);
+
+    let keepidle =
+        net::getsockopt::<libc::c_int>(client_sockfd, libc::IPPROTO_TCP, TCP_KEEPIDLE).unwrap();
+    assert_eq!(keepidle, 55);
+    let keepcnt =
+        net::getsockopt::<libc::c_int>(client_sockfd, libc::IPPROTO_TCP, libc::TCP_KEEPCNT)
+            .unwrap();
+    assert_eq!(keepcnt, 44);
+}
+
+/// Test setting and reading the TCP_KEEPCNT socket option.
+/// Ensure that the TCP_KEEPIDLE and TCP_KEEPINTVL options aren't
+/// affected when changing TCP_KEEPCNT.
+fn test_sockopt_keepcnt() {
+    let (server_sockfd, addr) = net::make_tcp_listener_ipv4().unwrap();
+    let client_sockfd =
+        unsafe { errno_result(libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0)).unwrap() };
+
+    net::connect_ipv4(client_sockfd, addr).unwrap();
+    let (_peerfd, _) = net::accept_ipv4(server_sockfd).unwrap();
+
+    // Set TCP_KEEPIDLE and TCP_KEEPINTVL options to some arbitrary values.
+    net::setsockopt(client_sockfd, libc::IPPROTO_TCP, TCP_KEEPIDLE, 55 as libc::c_int).unwrap();
+    net::setsockopt(client_sockfd, libc::IPPROTO_TCP, libc::TCP_KEEPINTVL, 44 as libc::c_int)
+        .unwrap();
+
+    // Set and get the TCP_KEEPCNT option, and ensure that TCP_KEEPIDLE and TCP_KEEPINTVL are unchanged.
+    net::setsockopt(client_sockfd, libc::IPPROTO_TCP, libc::TCP_KEEPCNT, 33 as libc::c_int)
+        .unwrap();
+    let keepcnt =
+        net::getsockopt::<libc::c_int>(client_sockfd, libc::IPPROTO_TCP, libc::TCP_KEEPCNT)
+            .unwrap();
+    assert_eq!(keepcnt, 33);
+
+    let keepidle =
+        net::getsockopt::<libc::c_int>(client_sockfd, libc::IPPROTO_TCP, TCP_KEEPIDLE).unwrap();
+    assert_eq!(keepidle, 55);
+    let keepintvl =
+        net::getsockopt::<libc::c_int>(client_sockfd, libc::IPPROTO_TCP, libc::TCP_KEEPINTVL)
+            .unwrap();
+    assert_eq!(keepintvl, 44);
 }
 
 /// Test that a thread which is blocked on a socket gets unblocked once

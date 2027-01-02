@@ -1,15 +1,16 @@
 error[E0599]: no method named `test_mut` found for struct `Vec<{integer}>` in the current scope
   --> $DIR/vec-autoderef-autoref.rs:6:7
    |
+LL |     let mut a = vec![0];
 LL |     a.test_mut();
    |       ^^^^^^^^
    |
    = help: items from traits can only be used if the trait is implemented and in scope
 note: `MyIter` defines an item `test_mut`, perhaps you need to implement it
-  --> $DIR/vec-autoderef-autoref.rs:13:1
+  --> $DIR/vec-autoderef-autoref.rs:13:7
    |
 LL | trait MyIter {
-   | ^^^^^^^^^^^^
+   |       ^^^^^^
 LL |     fn test_mut(&mut self);
    |
 help: there is a method `get_mut` with a similar name, but with different arguments
@@ -18,15 +19,17 @@ help: there is a method `get_mut` with a similar name, but with different argume
 error[E0599]: no method named `test` found for struct `Vec<{integer}>` in the current scope
   --> $DIR/vec-autoderef-autoref.rs:7:7
    |
+LL |     let mut a = vec![0];
+LL |     a.test_mut();
 LL |     a.test();
    |       ^^^^ method not found in `Vec<{integer}>`
    |
    = help: items from traits can only be used if the trait is implemented and in scope
 note: `MyIter` defines an item `test`, perhaps you need to implement it
-  --> $DIR/vec-autoderef-autoref.rs:13:1
+  --> $DIR/vec-autoderef-autoref.rs:13:7
    |
 LL | trait MyIter {
-   | ^^^^^^^^^^^^
+   |       ^^^^^^
 LL |     fn test_mut(&mut self);
 LL |     fn test(&self);
    |
@@ -39,10 +42,10 @@ LL |     ([1]).test();
    |
    = help: items from traits can only be used if the trait is implemented and in scope
 note: `MyIter` defines an item `test`, perhaps you need to implement it
-  --> $DIR/vec-autoderef-autoref.rs:13:1
+  --> $DIR/vec-autoderef-autoref.rs:13:7
    |
 LL | trait MyIter {
-   | ^^^^^^^^^^^^
+   |       ^^^^^^
 LL |     fn test_mut(&mut self);
 LL |     fn test(&self);
    |
@@ -55,10 +58,10 @@ LL |     (&[1]).test();
    |
    = help: items from traits can only be used if the trait is implemented and in scope
 note: `MyIter` defines an item `test`, perhaps you need to implement it
-  --> $DIR/vec-autoderef-autoref.rs:13:1
+  --> $DIR/vec-autoderef-autoref.rs:13:7
    |
 LL | trait MyIter {
-   | ^^^^^^^^^^^^
+   |       ^^^^^^
 LL |     fn test_mut(&mut self);
 LL |     fn test(&self);
    |

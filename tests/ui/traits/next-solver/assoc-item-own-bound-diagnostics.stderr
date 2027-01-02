@@ -100,6 +100,7 @@ LL | impl<T: std::marker::Send> TraitWithSend for T {
 error[E0277]: the trait bound `T: NonImplTrait` is not satisfied
   --> $DIR/assoc-item-own-bound-diagnostics.rs:60:13
    |
+LL | fn non_impl_use<T: ?Sized>() {
 LL |     let _: <T as NonImplTrait>::Assoc;
    |             ^ the trait `NonImplTrait` is not implemented for `T`
    |

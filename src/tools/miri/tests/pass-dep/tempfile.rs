@@ -22,10 +22,9 @@ fn main() {
     // Create unnamed file.
     tempfile::tempfile_in(&dir_path).unwrap();
 
-    // Create named file.
+    // Create named file and try to reopen it.
     let f = tempfile::NamedTempFile::new_in(&dir_path).unwrap();
-    // FIXME: Cannot call `reopen` as that triggers UB (https://github.com/bytecodealliance/rustix/issues/1668)
-    // f.reopen().unwrap();
+    f.reopen().unwrap();
     drop(f);
 
     // Create directory.

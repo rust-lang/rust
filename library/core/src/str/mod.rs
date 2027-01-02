@@ -3052,7 +3052,7 @@ impl str {
     ///
     /// 'Whitespace' refers to the definition used by
     /// [`u8::is_ascii_whitespace`]. Importantly, this definition excludes
-    /// the U+000B code point even though it has the Unicode [`White_Space`] property
+    /// U+000B VERTICAL TAB, even though it has the Unicode [`White_Space`] property
     /// and is removed by [`str::trim_start`].
     ///
     /// [`u8::is_ascii_whitespace`]: u8::is_ascii_whitespace
@@ -3080,7 +3080,7 @@ impl str {
     ///
     /// 'Whitespace' refers to the definition used by
     /// [`u8::is_ascii_whitespace`]. Importantly, this definition excludes
-    /// the U+000B code point even though it has the Unicode [`White_Space`] property
+    /// U+000B VERTICAL TAB, even though it has the Unicode [`White_Space`] property
     /// and is removed by [`str::trim_end`].
     ///
     /// [`u8::is_ascii_whitespace`]: u8::is_ascii_whitespace
@@ -3109,7 +3109,7 @@ impl str {
     ///
     /// 'Whitespace' refers to the definition used by
     /// [`u8::is_ascii_whitespace`]. Importantly, this definition excludes
-    /// the U+000B code point even though it has the Unicode [`White_Space`] property
+    /// U+000B VERTICAL TAB, even though it has the Unicode [`White_Space`] property
     /// and is removed by [`str::trim`].
     ///
     /// [`u8::is_ascii_whitespace`]: u8::is_ascii_whitespace

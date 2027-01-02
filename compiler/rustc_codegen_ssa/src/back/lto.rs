@@ -1,6 +1,5 @@
 use std::ffi::CString;
 use std::fs;
-use std::path::Path;
 use std::sync::Arc;
 
 use rustc_data_structures::memmap::Mmap;
@@ -10,6 +9,7 @@ use rustc_middle::middle::exported_symbols::{ExportedSymbol, SymbolExportInfo, S
 use rustc_middle::ty::TyCtxt;
 use rustc_session::config::Lto;
 use rustc_structures::CrateType;
+use tempfile::TempPath;
 use tracing::info;
 
 use crate::back::symbol_export::{self, allocator_shim_symbols};
@@ -48,11 +48,12 @@ pub struct ThinShared<B: WriteBackendMethods> {
 pub enum SerializedModule<M: ModuleBufferMethods> {
     Local(M),
     FromRlib(Vec<u8>),
-    FromUncompressedFile(Mmap),
+    // Mmap must be listed first as it has to be dropped before the file gets removed on Windows.
+    FromUncompressedFile(Mmap, TempPath),
 }
 
 impl<M: ModuleBufferMethods> SerializedModule<M> {
-    pub fn from_file(bc_path: &Path) -> Self {
+    pub fn from_file(bc_path: TempPath) -> Self {
         let file = fs::File::open(&bc_path).unwrap_or_else(|e| {
             panic!("failed to open LTO bitcode file `{}`: {}", bc_path.display(), e)
         });
@@ -62,14 +63,14 @@ impl<M: ModuleBufferMethods> SerializedModule<M> {
                 panic!("failed to mmap LTO bitcode file `{}`: {}", bc_path.display(), e)
             })
         };
-        SerializedModule::FromUncompressedFile(mmap)
+        SerializedModule::FromUncompressedFile(mmap, bc_path)
     }
 
     pub fn data(&self) -> &[u8] {
         match *self {
             SerializedModule::Local(ref m) => m.data(),
             SerializedModule::FromRlib(ref m) => m,
-            SerializedModule::FromUncompressedFile(ref m) => m,
+            SerializedModule::FromUncompressedFile(ref m, _) => m,
         }
     }
 }

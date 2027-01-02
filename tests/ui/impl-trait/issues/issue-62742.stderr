@@ -24,9 +24,6 @@ LL |     WrongImpl::foo(0i32);
 ...
 LL | pub struct RawImpl<T>(PhantomData<T>);
    | --------------------- doesn't satisfy `RawImpl<_>: Raw<_>`
-...
-LL | pub struct SafeImpl<T: ?Sized, A: Raw<T>>(PhantomData<(A, T)>);
-   | ----------------------------------------- associated function or constant `foo` not found for this struct
    |
 note: trait bound `RawImpl<_>: Raw<_>` was not satisfied
   --> $DIR/issue-62742.rs:35:20
@@ -36,10 +33,15 @@ LL | impl<T: ?Sized, A: Raw<T>> SafeImpl<T, A> {
    |                    |
    |                    unsatisfied trait bound introduced here
 note: the trait `Raw` must be implemented
-  --> $DIR/issue-62742.rs:19:1
+  --> $DIR/issue-62742.rs:19:11
    |
 LL | pub trait Raw<T: ?Sized> {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^
+   |           ^^^
+note: associated function or constant `foo` not found for this struct
+  --> $DIR/issue-62742.rs:33:1
+   |
+LL | pub struct SafeImpl<T: ?Sized, A: Raw<T>>(PhantomData<(A, T)>);
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error[E0277]: the trait bound `RawImpl<()>: Raw<()>` is not satisfied
   --> $DIR/issue-62742.rs:10:5
@@ -68,9 +70,6 @@ LL |     WrongImpl::<()>::foo(0i32);
 ...
 LL | pub struct RawImpl<T>(PhantomData<T>);
    | --------------------- doesn't satisfy `RawImpl<()>: Raw<()>`
-...
-LL | pub struct SafeImpl<T: ?Sized, A: Raw<T>>(PhantomData<(A, T)>);
-   | ----------------------------------------- associated function or constant `foo` not found for this struct
    |
 note: trait bound `RawImpl<()>: Raw<()>` was not satisfied
   --> $DIR/issue-62742.rs:35:20
@@ -80,10 +79,15 @@ LL | impl<T: ?Sized, A: Raw<T>> SafeImpl<T, A> {
    |                    |
    |                    unsatisfied trait bound introduced here
 note: the trait `Raw` must be implemented
-  --> $DIR/issue-62742.rs:19:1
+  --> $DIR/issue-62742.rs:19:11
    |
 LL | pub trait Raw<T: ?Sized> {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^
+   |           ^^^
+note: associated function or constant `foo` not found for this struct
+  --> $DIR/issue-62742.rs:33:1
+   |
+LL | pub struct SafeImpl<T: ?Sized, A: Raw<T>>(PhantomData<(A, T)>);
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error: aborting due to 4 previous errors
 

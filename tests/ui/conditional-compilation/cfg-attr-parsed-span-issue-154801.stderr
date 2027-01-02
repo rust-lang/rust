@@ -25,7 +25,8 @@ error[E0308]: mismatched types
    |
 LL | fn main() {
    |          - expected `()` because of default return type
-...
+LL |     let _x = 30;
+LL |     #[cfg_attr(, (cc))]
 LL |     _x
    |     ^^ expected `()`, found integer
 
@@ -34,7 +35,8 @@ error[E0308]: mismatched types
    |
 LL | fn inline_case() {
    |                 - help: try adding a return type: `-> i32`
-...
+LL |     let _x = 30;
+LL |     #[inline]
 LL |     _x
    |     ^^ expected `()`, found integer
 

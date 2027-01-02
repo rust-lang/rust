@@ -1,5 +1,5 @@
 warning: function cannot return without recursing
-  --> $DIR/recursive-ice-101862.rs:8:1
+  --> $DIR/recursive-ice-101862.rs:9:1
    |
 LL | pub fn ice(x: impl AsRef<str>) -> impl IntoIterator<Item = ()> {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ cannot return without recursing

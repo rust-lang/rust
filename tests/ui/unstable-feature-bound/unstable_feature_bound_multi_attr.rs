@@ -30,7 +30,7 @@ fn koo() {
 #[unstable_feature_bound(feat_koo, feat_foo, feat_moo)]
 fn boo() {
     Bar::foo();
-    //~^ ERROR: unstable feature `feat_bar` is used without being enabled.
+    //~^ ERROR: unstable feature `feat_bar` is used without being enabled
 }
 
 fn main() {}

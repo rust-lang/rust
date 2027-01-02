@@ -4,7 +4,7 @@ warning: target feature `v8plus` must be disabled to ensure that the ABI of the 
    = note: for more information, see issue #162235 <https://github.com/rust-lang/rust/issues/162235>
 
 error: +v8plus,-v9 (FIXME)
-  --> $DIR/sparcv8plus.rs:39:1
+  --> $DIR/sparcv8plus.rs:40:1
    |
 LL | compile_error!("+v8plus,-v9 (FIXME)");
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

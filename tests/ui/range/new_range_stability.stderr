@@ -7,6 +7,8 @@ LL |     i.remainder();
    = note: see issue #154458 <https://github.com/rust-lang/rust/issues/154458> for more information
    = help: add `#![feature(new_range_remainder)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/range/iter.rs:LL:COL
 
 error[E0658]: use of unstable library feature `new_range_remainder`
   --> $DIR/new_range_stability.rs:45:7
@@ -17,6 +19,8 @@ LL |     i.remainder();
    = note: see issue #154458 <https://github.com/rust-lang/rust/issues/154458> for more information
    = help: add `#![feature(new_range_remainder)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/range/iter.rs:LL:COL
 
 error[E0658]: use of unstable library feature `new_range_remainder`
   --> $DIR/new_range_stability.rs:61:7
@@ -27,6 +31,8 @@ LL |     i.remainder();
    = note: see issue #154458 <https://github.com/rust-lang/rust/issues/154458> for more information
    = help: add `#![feature(new_range_remainder)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/range/iter.rs:LL:COL
 
 error: aborting due to 3 previous errors
 

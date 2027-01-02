@@ -59,7 +59,7 @@ impl<T: PointeeSized> *mut T {
     /// Uses the address value in a new pointer of another type.
     ///
     /// This operation will ignore the address part of its `meta` operand and discard existing
-    /// metadata of `self`. For pointers to a sized types (thin pointers), this has the same effect
+    /// metadata of `self`. For pointers to a sized type (thin pointers), this has the same effect
     /// as a simple cast. For pointers to an unsized type (fat pointers) this recombines the address
     /// with new metadata such as slice lengths or `dyn`-vtable.
     ///
@@ -587,7 +587,7 @@ impl<T: PointeeSized> *mut T {
     #[rustc_const_stable(feature = "const_ptr_is_null", since = "1.84.0")]
     #[inline]
     pub const unsafe fn as_mut<'a>(self) -> Option<&'a mut T> {
-        // SAFETY: the caller must guarantee that `self` is be valid for
+        // SAFETY: the caller must guarantee that `self` is valid for
         // a mutable reference if it isn't null.
         if self.is_null() { None } else { unsafe { Some(&mut *self) } }
     }

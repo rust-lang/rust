@@ -305,7 +305,33 @@ LL + /// <https://bloob.blob>
    |
 
 error: this URL is not a hyperlink
-  --> $DIR/bare-urls.rs:84:7
+  --> $DIR/bare-urls.rs:84:5
+   |
+LL | /// [https://example.com/foo/bar?a=1#b]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: bare URLs are not automatically turned into clickable links
+help: use an automatic link instead
+   |
+LL - /// [https://example.com/foo/bar?a=1#b]
+LL + /// <https://example.com/foo/bar?a=1#b>
+   |
+
+error: this URL is not a hyperlink
+  --> $DIR/bare-urls.rs:86:5
+   |
+LL | /// [https://en.wikipedia.org/wiki/Rust_(programming_language)]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: bare URLs are not automatically turned into clickable links
+help: use an automatic link instead
+   |
+LL - /// [https://en.wikipedia.org/wiki/Rust_(programming_language)]
+LL + /// <https://en.wikipedia.org/wiki/Rust_(programming_language)>
+   |
+
+error: this URL is not a hyperlink
+  --> $DIR/bare-urls.rs:88:7
    |
 LL | /// [ https://bloob.blob ]
    |       ^^^^^^^^^^^^^^^^^^
@@ -317,7 +343,7 @@ LL | /// [ <https://bloob.blob> ]
    |       +                  +
 
 error: this URL is not a hyperlink
-  --> $DIR/bare-urls.rs:86:7
+  --> $DIR/bare-urls.rs:90:7
    |
 LL | /// [ https://bloob.blob]
    |       ^^^^^^^^^^^^^^^^^^
@@ -329,7 +355,7 @@ LL | /// [ <https://bloob.blob>]
    |       +                  +
 
 error: this URL is not a hyperlink
-  --> $DIR/bare-urls.rs:88:6
+  --> $DIR/bare-urls.rs:92:6
    |
 LL | /// [https://bloob.blob ]
    |      ^^^^^^^^^^^^^^^^^^
@@ -341,7 +367,7 @@ LL | /// [<https://bloob.blob> ]
    |      +                  +
 
 error: this URL is not a hyperlink
-  --> $DIR/bare-urls.rs:90:6
+  --> $DIR/bare-urls.rs:94:6
    |
 LL | /// [https://bloob.blob
    |      ^^^^^^^^^^^^^^^^^^
@@ -353,7 +379,7 @@ LL | /// [<https://bloob.blob>
    |      +                  +
 
 error: this URL is not a hyperlink
-  --> $DIR/bare-urls.rs:92:5
+  --> $DIR/bare-urls.rs:96:5
    |
 LL | /// https://bloob.blob]
    |     ^^^^^^^^^^^^^^^^^^
@@ -365,7 +391,7 @@ LL | /// <https://bloob.blob>]
    |     +                  +
 
 error: this URL is not a hyperlink
-  --> $DIR/bare-urls.rs:96:9
+  --> $DIR/bare-urls.rs:100:9
    |
 LL | /// See https://example.com/test_.html
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -377,7 +403,7 @@ LL | /// See <https://example.com/test_.html>
    |         +                              +
 
 error: this URL is not a hyperlink
-  --> $DIR/bare-urls.rs:100:9
+  --> $DIR/bare-urls.rs:104:9
    |
 LL | /// See https://example.com/test._html
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -389,7 +415,7 @@ LL | /// See <https://example.com/test._html>
    |         +                              +
 
 error: this URL is not a hyperlink
-  --> $DIR/bare-urls.rs:104:10
+  --> $DIR/bare-urls.rs:108:10
    |
 LL | /// See _https://example.com/test.html_
    |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -401,7 +427,7 @@ LL | /// See _<https://example.com/test.html_>
    |          +                              +
 
 error: this URL is not a hyperlink
-  --> $DIR/bare-urls.rs:108:9
+  --> $DIR/bare-urls.rs:112:9
    |
 LL | /// See https://en.wikipedia.org/wiki/Rust_(programming_language)
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -413,7 +439,7 @@ LL | /// See <https://en.wikipedia.org/wiki/Rust_(programming_language)>
    |         +                                                         +
 
 error: this URL is not a hyperlink
-  --> $DIR/bare-urls.rs:112:10
+  --> $DIR/bare-urls.rs:116:10
    |
 LL | /// See (http://example.com/(1(2)))
    |          ^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -425,7 +451,7 @@ LL | /// See (<http://example.com/(1(2))>)
    |          +                         +
 
 error: this URL is not a hyperlink
-  --> $DIR/bare-urls.rs:116:12
+  --> $DIR/bare-urls.rs:120:12
    |
 LL | /// See (1(http://example.com/1(2)))
    |            ^^^^^^^^^^^^^^^^^^^^^^^
@@ -437,7 +463,7 @@ LL | /// See (1(<http://example.com/1(2)>))
    |            +                       +
 
 error: this URL is not a hyperlink
-  --> $DIR/bare-urls.rs:120:12
+  --> $DIR/bare-urls.rs:124:12
    |
 LL | /// See (1(http://example.com/1(.)
    |            ^^^^^^^^^^^^^^^^^^^^^^^
@@ -449,7 +475,7 @@ LL | /// See (1(<http://example.com/1(.)>
    |            +                       +
 
 error: this URL is not a hyperlink
-  --> $DIR/bare-urls.rs:124:9
+  --> $DIR/bare-urls.rs:128:9
    |
 LL | /// See http://example.com/(1(2)))
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -461,7 +487,7 @@ LL | /// See <http://example.com/(1(2))>)
    |         +                         +
 
 error: this URL is not a hyperlink
-  --> $DIR/bare-urls.rs:128:9
+  --> $DIR/bare-urls.rs:132:9
    |
 LL | /// See http://example.com/test(.
    |         ^^^^^^^^^^^^^^^^^^^^^^^
@@ -473,7 +499,7 @@ LL | /// See <http://example.com/test>(.
    |         +                       +
 
 error: this URL is not a hyperlink
-  --> $DIR/bare-urls.rs:132:9
+  --> $DIR/bare-urls.rs:136:9
    |
 LL | /// See http://example.com/test.(
    |         ^^^^^^^^^^^^^^^^^^^^^^^
@@ -485,7 +511,7 @@ LL | /// See <http://example.com/test>.(
    |         +                       +
 
 error: this URL is not a hyperlink
-  --> $DIR/bare-urls.rs:136:9
+  --> $DIR/bare-urls.rs:140:9
    |
 LL | /// See http://example.com/test).
    |         ^^^^^^^^^^^^^^^^^^^^^^^
@@ -497,7 +523,7 @@ LL | /// See <http://example.com/test>).
    |         +                       +
 
 error: this URL is not a hyperlink
-  --> $DIR/bare-urls.rs:140:9
+  --> $DIR/bare-urls.rs:144:9
    |
 LL | /// See http://example.com/test.)
    |         ^^^^^^^^^^^^^^^^^^^^^^^
@@ -509,7 +535,7 @@ LL | /// See <http://example.com/test>.)
    |         +                       +
 
 error: this URL is not a hyperlink
-  --> $DIR/bare-urls.rs:149:5
+  --> $DIR/bare-urls.rs:153:5
    |
 LL | /// https://foo.bar=a
    |     ^^^^^^^^^^^^^^^
@@ -521,7 +547,7 @@ LL | /// <https://foo.bar>=a
    |     +               +
 
 error: this URL is not a hyperlink
-  --> $DIR/bare-urls.rs:154:5
+  --> $DIR/bare-urls.rs:158:5
    |
 LL | /// https://foo.bar#a or https://foo.bar?a
    |     ^^^^^^^^^^^^^^^^^
@@ -533,7 +559,7 @@ LL | /// <https://foo.bar#a> or https://foo.bar?a
    |     +                 +
 
 error: this URL is not a hyperlink
-  --> $DIR/bare-urls.rs:154:26
+  --> $DIR/bare-urls.rs:158:26
    |
 LL | /// https://foo.bar#a or https://foo.bar?a
    |                          ^^^^^^^^^^^^^^^^^
@@ -545,7 +571,7 @@ LL | /// https://foo.bar#a or <https://foo.bar?a>
    |                          +                 +
 
 error: this URL is not a hyperlink
-  --> $DIR/bare-urls.rs:161:5
+  --> $DIR/bare-urls.rs:165:5
    |
 LL | /// https://example.com/_foo_/bar
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -556,5 +582,5 @@ help: use an automatic link instead
 LL | /// <https://example.com/_foo_/bar>
    |     +                             +
 
-error: aborting due to 46 previous errors
+error: aborting due to 48 previous errors
 

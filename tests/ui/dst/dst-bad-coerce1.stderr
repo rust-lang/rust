@@ -1,6 +1,7 @@
 error[E0308]: mismatched types
   --> $DIR/dst-bad-coerce1.rs:14:29
    |
+LL |     let f2: &Fat<[isize; 3]> = &f1;
 LL |     let f3: &Fat<[usize]> = f2;
    |             -------------   ^^ expected `&Fat<[usize]>`, found `&Fat<[isize; 3]>`
    |             |

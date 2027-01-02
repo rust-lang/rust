@@ -10,7 +10,7 @@ assert-css: ("#copy-path", {"cursor": "pointer"})
 
 // the search tabs
 call-function: ("perform-search", {"query": "Foo"})
-assert-css: ("#search-tabs > button", {"cursor": "pointer"})
+assert-css: ("#search-tabs > label", {"cursor": "pointer"})
 
 // mobile sidebar toggle button
 set-window-size: (500, 700)

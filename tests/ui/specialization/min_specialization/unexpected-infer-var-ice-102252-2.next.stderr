@@ -1,11 +1,11 @@
 error: specialization impl does not specialize any associated items
-  --> $DIR/unexpected-infer-var-ice-102252-2.rs:26:1
+  --> $DIR/unexpected-infer-var-ice-102252-2.rs:27:1
    |
 LL | impl<'a> Trait for DatasetIter<'a, ArrayBase> {}
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
 note: impl is a specialization of this impl
-  --> $DIR/unexpected-infer-var-ice-102252-2.rs:14:1
+  --> $DIR/unexpected-infer-var-ice-102252-2.rs:15:1
    |
 LL | impl<T> Trait for T {}
    | ^^^^^^^^^^^^^^^^^^^

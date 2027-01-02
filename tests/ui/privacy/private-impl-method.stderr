@@ -1,11 +1,15 @@
 error[E0624]: method `foo` is private
   --> $DIR/private-impl-method.rs:20:7
    |
-LL |         fn foo(&self) {}
-   |         ------------- private method defined here
-...
 LL |     s.foo();
    |       ^^^ private method
+   |
+note: private method defined here
+  --> $DIR/private-impl-method.rs:7:12
+   |
+LL |     impl Foo {
+LL |         fn foo(&self) {}
+   |            ^^^
 
 error: aborting due to 1 previous error
 

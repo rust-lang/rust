@@ -1238,6 +1238,8 @@ pub(crate) struct UnknownCTargetFeature<'a> {
 pub(crate) struct UnstableCTargetFeature<'a> {
     pub feature: &'a str,
     pub note: &'a str,
+    #[note("add `-Zunstable-target-features` to compiler flags to allow this")]
+    pub nightly: bool,
 }
 
 #[derive(Diagnostic)]

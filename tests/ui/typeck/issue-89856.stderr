@@ -1,6 +1,7 @@
 error[E0308]: mismatched types
   --> $DIR/issue-89856.rs:8:20
    |
+LL |     let option: Option<String> = Some(string.clone());
 LL |     take_str_maybe(option);
    |     -------------- ^^^^^^ expected `Option<&str>`, found `Option<String>`
    |     |
@@ -21,6 +22,7 @@ LL |     take_str_maybe(option.as_deref());
 error[E0308]: mismatched types
   --> $DIR/issue-89856.rs:12:20
    |
+LL |     let option_ref = Some(&string);
 LL |     take_str_maybe(option_ref);
    |     -------------- ^^^^^^^^^^ expected `Option<&str>`, found `Option<&String>`
    |     |
@@ -41,6 +43,7 @@ LL |     take_str_maybe(option_ref.map(|x| x.as_str()));
 error[E0308]: mismatched types
   --> $DIR/issue-89856.rs:16:20
    |
+LL |     let option_ref_ref = option_ref.as_ref();
 LL |     take_str_maybe(option_ref_ref);
    |     -------------- ^^^^^^^^^^^^^^ expected `Option<&str>`, found `Option<&&String>`
    |     |

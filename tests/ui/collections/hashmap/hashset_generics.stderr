@@ -16,6 +16,7 @@ note: `String` does not implement `BuildHasher`
 error[E0599]: the method `insert` exists for struct `HashSet<usize, usize>`, but its trait bounds were not satisfied
   --> $DIR/hashset_generics.rs:16:8
    |
+LL |     let h1 = HashSet::<usize, usize>::with_hasher(0);
 LL |     h1.insert(1);
    |        ^^^^^^
    |

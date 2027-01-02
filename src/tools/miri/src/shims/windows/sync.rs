@@ -181,12 +181,14 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         interp_ok(ecx.eval_windows("c", "TRUE"))
     }
 
+    // FIXME: This does not have a direct test (#3179).
+    declare_shim! {
+        name: WaitOnAddress,
+        sig: extern "system" fn(*_, *_, usize, u32) -> winapi::BOOL,
+    }
     fn WaitOnAddress(
         &mut self,
-        ptr_op: &OpTy<'tcx>,
-        compare_op: &OpTy<'tcx>,
-        size_op: &OpTy<'tcx>,
-        timeout_op: &OpTy<'tcx>,
+        [ptr_op, compare_op, size_op, timeout_op]: [&OpTy<'tcx>; 4],
         dest: &MPlaceTy<'tcx>,
     ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
@@ -258,7 +260,16 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         interp_ok(())
     }
 
-    fn WakeByAddressSingle(&mut self, ptr_op: &OpTy<'tcx>) -> InterpResult<'tcx> {
+    // FIXME: This does not have a direct test (#3179).
+    declare_shim! {
+        name: WakeByAddressSingle,
+        sig: extern "system" fn(*_) -> (),
+    }
+    fn WakeByAddressSingle(
+        &mut self,
+        [ptr_op]: [&OpTy<'tcx>; 1],
+        _dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
 
         let ptr = ecx.read_pointer(ptr_op)?;
@@ -274,7 +285,17 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         interp_ok(())
     }
-    fn WakeByAddressAll(&mut self, ptr_op: &OpTy<'tcx>) -> InterpResult<'tcx> {
+
+    // FIXME: This does not have a direct test (#3179).
+    declare_shim! {
+        name: WakeByAddressAll,
+        sig: extern "system" fn(*_) -> (),
+    }
+    fn WakeByAddressAll(
+        &mut self,
+        [ptr_op]: [&OpTy<'tcx>; 1],
+        _dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
 
         let ptr = ecx.read_pointer(ptr_op)?;

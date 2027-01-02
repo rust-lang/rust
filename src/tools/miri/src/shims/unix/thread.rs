@@ -183,14 +183,16 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     /// is longer or equals to `name_max_len`, then if `truncate` is set the truncated name
     /// is used as the thread name, otherwise [`ThreadNameResult::NameTooLong`] is returned.
     /// If the specified thread wasn't found, UB is raised.
-    fn pthread_setname_np(
+    fn pthread_setname_np_shared(
         &mut self,
         thread: Option<&OpTy<'tcx>>,
-        name: Pointer,
+        name: &OpTy<'tcx>,
         name_max_len: u64,
         truncate: bool,
     ) -> InterpResult<'tcx, ThreadNameResult> {
         let ecx = self.eval_context_mut();
+
+        let name_ptr = ecx.read_pointer(name)?;
 
         let thread = match thread {
             None => ecx.active_thread(),
@@ -204,7 +206,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 thread
             }
         };
-        let mut name = ecx.read_c_str(name)?.to_owned();
+        let mut name = ecx.read_c_str(name_ptr)?.to_owned();
 
         // Comparing with `>=` to account for null terminator.
         if name.len().to_u64() >= name_max_len {
@@ -224,7 +226,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     /// the buffer, then if `truncate` is set the truncated name is written out,
     /// otherwise [`ThreadNameResult::NameTooLong`] is returned. If the specified
     /// thread wasn't found, UB is raised.
-    fn pthread_getname_np(
+    fn pthread_getname_np_shared(
         &mut self,
         thread: Option<&OpTy<'tcx>>,
         name_out: Pointer,

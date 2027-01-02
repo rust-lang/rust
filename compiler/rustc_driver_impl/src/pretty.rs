@@ -17,7 +17,7 @@ use rustc_public::rustc_internal::pretty::write_smir_pretty;
 use rustc_session::Session;
 use rustc_session::config::{OutFileName, PpHirMode, PpMode, PpSourceMode};
 use rustc_session::output::OutputType;
-use rustc_span::{FileName, Ident, bug};
+use rustc_span::{Ident, bug};
 use tracing::debug;
 
 pub use self::PpMode::*;
@@ -187,19 +187,6 @@ impl<'tcx> pprust_hir::PpAnn for HirTypedAnn<'tcx> {
     }
 }
 
-fn get_source(sess: &Session) -> (String, FileName) {
-    let src_name = sess.io.input.file_name(&sess);
-    let src = String::clone(
-        sess.source_map()
-            .get_source_file(&src_name)
-            .expect("get_source_file")
-            .src
-            .as_ref()
-            .expect("src"),
-    );
-    (src, src_name)
-}
-
 fn write_or_print(out: &str, sess: &Session) {
     sess.io.output_file.as_ref().unwrap_or(&OutFileName::Stdout).overwrite(out, sess);
 }
@@ -235,7 +222,11 @@ pub fn print<'tcx>(sess: &Session, ppm: PpMode, ex: PrintExtra<'tcx>) {
         rustc_interface::passes::full_analysis(ex.tcx());
     }
 
-    let (src, src_name) = get_source(sess);
+    let src_file = sess
+        .source_map()
+        .get_source_file(&sess.io.input.file_name(&sess))
+        .expect("input source file should be in the source map");
+    assert!(src_file.src.is_some(), "input source file should have source text");
 
     let out = match ppm {
         Source(s) => {
@@ -252,8 +243,7 @@ pub fn print<'tcx>(sess: &Session, ppm: PpMode, ex: PrintExtra<'tcx>) {
                 pprust_ast::print_crate(
                     sess.source_map(),
                     krate,
-                    src_name,
-                    src,
+                    &src_file,
                     &*annotation,
                     is_expanded,
                     psess.edition,
@@ -275,14 +265,7 @@ pub fn print<'tcx>(sess: &Session, ppm: PpMode, ex: PrintExtra<'tcx>) {
             let f = |annotation: &dyn pprust_hir::PpAnn| {
                 let sm = sess.source_map();
                 let attrs = |id| tcx.hir_attrs(id);
-                pprust_hir::print_crate(
-                    sm,
-                    tcx.hir_root_module(),
-                    src_name,
-                    src,
-                    &attrs,
-                    annotation,
-                )
+                pprust_hir::print_crate(sm, tcx.hir_root_module(), &src_file, &attrs, annotation)
             };
             match s {
                 PpHirMode::Normal => f(&(&tcx as &dyn intravisit::HirTyCtxt<'_>) as &dyn PpAnn),

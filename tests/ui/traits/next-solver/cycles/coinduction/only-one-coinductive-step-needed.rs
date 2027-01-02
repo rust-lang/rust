@@ -1,5 +1,6 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 // #136824 changed cycles to be coinductive if they have at least
@@ -16,7 +17,7 @@
 // resulting in an inductive cycle for now.
 
 struct Foo<T>(<Foo<T> as Trait>::Assoc);
-//[current]~^ ERROR: overflow evaluating the requirement `Foo<T>: SendIndir`
+//[old]~^ ERROR: overflow evaluating the requirement `Foo<T>: SendIndir`
 //[next]~^^ ERROR: overflow evaluating the requirement `<Foo<T> as Trait>::Assoc == _`
 //[next]~| ERROR: overflow evaluating whether `<Foo<T> as Trait>::Assoc` is well-formed
 

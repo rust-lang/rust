@@ -1,0 +1,67 @@
+error: named arguments are not supported in Rust
+  --> $DIR/named-call-arguments.rs:7:27
+   |
+LL |     let a = x.getattr(py, attr_name: size);
+   |                           ^^^^^^^^^^^^^^^
+   |
+help: use positional argument expressions instead
+   |
+LL -     let a = x.getattr(py, attr_name: size);
+LL +     let a = x.getattr(py, size);
+   |
+
+error: named arguments are not supported in Rust
+  --> $DIR/named-call-arguments.rs:9:29
+   |
+LL |     let _ = getattr(&x, py, attr_name: size);
+   |                             ^^^^^^^^^^^^^^^
+   |
+help: use positional argument expressions instead
+   |
+LL -     let _ = getattr(&x, py, attr_name: size);
+LL +     let _ = getattr(&x, py, size);
+   |
+
+error: invalid `struct` delimiters or `fn` call arguments
+  --> $DIR/named-call-arguments.rs:11:13
+   |
+LL |     let _ = getattr(py, attr_name: size);
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: if `getattr` is a struct, use braces as delimiters
+   |
+LL -     let _ = getattr(py, attr_name: size);
+LL +     let _ = getattr { py, attr_name: size };
+   |
+help: if `getattr` is a function, use the arguments directly
+   |
+LL -     let _ = getattr(py, attr_name: size);
+LL +     let _ = getattr(py, size);
+   |
+
+error: named arguments are not supported in Rust
+  --> $DIR/named-call-arguments.rs:13:40
+   |
+LL |     let _ = <() as T>::getattr(&x, py, attr_name: size);
+   |                                        ^^^^^^^^^^^^^^^
+   |
+help: use positional argument expressions instead
+   |
+LL -     let _ = <() as T>::getattr(&x, py, attr_name: size);
+LL +     let _ = <() as T>::getattr(&x, py, size);
+   |
+
+error: named arguments are not supported in Rust
+  --> $DIR/named-call-arguments.rs:16:36
+   |
+LL |     let _ = <() as T>::getattr(py, attr_name: size);
+   |                                    ^^^^^^^^^^^^^^^
+   |
+help: use positional argument expressions instead
+   |
+LL -     let _ = <() as T>::getattr(py, attr_name: size);
+LL +     let _ = <() as T>::getattr(py, size);
+   |
+
+error: aborting due to 5 previous errors
+

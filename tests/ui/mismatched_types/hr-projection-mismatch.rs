@@ -1,5 +1,6 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 // Regression test for <https://github.com/rust-lang/rust/issues/141322>.
@@ -19,7 +20,7 @@ fn wrap<T, U: for<'a> Trait<'a, Assoc = T>>() {}
 fn foo() {
     wrap::<_, Thing>();
     //[next]~^ ERROR type mismatch resolving `<Thing as Trait<'a>>::Assoc == &i32
-    //[current]~^^ ERROR mismatched types
+    //[old]~^^ ERROR mismatched types
 }
 
 fn main() {}

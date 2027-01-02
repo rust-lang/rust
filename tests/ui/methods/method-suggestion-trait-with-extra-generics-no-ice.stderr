@@ -1,6 +1,8 @@
 error[E0599]: no method named `borrow` found for struct `Box<dyn Fn(bool) -> usize>` in the current scope
   --> $DIR/method-suggestion-trait-with-extra-generics-no-ice.rs:20:9
    |
+LL |     let foo: Box<dyn Fn(bool) -> usize> = Box::new(Bar);
+LL |
 LL |     foo.borrow();
    |         ^^^^^^
    |
@@ -38,6 +40,8 @@ LL | struct Bar;
 error[E0599]: `Box<dyn Fn(bool) -> usize>` is not an iterator
   --> $DIR/method-suggestion-trait-with-extra-generics-no-ice.rs:22:9
    |
+LL |     let foo: Box<dyn Fn(bool) -> usize> = Box::new(Bar);
+...
 LL |     foo.take()
    |         ^^^^
    |         |

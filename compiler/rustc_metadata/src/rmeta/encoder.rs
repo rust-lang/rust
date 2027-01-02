@@ -1,11 +1,9 @@
 use std::borrow::Borrow;
-use std::cell::RefCell;
 use std::collections::hash_map::Entry;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use rustc_attr_ir::{AttributeKind, EncodeCrossCrate, find_attr};
@@ -37,8 +35,8 @@ use rustc_session::config::{OptLevel, TargetModifier};
 use rustc_session::output::OutputType;
 use rustc_span::def_id::CRATE_MOD_ID;
 use rustc_span::hygiene::{
-    HygieneEncodeContext, HygieneRemapper, HygieneRemappingResults, LocalExpnIdRemapper,
-    SyntaxContextRemapper,
+    HygieneEncodeContext, HygieneEncoder, HygieneRemapper, HygieneRemappingResults,
+    LocalExpnIdRemapper, SyntaxContextRemapper,
 };
 use rustc_span::{
     ByteSymbol, ExternalSource, FileName, LocalExpnId, SourceFile, SpanData, SpanEncoder,
@@ -53,6 +51,18 @@ use crate::diagnostics::{FailCreateFileEncoder, FailWriteFile};
 use crate::eii::EiiMapEncodedKeyValue;
 use crate::rmeta::remapped_def_id::RemappedRawDefId;
 use crate::rmeta::*;
+
+impl<'tcx> HygieneEncoder for EncodeContext<'tcx> {
+    #[inline]
+    fn hygiene_ctxt(&self) -> &HygieneEncodeContext {
+        &self.hygiene_ctxt
+    }
+
+    #[inline]
+    fn hygiene_ctxt_mut(&mut self) -> &mut HygieneEncodeContext {
+        &mut self.hygiene_ctxt
+    }
+}
 
 pub(super) struct EncodeContext<'tcx> {
     opaque: FileEncoder,
@@ -80,7 +90,7 @@ pub(super) struct EncodeContext<'tcx> {
     // order of `SourceFiles`, and encoded inside `Span`s.
     required_source_files: Option<FxIndexSet<usize>>,
     is_proc_macro: bool,
-    hygiene_ctxt: Rc<RefCell<HygieneEncodeContext>>,
+    hygiene_ctxt: HygieneEncodeContext,
     // Used for both `Symbol`s and `ByteSymbol`s.
     symbol_index_table: FxHashMap<u32, usize>,
     pub(super) local_defs_remapping: LocalDefsRemapping,
@@ -185,17 +195,17 @@ impl<'tcx> SpanEncoder for EncodeContext<'tcx> {
     }
 
     fn encode_syntax_context(&mut self, syntax_context: SyntaxContext) {
-        self.hygiene_ctxt.borrow_mut().enqueue_syntax_context_for_encoding(syntax_context);
+        self.hygiene_ctxt.enqueue_syntax_context_for_encoding(syntax_context);
         self.emit_u32(self.syntax_context_remapping.map_id(syntax_context).as_u32());
     }
 
     fn encode_expn_id(&mut self, expn_id: ExpnId) {
-        if expn_id.krate == LOCAL_CRATE {
+        if let Some(local) = expn_id.as_local() {
             // We will only write details for local expansions. Non-local expansions will fetch
             // data from the corresponding crate's metadata.
             // FIXME(#43047) FIXME(#74731) We may eventually want to avoid relying on external
             // metadata from proc-macro crates.
-            self.hygiene_ctxt.borrow_mut().schedule_expn_data_for_encoding(expn_id);
+            self.hygiene_ctxt.schedule_expn_data_for_encoding(local);
         }
         expn_id.krate.encode(self);
 
@@ -603,16 +613,18 @@ impl<'tcx> EncodeContext<'tcx> {
             // the remapped version -- as is necessary for reproducible builds.
             let mut adapted_source_file = (**source_file).clone();
 
-            match source_file.name {
-                FileName::Real(ref original_file_name) => {
-                    let mut adapted_file_name = original_file_name.clone();
-                    adapted_file_name.update_for_crate_metadata();
-                    adapted_source_file.name = FileName::Real(adapted_file_name);
-                }
-                _ => {
-                    // expanded code, not from a file
-                }
-            };
+            match &mut adapted_source_file.name {
+                FileName::Real(name)
+                | FileName::CliCrateAttr(Some(name), _)
+                | FileName::DocTest(name, _) => name.update_for_crate_metadata(),
+                FileName::Anon(_)
+                | FileName::MacroExpansion(_)
+                | FileName::ProcMacroSourceCode(_)
+                | FileName::CliCrateAttr(None, _)
+                | FileName::Custom(_)
+                | FileName::CfgSpec(_)
+                | FileName::InlineAsm(_) => {}
+            }
 
             // We're serializing this `SourceFile` into our crate metadata,
             // so mark it as coming from this crate.
@@ -1021,6 +1033,8 @@ fn should_encode_attrs(def_kind: DefKind) -> bool {
         | DefKind::Field
         | DefKind::ConstParam
         | DefKind::Impl { .. } => true,
+        // In order to find stability attributes on type parameters in diagnostics.
+        DefKind::TyParam => true,
         // Encoding attrs for `Use` items allows `#[doc(hidden)]` on re-exports
         // to be read cross-crate, which is needed for diagnostic path selection
         // in `visible_parent_map`. See #153477.
@@ -1031,8 +1045,7 @@ fn should_encode_attrs(def_kind: DefKind) -> bool {
         // or maintenance issue for us.
         DefKind::Closure => true,
         DefKind::SyntheticCoroutineBody => false,
-        DefKind::TyParam
-        | DefKind::Ctor(..)
+        DefKind::Ctor(..)
         | DefKind::ExternCrate
         | DefKind::ForeignMod
         | DefKind::AnonConst
@@ -1939,7 +1952,7 @@ impl<'tcx> EncodeContext<'tcx> {
     }
 
     fn encode_mir(&mut self) {
-        if self.is_proc_macro {
+        if !should_encode_mir_for_crate(self.tcx) {
             return;
         }
 
@@ -2096,19 +2109,16 @@ impl<'tcx> EncodeContext<'tcx> {
         let mut expn_hash_table: TableBuilder<_, _, _> = Default::default();
 
         HygieneEncodeContext::encode(
-            &Rc::clone(&self.hygiene_ctxt),
-            &mut (&mut *self, &mut syntax_contexts, &mut expn_data_table, &mut expn_hash_table),
-            |(this, syntax_contexts, _, _), ctxt, ctxt_data| {
+            self,
+            |this, ctxt, ctxt_data| {
                 let ctxt = this.syntax_context_remapping.map_id(ctxt);
                 syntax_contexts.set_some(ctxt, this.lazy(ctxt_data));
             },
-            |(this, _, expn_data_table, expn_hash_table), expn_id, expn_data, hash| {
-                if let Some(expn_id) = expn_id.as_local() {
-                    let expn_index = this.local_expn_id_remapping.map_id(expn_id);
+            |this, expn_id, expn_data, hash| {
+                let expn_index = this.local_expn_id_remapping.map_id(expn_id);
 
-                    expn_data_table.set_some(expn_index, this.lazy(expn_data.expect("local expn")));
-                    expn_hash_table.set_some(expn_index, this.lazy(hash));
-                }
+                expn_data_table.set_some(expn_index, this.lazy(expn_data));
+                expn_hash_table.set_some(expn_index, this.lazy(hash));
             },
         );
 
@@ -2120,7 +2130,7 @@ impl<'tcx> EncodeContext<'tcx> {
     }
 
     fn encode_proc_macros(&mut self) -> Option<ProcMacroData> {
-        let is_proc_macro = self.tcx.crate_types().contains(&CrateType::ProcMacro);
+        let is_proc_macro = self.tcx.is_proc_macro();
         if is_proc_macro {
             let tcx = self.tcx;
             let proc_macro_decls_static = tcx.proc_macro_decls_static(()).unwrap();
@@ -2482,7 +2492,7 @@ impl<'tcx> EncodeContext<'tcx> {
 /// Used to prefetch queries which will be needed later by metadata encoding.
 /// Only a subset of the queries are actually prefetched to keep this code smaller.
 fn prefetch_mir(tcx: TyCtxt<'_>) {
-    if !tcx.sess.opts.output_types.should_codegen() {
+    if !should_encode_mir_for_crate(tcx) || !tcx.sess.opts.output_types.should_codegen() {
         // We won't emit MIR, so don't prefetch it.
         return;
     }
@@ -2615,6 +2625,11 @@ impl<D: Decoder> Decodable<D> for EncodedMetadata {
     }
 }
 
+#[inline]
+fn should_encode_mir_for_crate(tcx: TyCtxt<'_>) -> bool {
+    !tcx.is_proc_macro()
+}
+
 #[instrument(level = "trace", skip(tcx))]
 pub fn encode_metadata(tcx: TyCtxt<'_>, path: &Path, ref_path: Option<&Path>) {
     // Since encoding metadata is not in a query, and nothing is cached,
@@ -2671,18 +2686,16 @@ pub fn encode_metadata(tcx: TyCtxt<'_>, path: &Path, ref_path: Option<&Path>) {
         return;
     };
 
-    if tcx.sess.opts.jobs.frontend.is_parallel() {
-        // Prefetch some queries used by metadata encoding.
-        // This is not necessary for correctness, but is only done for performance reasons.
-        // It can be removed if it turns out to cause trouble or be detrimental to performance.
-        par_join(
-            || prefetch_mir(tcx),
-            || {
-                let _ = tcx.exported_non_generic_symbols(LOCAL_CRATE);
-                let _ = tcx.exported_generic_symbols(LOCAL_CRATE);
-            },
-        );
-    }
+    // Prefetch some queries used by metadata encoding.
+    // This is necessary for reproducibility: metadata should be the same
+    // when produced by compiler with different frontend threads count.
+    par_join(
+        || prefetch_mir(tcx),
+        || {
+            let _ = tcx.exported_non_generic_symbols(LOCAL_CRATE);
+            let _ = tcx.exported_generic_symbols(LOCAL_CRATE);
+        },
+    );
 
     // Perform metadata encoding inside a task, so the dep-graph can check if any encoded
     // information changes, and maybe reuse the work product.
@@ -2726,6 +2739,20 @@ pub fn encode_metadata(tcx: TyCtxt<'_>, path: &Path, ref_path: Option<&Path>) {
     }
 }
 
+fn upstream_crates(tcx: TyCtxt<'_>) -> Vec<(StableCrateId, Svh)> {
+    let mut upstream_crates: Vec<_> = tcx
+        .crates(())
+        .iter()
+        .map(|&cnum| {
+            let stable_crate_id = tcx.stable_crate_id(cnum);
+            let hash = tcx.crate_hash(cnum);
+            (stable_crate_id, hash)
+        })
+        .collect();
+    upstream_crates.sort_unstable_by_key(|&(stable_crate_id, _)| stable_crate_id);
+    upstream_crates
+}
+
 fn with_encode_metadata_header(
     tcx: TyCtxt<'_>,
     path: &Path,
@@ -2744,12 +2771,16 @@ fn with_encode_metadata_header(
         // Fold in inputs that are not part of the encoded metadata bytes, reduced to a single
         // fingerprint via the stable hasher and then mixed into the byte digest.
         let hir_body_hash = compute_hir_hash(tcx);
+        let upstream_crates = upstream_crates(tcx);
         let supplement: Fingerprint = tcx.with_stable_hashing_context(|mut hcx| {
             let mut hasher = StableHasher::new();
             // Add dep_tracking_hash to ensure the SVH changes when any tracked flag changes.
             tcx.sess.opts.dep_tracking_hash(true).stable_hash(&mut hcx, &mut hasher);
             // Add HIR hash for untracked elements, e.g. DefKind::GlobalAsm.
             hir_body_hash.stable_hash(&mut hcx, &mut hasher);
+            // Ensure that all dependencies are included in the hash.
+            upstream_crates.stable_hash(&mut hcx, &mut hasher);
+
             hasher.finish()
         });
         metadata_hasher.lock().unwrap().write(&supplement.to_le_bytes());
@@ -2793,7 +2824,7 @@ fn with_encode_metadata_header(
         source_file_cache,
         interpret_allocs: Default::default(),
         required_source_files,
-        is_proc_macro: tcx.crate_types().contains(&CrateType::ProcMacro),
+        is_proc_macro: tcx.is_proc_macro(),
         hygiene_ctxt: Default::default(),
         symbol_index_table: Default::default(),
         local_defs_remapping: Default::default(),

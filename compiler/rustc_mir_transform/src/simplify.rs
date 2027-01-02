@@ -865,7 +865,7 @@ fn remove_unused_definitions_helper(used_locals: &mut UsedLocals, body: &mut Bod
                 trace!("removing statement {:?}", statement);
                 modified = true;
                 used_locals.statement_removed(statement);
-                statement.make_nop(true);
+                statement.make_nop();
             }
             data.strip_nops();
         }
@@ -888,12 +888,14 @@ impl<'tcx> MutVisitor<'tcx> for LocalUpdater<'tcx> {
         location: Location,
     ) {
         match stmt_debuginfo {
-            StmtDebugInfo::AssignRef(local, place) => {
-                if place.as_ref().accessed_locals().any(|local| self.map[local].is_none()) {
-                    *stmt_debuginfo = StmtDebugInfo::InvalidAssign(*local);
+            StmtDebugInfo::DeadAssign((_, rval)) => match rval {
+                DeadRvalue::Ref(place) => {
+                    if place.accessed_locals().any(|local| self.map[local].is_none()) {
+                        *rval = DeadRvalue::Unknown;
+                    }
                 }
-            }
-            StmtDebugInfo::InvalidAssign(_) => {}
+                DeadRvalue::Unknown => {}
+            },
         }
         self.super_statement_debuginfo(stmt_debuginfo, location);
     }
@@ -939,7 +941,7 @@ impl UsedInStmtLocals {
                 if keep_statement {
                     continue;
                 }
-                statement.make_nop(true);
+                statement.make_nop();
             }
         }
     }

@@ -1,5 +1,6 @@
-//@ revisions: current next
+//@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 //@[next] check-pass
 
@@ -33,8 +34,8 @@ where
 
 fn opaque() -> impl Sized {
     (|_| ())(RequiresWf(opaque));
-    //[current]~^ ERROR the trait bound `impl Sized: Trait` is not satisfied
-    //[current]~| ERROR the trait bound `impl Sized: Trait` is not satisfied
+    //[old]~^ ERROR the trait bound `impl Sized: Trait` is not satisfied
+    //[old]~| ERROR the trait bound `impl Sized: Trait` is not satisfied
 }
 
 fn main() {}

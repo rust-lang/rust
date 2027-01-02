@@ -64,6 +64,7 @@ use crate::time::Duration;
 /// }
 /// ```
 #[stable(feature = "rust1", since = "1.0.0")]
+#[repr(transparent)]
 pub struct UdpSocket(net_imp::UdpSocket);
 
 impl UdpSocket {

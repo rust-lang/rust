@@ -83,6 +83,12 @@ RUN sh /scripts/sccache.sh
 COPY static/gitconfig /etc/gitconfig
 
 ENV RUST_CONFIGURE_ARGS="--qemu-armhf-rootfs=/tmp/rootfs"
-ENV SCRIPT="python3 ../x.py --stage 2 test --host= --target arm-unknown-linux-gnueabihf"
+# Disabling SYN cookies is a potential mitigation for https://github.com/rust-lang/rust/issues/97669
+# Ideally we'd fix the root cause of the problem, but if we stop seeing remote-test connection resets
+# with SYN cookies off, at least we'll be confident what the cause of the bug is.
+# The ideal fix is https://gitlab.freedesktop.org/slirp/libslirp/-/commit/ebae88a647c89e8505f9558db7510cdee666a16f
+# which at the time of writing is not released.
+ENV SCRIPT="echo 0 > /proc/sys/net/ipv4/tcp_syncookies && \
+    ../x.py --stage 2 test --host= --target arm-unknown-linux-gnueabihf"
 
 ENV NO_CHANGE_USER=1

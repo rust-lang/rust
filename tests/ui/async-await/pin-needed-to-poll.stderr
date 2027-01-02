@@ -1,12 +1,14 @@
 error[E0599]: no method named `poll` found for struct `Sleep` in the current scope
   --> $DIR/pin-needed-to-poll.rs:42:20
    |
-LL | struct Sleep;
-   | ------------ method `poll` not found for this struct
-...
 LL |         self.sleep.poll(cx)
    |                    ^^^^ method not found in `Sleep`
    |
+note: method `poll` not found for this struct
+  --> $DIR/pin-needed-to-poll.rs:7:1
+   |
+LL | struct Sleep;
+   | ^^^^^^^^^^^^
 help: consider pinning the expression
    |
 LL ~         let mut pinned = std::pin::pin!(self.sleep);

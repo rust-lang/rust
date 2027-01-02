@@ -1,4 +1,4 @@
-#![stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+#![stable(feature = "windows_unix_domain_sockets", since = "1.102.0")]
 
 use crate::macros::rustdoc_skip_body;
 use crate::os::windows::io::{AsRawSocket, FromRawSocket, IntoRawSocket, RawSocket};
@@ -46,10 +46,10 @@ use crate::{fmt, io};
 ///     Ok(())
 /// }
 /// ```
-#[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+#[stable(feature = "windows_unix_domain_sockets", since = "1.102.0")]
 pub struct UnixListener(Socket);
 
-#[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+#[stable(feature = "windows_unix_domain_sockets", since = "1.102.0")]
 impl fmt::Debug for UnixListener {
     fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut builder = fmt.debug_struct("UnixListener");
@@ -77,7 +77,7 @@ impl UnixListener {
     ///     }
     /// };
     /// ```
-    #[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+    #[stable(feature = "windows_unix_domain_sockets", since = "1.102.0")]
     pub fn bind<P: AsRef<Path>>(path: P) -> io::Result<UnixListener> {
         let socket_addr = SocketAddr::from_pathname(path)?;
         Self::bind_addr(&socket_addr)
@@ -107,7 +107,7 @@ impl UnixListener {
     ///     Ok(())
     /// }
     /// ```
-    #[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+    #[stable(feature = "windows_unix_domain_sockets", since = "1.102.0")]
     pub fn bind_addr(socket_addr: &SocketAddr) -> io::Result<UnixListener> {
         startup();
         let inner = Socket::new(AF_UNIX as _, SOCK_STREAM)?;
@@ -142,7 +142,7 @@ impl UnixListener {
     ///     Ok(())
     /// }
     /// ```
-    #[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+    #[stable(feature = "windows_unix_domain_sockets", since = "1.102.0")]
     pub fn accept(&self) -> io::Result<(UnixStream, SocketAddr)> {
         let mut storage = SOCKADDR_UN::default();
         let mut len = size_of::<SOCKADDR_UN>() as _;
@@ -165,7 +165,7 @@ impl UnixListener {
     ///     Ok(())
     /// }
     /// ```
-    #[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+    #[stable(feature = "windows_unix_domain_sockets", since = "1.102.0")]
     #[rustdoc_skip_body]
     pub fn local_addr(&self) -> io::Result<SocketAddr> {
         SocketAddr::new(|addr, len| unsafe { getsockname(self.0.as_raw(), addr, len) })
@@ -189,7 +189,7 @@ impl UnixListener {
     ///     Ok(())
     /// }
     /// ```
-    #[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+    #[stable(feature = "windows_unix_domain_sockets", since = "1.102.0")]
     pub fn try_clone(&self) -> io::Result<UnixListener> {
         self.0.duplicate().map(UnixListener)
     }
@@ -214,7 +214,7 @@ impl UnixListener {
     ///     Ok(())
     /// }
     /// ```
-    #[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+    #[stable(feature = "windows_unix_domain_sockets", since = "1.102.0")]
     pub fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
         self.0.set_nonblocking(nonblocking)
     }
@@ -236,7 +236,7 @@ impl UnixListener {
     ///     Ok(())
     /// }
     /// ```
-    #[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+    #[stable(feature = "windows_unix_domain_sockets", since = "1.102.0")]
     pub fn take_error(&self) -> io::Result<Option<io::Error>> {
         self.0.take_error()
     }
@@ -273,7 +273,7 @@ impl UnixListener {
     ///     Ok(())
     /// }
     /// ```
-    #[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+    #[stable(feature = "windows_unix_domain_sockets", since = "1.102.0")]
     pub fn incoming(&self) -> Incoming<'_> {
         Incoming { listener: self }
     }
@@ -310,12 +310,12 @@ impl UnixListener {
 ///     Ok(())
 /// }
 /// ```
-#[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+#[stable(feature = "windows_unix_domain_sockets", since = "1.102.0")]
 pub struct Incoming<'a> {
     listener: &'a UnixListener,
 }
 
-#[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+#[stable(feature = "windows_unix_domain_sockets", since = "1.102.0")]
 impl<'a> Iterator for Incoming<'a> {
     type Item = io::Result<UnixStream>;
 
@@ -328,7 +328,7 @@ impl<'a> Iterator for Incoming<'a> {
     }
 }
 
-#[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+#[stable(feature = "windows_unix_domain_sockets", since = "1.102.0")]
 impl AsRawSocket for UnixListener {
     #[inline]
     #[rustdoc_skip_body]
@@ -337,7 +337,7 @@ impl AsRawSocket for UnixListener {
     }
 }
 
-#[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+#[stable(feature = "windows_unix_domain_sockets", since = "1.102.0")]
 impl FromRawSocket for UnixListener {
     #[inline]
     #[rustdoc_skip_body]
@@ -346,7 +346,7 @@ impl FromRawSocket for UnixListener {
     }
 }
 
-#[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+#[stable(feature = "windows_unix_domain_sockets", since = "1.102.0")]
 impl IntoRawSocket for UnixListener {
     #[inline]
     #[rustdoc_skip_body]
@@ -355,7 +355,7 @@ impl IntoRawSocket for UnixListener {
     }
 }
 
-#[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+#[stable(feature = "windows_unix_domain_sockets", since = "1.102.0")]
 impl<'a> IntoIterator for &'a UnixListener {
     type Item = io::Result<UnixStream>;
     type IntoIter = Incoming<'a>;

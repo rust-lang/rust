@@ -24,14 +24,15 @@ LL +             if let Some(val) = m.get_mut(&0) { *val = 1; };
 error[E0596]: cannot borrow `y` as mutable, as it is not declared as mutable
   --> $DIR/mutability-errors-in-anon-const.rs:6:20
    |
+LL |     let y = &mut x;
+   |         - the binding is already a mutable borrow
 LL |     let w = &mut **&mut y;
    |                    ^^^^^^ cannot borrow as mutable
    |
-note: the binding is already a mutable borrow
-  --> $DIR/mutability-errors-in-anon-const.rs:5:9
+help: reborrow the mutable reference
    |
-LL |     let y = &mut x;
-   |         ^
+LL |     let w = &mut **&mut *y;
+   |                         +
 
 error[E0594]: cannot assign to data in an index of `HashMap<i32, i32>`
   --> $DIR/mutability-errors-in-anon-const.rs:13:9

@@ -1,0 +1,17 @@
+Content-Length: 85
+
+{"seq":1,"type":"request","command":"initialize","arguments":{"adapterID":"priroda"}}Content-Length: 162
+
+{"seq":2,"type":"request","command":"setBreakpoints","arguments":{"source":{"path":"tests/ui/dap_breakpoints_preserved_on_reject.rs"},"breakpoints":[{"line":7}]}}Content-Length: 174
+
+{"seq":3,"type":"request","command":"setBreakpoints","arguments":{"source":{"path":"tests/ui/dap_breakpoints_preserved_on_reject.rs"},"breakpoints":[{"line":8,"column":-1}]}}Content-Length: 60
+
+{"seq":4,"type":"request","command":"launch","arguments":{}}Content-Length: 56
+
+{"seq":5,"type":"request","command":"configurationDone"}Content-Length: 74
+
+{"seq":6,"type":"request","command":"continue","arguments":{"threadId":1}}Content-Length: 76
+
+{"seq":7,"type":"request","command":"stackTrace","arguments":{"threadId":1}}Content-Length: 64
+
+{"seq":8,"type":"request","command":"disconnect","arguments":{}}

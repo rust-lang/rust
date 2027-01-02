@@ -204,7 +204,7 @@ impl ReadinessWatcher {
 
         ecx.update_readiness(
             self,
-            fd_ref.readiness(),
+            fd_ref.readiness(*ecx.tcx),
             /* force_edge */ true,
             move |callback| {
                 // Need to release the RefCell when this closure returns, so we have to move
@@ -238,7 +238,7 @@ impl ReadinessWatcher {
         let fd_ref = ecx.machine.fds.get(key.1).expect("File description should exist");
         ecx.update_readiness(
             self,
-            fd_ref.readiness(),
+            fd_ref.readiness(*ecx.tcx),
             /* force_edge */ true,
             move |callback| {
                 // Need to release the RefCell when this closure returns, so we have to move
@@ -324,7 +324,7 @@ impl ReadinessWatcher {
             for interest in interests.values() {
                 // Ensure this matches the latest readiness of this FD.
                 let fd = interest.watched_fd.upgrade().expect("dead watched");
-                let current_active = fd.readiness();
+                let current_active = fd.readiness(*ecx.tcx);
                 assert_eq!(interest.active(), &(current_active & interest.relevant));
             }
         }
@@ -477,7 +477,7 @@ pub trait EvalContextExt<'tcx>: MiriInterpCxExt<'tcx> {
         };
         drop(watchers_ref);
 
-        let active_readiness = fd.readiness();
+        let active_readiness = fd.readiness(*ecx.tcx);
         for watcher in watchers {
             ecx.update_readiness(
                 &watcher,

@@ -24,7 +24,7 @@ use rustc_hir::{
     PatKind, PreciseCapturingArg, RangeEnd, Term, TyFieldPath, TyPatKind,
 };
 use rustc_span::source_map::SourceMap;
-use rustc_span::{DUMMY_SP, FileName, Ident, Span, Spanned, Symbol, kw, sym};
+use rustc_span::{DUMMY_SP, Ident, SourceFile, Span, Spanned, Symbol, kw, sym};
 
 pub fn id_to_string(cx: &dyn rustc_hir::intravisit::HirTyCtxt<'_>, hir_id: HirId) -> String {
     to_string(&cx, |s| s.print_node(cx.hir_node(hir_id)))
@@ -272,22 +272,17 @@ impl<'a> PrintState<'a> for State<'a> {
 
 const INDENT_UNIT: isize = 4;
 
-/// Requires you to pass an input filename and reader so that
+/// Requires you to pass an input [`SourceFile`] so that
 /// it can scan the input text for comments to copy forward.
 pub fn print_crate<'a>(
     sm: &'a SourceMap,
     krate: &hir::Mod<'_>,
-    filename: FileName,
-    input: String,
+    src_file: &SourceFile,
     attrs: &'a dyn Fn(HirId) -> &'a [Attribute],
     ann: &'a dyn PpAnn,
 ) -> String {
-    let mut s = State {
-        s: pp::Printer::new(),
-        comments: Some(Comments::new(sm, filename, input)),
-        attrs,
-        ann,
-    };
+    let mut s =
+        State { s: pp::Printer::new(), comments: Some(Comments::new(sm, src_file)), attrs, ann };
 
     // Print all attributes, regardless of actual style, as inner attributes
     // since this is the crate root with nothing above it to print outer

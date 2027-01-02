@@ -495,6 +495,7 @@ impl CodegenBackend for DummyCodegenBackend {
         _sess: &Session,
         _incr_comp_session: Option<&mut IncrCompSession>,
         _crate_info: &CrateInfo,
+        _output_filenames: &OutputFilenames,
     ) -> CompiledModules {
         unreachable!("Linker::link should skip perform_lto for CompiledModules")
     }

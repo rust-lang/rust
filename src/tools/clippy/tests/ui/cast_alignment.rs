@@ -14,6 +14,10 @@ fn main() {
     (&mut 1u8 as *mut u8) as *mut u16;
     //~^ cast_ptr_alignment
 
+    let ptr = &1u8 as *const u8;
+    ptr as *const u16;
+    //~^ cast_ptr_alignment
+
     // cast to more-strictly-aligned type, but with the `pointer::cast` function.
     (&1u8 as *const u8).cast::<u16>();
     //~^ cast_ptr_alignment
@@ -40,10 +44,8 @@ fn main() {
         let ptr = &data as *const [u8; 2] as *const u8;
         let _ = (ptr as *const u16).read_unaligned();
         let _ = core::ptr::read_unaligned(ptr as *const u16);
-        let _ = core::intrinsics::unaligned_volatile_load(ptr as *const u16);
         let ptr = &mut data as *mut [u8; 2] as *mut u8;
         (ptr as *mut u16).write_unaligned(0);
         core::ptr::write_unaligned(ptr as *mut u16, 0);
-        core::intrinsics::unaligned_volatile_store(ptr as *mut u16, 0);
     }
 }

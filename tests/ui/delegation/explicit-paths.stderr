@@ -30,9 +30,14 @@ error[E0624]: method `foo4` is private
    |
 LL |     reuse S::foo4;
    |              ^^^^ private method
+   |
+note: private method defined here
+  --> $DIR/explicit-paths.rs:38:18
+   |
+LL |     impl S {
 ...
 LL |         reuse F::foo4 { &self.0 }
-   |                  ---- private method defined here
+   |                  ^^^^
 
 error[E0308]: mismatched types
   --> $DIR/explicit-paths.rs:59:36

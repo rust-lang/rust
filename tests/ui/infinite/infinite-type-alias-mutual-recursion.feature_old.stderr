@@ -1,5 +1,5 @@
 error[E0275]: overflow normalizing the type alias `X2`
-  --> $DIR/infinite-type-alias-mutual-recursion.rs:12:11
+  --> $DIR/infinite-type-alias-mutual-recursion.rs:14:11
    |
 LL | type X1 = X2;
    |           ^^
@@ -7,7 +7,7 @@ LL | type X1 = X2;
    = note: in case this is a recursive type alias, consider using a struct, enum, or union instead
 
 error[E0275]: overflow normalizing the type alias `X3`
-  --> $DIR/infinite-type-alias-mutual-recursion.rs:16:11
+  --> $DIR/infinite-type-alias-mutual-recursion.rs:18:11
    |
 LL | type X2 = X3;
    |           ^^
@@ -15,7 +15,7 @@ LL | type X2 = X3;
    = note: in case this is a recursive type alias, consider using a struct, enum, or union instead
 
 error[E0275]: overflow normalizing the type alias `X1`
-  --> $DIR/infinite-type-alias-mutual-recursion.rs:19:11
+  --> $DIR/infinite-type-alias-mutual-recursion.rs:21:11
    |
 LL | type X3 = X1;
    |           ^^

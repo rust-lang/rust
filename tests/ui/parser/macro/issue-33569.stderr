@@ -21,7 +21,7 @@ error: expected one of: `*`, `+`, or `?`
   --> $DIR/issue-33569.rs:4:13
    |
 LL |         $(x)(y)
-   |             ^^^
+   |             ^
 
 error: unexpected end of macro invocation
   --> $DIR/issue-33569.rs:8:1

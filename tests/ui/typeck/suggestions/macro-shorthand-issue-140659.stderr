@@ -5,6 +5,7 @@ LL | /     macro_rules! translate {
 LL | |         (Suspend { tag_index: $ty:ty } => $visit:ident) => {
 LL | |             match op {
 LL | |                 Operator::Suspend { tag_index } => {
+LL | |                     let tag_index = reencoder.tag_index(*tag_index);
 ...  |
 LL | |                     Instruction::Suspend { tag_index }
    | |                                            ^^^^^^^^^ expected `u32`, found `Result<u32, <T as Reencode>::Error>`

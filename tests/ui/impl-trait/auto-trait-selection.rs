@@ -3,6 +3,7 @@
 
 //@ revisions: next old
 //@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] compile-flags: -Znext-solver=coherence
 //@[next] compile-flags: -Znext-solver
 
 fn is_trait<T: Trait<U>, U: Default>(_: T) -> U {

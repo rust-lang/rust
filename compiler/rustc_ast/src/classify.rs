@@ -98,16 +98,20 @@ pub fn expr_requires_semi_to_be_stmt(e: &ast::Expr) -> bool {
 ///     break ('inner: loop { break 'inner 1 }) + 1;  // okay
 /// }
 /// ```
-pub fn leading_labeled_expr(mut expr: &ast::Expr) -> bool {
+pub fn leading_labeled_expr(expr: &ast::Expr) -> bool {
+    match &leading_expr(expr).kind {
+        Block(_, label)
+        | ForLoop(ast::ForLoop { label, .. })
+        | Loop(_, label, _)
+        | While(_, _, label) => label.is_some(),
+        _ => false,
+    }
+}
+
+/// Returns the subexpression that the given expression starts with, such as `a` in `a.b() + c`.
+pub fn leading_expr(mut expr: &ast::Expr) -> &ast::Expr {
     loop {
         match &expr.kind {
-            Block(_, label)
-            | ForLoop(ast::ForLoop { label, .. })
-            | Loop(_, label, _)
-            | While(_, _, label) => {
-                return label.is_some();
-            }
-
             Assign(e, _, _)
             | AssignOp(_, e, _)
             | Await(e, _)
@@ -130,10 +134,12 @@ pub fn leading_labeled_expr(mut expr: &ast::Expr) -> bool {
             AddrOf(..)
             | Array(..)
             | Become(..)
+            | Block(..)
             | Break(..)
             | Closure(..)
             | ConstBlock(..)
             | Continue(..)
+            | ForLoop(..)
             | FormatArgs(..)
             | Gen(..)
             | If(..)
@@ -141,6 +147,7 @@ pub fn leading_labeled_expr(mut expr: &ast::Expr) -> bool {
             | InlineAsm(..)
             | Let(..)
             | Lit(..)
+            | Loop(..)
             | MacCall(..)
             | Match(_, _, MatchKind::Prefix)
             | OffsetOf(..)
@@ -156,6 +163,7 @@ pub fn leading_labeled_expr(mut expr: &ast::Expr) -> bool {
             | Type(..)
             | Unary(..)
             | Underscore
+            | While(..)
             | Yeet(..)
             | Yield(..)
             | UnsafeBinderCast(..)
@@ -163,7 +171,7 @@ pub fn leading_labeled_expr(mut expr: &ast::Expr) -> bool {
             | Rescope(..)
             | ViewProjection(..)
             | Err(..)
-            | Dummy => return false,
+            | Dummy => return expr,
         }
     }
 }

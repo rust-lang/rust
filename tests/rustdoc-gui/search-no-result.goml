@@ -2,17 +2,17 @@
 include: "utils.goml"
 go-to: "file://" + |DOC_PATH| + "/lib2/index.html?search=sdkfskjfsdks"
 show-text: true
+wait-for: ".search-out"
 
 define-function: (
     "check-no-result",
     [theme, link, link_hover],
     block {
         call-function: ("switch-theme", {"theme": |theme|})
-        wait-for: "#results"
-        assert: ".search-failed.active"
-        assert-css: ("#results a", {"color": |link|}, ALL)
-        move-cursor-to: "#results a"
-        assert-css: ("#results a:hover", {"color": |link_hover|})
+        assert-css: (".search-out .content :nth-child(1).search-failed", {"display": "block"})
+        assert-css: (".search-out .content :nth-child(1) a", {"color": |link|}, ALL)
+        move-cursor-to: ".search-out .content :nth-child(1) a"
+        assert-css: (".search-out .content :nth-child(1) a:hover", {"color": |link_hover|})
         // Moving the cursor to some other place to not create issues with next function run.
         move-cursor-to: ".search-input"
     },

@@ -1,6 +1,7 @@
 error[E0308]: mismatched types
   --> $DIR/suggest-clone-in-macro-issue-139253.rs:13:34
    |
+LL |     let field = &S;
 LL |     let a: Struct = dbg!(expand!(field));
    |                                  ^^^^^ expected `S`, found `&S`
    |
@@ -12,6 +13,8 @@ LL |     let a: Struct = dbg!(expand!(field: field.clone()));
 error[E0308]: mismatched types
   --> $DIR/suggest-clone-in-macro-issue-139253.rs:14:35
    |
+LL |     let field = &S;
+LL |     let a: Struct = dbg!(expand!(field));
 LL |     let b: Struct = dbg!(Struct { field });
    |                                   ^^^^^ expected `S`, found `&S`
    |
