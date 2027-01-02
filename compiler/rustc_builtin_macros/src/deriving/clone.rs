@@ -200,6 +200,26 @@ fn clone_body(
         _ => cx.dcx().span_bug(trait_span, "unexpected substructure in `derive(Clone)`"),
     }
 
+    // If all of the fields are `Copy`, then the overall structure *could*
+    // implement `Clone` using a plain copy. Since the overall type is *not*
+    // `Copy`, we cannot just do a `*self` dereference, but we can do a pointer
+    // read.
+    if all_fields
+        .iter()
+        .all(|field| field.def.ty.kind.is_unit())
+    {
+        let ptr_read_path = cx.std_path(trait_span, &[sym::core, sym::ptr, sym::read]);
+        let ptr_read_call = cx.expr_call_global(
+            trait_span,
+            ptr_read_path,
+            thin_vec![cx.expr_self(trait_span)]
+        );
+        let mut unsafe_block = cx.block_expr(ptr_read_call);
+        unsafe_block.rules = ast::BlockCheckMode::Unsafe(ast::UnsafeSource::CompilerGenerated);
+        let unsafe_block_expr = cx.expr_block(unsafe_block);
+        return BlockOrExpr::new_expr(unsafe_block_expr);
+    }
+
     let expr = match *vdata {
         VariantData::Struct { .. } => {
             let fields = all_fields
