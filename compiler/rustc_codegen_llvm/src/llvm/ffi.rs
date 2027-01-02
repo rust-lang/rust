@@ -704,7 +704,6 @@ struct InvariantOpaque<'a> {
 // Opaque pointer types
 
 unsafe extern "C" {
-    pub(crate) type ConstantInt;
     pub(crate) type BasicBlock;
     pub(crate) type Comdat;
     /// `&'ll DbgRecord` represents `LLVMDbgRecordRef`.
@@ -1719,8 +1718,6 @@ unsafe extern "C" {
 
     pub(crate) safe fn LLVMSetUnnamedAddress<'ll>(Global: Value<'ll>, UnnamedAddr: UnnamedAddr);
 
-    pub(crate) fn LLVMIsAConstantInt<'ll>(value_ref: Value<'ll>) -> Option<&'ll ConstantInt>;
-
     pub(crate) fn LLVMGetOrInsertComdat<'ll>(M: Module<'ll>, Name: *const c_char) -> &'ll Comdat;
     pub(crate) fn LLVMSetComdat<'ll>(V: Value<'ll>, C: &Comdat);
 
@@ -2028,12 +2025,19 @@ unsafe extern "C" {
     pub(crate) fn LLVMRustStripPointerCasts<'ll>(Val: Value<'ll>) -> Value<'ll>;
 
     // Operations on scalar constants
-    pub(crate) fn LLVMRustConstIntGetZExtValue(ConstantVal: &ConstantInt, Value: &mut u64) -> bool;
-    pub(crate) fn LLVMRustConstInt128Get(
-        ConstantVal: &ConstantInt,
-        SExt: bool,
-        high: &mut u64,
-        low: &mut u64,
+    /// ## Safety:
+    /// Returns false if value is not a const-int or is >64 bits.
+    pub(crate) safe fn LLVMRustConstIntGetZExtValue<'ll>(
+        MaybeConstInt: Value<'ll>,
+        OutValue: &mut u64,
+    ) -> bool;
+    /// ## Safety:
+    /// Returns false if value is not a const-int or is >128 bits.
+    pub(crate) safe fn LLVMRustConstInt128Get<'ll>(
+        MaybeConstInt: Value<'ll>,
+        SignExtend: bool,
+        OutHi: &mut u64,
+        OutLo: &mut u64,
     ) -> bool;
 
     // Operations on global variables, functions, and aliases (globals)

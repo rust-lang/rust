@@ -1422,30 +1422,37 @@ LLVMRustGetFunctionCall(LLVMValueRef Fn, const char *Name, size_t NameLen) {
   return nullptr;
 }
 
-extern "C" bool LLVMRustConstIntGetZExtValue(LLVMValueRef CV, uint64_t *value) {
-  auto C = unwrap<llvm::ConstantInt>(CV);
-  if (C->getBitWidth() > 64)
+// Returns false if the input was not a const-int or was >64 bits.
+extern "C" bool LLVMRustConstIntGetZExtValue(LLVMValueRef MaybeConstInt,
+                                             uint64_t *OutValue) {
+  // This downcast is allowed to fail, so don't use `unwrap<llvm::ConstantInt>`.
+  auto *C = dyn_cast<llvm::ConstantInt>(unwrap(MaybeConstInt));
+  if (!C || C->getBitWidth() > 64) {
     return false;
-  *value = C->getZExtValue();
+  }
+
+  *OutValue = C->getZExtValue();
   return true;
 }
 
-// Returns true if both high and low were successfully set. Fails in case
-// constant wasn’t any of the common sizes (1, 8, 16, 32, 64, 128 bits)
-extern "C" bool LLVMRustConstInt128Get(LLVMValueRef CV, bool sext,
-                                       uint64_t *high, uint64_t *low) {
-  auto C = unwrap<llvm::ConstantInt>(CV);
-  if (C->getBitWidth() > 128) {
+// Returns false if the input was not a const-int or was >128 bits.
+extern "C" bool LLVMRustConstInt128Get(LLVMValueRef MaybeConstInt,
+                                       bool SignExtend, uint64_t *OutHi,
+                                       uint64_t *OutLo) {
+  // This downcast is allowed to fail, so don't use `unwrap<llvm::ConstantInt>`.
+  auto *C = dyn_cast<llvm::ConstantInt>(unwrap(MaybeConstInt));
+  if (!C || C->getBitWidth() > 128) {
     return false;
   }
+
   APInt AP;
-  if (sext) {
+  if (SignExtend) {
     AP = C->getValue().sext(128);
   } else {
     AP = C->getValue().zext(128);
   }
-  *low = AP.getLoBits(64).getZExtValue();
-  *high = AP.getHiBits(64).getZExtValue();
+  *OutLo = AP.getLoBits(64).getZExtValue();
+  *OutHi = AP.getHiBits(64).getZExtValue();
   return true;
 }
 
