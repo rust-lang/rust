@@ -1388,3 +1388,9 @@ impl<'a> MissingNativeLibrary<'a> {
 pub(crate) struct SuggestLibraryName<'a> {
     suggested_name: &'a str,
 }
+
+#[derive(Diagnostic)]
+#[diag("unexpected error occurred while dumping monomorphization stats: {$error}")]
+pub(crate) struct CouldntDumpMonoStats {
+    pub error: String,
+}
